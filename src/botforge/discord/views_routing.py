@@ -650,15 +650,22 @@ async def _declared_menu_notice(
 
     from botforge.discord.scope_pins import _installed_scan_notice, _mod_notice, _tree_notice
 
+    # The sub-channel lists live on each mod's and game's OWN pinned
+    # home/admin surfaces (their channels), never on the ephemeral
+    # menus: a mod view, a list view and a game/mod scope view all
+    # render the roles line only (the owner direction, 2026-11-17).
     mod_view = re.match(r"^menu:mod:(?P<name>[a-z0-9_-]+)(?::admin)?$", decl.id)
     if mod_view is not None:
-        return await _mod_notice(guild_id, mod_view["name"], catalog, locale, bot)
+        return await _mod_notice(guild_id, mod_view["name"], catalog, locale, bot, with_channels=False)
     if decl.id in ("menu:mods:home", "menu:mods:admin"):
-        return await _installed_scan_notice(guild_id, "mods", catalog, locale, bot)
+        return await _installed_scan_notice(guild_id, "mods", catalog, locale, bot, with_channels=False)
     if decl.id in ("menu:games:home", "menu:games:admin"):
-        return await _installed_scan_notice(guild_id, "games", catalog, locale, bot)
+        return await _installed_scan_notice(guild_id, "games", catalog, locale, bot, with_channels=False)
     if tree_scope:
-        return await _tree_notice(guild_id, tree_scope, catalog, locale, bot=bot)
+        platform_scope = tree_scope == "bot"
+        return await _tree_notice(
+            guild_id, tree_scope, catalog, locale, bot=bot, with_channels=platform_scope
+        )
     return ""
 
 
