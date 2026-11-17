@@ -401,11 +401,9 @@ def menu_buttons(decl: Any, catalog: Any, locale: str) -> list[discord.ui.Button
             # the sync re-provisions the declared tree scope (the folder),
             # never the pin channel — the pin scope ends with "/admin" or
             # "/general", which the tree does not declare
+            # the bot scope owns every platform channel since the
+            # general/discussions move (no root scope anymore)
             scope = decl.scope.rsplit("/", 1)[0] if decl.scope and "/" in decl.scope else (decl.scope or "bot")
-            # the bot menu also owns the guild's root channels (general,
-            # discussions): no other scope covers them
-            if decl.id == "menu:admin":
-                scope = f"{scope},root"
             item = TreeEnsureButton(
                 scope, _label(catalog, button.label_key, locale) or "Sync now"
             )

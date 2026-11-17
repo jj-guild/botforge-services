@@ -150,7 +150,7 @@ async def _resolve_managed_channel(
     tree_keys = {
         BOT_LOGS_CATEGORY: ("bot", "logs"),
         ADMIN_CHANNEL_CATEGORY: ("bot", "admin"),
-        HOME_CHANNEL_CATEGORY: ("root", "general"),
+        HOME_CHANNEL_CATEGORY: ("bot", "general"),
         LIVE_CHANNEL_CATEGORY: ("games/aoe2", "joueurs"),
     }
     scope, key = tree_keys.get(category, ("", ""))

@@ -61,7 +61,7 @@ async def _ensure_scope_roles(bot: Any, guild_id: str, scope: str) -> int:
     """
     ensured = 0
     # the bot-admins role belongs to the bot menu's perimeter
-    if scope in ("bot", "root"):
+    if scope == "bot":
         roles_service = getattr(bot, "roles_service", None)
         if roles_service is not None:
             try:

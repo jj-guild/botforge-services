@@ -149,7 +149,7 @@ def general_channel(monkeypatch: pytest.MonkeyPatch) -> None:
     """Resolve the root scope's general channel to a fixed id."""
 
     async def _fake_channel(guild_id: str, scope: str, key: str) -> str | None:
-        assert (scope, key) == ("root", "general")
+        assert (scope, key) == ("bot", "general")
         return "555"
 
     monkeypatch.setattr(panels_provisioning, "stored_channel_id", _fake_channel)

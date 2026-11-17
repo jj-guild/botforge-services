@@ -477,7 +477,7 @@ class BotforgeBot(discord.Client):
             admin_id = await stored_channel_id(guild_id, "bot", "admin")
             if admin_id and self.admin_channel_service is not None:
                 await self.admin_channel_service.set_channel(guild_id, admin_id, self.status_service.bot_admins)
-            home_id = await stored_channel_id(guild_id, "root", "general")
+            home_id = await stored_channel_id(guild_id, "bot", "general")
             home_service = getattr(self, "home_channel_service", None)
             if home_id and home_service is not None:
                 await home_service.set_channel(guild_id, home_id)
@@ -580,7 +580,7 @@ class BotforgeBot(discord.Client):
         """Declare every pinned menu once at boot.
 
         Every menu (home, admin, scopes) is declared through the views
-        registry (config/views.yaml): the scope pins own root/general,
+        registry (config/views.yaml): the scope pins own bot/general,
         bot/admin and every scope folder. No legacy pinned menu
         remains — one declaration source, one builder.
         """
@@ -667,7 +667,7 @@ class BotforgeBot(discord.Client):
         """Declare every scope's and every mod's home and admin pins (idempotent)."""
         from botforge.discord.scope_pins import register_mod_pins, register_scope_pins
 
-        self._scope_pins = register_scope_pins(self, ("root", "bot", "games", "games/aoe2", "mods"))
+        self._scope_pins = register_scope_pins(self, ("bot", "games", "games/aoe2", "mods"))
         self._scope_pins.extend(register_mod_pins(self))
         # the seasonal mods' pinned panels (P3): seasons, candidates,
         # enrolled — registered with the other pins, healed by the boot pass

@@ -1,7 +1,7 @@
 views:
   menu:home:
     kind: menu
-    scope: root/general
+    scope: bot/general
     buttons:
     - target: panel:profile
       label: ui.homes.btn_profile
@@ -117,7 +117,8 @@ views:
       sync: true
 
 scopes:
-  root:
+  bot:
+    category: ui.panels.categories.bot
     channels:
     - key: general
       label: ui.panels.channels.general
@@ -129,9 +130,6 @@ scopes:
       kind: text
       access: public
       description: ui.panels.channels.discussions_description
-  bot:
-    category: ui.panels.categories.bot
-    channels:
     - key: logs
       label: ui.panels.channels.logs
       kind: text

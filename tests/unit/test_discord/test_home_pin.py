@@ -13,8 +13,8 @@ def _fresh_registry() -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_root_home_menu_pins_as_a_declared_view() -> None:
-    """The root/general pin builds through the declared menu builder."""
+async def test_the_bot_home_menu_pins_as_a_declared_view() -> None:
+    """The bot/general pin builds through the declared menu builder."""
     from unittest.mock import MagicMock
 
     from botforge.discord.scope_pins import register_scope_pins
@@ -22,13 +22,13 @@ async def test_the_root_home_menu_pins_as_a_declared_view() -> None:
 
     reset_static_pins()
     bot = MagicMock()
-    specs = register_scope_pins(bot, ("root", "bot"))
+    specs = register_scope_pins(bot, ("bot",))
     keys = {spec.key for spec in specs}
-    assert any("home" in k for k in keys), "the root home pin registers"
+    assert any("home" in k for k in keys), "the bot home pin registers"
     assert any("admin" in k for k in keys), "the bot admin pin registers"
-    root_home = next(s for s in specs if "home" in s.key)
-    assert root_home.legacy_key == "view:home", "the declared pin edits the legacy message in place"
-    layout = await root_home.build_layout("42")
+    bot_home = next(s for s in specs if "home" in s.key)
+    assert bot_home.legacy_key == "view:home", "the declared pin edits the legacy message in place"
+    layout = await bot_home.build_layout("42")
     customs = [c.custom_id for c in layout.walk_children() if getattr(c, "custom_id", None)]
     assert "view:open:panel:profile" in customs, "the declared buttons ride the pin"
 

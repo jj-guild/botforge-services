@@ -33,7 +33,6 @@ AOE2_SCOPE = _SCOPES["games/aoe2"]
 BOT_SCOPE = _SCOPES["bot"]
 GAMES_SCOPE = _SCOPES["games"]
 MODS_SCOPE = _SCOPES["mods"]
-ROOT_SCOPE = _SCOPES["root"]
 
 _STORED: dict[str, str] = {}
 
@@ -74,19 +73,14 @@ class TestCanonicalOrder:
         assert keys[-1] == "admin"  # the grouping folder closes on admin
         assert keys.index("civs") < keys.index("admin")
 
-    def test_the_bot_scope_orders_logs_first(self) -> None:
-        assert [d.key for d in _sorted_channels(BOT_SCOPE)] == ["logs", "admin", "decisions"]
-
-
-class TestRootScope:
-    @pytest.mark.asyncio
-    async def test_the_root_scope_creates_uncategorised_channels(self) -> None:
-        guild = MockGuild()
-        resolved = await provision_scope(guild, ROOT_SCOPE, "fr", _translate)
-        assert set(resolved) == {"general", "discussions"}
-        general = next(c for c in guild.text_channels if c.name == "🛡️ général")
-        assert general.category is None
-        assert len(guild.categories) == 0
+    def test_the_bot_scope_orders_general_and_discussions_first(self) -> None:
+        assert [d.key for d in _sorted_channels(BOT_SCOPE)] == [
+            "general",
+            "discussions",
+            "logs",
+            "admin",
+            "decisions",
+        ]
 
 
 class TestProvisioning:
@@ -94,7 +88,7 @@ class TestProvisioning:
     async def test_a_scope_provisions_category_and_channels(self) -> None:
         guild = MockGuild()
         resolved = await provision_scope(guild, BOT_SCOPE, "fr", _translate)
-        assert set(resolved) == {"category", "logs", "admin", "decisions"}
+        assert set(resolved) == {"category", "general", "discussions", "logs", "admin", "decisions"}
         names = {c.name for c in guild.text_channels}
         assert "📜 logs" in names
         assert "⚖️ décisions" in names  # emoji + translated at creation (FR guild)
@@ -108,7 +102,7 @@ class TestProvisioning:
         first = await provision_scope(guild, BOT_SCOPE, "fr", _translate)
         second = await provision_scope(guild, BOT_SCOPE, "fr", _translate)
         assert first == second
-        assert len(guild.channels) == 4  # category + 3 channels, no duplicates
+        assert len(guild.channels) == 6  # category + 5 channels, no duplicates
 
     @pytest.mark.asyncio
     async def test_the_games_scope_creates_the_forums(self) -> None:
