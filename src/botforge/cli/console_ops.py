@@ -120,6 +120,24 @@ async def _run(action: str, guilds: list[str], mods: list[str], games: list[str]
     """Run one action against each target guild through a real Discord client."""
     import discord
 
+    if action == "clean-managed":
+        channels, roles = await _delete_managed_for_guild(guild)
+        print(f"clean-managed done: {channels} channel(s), {roles} role(s) deleted")
+    elif action == "nuke":
+        channels, roles = await _nuke_everything_for_guild(guild)
+        print(f"nuke done: {channels} channel(s), {roles} role(s) deleted")
+    elif action == "reset-data":
+        deleted = await _reset_guild_data(str(guild.id))
+        for name, count in sorted(deleted.items()):
+            print(f"reset-data {name}: {count} document(s)")
+    elif action == "install":
+        print(await apply_install_for_guild(guild, mods, games, propagate))
+
+
+async def _run(action: str, guilds: list[str], mods: list[str], games: list[str], propagate: bool) -> int:
+    """Run one action against each target guild through a real Discord client."""
+    import discord
+
     token = os.environ.get("DISCORD_TOKEN", "")
     if not token:
         print("::error::DISCORD_TOKEN is required (the CLI drives a real Discord client)")
