@@ -611,6 +611,14 @@ async def reveal_mosaic_files(
         return None
 
 
+async def _defender_sees_real_order(stack: Any, attack: Any) -> bool:
+    """corbeau-track-v2 gate: the defender kingdom's corbeau follows the
+    ATTACKER lord — his REAL draft order replaces the seeded shuffle."""
+    from .voliere import defender_sees_real_order
+
+    return await defender_sees_real_order(stack, attack)
+
+
 async def sabotage_reveal_payload(
     stack: Any, attack: Any, side: str, strings: dict[str, str]
 ) -> tuple[str, str, discord.ui.View, list[discord.File] | None]:
@@ -627,7 +635,16 @@ async def sabotage_reveal_payload(
     pickban = dict(attack.pickban or {})
     player_id = str(attack.attacker_lord_id if side == "attacker" else attack.defender_lord_id)
     enemy = "defender" if side == "attacker" else "attacker"
-    shuffled = reveal_civs(f"{attack.id}:{enemy}", pickban.get(f"{enemy}_picks"))
+    # corbeau-track-v2 (Drasah 28/11) : le royaume défenseur dont le
+    # corbeau suit l'attaquant voit l'ORDRE RÉEL du draft — le shuffle
+    # seedé est BYPASSÉ, avec le marqueur « suivi par votre corbeau ».
+    real_order = side == "defender" and stack is not None and await _defender_sees_real_order(
+        stack, attack
+    )
+    if real_order:
+        shuffled = [str(civ) for civ in (pickban.get("attacker_picks") or [])]
+    else:
+        shuffled = reveal_civs(f"{attack.id}:{enemy}", pickban.get(f"{enemy}_picks"))
     own = [str(civ) for civ in (pickban.get(f"{side}_picks") or [])]
     own_line = strings["pickban_own_picks_line"].format(picks=own_picks_line(own) or "—")
     content = (
@@ -636,6 +653,8 @@ async def sabotage_reveal_payload(
         f"{own_line}\n\n"
         f"{strings['pickban_reveal_dm'].format(map=attack.map_key, deadline=fmt_paris(attack.expires_at))}"
     )
+    if real_order:
+        content = f"{content}\n\n{strings['tracked_order_note']}"
     if stack is not None:
         stock = await sabotage_stock_line(stack, attack, side, strings)
         if stock:
@@ -681,7 +700,17 @@ async def edit_pickban_dms_default_reveal(bot: Any, attack: Any, strings: dict[s
         if not player_id or (side == "defender" and attack.ai_defender):
             continue
         enemy = "defender" if side == "attacker" else "attacker"
-        shuffled = reveal_civs(f"{attack.id}:{enemy}", pickban.get(f"{enemy}_picks"))
+        # corbeau-track-v2: the tracking defender sees the REAL order on
+        # the defaulted draft's reveal too — same gate, same marker.
+        real_order = (
+            side == "defender"
+            and stack is not None
+            and await _defender_sees_real_order(stack, attack)
+        )
+        if real_order:
+            shuffled = [str(civ) for civ in (pickban.get("attacker_picks") or [])]
+        else:
+            shuffled = reveal_civs(f"{attack.id}:{enemy}", pickban.get(f"{enemy}_picks"))
         civs = ", ".join(shuffled) or "—"
         own = [str(civ) for civ in (pickban.get(f"{side}_picks") or [])]
         content = (
@@ -690,6 +719,8 @@ async def edit_pickban_dms_default_reveal(bot: Any, attack: Any, strings: dict[s
             f"{strings['pickban_own_picks_line'].format(picks=own_picks_line(own) or '—')}\n\n"
             f"{strings['pickban_default_reveal_dm'].format(map=attack.map_key)}"
         )
+        if real_order:
+            content = f"{content}\n\n{strings['tracked_order_note']}"
         view = await sabotage_dm_view(stack, attack, side, strings)
         files = await reveal_mosaic_files(attack, side, pickban, shuffled)
         ref = pickban.get(f"{side}_dm") or {}

@@ -73,6 +73,11 @@ views:
   # error at each click was the drift, #381 ruling 1).
   panel:mod:kingdom:attack:declare:
     kind: surface
+  # corbeau-track-v2 (Drasah 28/11) : l'écran d'information du seigneur
+  # suivi — au clic ⚔️ Déclarer une attaque, AVANT le flux guidé (rien
+  # d'engagé, unique indicateur de statut du suivi).
+  panel:mod:kingdom:corbeau:tracked:
+    kind: surface
   panel:mod:kingdom:attack:history:
     kind: surface
   panel:mod:kingdom:attack:plan:

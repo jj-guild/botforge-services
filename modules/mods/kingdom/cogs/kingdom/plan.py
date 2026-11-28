@@ -201,6 +201,24 @@ async def _confirm_step(
             await target.followup.send(strings["plan_created_note"], ephemeral=True)
         else:
             await target.followup.send(strings["plan_no_dm"], ephemeral=True)
+        # corbeau-track-v2 (Drasah 28/11) : la planification alimente le
+        # fil du traceur — seigneur + carte (le choix actif du plan).
+        try:
+            from .common import lord_name
+            from .voliere import corbeau_activity_feed
+
+            await corbeau_activity_feed(
+                stack,
+                target.client,
+                str(target.user.id),
+                "feed_plan",
+                name=await lord_name(stack.kingdoms, str(target.user.id)),
+                map=str(
+                    plan.active_choice or (plan.choices or ["—"])[0]
+                ),
+            )
+        except Exception:  # noqa: BLE001 — never block the plan
+            logger.info("kingdom: corbeau plan feed skipped", exc_info=True)
         try:
             await target.response.edit_message(content=strings["plan_created_note"], view=None)
         except Exception:

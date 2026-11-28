@@ -211,6 +211,7 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "pickban_waiting": "⏳ Picks enregistrés et validés — en attente de l'adversaire.",
         "pickban_modify_button": "♻️ Tout recommencer",
         "pickban_reveal_adversary": "**Draft de votre adversaire :**",
+        "tracked_order_note": "👁️ Ordre réel — suivi par votre corbeau.",
         "pickban_own_picks_line": "**Tes picks :** {picks}",
         "pickban_reveal_dm": (
             "🎭 **Reveal — {map}**\n🕒 **RDV : {deadline}** — la fenêtre de"
@@ -1279,6 +1280,7 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "pickban_waiting": "⏳ Picks recorded and validated — waiting for the adversary.",
         "pickban_modify_button": "♻️ Start over",
         "pickban_reveal_adversary": "**Your adversary's draft:**",
+        "tracked_order_note": "👁️ Real order — tracked by your corbeau.",
         "pickban_own_picks_line": "**Your picks:** {picks}",
         "pickban_reveal_dm": (
             "🎭 **Reveal — {map}**\n🕒 **Meeting: {deadline}** — the sabotage"

@@ -533,6 +533,22 @@ class MarketBuyButton(
             refreshed or kingdom,
             strings,
         )
+        # corbeau-track-v2 (Drasah 28/11) : l'achat alimente le fil du
+        # traceur — seigneur + l'article acheté (nom humain du catalogue).
+        try:
+            from .common import lord_name
+            from .voliere import corbeau_activity_feed
+
+            await corbeau_activity_feed(
+                stack,
+                interaction.client,
+                str(interaction.user.id),
+                "feed_market",
+                name=await lord_name(stack.kingdoms, str(interaction.user.id)),
+                item=_market_label(item, strings),
+            )
+        except Exception:  # noqa: BLE001 — never block the purchase
+            logger.info("kingdom: corbeau market feed skipped", exc_info=True)
 
 
 class MarketCancelButton(

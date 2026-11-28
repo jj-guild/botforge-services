@@ -59,6 +59,14 @@ BIRDS = ("corbeau", "faucon", "pigeon")
 """The three volière birds (voliere-v2: one per age slot, no repeats)."""
 
 BETA_COMPRESSED_SECONDS = 5 * 60
+"""voliere-beta-5min (Drasah 28/11): every volière delay lands in five
+minutes under an armed, started beta — read LIVE at every call."""
+
+BETA_TRACK_SECONDS = 20 * 60
+"""corbeau-track-v2 (Drasah 28/11): the ONE beta exception — the suivi
+window AND the corbeau's return cooldown land in TWENTY minutes (the
+bêta needs room to observe the tracking mechanics; every other volière
+delay stays at BETA_COMPRESSED_SECONDS)."""
 """voliere-beta-5min (Drasah 28/11): every volière delay in a live beta."""
 
 
@@ -157,8 +165,12 @@ class VoliereService:
             return False
 
     def _cooldown_seconds(self, action: str, beta: bool) -> int:
-        """The action's bird cooldown in SECONDS (5 min in a live beta)."""
+        """The action's bird cooldown in SECONDS (5 min in a live beta —
+        20 min for the corbeau's suivi, corbeau-track-v2, Drasah 28/11:
+        the bêta needs room to observe the tracking mechanics)."""
         if beta:
+            if action == "corbeau_track":
+                return int(BETA_TRACK_SECONDS)
             return int(BETA_COMPRESSED_SECONDS)
         return int(getattr(self.settings, f"{action}_cooldown_hours")) * 3600
 
@@ -437,8 +449,9 @@ class VoliereService:
     async def track_lord(self, kingdom_id: str, target_lord_id: str, *, now: datetime) -> int:
         """Mark one lord « suivi » — delayed attack declarations.
 
-        The tracking window follows the config (24h) — FIVE MINUTES
-        under an armed, started beta (voliere-beta-5min, Drasah 28/11).
+        The tracking window follows the config (24h) — TWENTY MINUTES
+        under an armed, started beta (corbeau-track-v2, Drasah 28/11 —
+        every other volière delay stays at 5 min).
         """
         await self._require_feudal(now)
         kingdom = await self._require_kingdom(kingdom_id)
@@ -453,7 +466,7 @@ class VoliereService:
         ):
             raise VoliereTargetError("the target is not a trackable lord")
         window = (
-            int(BETA_COMPRESSED_SECONDS)
+            int(BETA_TRACK_SECONDS)
             if await self._beta_armed(now)
             else int(self.settings.corbeau_track_window_hours) * 3600
         )
@@ -468,6 +481,65 @@ class VoliereService:
         await self._save(kingdom)
         logger.info("kingdom volière: %s tracks the lord %s", kingdom_id, target_lord_id)
         return until
+
+    # ------------------------------------------------------------------
+    # Corbeau — les lectures du suivi (corbeau-track-v2, Drasah 28/11)
+    # ------------------------------------------------------------------
+
+    async def trackers_of_lord(
+        self, lord_id: str, *, now: datetime
+    ) -> list[dict[str, Any]]:
+        """The ACTIVE trackers of one lord — every kingdom whose corbeau
+        window still covers him (kingdom_id / kingdom_name / until).
+
+        corbeau-track-v2 (Drasah 28/11): the panel warning (le suivi
+        sait QU'IL est suivi, jamais par qui) and the activity feed (le
+        royaume traceur voit les événements de sa cible) both read this
+        seam — jamais le modèle en direct ailleurs."""
+        timestamp = int(now.timestamp())
+        trackers: list[dict[str, Any]] = []
+        for kingdom in await self._kingdoms.kingdoms():
+            for entry in kingdom.corbeau_tracking or []:
+                if (
+                    str(entry.get("lord_id")) == str(lord_id)
+                    and int(entry.get("until", 0) or 0) > timestamp
+                ):
+                    trackers.append(
+                        {
+                            "kingdom_id": str(kingdom.id),
+                            "kingdom_name": str(kingdom.name),
+                            "until": int(entry.get("until", 0) or 0),
+                        }
+                    )
+                    break
+        return trackers
+
+    async def lord_tracked(self, lord_id: str, *, now: datetime) -> bool:
+        """Whether ANY kingdom currently tracks the lord (the panel's
+        warning screen gate — nothing more, the identity stays secret)."""
+        return bool(await self.trackers_of_lord(lord_id, now=now))
+
+    async def tracked_by(
+        self, kingdom_id: str, lord_id: str, *, now: datetime
+    ) -> bool:
+        """Whether THIS kingdom's corbeau window covers the lord — the
+        draft's real-order gate (seul le royaume VISÉ et traceur voit
+        l'ordre réel, Drasah 28/11). Never raises — an unknown kingdom
+        tracks nobody."""
+        timestamp = int(now.timestamp())
+        kingdom = next(
+            (k for k in await self._kingdoms.kingdoms() if str(k.id) == str(kingdom_id)),
+            None,
+        )
+        if kingdom is None:
+            return False
+        for entry in kingdom.corbeau_tracking or []:
+            if (
+                str(entry.get("lord_id")) == str(lord_id)
+                and int(entry.get("until", 0) or 0) > timestamp
+            ):
+                return True
+        return False
 
     # ------------------------------------------------------------------
     # Corbeau — vol de points technologiques (corbeau-v3, Drasah 15/10)

@@ -385,6 +385,7 @@ def setup_hook(bot: Any) -> None:
         HistoryButton,
         InfoButton,
         JoinButton,
+        TrackedContinueButton,
     )
     from .pickban import (
         PickBanModifyButton,
@@ -428,6 +429,7 @@ def setup_hook(bot: Any) -> None:
 
     for item in (
         DeclareButton,
+        TrackedContinueButton,
         HistoryButton,
         InfoButton,
         DefendButton,

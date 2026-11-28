@@ -180,21 +180,93 @@ class DeclareButton(
         except LordTavernLockedError:
             await open_unique_ephemeral(interaction, strings["lord_tavern_locked"])
             return
-        own_kingdom_id = str(getattr(lord, "kingdom_id", "") or "")
-        # embuscade-v1 (Drasah 27/10): with bought Embuscade cards the
-        # flow opens on the MODE view first; zero cards and the mode
-        # view is not offered at all.
-        mode_content, mode_view = await _attack_mode_select_view(
-            stack, own_kingdom_id, strings, interaction
+        # corbeau-track-v2 (Drasah 28/11) : le seigneur SUIVI l'apprend au
+        # CLIC — un écran purement informatif AVANT le flux guidé (rien
+        # d'engagé, aucun budget, l'écran est son unique indicateur).
+        voliere = getattr(stack, "voliere", None)
+        if voliere is not None:
+            try:
+                tracked = await voliere.lord_tracked(str(lord.id), now=game_now())
+            except Exception:  # noqa: BLE001 — never block a declaration
+                logger.info("kingdom: tracked read failed", exc_info=True)
+                tracked = False
+            if tracked:
+                from .voliere import tracked_warning_view
+
+                await open_unique_ephemeral(
+                    interaction, view=tracked_warning_view(locale_of(interaction))
+                )
+                return
+        await _open_declare_flow(interaction, stack, lord, strings)
+
+
+async def _open_declare_flow(
+    interaction: discord.Interaction,
+    stack: Any,
+    lord: Any,
+    strings: dict[str, str],
+) -> None:
+    """The guided declaration flow (mode view first when Embuscade cards
+    are held, the kingdom select otherwise) — shared by the DeclareButton
+    and the corbeau warning screen's Continuer (corbeau-track-v2)."""
+    own_kingdom_id = str(getattr(lord, "kingdom_id", "") or "")
+    # embuscade-v1 (Drasah 27/10): with bought Embuscade cards the
+    # flow opens on the MODE view first; zero cards and the mode
+    # view is not offered at all.
+    mode_content, mode_view = await _attack_mode_select_view(
+        stack, own_kingdom_id, strings, interaction
+    )
+    if mode_view is not None:
+        await open_unique_ephemeral(interaction, mode_content, view=mode_view)
+        return
+    content, view = await _kingdom_select_view(stack, own_kingdom_id, strings, interaction)
+    if view is None:
+        await open_unique_ephemeral(interaction, strings["no_target"])
+        return
+    await open_unique_ephemeral(interaction, content, view=view)
+
+
+class TrackedContinueButton(
+    discord.ui.DynamicItem[discord.ui.Button],
+    template=r"kingdom:corbeau:tracked:continue",
+):
+    """The corbeau warning screen's Continuer — restart-proof. Nothing
+    was engaged at the warning (corbeau-track-v2, Drasah 28/11): the
+    click just re-resolves the lord and opens the guided flow."""
+
+    def __init__(self, label: str) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=str(label)[:80],
+                custom_id="kingdom:corbeau:tracked:continue",
+                style=discord.ButtonStyle.primary,
+            )
         )
-        if mode_view is not None:
-            await open_unique_ephemeral(interaction, mode_content, view=mode_view)
+
+    @classmethod
+    async def from_custom_id(
+        cls,
+        interaction: discord.Interaction,
+        item: discord.ui.Item[Any],
+        match: re.Match[str],
+        /,
+    ) -> "TrackedContinueButton":
+        from .voliere import voliere_strings
+
+        return cls(voliere_strings(locale_of(interaction))["tracked_continue_button"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        strings = strings_for(interaction)
+        stack = wiring()
+        if stack is None:
+            await open_unique_ephemeral(interaction, strings["no_service"])
             return
-        content, view = await _kingdom_select_view(stack, own_kingdom_id, strings, interaction)
-        if view is None:
-            await open_unique_ephemeral(interaction, strings["no_target"])
+        lord = await lord_of(stack.kingdoms, str(interaction.user.id), interaction)
+        if lord is None:
+            await open_unique_ephemeral(interaction, strings["not_a_lord"])
             return
-        await open_unique_ephemeral(interaction, content, view=view)
+        await interaction.response.defer(ephemeral=True)
+        await _open_declare_flow(interaction, stack, lord, strings)
 
 
 class HistoryButton(
@@ -636,6 +708,43 @@ def _fmt(minutes: int) -> str:
     return fmt_delay(minutes)
 
 
+async def _corbeau_declare_feed(target: Any, stack: Any, attack: Any) -> None:
+    """corbeau-track-v2 (Drasah 28/11): the declaration feeds the trackers —
+    « attaque déclarée » for the ATTACKER's trackers, « défense » for the
+    tracked lords of the ATTACKED kingdom. Best effort, never blocks."""
+    from .voliere import corbeau_activity_feed
+
+    try:
+        from .common import kingdom_name, lord_name
+
+        attacker_name = await lord_name(stack.kingdoms, str(attack.attacker_lord_id))
+        defender_name = await kingdom_name(stack.kingdoms, str(attack.defender_kingdom_id))
+        await corbeau_activity_feed(
+            stack,
+            target.client,
+            str(attack.attacker_lord_id),
+            "feed_attack",
+            name=attacker_name,
+            map=str(attack.map_key),
+            target=defender_name,
+        )
+        for lord in await stack.kingdoms.lords():
+            if getattr(lord, "left", False):
+                continue
+            if str(getattr(lord, "kingdom_id", "") or "") != str(attack.defender_kingdom_id):
+                continue
+            await corbeau_activity_feed(
+                stack,
+                target.client,
+                str(lord.id),
+                "feed_defense",
+                name=str(getattr(lord, "display_name", lord.id)),
+                map=str(attack.map_key),
+            )
+    except Exception:  # noqa: BLE001
+        logger.info("kingdom: corbeau declare feed skipped", exc_info=True)
+
+
 async def _declare_player_attack(
     stack: Any,
     target: discord.Interaction[Any],
@@ -671,6 +780,7 @@ async def _declare_player_attack(
         ephemeral=True,
     )
     await _open_attack_salon_safe(target.guild, stack, strings, attack, locale_of(target))
+    await _corbeau_declare_feed(target, stack, attack)
 
 
 async def _declare_embuscade_attack(
@@ -703,6 +813,7 @@ async def _declare_embuscade_attack(
         ephemeral=True,
     )
     await _open_attack_salon_safe(target.guild, stack, strings, attack, locale_of(target))
+    await _corbeau_declare_feed(target, stack, attack)
 
 
 async def _cover_candidates(stack: Any, defender_kingdom_id: str, except_user_id: str) -> list[Any]:

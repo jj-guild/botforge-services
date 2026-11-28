@@ -83,7 +83,28 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "verify_no_target": "❌ No ongoing attack targets your kingdom.",
         "track_choose": "🐦‍⬛ Which lord should the Corbeau track?",
-        "track_done": "🐦‍⬛ **{name}** is tracked — every attack he declares leaves delayed for the window.",
+        "track_done": "🐦‍⬛ **{name}** is tracked — every attack he declares leaves delayed until <t:{ts}:R>.",
+        "track_announce": (
+            "🐦‍⬛ Your corbeau follows **{name}** — the tracking is active "
+            "until <t:{ts}:R>. Every attack, defense, plan or market purchase "
+            "of his lands here."
+        ),
+        "tracked_warning_title": "👁️ You are being tracked",
+        "tracked_warning_body": (
+            "You notice it: a corbeau follows you.\n"
+            "If you declare an attack, it needs **extra travel time** and "
+            "**your draft order is known**.\n"
+            "You know neither who watches you, nor for how long."
+        ),
+        "tracked_continue_button": "Continue",
+        "tracked_order_note": "👁️ Real order — tracked by your corbeau.",
+        "feed_attack": (
+            "🐦‍⬛ **{name}** (tracked) declares an attack on **{map}** — "
+            "kingdom **{target}**."
+        ),
+        "feed_defense": "🐦‍⬛ **{name}** (tracked) defends: his kingdom is attacked on **{map}**.",
+        "feed_plan": "🐦‍⬛ **{name}** (tracked) plans an attack on **{map}**.",
+        "feed_market": "🐦‍⬛ **{name}** (tracked) buys **{item}** at the market.",
         "track_no_target": "❌ No trackable lord (another player kingdom).",
         "sabotage_choose": "🦅 Which meeting should the Faucon sabotage?",
         "sabotage_civ_choose": "🦅 Which civilization to sabotage (limit 2)?",
@@ -177,7 +198,29 @@ _STRINGS: dict[str, dict[str, str]] = {
         ),
         "verify_no_target": "❌ Aucune attaque en cours ne vise ton royaume.",
         "track_choose": "🐦‍⬛ Quel seigneur le Corbeau doit-il cibler ?",
-        "track_done": "🐦‍⬛ **{name}** est suivi — toutes ses déclarations d'attaque partent avec le délai pendant la fenêtre.",
+        "track_done": "🐦‍⬛ **{name}** est suivi — toutes ses déclarations d'attaque partent avec le délai jusqu'à <t:{ts}:R>.",
+        "track_announce": (
+            "🐦‍⬛ Votre corbeau suit **{name}** — suivi actif jusqu'à "
+            "<t:{ts}:R>. Chaque attaque, défense, planification ou achat "
+            "au marché de sa part atterrit ici."
+        ),
+        "tracked_warning_title": "👁️ Vous êtes suivis",
+        "tracked_warning_body": (
+            "Vous remarquez : un corbeau vous suit.\n"
+            "Si vous déclarez une attaque, elle nécessitera **du temps "
+            "d'itinéraire supplémentaire** et **l'ordre de votre draft sera "
+            "connu**.\n"
+            "Vous ne savez ni qui vous observe, ni jusqu'à quand."
+        ),
+        "tracked_continue_button": "Continuer",
+        "tracked_order_note": "👁️ Ordre réel — suivi par votre corbeau.",
+        "feed_attack": (
+            "🐦‍⬛ **{name}** (suivi) déclare une attaque sur **{map}** — "
+            "royaume **{target}**."
+        ),
+        "feed_defense": "🐦‍⬛ **{name}** (suivi) défend : son royaume est attaqué sur **{map}**.",
+        "feed_plan": "🐦‍⬛ **{name}** (suivi) planifie une attaque sur **{map}**.",
+        "feed_market": "🐦‍⬛ **{name}** (suivi) achète **{item}** au marché.",
         "track_no_target": "❌ Aucun seigneur ciblable (d'un autre royaume).",
         "sabotage_choose": "🦅 Quelle rencontre le Faucon doit-il saboter ?",
         "sabotage_civ_choose": "🦅 Quelle civilisation saboter (limite 2) ?",
@@ -841,15 +884,31 @@ async def _track_flow(
         if victim is None:
             return
         try:
-            await stack.voliere.track_lord(str(kingdom.id), str(victim.id), now=_now())
+            until = int(
+                await stack.voliere.track_lord(
+                    str(kingdom.id), str(victim.id), now=_now()
+                )
+                or 0
+            )
         except Exception as exc:  # noqa: BLE001
             await _failed(target, strings, exc, kingdom, "corbeau")
             return
         await _record_action(stack, lord, "corbeau_track", lord_name=str(victim.display_name))
+        # corbeau-track-v2 (Drasah 28/11): le royaume traceur CONNAÎT la
+        # durée — l'annonce tomne dans son salon Discussions (timer live).
+        await corbeau_post_to_kingdom(
+            target.client,
+            str(getattr(kingdom, "name", "")),
+            strings["track_announce"].format(
+                name=str(victim.display_name), ts=until
+            ),
+        )
         await _back_to_sommaire(
             target,
             kingdom,
-            note=strings["track_done"].format(name=str(victim.display_name)),
+            note=strings["track_done"].format(
+                name=str(victim.display_name), ts=until
+            ),
             open_bird="corbeau",
         )
 
@@ -868,6 +927,144 @@ async def _track_flow(
     view = discord.ui.View(timeout=600)
     view.add_item(select)
     await open_unique_ephemeral(interaction, view=view)
+
+
+# ---------------------------------------------------------------------------
+# corbeau-track-v2 (Drasah 28/11) : le fil d'activité du traceur — chaque
+# événement du seigneur suivi atterrit dans le salon 🔒 Discussions de
+# CHAQUE royaume traceur (seigneur + carte + royaume visé), silencieux
+# pour le suivi.
+# ---------------------------------------------------------------------------
+
+
+async def _guild_locale(bot: Any, guild_id: str) -> str:
+    """The guild's effective locale through the platform seam (fr fallback)."""
+    try:
+        from botforge.discord.locales import stored_guild_locale
+
+        return str(await stored_guild_locale(bot, guild_id))
+    except Exception:  # noqa: BLE001
+        return "fr"
+
+
+def _realm_discussions_channel(guild: Any, kingdom_name: str) -> Any:
+    """The kingdom realm's 🔒 Discussions salon (None when unreadable)."""
+    try:
+        from .realms import _find_realm_category
+
+        category = _find_realm_category(guild, kingdom_name)
+        if category is None:
+            return None
+        return next(
+            (
+                channel
+                for channel in getattr(category, "channels", []) or []
+                if _slug(getattr(channel, "name", "")) == "discussions"
+            ),
+            None,
+        )
+    except Exception:  # noqa: BLE001
+        return None
+
+
+async def corbeau_post_to_kingdom(bot: Any, kingdom_name: str, content: str) -> None:
+    """Post one message to a tracker kingdom's Discussions salon (best effort)."""
+    if not kingdom_name:
+        return
+    for guild in list(getattr(bot, "guilds", []) or []):
+        channel = _realm_discussions_channel(guild, kingdom_name)
+        if channel is None:
+            continue
+        try:
+            await channel.send(content)
+        except Exception:  # noqa: BLE001 — one salon never kills the sweep
+            logger.info(
+                "kingdom volière: corbeau post to %s failed", kingdom_name, exc_info=True
+            )
+
+
+async def corbeau_activity_feed(
+    stack: Any,
+    bot: Any,
+    lord_id: str,
+    event_key: str,
+    **params: str,
+) -> None:
+    """Feed one event of a tracked lord to EVERY tracker kingdom's
+    Discussions salon (corbeau-track-v2). Best effort, never raises —
+    the event itself already happened."""
+    voliere = getattr(stack, "voliere", None)
+    if voliere is None or not str(lord_id):
+        return
+    try:
+        trackers = await voliere.trackers_of_lord(str(lord_id), now=_now())
+    except Exception:  # noqa: BLE001
+        logger.info("kingdom volière: trackers read failed", exc_info=True)
+        return
+    if not trackers:
+        return
+    for guild in list(getattr(bot, "guilds", []) or []):
+        strings = voliere_strings(await _guild_locale(bot, str(guild.id)))
+        try:
+            content = str(strings[event_key]).format(**params)
+        except Exception:  # noqa: BLE001
+            logger.info("kingdom volière: feed format failed", exc_info=True)
+            return
+        for tracker in trackers:
+            channel = _realm_discussions_channel(
+                guild, str(tracker.get("kingdom_name", ""))
+            )
+            if channel is None:
+                continue
+            try:
+                await channel.send(content)
+            except Exception:  # noqa: BLE001
+                logger.info("kingdom volière: feed post failed", exc_info=True)
+
+
+async def defender_sees_real_order(stack: Any, attack: Any) -> bool:
+    """corbeau-track-v2 (Drasah 28/11): whether the DEFENDER kingdom's
+    corbeau currently tracks the ATTACKER lord — the gate that replaces
+    the seeded shuffle with the attacker's REAL draft order (seul le
+    royaume visé et traceur voit l'ordre réel)."""
+    voliere = getattr(stack, "voliere", None)
+    defender_kingdom_id = str(getattr(attack, "defender_kingdom_id", "") or "")
+    attacker_lord_id = str(getattr(attack, "attacker_lord_id", "") or "")
+    if voliere is None or not defender_kingdom_id or not attacker_lord_id:
+        return False
+    try:
+        return await voliere.tracked_by(
+            defender_kingdom_id, attacker_lord_id, now=_now()
+        )
+    except Exception:  # noqa: BLE001
+        logger.info("kingdom volière: tracked_by read failed", exc_info=True)
+        return False
+
+
+def tracked_warning_view(locale: str) -> "discord.ui.LayoutView":
+    """The tracked lord's warning screen — opened at the ⚔️ Déclarer une
+    attaque click, BEFORE the guided flow (corbeau-track-v2, Drasah 28/11:
+    purement informatif, rien n'est engagé, l'écran est son UNIQUE
+    indicateur — il disparaît quand le suivi est fini)."""
+    from .common import surface
+
+    strings = voliere_strings(locale)
+    return surface(
+        "panel:mod:kingdom:corbeau:tracked",
+        discord.ui.Container(
+            discord.ui.TextDisplay(f"# {strings['tracked_warning_title']}"),
+            discord.ui.Separator(),
+            discord.ui.TextDisplay(strings["tracked_warning_body"]),
+            discord.ui.ActionRow(
+                discord.ui.Button(
+                    label=str(strings["tracked_continue_button"])[:80],
+                    custom_id="kingdom:corbeau:tracked:continue",
+                    style=discord.ButtonStyle.primary,
+                )
+            ),
+            accent_colour=discord.Colour(0x2B2D31),
+        ),
+    )
 
 
 async def _sabotage_flow(
@@ -1381,10 +1578,14 @@ __all__ = [
     "VoliereEspaceButton",
     "VoliereSlotButton",
     "VoliereTheftButton",
+    "corbeau_activity_feed",
+    "corbeau_post_to_kingdom",
+    "defender_sees_real_order",
     "run_action",
     "slot_flow",
     "theft_alarm_view",
     "theft_prompt_view",
+    "tracked_warning_view",
     "voliere_dynamic_items",
     "voliere_extra_lines",
     "voliere_rows",
