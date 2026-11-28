@@ -227,3 +227,38 @@ def test_the_real_order_marker_exists_in_the_pickban_catalog() -> None:
 
     assert "ordre réel" in str(_cat("fr")["tracked_order_note"]).lower()
     assert "real order" in str(_cat("en")["tracked_order_note"]).lower()
+
+
+@pytest.mark.asyncio
+async def test_the_tracking_itinerary_extra_is_additive() -> None:
+    """corbeau-track-v2 (Drasah 29/11) : l'effet du suivi est ADDITIF —
+    +4 h en saison classique (DONNÉE de conf, jamais le remplacement
+    24 h de voliere-v1), +5 minutes sous une bêta armée."""
+    import botforge.mods.kingdom.attacks as attacks_engine
+
+    def _stack(beta: bool) -> Any:
+        season = SimpleNamespace(
+            beta_name="Beta Test" if beta else None,
+            beta_start_at=None,  # armed legacy v1 → started
+        )
+        return SimpleNamespace(
+            _config=SimpleNamespace(
+                voliere=SimpleNamespace(corbeau_track_itinerary_extra_hours=4)
+            ),
+            _kingdoms=SimpleNamespace(current_season=async_lambda(season)),
+        )
+
+    classic = await attacks_engine.AttacksService._corbeau_track_extra_minutes(
+        _stack(False), _NOW
+    )
+    assert classic == 4 * 60, "classic: the itinerary gains +4 ADDITIVE hours"
+    beta = await attacks_engine.AttacksService._corbeau_track_extra_minutes(
+        _stack(True), _NOW
+    )
+    assert beta == 5, "beta: the itinerary gains +5 ADDITIVE minutes"
+    # the flat 24h REPLACEMENT of voliere-v1 is gone, everywhere
+    import inspect
+
+    assert "CORBEAU_TRACK_DELAY_MINUTES" not in inspect.getsource(attacks_engine), (
+        "the 24h flat replacement must stay dead"
+    )

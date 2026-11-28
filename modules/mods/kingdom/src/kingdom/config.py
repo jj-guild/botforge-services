@@ -215,6 +215,11 @@ class VoliereSettings(BaseModel):
     corbeau_verify_cooldown_hours: int = Field(default=24, ge=0)
     corbeau_track_cooldown_hours: int = Field(default=48, ge=0)
     corbeau_track_window_hours: int = Field(default=24, ge=1)
+    corbeau_track_itinerary_extra_hours: int = Field(default=4, ge=0)
+    """corbeau-track-v2 (Drasah 29/11): l'effet du suivi est ADDITIF —
+    le délai de déclaration du seigneur suivi gagne +4 h (saison
+    classique) ; sous une bêta armée l'extra se compresse à +5 minutes
+    (voir attacks.py, jamais le remplacement 24 h de voliere-v1)."""
     corbeau_theft_delay_hours: int = Field(default=1, ge=0)
     """Corbeau vol de ⚙️ (corbeau-v3): delay between the send and the
     execution (the Corbeau flies 1h before the first theft lands)."""

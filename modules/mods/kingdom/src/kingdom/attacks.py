@@ -419,10 +419,12 @@ def _random_picks(hand: list[str]) -> list[str]:
     return pool[:3]
 
 
-CORBEAU_TRACK_DELAY_MINUTES = 24 * 60
-"""Volière Corbeau (voliere-v1, Drasah 14/10): the delay of every attack
-a « suivi » lord declares — 24h instead of the configured delay, for
-the whole 24h tracking window."""
+CORBEAU_TRACK_EXTRA_BETA_MINUTES = 5
+"""corbeau-track-v2 (Drasah 29/11): the tracking's ADDITIVE itinerary
+extra under an armed, started beta — +5 minutes instead of the
+configured +4h (the beta windows are minutes, traquenard-beta-v1
+pattern). The classic value is DATA: the voliere section's
+``corbeau_track_itinerary_extra_hours``."""
 
 
 CANCEL_ATTACK_WINDOW_MINUTES = 10
@@ -662,17 +664,19 @@ class AttackService:
         # declaration — it is shared at the RDV (ready phase) through
         # the meeting DM's 🔗 button. An empty URL at the declaration
         # is therefore VALID for a player attack.
-        # Volière Corbeau (voliere-v1): a « suivi » lord declares with
-        # the 24h delay for the whole 24h tracking window.
+        # Volière Corbeau (corbeau-track-v2, Drasah 29/11): a « suivi »
+        # lord declares with an ADDITIVE itinerary extra — +4h classic
+        # (conf), +5 minutes under an armed beta. The corbeau keeps its
+        # priority over the jeu d'armes rush (the elif).
         delay_minutes = self._config.attacks.player_attack_delay_minutes
         if await self._lord_tracked_by_corbeau(lord.id, timestamp):
-            delay_minutes = CORBEAU_TRACK_DELAY_MINUTES
+            delay_minutes = delay_minutes + await self._corbeau_track_extra_minutes(timestamp)
         elif await self._jeu_d_armes_rush_pending(lord.id, str(lord.kingdom_id or "")):
             # jeu-darmes-bonus-v1 (Drasah 03/11): an Arms-mastery token
             # was used — THIS declaration rides with one hour less of
             # delay (6h -> 5h in prod), then the flag is consumed and
             # everything goes back to normal. The Corbeau keeps its
-            # 24h priority; the Embuscade never passes here.
+            # priority (the if above); the Embuscade never passes here.
             delay_minutes = max(1, int(delay_minutes) - JEU_D_ARMES_RUSH_MINUTES)
             await self._consume_jeu_d_armes_rush(lord.id, str(lord.kingdom_id or ""))
         # Drasah's Lord's Day window: declaring inside the window is
@@ -738,6 +742,28 @@ class AttackService:
                 ):
                     return True
         return False
+
+    async def _corbeau_track_extra_minutes(self, timestamp: datetime) -> int:
+        """corbeau-track-v2 (Drasah 29/11): the tracking's ADDITIVE
+        itinerary extra — +4h in a classic season (DATA, the voliere
+        section's ``corbeau_track_itinerary_extra_hours``), +5 minutes
+        under an armed, started beta. Never raises — the beta probe
+        never blocks a declaration."""
+        settings = getattr(self._config, "voliere", None)
+        extra = int(
+            getattr(settings, "corbeau_track_itinerary_extra_hours", 4) or 0
+        ) * 60
+        try:
+            from botforge.mods.kingdom.beta_weekend import beta_started
+
+            season = await self._kingdoms.current_season()
+            if season is not None and beta_started(season, timestamp):
+                extra = CORBEAU_TRACK_EXTRA_BETA_MINUTES
+        except Exception:  # noqa: BLE001
+            logger.warning(
+                "kingdom: the corbeau track beta probe failed — the classic extra kept"
+            )
+        return extra
 
     async def _jeu_d_armes_rush_pending(self, lord_id: str, kingdom_id: str) -> bool:
         """jeu-darmes-bonus-v1: whether the lord's NEXT normal (or
@@ -2181,12 +2207,12 @@ class AttackService:
             None,
         )
         if attack is None:
-            # Volière Corbeau (voliere-v1): a « suivi » lord declares
-            # with the 24h delay — the Gaïa free-for-all follows the
-            # same rule as the player attacks.
+            # Volière Corbeau (corbeau-track-v2, Drasah 29/11): the Gaïa
+            # free-for-all follows the same ADDITIVE rule as the player
+            # attacks — +4h classic, +5 minutes under an armed beta.
             delay_minutes = self.gaia_attack_delay_minutes
             if await self._lord_tracked_by_corbeau(lord.id, timestamp):
-                delay_minutes = CORBEAU_TRACK_DELAY_MINUTES
+                delay_minutes = delay_minutes + await self._corbeau_track_extra_minutes(timestamp)
             # Lord's Day window: the Gaïa free-for-all follows the same
             # declare-vs-play rule as the player attacks (D44's "no
             # time limit" stays — the window only refuses an execution
