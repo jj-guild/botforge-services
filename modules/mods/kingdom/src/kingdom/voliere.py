@@ -367,7 +367,19 @@ class VoliereService:
         civilizations.append(drawn)
         kingdom.civilizations = civilizations
         await self._save(kingdom)
-        logger.info("kingdom volière: %s drew the civilization %s", kingdom_id, drawn)
+        # pigeon-civ-proof (Drasah 29/11): the draw's evidence — the
+        # hand BEFORE the draw (the civ just drawn excluded), the
+        # married exclusions and the pool size ride the log line, so
+        # any « I already had it » doubt is settled by the log itself.
+        logger.info(
+            "kingdom volière: %s drew the civilization %s (hand before: %s; "
+            "married excluded: %s; pool size: %d)",
+            kingdom_id,
+            drawn,
+            sorted(hand),
+            sorted(married),
+            len(pool),
+        )
         return drawn
 
     async def pick_territory(self, kingdom_id: str, *, now: datetime) -> str:
