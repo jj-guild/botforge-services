@@ -219,6 +219,11 @@ ORIGIN_BADGE_COLORS: dict[str, tuple[int, int, int]] = {
     "marriage": (232, 112, 140),
     "royal": (241, 196, 15),
     "mercenary": (210, 180, 140),
+    # mosaic-origine-pigeon (Drasah 29/11) : la mosaïque rattrape la
+    # légende — le Pigeon et l'expédition portent ENFIN leur glyphe
+    # (ils tombaient avant sur le 🤝 par défaut).
+    "pigeon": (150, 180, 220),
+    "exploration": (210, 150, 90),
 }
 DEFAULT_BADGE_COLOR = (130, 134, 140)
 
@@ -230,6 +235,8 @@ ORIGIN_EMOJI_CODES: dict[str, str] = {
     "marriage": "1f48d",
     "royal": "1f451",
     "mercenary": "1f4dc",
+    "pigeon": "1f54a",  # 🕊️ — révélation au retour du vol
+    "exploration": "1f9ed",  # 🧭 — compensation d'expédition (pool épuisé)
 }
 DEFAULT_EMOJI_CODE = "1f91d"  # 🤝 default / earlier season
 # sabotage-visuel-v1 (Drasah 29/10): the ❌ stamped on a sabotaged civ.
