@@ -953,6 +953,20 @@ async def run_voliere_due_safe(bot: Any) -> None:
     except Exception:
         logger.warning("kingdom: volière theft pass failed — best-effort", exc_info=True)
         return
+    # pigeon-civ-v1 (Drasah 29/11): le timer du Pigeon ne suit PAS le
+    # cycle — la passe de 5 min fait tomber les grants échus (une civ
+    # sans maintenance = chute, à SA date) et rafraîchit les panneaux
+    # 🏆 des royaumes touchés.
+    try:
+        diplomacy = getattr(stack, "diplomacy", None)
+        if diplomacy is not None:
+            touched = await diplomacy.expire_pigeon_grants(now=game_now())
+            if touched:
+                from .realm_content import refresh_alliance_panels
+
+                await refresh_alliance_panels(bot, touched)
+    except Exception:
+        logger.warning("kingdom: pigeon grant expiry failed — best-effort", exc_info=True)
     if not executed:
         return
     kingdoms = {str(k.id): k for k in await stack.kingdoms.kingdoms()}
@@ -1164,6 +1178,28 @@ async def run_mercenary_tick_safe(bot: Any) -> None:
                 await channel.send(str(strings["mercenary_close_note"]).format(len(awards)))
         except Exception:  # noqa: BLE001
             logger.warning("kingdom: one mercenary announcement failed — best-effort", exc_info=True)
+    # alliances-evenementiel-v1 (Drasah 29/11) : une attribution
+    # mercenaire CHANGE le bloc mercenaire du panneau 🏆 — refresh des
+    # royaumes primés ; et la garde de signature (qui inclut le bloc
+    # mercenaire) capte les épuisements d'usages à chaque tick : zéro
+    # appel Discord tant que rien n'a bougé.
+    try:
+        from .realm_content import refresh_alliance_panels
+
+        if awards:
+            lords_by_id = {str(l.id): l for l in await stack.kingdoms.lords()}
+            kingdom_ids = [
+                str(lords_by_id[str(a.get("lord_id"))].kingdom_id)
+                for a in awards
+                if str(a.get("lord_id")) in lords_by_id
+                and lords_by_id[str(a.get("lord_id"))].kingdom_id
+            ]
+            if kingdom_ids:
+                await refresh_alliance_panels(bot, kingdom_ids)
+        else:
+            await refresh_alliance_panels(bot)
+    except Exception:  # noqa: BLE001
+        logger.warning("kingdom: mercenary panel refresh failed — best-effort", exc_info=True)
 
 
 async def run_ffa_tick_safe(bot: Any) -> None:

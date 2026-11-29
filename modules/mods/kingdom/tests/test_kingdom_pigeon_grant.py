@@ -200,3 +200,73 @@ async def test_the_durations_window_tells_how_each_civ_expires() -> None:
         assert "prochain cycle" in window or "next cycle" in window, (
             "the un-maintained starter shows its fall"
         )
+
+
+@pytest.mark.asyncio
+async def test_an_expired_grant_drops_mid_cycle_at_its_own_timer() -> None:
+    """pigeon-civ-v1 (Drasah 29/11) : le timer du Pigeon NE SUIT PAS le
+    cycle — un grant échu fait tomber sa civ à SA date (passe de 5 min),
+    sauf si une maintenance plus forte (mariage) la tient."""
+    kingdom = _kingdom("Aegis", ["tupi", "slave"])
+    now_ts = int(time.time())
+    kingdom.voliere_grants = {
+        "tupi": now_ts - 10,   # échu, sans autre maintien → chute
+        "slave": now_ts - 10,   # échu mais MARIÉE → elle tient
+    }
+    married = SimpleNamespace(
+        id="l-married", kingdom_id="id-Aegis", left=False,
+        married_civilization="slave", royal_marriage=False,
+    )
+    kingdoms_service = SimpleNamespace(
+        kingdoms=async_lambda([kingdom]),
+        lords=async_lambda([married]),
+    )
+    territories = SimpleNamespace(territories=async_lambda([]))
+    service = diplomacy_engine.DiplomacyService(
+        _Store(), SimpleNamespace(civilizations=()), kingdoms_service, territories
+    )
+    touched = await service.expire_pigeon_grants()
+    assert touched == ["id-Aegis"], "the touched kingdom rides back to the refresh"
+    assert "tupi" not in kingdom.civilizations, "an un-maintained expired civ falls"
+    assert "slave" in kingdom.civilizations, "a married civ survives its timer"
+    assert kingdom.voliere_grants == {}, "dead grants are pruned"
+    # a living grant is left alone
+    kingdom.voliere_grants = {"francs": now_ts + 3600}
+    assert await service.expire_pigeon_grants() == []
+    assert kingdom.voliere_grants == {"francs": now_ts + 3600}
+
+
+def test_the_signature_carries_the_grants_and_the_mercenary_block() -> None:
+    """La garde du panneau : grants Pigeon + bloc mercenaire font partie
+    de la matière — un changement de l'un RE-rend le panneau."""
+    now_ts = int(time.time())
+    base = SimpleNamespace(
+        name="Aegis", civilizations=["tupi"], civilization_acquisitions={},
+        voliere_grants={"tupi": now_ts + 3600},
+    )
+    sig = realm_content_cog._alliance_signature(base, "fr", "l1:slave:2")
+    changed_grant = realm_content_cog._alliance_signature(base, "fr", "l1:slave:2")
+    assert sig == changed_grant
+    base.voliere_grants = {"tupi": now_ts + 7200}
+    assert realm_content_cog._alliance_signature(base, "fr", "l1:slave:2") != sig, (
+        "a grant change re-renders the panel"
+    )
+    assert realm_content_cog._alliance_signature(base, "fr", "l1:slave:1") != sig, (
+        "a mercenary use spent re-renders the panel"
+    )
+
+
+def test_the_panel_legend_replaces_the_hand_text() -> None:
+    """Les images SONT la main — le texte répétitif disparaît, la
+    légende des badges (perdue au portage) revient, avec le 🕊️."""
+    fr = realm_content_cog._CONTENT_STRINGS["fr"]
+    en = realm_content_cog._CONTENT_STRINGS["en"]
+    assert "🕊️" in fr["alliances_panel_legend"]
+    assert "🕊️" in en["alliances_panel_legend"]
+    import inspect
+
+    body_src = inspect.getsource(realm_content_cog._alliances_body)
+    assert "alliances_panel_legend" in body_src, "the body wears the legend"
+    assert "strings[\"alliances_panel_hand\"]" not in body_src, (
+        "the repetitive hand text line is gone from the body"
+    )

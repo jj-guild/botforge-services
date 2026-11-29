@@ -680,8 +680,7 @@ class DiplomacyService:
                 unlocked.append(str(civ))
         return unlocked
 
-    def _live_origin(
-        self,
+    def _live_origin(        self,
         key: str,
         royal_keys: set[str],
         secured: list[str],
@@ -770,6 +769,69 @@ class DiplomacyService:
             ],
             "acquisitions": dict(kingdom.civilization_acquisitions),
         }
+
+    async def expire_pigeon_grants(self, now: Any = None) -> list[str]:
+        """pigeon-civ-v1 (Drasah 29/11): the Pigeon's timer does NOT
+        follow the cycle — an expired grant drops its civ MID-CYCLE.
+
+        Everything the kingdom cannot maintain without the grant
+        (cadastre conditions, marriages) falls at the grant's own
+        deadline; a civ kept by a stronger source simply loses its
+        grant. The grant entries are pruned (a dead grant is noise).
+        Returns the touched kingdom ids — the caller refreshes the 🏆
+        panels (alliances-evenementiel-v1: a hand change re-renders).
+        """
+        moment = now if now is not None else game_now()
+        now_ts = int(moment.timestamp())
+        lords = await self._kingdoms.lords()
+        touched: list[str] = []
+        for kingdom in await self._kingdoms.kingdoms():
+            if kingdom.is_gaia:
+                continue
+            grants = dict(getattr(kingdom, "voliere_grants", None) or {})
+            expired = {
+                str(civ) for civ, until in grants.items() if int(until or 0) <= now_ts
+            }
+            if not expired:
+                continue
+            owned = await self._owned_map_keys(kingdom.id)
+            secured = [
+                lord.married_civilization
+                for lord in lords
+                if lord.kingdom_id == kingdom.id
+                and not lord.left
+                and lord.married_civilization is not None
+            ]
+            married_count = sum(
+                1
+                for lord in lords
+                if lord.kingdom_id == kingdom.id
+                and not lord.left
+                and lord.married_civilization is not None
+            )
+            # the grant-LESS maintained hand: conditions + marriages
+            # alone decide which expired civ survives its timer.
+            saved_grants = kingdom.voliere_grants
+            kingdom.voliere_grants = {}
+            try:
+                maintained = await self._live_hand(
+                    kingdom, owned, secured, married_count
+                )
+            finally:
+                kingdom.voliere_grants = saved_grants
+            hand = [str(civ) for civ in (kingdom.civilizations or [])]
+            new_hand = [civ for civ in hand if civ not in expired or civ in maintained]
+            alive = {
+                str(civ): int(until)
+                for civ, until in grants.items()
+                if int(until or 0) > now_ts
+            }
+            if new_hand != hand or alive != grants:
+                kingdom.civilizations = new_hand
+                kingdom.voliere_grants = alive
+                await self._store.upsert_kingdom(kingdom.to_mongo())
+                touched.append(str(kingdom.id))
+        return touched
 
     def _near_unlock_hint(
         self, civ: CivilizationCondition, owned: list[str]

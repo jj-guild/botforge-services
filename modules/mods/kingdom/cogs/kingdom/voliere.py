@@ -755,6 +755,14 @@ async def _draw_action(
             await _failed(interaction, strings, exc, kingdom, bird_of(action))
             return
         await _record_action(stack, lord, action, civ=str(drawn))
+        # alliances-evenementiel-v1 (Drasah 29/11) : le tirage change la
+        # MAIN — le panneau 🏆 se re-rend (les images SONT la main).
+        try:
+            from .realm_content import refresh_alliance_panels
+
+            await refresh_alliance_panels(interaction.client, [str(kingdom.id)])
+        except Exception:  # noqa: BLE001
+            logger.info("kingdom volière: alliance refresh skipped", exc_info=True)
         await _back_to_sommaire(
             interaction,
             kingdom,

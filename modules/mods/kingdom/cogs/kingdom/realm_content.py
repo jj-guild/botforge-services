@@ -98,6 +98,13 @@ _CONTENT_STRINGS: dict[str, dict[str, str]] = {
         "alliances_panel_intro_cycle": (
             "À chaque passage au prochain cycle, tes alliances s'actualisent !"
         ),
+        "alliances_panel_legend": (
+            "Ta main vit dans les blasons ci-dessus — chaque tuile porte"
+            " sa provenance :\n"
+            "🎲 draft de départ · 🗺️ condition de cadastre · 💍 mariage ·"
+            " 👑 mariage royal\n"
+            "📜 Chef Mercenaire · 🧭 expédition · 🕊️ pigeon (temporaire)"
+        ),
         "alliances_panel_empty": (
             "Aucune civilisation en main — les alliances arrivent par le jeu"
             " (conditions, mariages, Chef Mercenaire)."
@@ -198,6 +205,13 @@ _CONTENT_STRINGS: dict[str, dict[str, str]] = {
         ),
         "alliances_panel_intro_cycle": (
             "At every next cycle, your alliances refresh!"
+        ),
+        "alliances_panel_legend": (
+            "Your hand lives in the crests above — every tile carries"
+            " its origin:\n"
+            "🎲 starter draft · 🗺️ cadastre condition · 💍 marriage ·"
+            " 👑 royal marriage\n"
+            "📜 Chief Mercenary · 🧭 expedition · 🕊️ pigeon (temporary)"
         ),
         "alliances_panel_empty": (
             "No civilization in hand — alliances arrive through play"
@@ -664,7 +678,11 @@ async def _alliances_body(
     if not started:
         lines.append(strings["alliances_panel_pending"])
     elif hand:
-        lines.append(hand)
+        # pigeon-civ-v1 (Drasah 29/11) : les IMAGES sont la source de
+        # vérité de la main (la mosaïque) — le texte répétitif « ta
+        # main » disparaît, remplacé par la LÉGENDE des badges (la
+        # légende perdue du portage revient).
+        lines.append(strings["alliances_panel_legend"])
     else:
         lines.append(strings["alliances_panel_empty"])
     lines.extend(mercenary)
@@ -1122,14 +1140,18 @@ async def _deploy_alliances_sheet(
         return None
 
 
-def _alliance_signature(kingdom: Any, locale: Any) -> str:
+def _alliance_signature(kingdom: Any, locale: Any, mercenary: str = "") -> str:
     """The panel's data signature — unchanged data, zero Discord API.
 
     alliances-evenementiel-v1 (Drasah 23/11) : la garde d'identité de
     la RÉFÉRENCE, rétablie en version données — le panneau ne se
     re-rend QUE si sa matière change (main, origines, dates de la
-    main, nom du royaume, locale). Un événement qui ne change RIEN ne
-    coûte AUCUN appel Discord.
+    main, bloc mercenaire, nom du royaume, locale). Un événement qui
+    ne change RIEN ne coûte AUCUN appel Discord.
+    pigeon-civ-v1 (Drasah 29/11) : les grants du Pigeon font partie
+    de la matière (les échéances de ⏳ Durées suivent) ; le bloc
+    mercenaire aussi (une attribution ou un épuisement d'usages
+    change le panneau affiché).
     """
     hand = sorted(str(civ) for civ in getattr(kingdom, "civilizations", None) or [])
     ledger = dict(getattr(kingdom, "civilization_acquisitions", None) or {})
@@ -1138,14 +1160,37 @@ def _alliance_signature(kingdom: Any, locale: Any) -> str:
         for key, entry in ledger.items()
         if str(key) in hand
     )
+    grants = sorted(
+        f"{civ}:{int(until)}"
+        for civ, until in (getattr(kingdom, "voliere_grants", None) or {}).items()
+    )
     return "|".join(
         [
             str(getattr(kingdom, "name", "") or ""),
             str(locale),
             ",".join(hand),
             ";".join(origins),
+            ";".join(grants),
+            str(mercenary),
         ]
     )
+
+
+async def _mercenaries_signature(stack: Any, kingdom: Any) -> str:
+    """The kingdom's mercenary block, signature-shaped (lord:civ:uses)."""
+    parts: list[str] = []
+    try:
+        for member in await stack.kingdoms.lords():
+            if str(getattr(member, "kingdom_id", "")) != str(kingdom.id):
+                continue
+            merc_civ = getattr(member, "mercenary_civilization", None)
+            if merc_civ:
+                parts.append(
+                    f"{member.id}:{merc_civ}:{int(getattr(member, 'mercenary_uses_left', 0) or 0)}"
+                )
+    except Exception:  # noqa: BLE001 — a read is never a blocker
+        pass
+    return ";".join(sorted(parts))
 
 
 _ALLIANCE_REFRESH_LOCK: Any = None
@@ -1207,7 +1252,9 @@ async def refresh_alliance_panels(
                 kingdom = await kingdom_by_id(getattr(stack, "kingdoms", None), kid)
                 if kingdom is None:
                     continue
-                sig = _alliance_signature(kingdom, locale)
+                sig = _alliance_signature(
+                    kingdom, locale, await _mercenaries_signature(stack, kingdom)
+                )
                 if _ALLIANCE_HAND_SIG.get(str(getattr(realm, "id", ""))) == sig:
                     continue  # la main n'a pas changé — zéro API
                 try:
@@ -1304,7 +1351,9 @@ async def deploy_realm_content(
         )
         if mid is not None:
             ids["alliances_message"] = mid
-        sig = _alliance_signature(kingdom, locale)
+        sig = _alliance_signature(
+            kingdom, locale, await _mercenaries_signature(stack, kingdom)
+        )
         if mid is not None:
             _ALLIANCE_HAND_SIG[str(getattr(realm, "id", ""))] = sig
 
