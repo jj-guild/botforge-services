@@ -262,3 +262,25 @@ async def test_the_tracking_itinerary_extra_is_additive() -> None:
     assert "CORBEAU_TRACK_DELAY_MINUTES" not in inspect.getsource(attacks_engine), (
         "the 24h flat replacement must stay dead"
     )
+
+
+@pytest.mark.asyncio
+async def test_the_declaration_never_feeds_a_defense() -> None:
+    """corbeau-track-fix (Drasah 29/11) : une déclaration d'attaque
+    N'EST PAS une défense — le feed « défense » ne peut partir QUE
+    du clic Défendre du seigneur qui agit réellement."""
+    import inspect
+
+    from botforge.mods.kingdom.cogs.kingdom import panel as _panel
+
+    declare_src = inspect.getsource(_panel._corbeau_declare_feed)
+    assert "feed_defense" not in declare_src, (
+        "a declaration must NEVER announce a defense"
+    )
+    assert "feed_attack" in declare_src, "the declaration still feeds the attacker"
+    defense_src = inspect.getsource(_panel._corbeau_defense_feed)
+    assert "feed_defense" in defense_src, "the defense feed rides the defense click"
+    defend_src = inspect.getsource(_panel.DefendButton.callback)
+    assert "_corbeau_defense_feed" in defend_src, (
+        "the DefendButton feeds the trackers of the REAL defender"
+    )

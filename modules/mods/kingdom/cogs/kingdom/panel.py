@@ -709,9 +709,11 @@ def _fmt(minutes: int) -> str:
 
 
 async def _corbeau_declare_feed(target: Any, stack: Any, attack: Any) -> None:
-    """corbeau-track-v2 (Drasah 28/11): the declaration feeds the trackers —
-    « attaque déclarée » for the ATTACKER's trackers, « défense » for the
-    tracked lords of the ATTACKED kingdom. Best effort, never blocks."""
+    """corbeau-track-v2 (Drasah 28/11): the declaration feeds ONLY the
+    ATTACKER's trackers (« attaque déclarée »). A declaration NEVER
+    announces a defense (corbeau-track-fix 29/11): being attacked is
+    not defending — the defense feed rides the defense CLICK.
+    Best effort, never blocks."""
     from .voliere import corbeau_activity_feed
 
     try:
@@ -728,21 +730,34 @@ async def _corbeau_declare_feed(target: Any, stack: Any, attack: Any) -> None:
             map=str(attack.map_key),
             target=defender_name,
         )
-        for lord in await stack.kingdoms.lords():
-            if getattr(lord, "left", False):
-                continue
-            if str(getattr(lord, "kingdom_id", "") or "") != str(attack.defender_kingdom_id):
-                continue
-            await corbeau_activity_feed(
-                stack,
-                target.client,
-                str(lord.id),
-                "feed_defense",
-                name=str(getattr(lord, "display_name", lord.id)),
-                map=str(attack.map_key),
-            )
     except Exception:  # noqa: BLE001
         logger.info("kingdom: corbeau declare feed skipped", exc_info=True)
+
+
+async def _corbeau_defense_feed(
+    target: Any, stack: Any, attack: Any, defender_lord_id: str
+) -> None:
+    """corbeau-track-fix (Drasah 29/11): « défense » feeds the trackers
+    of the lord who ACTUALLY clicked Défendre — never the whole attacked
+    kingdom at declaration time. Best effort, never blocks."""
+    from .voliere import corbeau_activity_feed
+
+    if not str(defender_lord_id):
+        return
+    try:
+        from .common import lord_name
+
+        defender_name = await lord_name(stack.kingdoms, str(defender_lord_id))
+        await corbeau_activity_feed(
+            stack,
+            target.client,
+            str(defender_lord_id),
+            "feed_defense",
+            name=defender_name,
+            map=str(attack.map_key),
+        )
+    except Exception:  # noqa: BLE001
+        logger.info("kingdom: corbeau defense feed skipped", exc_info=True)
 
 
 async def _declare_player_attack(
@@ -1165,6 +1180,10 @@ class DefendButton(
             ),
             ephemeral=True,
         )
+        # corbeau-track-fix (Drasah 29/11): « défense » rides the CLICK —
+        # the trackers of THIS defender learn his real action. If the AI
+        # takes the defense, nobody clicked: no feed, correct silence.
+        await _corbeau_defense_feed(interaction, stack, attack, str(interaction.user.id))
         # effet de surprise: no public sign — the base message stays.
 
 
