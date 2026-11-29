@@ -599,8 +599,14 @@ class DiplomacyService:
             }
             condition_hand = await self._live_hand(kingdom, owned, [], married_count)
             recalc_at = int(game_now().timestamp())
+            # pigeon-civ-v1 (Drasah 29/11): les grants vivants du
+            # Pigeon — source de maintien temporaire ET badge 🕊️.
+            grants = dict(getattr(kingdom, "voliere_grants", None) or {})
+            granted = {
+                str(civ) for civ, until in grants.items() if int(until or 0) > recalc_at
+            }
             for key in unlocked:
-                origin = self._live_origin(key, royal_keys, secured, condition_hand)
+                origin = self._live_origin(key, royal_keys, secured, condition_hand, granted)
                 existing = kingdom.civilization_acquisitions.get(key)
                 if existing is None:
                     kingdom.record_acquisition(key, origin, recalc_at)
@@ -609,6 +615,11 @@ class DiplomacyService:
                         **kingdom.civilization_acquisitions,
                         key: {**existing, "origin": origin},
                     }
+            # pigeon-civ-v1: un grant dont la civ a quitté la main (ou
+            # a expiré) est mort — le recalcul le taille du royaume.
+            kingdom.voliere_grants = {
+                str(civ): int(until) for civ, until in grants.items() if str(civ) in unlocked
+            }
             await self._store.upsert_kingdom(kingdom.to_mongo())
             reports[kingdom.name] = unlocked
         if dropped:
@@ -658,6 +669,15 @@ class DiplomacyService:
                     changed = True
             if not changed:
                 break
+        # pigeon-civ-v1 (Drasah 29/11): le maintien TEMPORAIRE du
+        # Pigeon — une civ piochée reste en main tant que son grant
+        # vit (5 jours classique / 1 bêta, temps de jeu), puis tombe
+        # à CE passage de cycle. Un grant ne porte que SA civ (jamais
+        # de chaîne : le Pigeon n'est pas une source de cadastre).
+        now_ts = int(game_now().timestamp())
+        for civ, until in (getattr(kingdom, "voliere_grants", None) or {}).items():
+            if int(until or 0) > now_ts and civ not in unlocked:
+                unlocked.append(str(civ))
         return unlocked
 
     def _live_origin(
@@ -666,16 +686,20 @@ class DiplomacyService:
         royal_keys: set[str],
         secured: list[str],
         condition_hand: list[str],
+        granted: set[str] | None = None,
     ) -> str:
         """The LIVE maintenance source of one in-hand civilization.
 
         provenance-vivante-v1 (Drasah 07/11) — priority ladder: 👑 royal
-        marriage > 💍 standard marriage > 🗺️ condition. A civilization
-        present ONLY thanks to a marriage (the wed base itself, or a
-        chain branch the married base carries — not in the
+        marriage > 💍 standard marriage > 🗺️ condition > 🕊️ Pigeon. A
+        civilization present ONLY thanks to a marriage (the wed base
+        itself, or a chain branch the married base carries — not in the
         condition-only hand) wears the 💍: the marriage is what keeps
         it in play. ``condition_hand`` is the live hand computed
         WITHOUT the marriages, so the two sources never blur.
+        pigeon-civ-v1 (Drasah 29/11): a 🕊️ civ whose grant is still
+        alive wears the Pigeon badge — UNLESS a stronger source (a
+        filled cadastre condition, a marriage) maintains it too.
         """
         if key in royal_keys:
             return "royal"
@@ -683,6 +707,8 @@ class DiplomacyService:
             return "marriage"
         if key in condition_hand:
             return "condition"
+        if granted is not None and key in granted:
+            return "pigeon"
         return "marriage"
 
     async def alliance_projection(self, kingdom_id: str) -> dict[str, Any]:

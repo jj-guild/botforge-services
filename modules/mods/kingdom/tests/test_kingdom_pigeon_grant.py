@@ -1,0 +1,202 @@
+"""pigeon-civ-v1 (Drasah 29/11) — la civ du Pigeon est une acquisition
+TEMPORAIRE à maintenance par timer.
+
+Les règles verrouillées (chacune = un test) :
+- provenance 🕊️ : « pigeon » est une origine officielle du registre
+  (badge 🕊️ dans Alliance, Priorité 👑 > 💍 > 🗺️ > 🕊️) ;
+- le tirage gratifie la civ de 5 jours (temps de jeu, DONNÉE de conf),
+  1 jour sous une bêta armée ;
+- la civ reste en main tant que le grant vit, tombe au premier passage
+  de cycle qui voit le grant échu (une civ sans maintenance = chute) ;
+- la vue ⏳ Durées dit COMMENT chaque civ expire (timer, mariage,
+  condition, prochain cycle).
+"""
+
+from __future__ import annotations
+
+import time
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+import botforge.mods.kingdom.cogs.kingdom.realm_content as realm_content_cog
+import botforge.mods.kingdom.diplomacy as diplomacy_engine
+import botforge.mods.kingdom.voliere as voliere_engine
+from botforge.mods.kingdom.models import (
+    CIV_ACQUISITION_ORIGINS,
+    KingdomModel,
+    KingdomType,
+)
+
+_NOW = datetime(2026, 11, 29, 12, 0, 0, tzinfo=UTC)
+
+
+class _Store:
+    def __init__(self) -> None:
+        self.saved: list[Any] = []
+
+    async def upsert_kingdom(self, doc: Any) -> None:
+        self.saved.append(doc)
+
+
+def async_lambda(value: Any):
+    async def _call() -> Any:
+        return value
+
+    return _call
+
+
+def _kingdom(name: str, civs: list[str]) -> KingdomModel:
+    return KingdomModel(
+        id=f"id-{name}",
+        season_id="season-1",
+        name=name,
+        type=KingdomType.PLAYER,
+        tech_points_bank=0,
+        voliere_slots=["pigeon"],
+        civilizations=list(civs),
+    )
+
+
+def _voliere_service(
+    kingdoms: list[KingdomModel], lords: list[Any], *, beta: bool
+) -> voliere_engine.VoliereService:
+    season = SimpleNamespace(
+        current_age_key="feudal_age",
+        beta_name="Beta Test" if beta else None,
+        beta_start_at=None,
+    )
+    stack_kingdoms = SimpleNamespace(
+        kingdoms=async_lambda(kingdoms),
+        lords=async_lambda(lords),
+        current_season=async_lambda(season),
+    )
+    config = SimpleNamespace(
+        ages=[SimpleNamespace(key="feudal_age")],
+        civilizations=[SimpleNamespace(key=key) for key in ("tupi", "slave", "francs")],
+        voliere=SimpleNamespace(
+            pigeon_civ_keep_days=5,
+            corbeau_civ_cooldown_hours=72,
+            corbeau_verify_cooldown_hours=24,
+            corbeau_track_cooldown_hours=48,
+            corbeau_track_window_hours=24,
+            corbeau_theft_delay_hours=1,
+            corbeau_theft_contest_minutes=5,
+            faucon_territory_cooldown_hours=96,
+            faucon_sabotage_cooldown_hours=48,
+            faucon_release_cooldown_hours=168,
+            faucon_release_window_hours=24,
+            pigeon_civ_cooldown_hours=1,
+            pigeon_question_cooldown_hours=1,
+            pigeon_dm_cooldown_hours=1,
+        ),
+    )
+    return voliere_engine.VoliereService(_Store(), config, stack_kingdoms, object(), object())
+
+
+def test_pigeon_is_a_first_class_acquisition_origin() -> None:
+    """« pigeon » vit dans le registre des origines, avec sa badge 🕊️."""
+    assert "pigeon" in CIV_ACQUISITION_ORIGINS
+    assert realm_content_cog._ORIGIN_EMOJI["pigeon"] == "🕊️"
+    kingdom = _kingdom("Aegis", [])
+    kingdom.record_acquisition("tupi", "pigeon", int(_NOW.timestamp()))
+    assert kingdom.civilization_acquisitions["tupi"]["origin"] == "pigeon"
+
+
+@pytest.mark.asyncio
+async def test_the_draw_grants_five_days_classic_one_day_beta() -> None:
+    """Le tirage : +5 jours classique (conf), +1 jour en bêta — et la
+    provenance 🕊️ part au MÊME moment que la civ."""
+    lords = [SimpleNamespace(id="l1", married_civilization=None, left=False)]
+    for beta, days in ((False, 5), (True, 1)):
+        kingdom = _kingdom("Aegis", ["francs"])
+        service = _voliere_service([kingdom], lords, beta=beta)
+        drawn = await service.pick_civilization(
+            "id-Aegis", "pigeon_civ", now=_NOW
+        )
+        assert drawn in ("tupi", "slave"), "the draw avoids the hand"
+        at = int(_NOW.timestamp())
+        assert int(kingdom.voliere_grants[drawn]) == at + days * 86400
+        assert kingdom.civilization_acquisitions[drawn]["origin"] == "pigeon"
+        assert int(kingdom.civilization_acquisitions[drawn]["at"]) == at
+
+
+def _diplomacy_service() -> diplomacy_engine.DiplomacyService:
+    config = SimpleNamespace(civilizations=())
+    return diplomacy_engine.DiplomacyService(
+        _Store(), config, SimpleNamespace(), SimpleNamespace()
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_living_grant_maintains_an_expired_one_drops() -> None:
+    """La maintenance : le grant vivant GARDE la civ au passage de
+    cycle, le grant échu la laisse tomber (sans maintenance = chute)."""
+    service = _diplomacy_service()
+    now_ts = int(time.time())
+    living = SimpleNamespace(voliere_grants={"tupi": now_ts + 3600})
+    dead = SimpleNamespace(voliere_grants={"slave": now_ts - 3600})
+    assert await service._live_hand(living, [], [], 0) == ["tupi"], (
+        "a living grant keeps the drawn civ in hand"
+    )
+    assert await service._live_hand(dead, [], [], 0) == [], (
+        "an expired grant drops: no maintenance, no civ"
+    )
+
+
+def test_the_pigeon_badge_loses_to_every_stronger_source() -> None:
+    """Le ladder de provenance : 👑 > 💍 > 🗺️ > 🕊️."""
+    service = _diplomacy_service()
+    granted = {"tupi"}
+    assert (
+        service._live_origin("tupi", set(), [], [], granted) == "pigeon"
+    ), "a granted-only civ wears the 🕊️"
+    assert (
+        service._live_origin("tupi", set(), ["tupi"], [], granted) == "marriage"
+    ), "a marriage is stronger than the Pigeon"
+    assert (
+        service._live_origin("tupi", set(), [], ["tupi"], granted) == "condition"
+    ), "a cadastre condition is stronger than the Pigeon"
+    assert service._live_origin("tupi", {"tupi"}, [], [], granted) == "royal"
+
+
+@pytest.mark.asyncio
+async def test_the_durations_window_tells_how_each_civ_expires() -> None:
+    """⏳ Durées : la civ du Pigeon porte sa date d'expiration, les
+    autres leur mode de chute (mariage, condition, prochain cycle)."""
+    now_ts = int(time.time())
+    kingdom = SimpleNamespace(
+        name="Aegis",
+        civilizations=["tupi", "francs"],
+        voliere_grants={"tupi": now_ts + 3600},
+        civilization_acquisitions={
+            "tupi": {"origin": "pigeon", "at": now_ts},
+            "francs": {"origin": "starter", "at": now_ts},
+        },
+    )
+    stack = SimpleNamespace(
+        config=SimpleNamespace(
+            civilizations=[
+                SimpleNamespace(key="tupi", display_name="Tupi"),
+                SimpleNamespace(key="francs", display_name="Francs"),
+            ]
+        )
+    )
+    for locale in ("fr", "en"):
+        strings = realm_content_cog._CONTENT_STRINGS[locale]
+        for key in (
+            "alliances_durations_expires",
+            "alliances_durations_until_marriage",
+            "alliances_durations_while_condition",
+            "alliances_durations_next_cycle",
+        ):
+            assert str(strings[key]), f"{key} must not be empty ({locale})"
+        window = await realm_content_cog._window_durations(strings, kingdom, stack)
+        assert "expire le" in window or "expires on" in window, (
+            "the pigeon civ shows its timer"
+        )
+        assert "prochain cycle" in window or "next cycle" in window, (
+            "the un-maintained starter shows its fall"
+        )

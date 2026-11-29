@@ -59,6 +59,7 @@ _ORIGIN_EMOJI = {
     "royal": "👑",
     "mercenary": "📜",
     "exploration": "🧭",
+    "pigeon": "🕊️",
 }
 
 
@@ -138,6 +139,12 @@ _CONTENT_STRINGS: dict[str, dict[str, str]] = {
         "alliances_durations_line": "{0} **{1}** — {2}",
         "alliances_durations_none": "Aucune civilisation en main.",
         "alliances_durations_since": "détenue depuis le {0}",
+        "alliances_durations_expires": "expire le {0}",
+        "alliances_durations_until_marriage": "tant que le mariage tient",
+        "alliances_durations_while_condition": (
+            "tant que la condition de cadastre est tenue"
+        ),
+        "alliances_durations_next_cycle": "expire au prochain cycle",
         "alliances_history_title": "📖 Historique — {0}",
         "alliances_history_line": "{0} **{1}** — {2}",
         "alliances_history_none": "Aucune acquisition enregistrée pour le moment.",
@@ -233,6 +240,12 @@ _CONTENT_STRINGS: dict[str, dict[str, str]] = {
         "alliances_durations_line": "{0} **{1}** — {2}",
         "alliances_durations_none": "No civilization in hand.",
         "alliances_durations_since": "held since {0}",
+        "alliances_durations_expires": "expires on {0}",
+        "alliances_durations_until_marriage": "as long as the marriage holds",
+        "alliances_durations_while_condition": (
+            "as long as the cadastre condition holds"
+        ),
+        "alliances_durations_next_cycle": "expires at the next cycle",
         "alliances_history_title": "📖 History — {0}",
         "alliances_history_line": "{0} **{1}** — {2}",
         "alliances_history_none": "No acquisition recorded yet.",
@@ -799,11 +812,30 @@ async def _window_durations(strings: dict[str, str], kingdom: Any, stack: Any) -
         for civ in hand:
             at = (ledger.get(civ) or {}).get("at")
             since = fmt_paris(int(at)) if at else "?"
+            origin = str((ledger.get(civ) or {}).get("origin", ""))
+            # pigeon-civ-v1 (Drasah 29/11): la vue Durées dit COMMENT
+            # chaque civ expire — timer du Pigeon, mariage, condition
+            # de cadastre, ou prochain cycle (sans maintenance).
+            grant = (getattr(kingdom, "voliere_grants", None) or {}).get(civ)
+            expiry = ""
+            if grant:
+                expiry = strings["alliances_durations_expires"].format(
+                    fmt_paris(int(grant))
+                )
+            elif origin in ("marriage", "royal"):
+                expiry = strings["alliances_durations_until_marriage"]
+            elif origin in ("condition", "exploration"):
+                expiry = strings["alliances_durations_while_condition"]
+            elif origin in ("starter", "pigeon", ""):
+                expiry = strings["alliances_durations_next_cycle"]
+            detail = strings["alliances_durations_since"].format(since)
+            if expiry:
+                detail = f"{detail} · {expiry}"
             lines.append(
                 strings["alliances_durations_line"].format(
-                    _ORIGIN_EMOJI.get(str((ledger.get(civ) or {}).get("origin", "")), ""),
+                    _ORIGIN_EMOJI.get(origin, ""),
                     _civ_name(stack, civ),
-                    strings["alliances_durations_since"].format(since),
+                    detail,
                 )
             )
     return "\n".join(lines)

@@ -366,6 +366,18 @@ class VoliereService:
         civilizations = list(kingdom.civilizations)
         civilizations.append(drawn)
         kingdom.civilizations = civilizations
+        # pigeon-civ-v1 (Drasah 29/11): la civ piochée est une
+        # acquisition TEMPORAIRE — provenance 🕊️ dans le registre,
+        # grant de 5 jours (1 en bêta, temps de jeu) qui la MAINTIENT
+        # en main jusqu'à l'échéance ; le cycle suivant la fait tomber
+        # (une civ sans maintenance = chute, règle du Jour du Seigneur).
+        at = int(now.timestamp())
+        beta = await self._beta_armed(now)
+        keep_days = 1 if beta else max(1, int(getattr(self.settings, "pigeon_civ_keep_days", 5)))
+        grants = dict(getattr(kingdom, "voliere_grants", None) or {})
+        grants[drawn] = at + keep_days * 86400
+        kingdom.voliere_grants = grants
+        kingdom.record_acquisition(drawn, "pigeon", at)
         await self._save(kingdom)
         # pigeon-civ-proof (Drasah 29/11): the draw's evidence — the
         # hand BEFORE the draw (the civ just drawn excluded), the

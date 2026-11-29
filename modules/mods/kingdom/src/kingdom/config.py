@@ -232,6 +232,13 @@ class VoliereSettings(BaseModel):
     faucon_release_cooldown_hours: int = Field(default=168, ge=0)
     faucon_release_window_hours: int = Field(default=24, ge=1)
     pigeon_civ_cooldown_hours: int = Field(default=72, ge=0)
+    pigeon_civ_keep_days: int = Field(default=5, ge=1)
+    """pigeon-civ-v1 (Drasah 29/11): combien de jours (temps de JEU) une
+    civilisation piochée par le Pigeon reste en main — 5 jours en saison
+    classique, 1 jour sous une bêta armée (la compression bêta s'applique
+    seule, comme les cooldowns). À l'échéance, la civ tombe au passage
+    de cycle : une civ sans maintenance = chute (la règle du Jour du
+    Seigneur s'applique AUSSI au Pigeon)."""
     pigeon_question_cooldown_hours: int = Field(default=1, ge=0)
     pigeon_dm_cooldown_hours: int = Field(default=1, ge=0)
 

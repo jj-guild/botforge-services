@@ -110,6 +110,7 @@ CIV_ACQUISITION_ORIGINS: tuple[str, ...] = (
     "royal",
     "mercenary",
     "exploration",
+    "pigeon",
 )
 """The acquisition origins of a civilization (alliances-lisibilite-v1,
 Drasah 25/10): 🎲 starter draft, 🗺️ cadastre condition, 💍 standard
@@ -212,6 +213,13 @@ class KingdomModel(BaseModel):
     feeds the Alliances panel's 📖 Historique. Origins: see
     ``CIV_ACQUISITION_ORIGINS``. Gaïa records nothing (no draft, no
     marriage)."""
+    voliere_grants: dict[str, int] = Field(default_factory=dict)
+    """Pigeon temporary grants (pigeon-civ-v1, Drasah 29/11): one
+    ``{civ: until_epoch}`` entry per civilization drawn by the Pigeon —
+    the civ stays in hand while the grant lives (5 days classic /
+    1 day beta, game time), then falls at the next cycle pass. The
+    🕊️ acquisition rides ``civilization_acquisitions``; expired or
+    dropped grants are pruned by the cycle recalculation."""
     expedition: dict[str, Any] = Field(default_factory=dict)
     """Expédition (exploration-expedition-v1, Drasah 30/10): the
     kingdom's at-most-one living expedition — ``{}`` when none exists.
