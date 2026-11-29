@@ -687,7 +687,7 @@ async def _alliances_body(
         lines.append(strings["alliances_panel_empty"])
     lines.extend(mercenary)
     lines.append("")
-    mention = _scriptorium_mention(guild)
+    mention = await _scriptorium_mention(guild)
     lines.append(
         strings["alliances_panel_help_named"].format(mention)
         if mention
@@ -696,8 +696,25 @@ async def _alliances_body(
     return "\n".join(lines)
 
 
-def _scriptorium_mention(guild: Any) -> str:
-    """The Scriptorium salon's clickable mention, '' when absent."""
+async def _scriptorium_mention(guild: Any) -> str:
+    """The Scriptorium salon's clickable mention, '' when absent.
+
+    scriptorium-mention-v1 (Drasah 29/11) : le seam plateforme gagne —
+    la mention se résout par l'ID STOCKÉ au provisioning
+    (``stored_channel_id`` : une entrée par guilde, donc chaque
+    Discord résout SON salon automatiquement), jamais par le nom. Le
+    nom décodé ne reste qu'un REPLI si la base ne répond pas.
+    """
+    from botforge.discord.ui.panels_provisioning import stored_channel_id
+
+    try:
+        channel_id = await stored_channel_id(
+            str(getattr(guild, "id", "")), "mod/kingdom", "scriptorium"
+        )
+    except Exception:  # noqa: BLE001
+        channel_id = None
+    if channel_id:
+        return f"<#{channel_id}>"
     for channel in getattr(guild, "channels", []) or []:
         if _slug(getattr(channel, "name", "")) == "scriptorium":
             return f"<#{getattr(channel, 'id', '')}>"

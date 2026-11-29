@@ -270,3 +270,30 @@ def test_the_panel_legend_replaces_the_hand_text() -> None:
     assert "strings[\"alliances_panel_hand\"]" not in body_src, (
         "the repetitive hand text line is gone from the body"
     )
+
+
+@pytest.mark.asyncio
+async def test_the_scriptorium_mention_rides_the_stored_id_seam(monkeypatch) -> None:
+    """scriptorium-mention-v1 : la mention se résout par l'ID STOCKÉ
+    (une entrée PAR GUILDE — chaque Discord résout son salon
+    automatiquement), le nom n'est qu'un repli."""
+    import botforge.discord.ui.panels_provisioning as provisioning
+
+    async def _stored(guild_id: str, scope: str, key: str):
+        assert (scope, key) == ("mod/kingdom", "scriptorium")
+        return "1574732681852485803" if guild_id == "g1" else None
+
+    monkeypatch.setattr(provisioning, "stored_channel_id", _stored)
+    no_name_guild = SimpleNamespace(id="g1", channels=[])
+    named_guild = SimpleNamespace(
+        id="g2",
+        channels=[SimpleNamespace(name="📜・scriptorium", id="42")],
+    )
+    empty_guild = SimpleNamespace(id="g3", channels=[])
+    assert await realm_content_cog._scriptorium_mention(no_name_guild) == (
+        "<#1574732681852485803>"
+    ), "the stored id wins without any name lookup"
+    assert await realm_content_cog._scriptorium_mention(named_guild) == "<#42>", (
+        "the decoded name remains the fallback when nothing is stored"
+    )
+    assert await realm_content_cog._scriptorium_mention(empty_guild) == ""
