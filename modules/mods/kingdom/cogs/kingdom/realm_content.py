@@ -548,10 +548,13 @@ async def _upsert_marked(
                 )
                 return None
         except Exception:  # noqa: BLE001 — a dead edit NEVER resends anymore
+            # boot-verbeux-v1 (Drasah 24/11) : un raté MUET est
+            # indiagnosticable — l'exception voyage avec la ligne.
             logger.warning(
                 "kingdom realm content: edit %s failed — the sheet stays as-is, "
                 "no resend (the next event will retry)",
                 key,
+                exc_info=True,
             )
             return None
     message = await channel.send(
@@ -1385,16 +1388,24 @@ async def boot_refresh_alliance_panels(bot: Any) -> None:
         if getattr(bot, "guilds", None):
             break
         await _asyncio.sleep(5)
-    try:
-        touched = await refresh_alliance_panels(bot)
-        logger.info(
-            "kingdom realm content: alliances boot pass — %s panel(s) re-rendered",
-            touched,
-        )
-    except Exception:  # noqa: BLE001 — a boot pass never blocks the boot
-        logger.warning(
-            "kingdom realm content: alliances boot pass failed", exc_info=True
-        )
+    # une passe, puis une relance : une course de boot (sync des
+    # commandes, rate limit d'admission, cache partiel) ne laisse
+    # JAMAIS un ancien rendu en place — la relance re-rend.
+    for attempt in (1, 2):
+        try:
+            touched = await refresh_alliance_panels(bot)
+            logger.info(
+                "kingdom realm content: alliances boot pass (attempt %s) —"
+                " %s panel(s) re-rendered",
+                attempt,
+                touched,
+            )
+        except Exception:  # noqa: BLE001 — a boot pass never blocks the boot
+            logger.warning(
+                "kingdom realm content: alliances boot pass failed", exc_info=True
+            )
+        if attempt == 1:
+            await _asyncio.sleep(45)
 
 
 async def deploy_realm_content(
