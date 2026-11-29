@@ -297,3 +297,30 @@ async def test_the_scriptorium_mention_rides_the_stored_id_seam(monkeypatch) -> 
         "the decoded name remains the fallback when nothing is stored"
     )
     assert await realm_content_cog._scriptorium_mention(empty_guild) == ""
+
+
+@pytest.mark.asyncio
+async def test_the_next_cycle_window_reads_the_engine_projection() -> None:
+    """prochain-cycle-v1 : la fenêtre 🔭 lit la VRAIE projection du
+    moteur (kept/arriving/dropping) — jamais la liste brute du
+    dernier passage, et jamais une fenêtre qui n'annonce rien."""
+    fr = realm_content_cog._CONTENT_STRINGS["fr"]
+
+    class _Diplo:
+        async def alliance_projection(self, kingdom_id: str):
+            assert kingdom_id == "id-Aegis"
+            return {
+                "kept": ["maya"],
+                "arriving": ["tupi"],
+                "dropping": ["slave"],
+                "near_unlocks": [{"civ": "francs", "hint": "+1 map: acropolis"}],
+            }
+
+    stack = SimpleNamespace(diplomacy=_Diplo(), config=SimpleNamespace(civilizations=[]))
+    kingdom = SimpleNamespace(id="id-Aegis", name="Aegis", civilizations=["maya", "slave"])
+    body = await realm_content_cog._window_next(fr, kingdom, stack)
+    assert "maya" in body, "kept civs are shown"
+    assert "tupi" in body, "arriving civs are announced"
+    assert "slave" in body, "dropping civs are announced"
+    assert "+1 map: acropolis" in body, "the near-unlock hint rides the window"
+    assert fr["alliances_next_nodata"] not in body

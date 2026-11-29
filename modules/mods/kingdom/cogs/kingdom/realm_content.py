@@ -132,6 +132,10 @@ _CONTENT_STRINGS: dict[str, dict[str, str]] = {
             " sera gardé, ce qui arrive, ce qui part."
         ),
         "alliances_next_kept": "✅ Gardées : {0}",
+        "alliances_next_arriving": "➕ En approche : {0}",
+        "alliances_next_dropping": "➖ Au bord de la chute : {0}",
+        "alliances_next_near": "🎯 Presque déverrouillée : {0}",
+        "alliances_next_none": "—",
         "alliances_next_nodata": (
             "La projection vit au rythme des cycles du moteur — dès le"
             " premier passage, tout s'actualise ici."
@@ -240,6 +244,10 @@ _CONTENT_STRINGS: dict[str, dict[str, str]] = {
             " kept, arriving, leaving."
         ),
         "alliances_next_kept": "✅ Kept: {0}",
+        "alliances_next_arriving": "➕ Arriving: {0}",
+        "alliances_next_dropping": "➖ About to fall: {0}",
+        "alliances_next_near": "🎯 Almost unlocked: {0}",
+        "alliances_next_none": "—",
         "alliances_next_nodata": (
             "The projection rides the engine's cycles — everything"
             " refreshes here from the first passage."
@@ -809,17 +817,51 @@ def _objectifs_content(
 
 
 async def _window_next(strings: dict[str, str], kingdom: Any, stack: Any) -> str:
-    hand = [str(c) for c in getattr(kingdom, "civilizations", []) or []]
-    names = " · ".join(_civ_name(stack, civ) for civ in hand) or "—"
-    return "\n".join([
+    """prochain-cycle-v1 (Drasah 29/11) : la fenêtre lit la VRAIE
+    projection du moteur (alliances-lisibilite-v1) — le MÊME _live_hand
+    que le cycle décide, jamais la liste brute du dernier passage.
+    Chaine-vivante par construction : ce que la fenêtre annonce, le
+    cycle le fera."""
+    none = strings["alliances_next_none"]
+    try:
+        projection = await stack.diplomacy.alliance_projection(str(kingdom.id))
+    except Exception:  # noqa: BLE001
+        projection = None
+    lines = [
         f"## {strings['alliances_next_title'].format(str(getattr(kingdom, 'name', '')))}",
         "",
         strings["alliances_next_intro"],
         "",
-        strings["alliances_next_kept"].format(names),
-        "",
-        strings["alliances_next_nodata"],
-    ])
+    ]
+    if not projection:
+        hand = [str(c) for c in getattr(kingdom, "civilizations", []) or []]
+        names = " · ".join(_civ_name(stack, civ) for civ in hand) or none
+        lines.extend([
+            strings["alliances_next_kept"].format(names),
+            "",
+            strings["alliances_next_nodata"],
+        ])
+        return "\n".join(lines)
+
+    def _names(keys: Any) -> str:
+        return (
+            " · ".join(_civ_name(stack, str(civ)) for civ in keys) or none
+        )
+
+    # le modèle verrouillé (Drasah 29/11) : gardées / arrivées /
+    # chutes — sans maintenance, une civ tombe.
+    lines.append(strings["alliances_next_kept"].format(_names(projection["kept"])))
+    lines.append(strings["alliances_next_arriving"].format(_names(projection["arriving"])))
+    lines.append(strings["alliances_next_dropping"].format(_names(projection["dropping"])))
+    for near in projection.get("near_unlocks", []) or []:
+        hint = str(near.get("hint", "") or "")
+        lines.append(
+            strings["alliances_next_near"].format(
+                f"{_civ_name(stack, str(near.get('civ', '')))}"
+                + (f" ({hint})" if hint else "")
+            )
+        )
+    return "\n".join(lines)
 
 
 async def _window_locked(strings: dict[str, str], kingdom: Any, stack: Any) -> str:
