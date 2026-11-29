@@ -1022,6 +1022,28 @@ async def corbeau_activity_feed(
                 logger.info("kingdom volière: feed post failed", exc_info=True)
 
 
+async def attacker_sees_real_order(stack: Any, attack: Any) -> bool:
+    """corbeau-track-symetrie (Drasah 29/11): the ATTACKER kingdom's
+    corbeau tracks the DEFENDER lord (a real player — never the AI
+    defense) — the attacker then sees the defender's REAL draft order.
+    Same gate, same marker, the mirrored direction of
+    defender_sees_real_order."""
+    voliere = getattr(stack, "voliere", None)
+    if voliere is None or getattr(attack, "ai_defender", False):
+        return False
+    attacker_kingdom_id = str(getattr(attack, "attacker_kingdom_id", "") or "")
+    defender_lord_id = str(getattr(attack, "defender_lord_id", "") or "")
+    if not attacker_kingdom_id or not defender_lord_id:
+        return False
+    try:
+        return await voliere.tracked_by(
+            attacker_kingdom_id, defender_lord_id, now=_now()
+        )
+    except Exception:  # noqa: BLE001
+        logger.info("kingdom volière: tracked_by read failed", exc_info=True)
+        return False
+
+
 async def defender_sees_real_order(stack: Any, attack: Any) -> bool:
     """corbeau-track-v2 (Drasah 28/11): whether the DEFENDER kingdom's
     corbeau currently tracks the ATTACKER lord — the gate that replaces

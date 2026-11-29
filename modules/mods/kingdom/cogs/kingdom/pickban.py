@@ -619,6 +619,20 @@ async def _defender_sees_real_order(stack: Any, attack: Any) -> bool:
     return await defender_sees_real_order(stack, attack)
 
 
+async def _side_sees_real_order(stack: Any, attack: Any, side: str) -> bool:
+    """corbeau-track-symetrie (Drasah 29/11): the « ordre réel » gate,
+    BOTH directions — a side whose kingdom's corbeau tracks the ENEMY
+    lord sees the enemy's REAL draft order (the seeded shuffle is
+    bypassed, the 👁️ marker rides the DM)."""
+    if stack is None:
+        return False
+    if side == "defender":
+        return await _defender_sees_real_order(stack, attack)
+    from .voliere import attacker_sees_real_order
+
+    return await attacker_sees_real_order(stack, attack)
+
+
 async def sabotage_reveal_payload(
     stack: Any, attack: Any, side: str, strings: dict[str, str]
 ) -> tuple[str, str, discord.ui.View, list[discord.File] | None]:
@@ -638,11 +652,12 @@ async def sabotage_reveal_payload(
     # corbeau-track-v2 (Drasah 28/11) : le royaume défenseur dont le
     # corbeau suit l'attaquant voit l'ORDRE RÉEL du draft — le shuffle
     # seedé est BYPASSÉ, avec le marqueur « suivi par votre corbeau ».
-    real_order = side == "defender" and stack is not None and await _defender_sees_real_order(
-        stack, attack
-    )
+    # corbeau-track-symetrie (Drasah 29/11): the gate now covers BOTH
+    # directions — the attacker whose corbeau tracks the defender sees
+    # the DEFENDER's real order too.
+    real_order = await _side_sees_real_order(stack, attack, side)
     if real_order:
-        shuffled = [str(civ) for civ in (pickban.get("attacker_picks") or [])]
+        shuffled = [str(civ) for civ in (pickban.get(f"{enemy}_picks") or [])]
     else:
         shuffled = reveal_civs(f"{attack.id}:{enemy}", pickban.get(f"{enemy}_picks"))
     own = [str(civ) for civ in (pickban.get(f"{side}_picks") or [])]
@@ -702,13 +717,10 @@ async def edit_pickban_dms_default_reveal(bot: Any, attack: Any, strings: dict[s
         enemy = "defender" if side == "attacker" else "attacker"
         # corbeau-track-v2: the tracking defender sees the REAL order on
         # the defaulted draft's reveal too — same gate, same marker.
-        real_order = (
-            side == "defender"
-            and stack is not None
-            and await _defender_sees_real_order(stack, attack)
-        )
+        # corbeau-track-symetrie (Drasah 29/11): BOTH directions.
+        real_order = await _side_sees_real_order(stack, attack, side)
         if real_order:
-            shuffled = [str(civ) for civ in (pickban.get("attacker_picks") or [])]
+            shuffled = [str(civ) for civ in (pickban.get(f"{enemy}_picks") or [])]
         else:
             shuffled = reveal_civs(f"{attack.id}:{enemy}", pickban.get(f"{enemy}_picks"))
         civs = ", ".join(shuffled) or "—"

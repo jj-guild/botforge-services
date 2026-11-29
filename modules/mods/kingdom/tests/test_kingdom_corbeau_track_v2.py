@@ -284,3 +284,50 @@ async def test_the_declaration_never_feeds_a_defense() -> None:
     assert "_corbeau_defense_feed" in defend_src, (
         "the DefendButton feeds the trackers of the REAL defender"
     )
+
+
+@pytest.mark.asyncio
+async def test_the_tracking_attacker_sees_the_real_order_too() -> None:
+    """corbeau-track-symetrie (Drasah 29/11) : la mécanique « ordre
+    réel » est SYMÉTRIQUE — l'attaquant dont le corbeau suit le
+    défenseur voit l'ordre réel du draft du défenseur (jamais quand
+    l'IA prend la défense : on ne trace pas un bot)."""
+    class _VoliereStub:
+        def __init__(self) -> None:
+            self.seen: list[tuple[str, str]] = []
+
+        async def tracked_by(self, kingdom_id: str, lord_id: str, *, now: Any) -> bool:
+            self.seen.append((kingdom_id, lord_id))
+            return kingdom_id == "id-Francs" and lord_id == "lord-blank"
+
+    attack = SimpleNamespace(
+        attacker_kingdom_id="id-Francs",
+        attacker_lord_id="lord-drasah",
+        defender_kingdom_id="id-Omeyyades",
+        defender_lord_id="lord-blank",
+        ai_defender=False,
+    )
+    stack = SimpleNamespace(voliere=_VoliereStub())
+    assert await voliere_cog.attacker_sees_real_order(stack, attack) is True
+    assert stack.voliere.seen == [("id-Francs", "lord-blank")], (
+        "the gate reads the ATTACKER kingdom tracking the DEFENDER lord"
+    )
+    # the AI defense is never tracked — nobody clicked, nobody is followed
+    ai_attack = SimpleNamespace(**{**attack.__dict__, "ai_defender": True})
+    assert await voliere_cog.attacker_sees_real_order(stack, ai_attack) is False
+    # no engine, no gate
+    assert await voliere_cog.attacker_sees_real_order(
+        SimpleNamespace(voliere=None), attack
+    ) is False
+    # the pickban gate covers BOTH sides (the attacker side rides it too)
+    import inspect
+
+    from botforge.mods.kingdom.cogs.kingdom import pickban as _pickban
+
+    payload_src = inspect.getsource(_pickban.sabotage_reveal_payload)
+    assert "_side_sees_real_order" in payload_src, (
+        "the reveal payload gates BOTH directions with the SAME seam"
+    )
+    assert 'side == "defender" and' not in payload_src, (
+        "the defender-only shortcut must be gone"
+    )
