@@ -1364,7 +1364,21 @@ async def boot_refresh_alliance_panels(bot: Any) -> None:
     re-rend que les panneaux périmés). Attends le cache des guildes
     (le gateway peut ne pas être prêt) puis relance une fois si la
     première passe échoue — best-effort, jamais bloquante.
+
+    Journeys contract (botforge-services#106) : une tâche de fond ne
+    draine JAMAIS dans SimCord (le runner attend tout le travail en
+    attente) — ``BOTFORGE_KINGDOM_ALLIANCE_BOOT_PASS=off`` coupe la
+    passe (OFF en journeys, ON en prod), le MÊME contrat que les
+    refresher du mod (attack/pin/machine).
     """
+    import os as _os
+
+    if _os.environ.get("BOTFORGE_KINGDOM_ALLIANCE_BOOT_PASS", "").lower() in {
+        "off",
+        "0",
+        "false",
+    }:
+        return
     import asyncio as _asyncio
 
     for _ in range(18):  # jusqu'à ~90 s : le cache des guildes arrive

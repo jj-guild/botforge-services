@@ -91,3 +91,7 @@ os.environ.setdefault("BOTFORGE_KINGDOM_ATTACK_REFRESHER", "off")
 # the healing loop is ON in prod, OFF in the journeys.
 os.environ.setdefault("BOTFORGE_KINGDOM_PIN_REFRESHER", "off")
 os.environ.setdefault("BOTFORGE_KINGDOM_MACHINE_REFRESHER", "off")
+# alliances-template-v1 (Drasah 29/11) : la passe de boot des
+# panneaux 🏆 suit le MÊME contrat que les refreshers — une tâche de
+# fond qui attend les guildes ne draine jamais dans SimCord.
+os.environ.setdefault("BOTFORGE_KINGDOM_ALLIANCE_BOOT_PASS", "off")

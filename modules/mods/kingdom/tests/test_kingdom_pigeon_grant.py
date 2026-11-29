@@ -362,3 +362,20 @@ async def test_the_boot_pass_applies_the_latest_template(monkeypatch) -> None:
     bot = SimpleNamespace(guilds=[SimpleNamespace(id="g1")])
     await realm_content_cog.boot_refresh_alliance_panels(bot)
     assert calls == [(bot, None)], "the boot pass refreshes every realm panel once"
+
+
+@pytest.mark.asyncio
+async def test_the_boot_pass_honors_the_journeys_gate(monkeypatch) -> None:
+    """Journeys contract : BOTFORGE_KINGDOM_ALLIANCE_BOOT_PASS=off
+    coupe la passe — une tâche de fond ne draine jamais dans SimCord,
+    la passe reste ON en prod (env non réglé)."""
+    monkeypatch.setenv("BOTFORGE_KINGDOM_ALLIANCE_BOOT_PASS", "off")
+    called: list[Any] = []
+
+    async def _refresh(bot: Any, kingdom_ids: Any = None, locale: Any = "fr") -> int:
+        called.append(1)
+        return 0
+
+    monkeypatch.setattr(realm_content_cog, "refresh_alliance_panels", _refresh)
+    await realm_content_cog.boot_refresh_alliance_panels(SimpleNamespace(guilds=[]))
+    assert not called, "the journeys gate cuts the boot pass"
