@@ -552,6 +552,12 @@ def setup_hook(bot: Any) -> None:
             # and bot.event would override the core's on_ready
             loop.create_task(boot_reconcile(bot))
             loop.create_task(boot_self_heal(bot))
+            # alliances-template-v1 (Drasah 29/11) : le boot applique
+            # le template du JOUR aux panneaux 🏆 existants — un vieux
+            # rendu ne survit jamais à un déploiement.
+            from .realm_content import boot_refresh_alliance_panels
+
+            loop.create_task(boot_refresh_alliance_panels(bot))
     except Exception:  # noqa: S110 — the self-heal never blocks the boot
         pass
 

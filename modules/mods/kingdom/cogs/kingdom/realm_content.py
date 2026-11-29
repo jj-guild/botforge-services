@@ -1199,6 +1199,13 @@ async def _deploy_alliances_sheet(
         return None
 
 
+# alliances-template-v1 (Drasah 29/11) : la VERSION du template fait
+# partie de la signature — un déploiement qui change le RENDU (légende,
+# mention, projection) re-rend les panneaux même si la main n'a pas
+# bougé d'un iota. Bumper à chaque évolution du panneau.
+_ALLIANCE_TEMPLATE_VERSION = "alliances:v2:pigeon-civ-v2:scriptorium-mention-v1:prochain-cycle-v1"
+
+
 def _alliance_signature(kingdom: Any, locale: Any, mercenary: str = "") -> str:
     """The panel's data signature — unchanged data, zero Discord API.
 
@@ -1211,6 +1218,9 @@ def _alliance_signature(kingdom: Any, locale: Any, mercenary: str = "") -> str:
     de la matière (les échéances de ⏳ Durées suivent) ; le bloc
     mercenaire aussi (une attribution ou un épuisement d'usages
     change le panneau affiché).
+    alliances-template-v1 (Drasah 29/11) : la version du TEMPLATE
+    fait partie de la matière — un vieux message ne survit jamais à
+    une évolution du rendu.
     """
     hand = sorted(str(civ) for civ in getattr(kingdom, "civilizations", None) or [])
     ledger = dict(getattr(kingdom, "civilization_acquisitions", None) or {})
@@ -1225,6 +1235,7 @@ def _alliance_signature(kingdom: Any, locale: Any, mercenary: str = "") -> str:
     )
     return "|".join(
         [
+            _ALLIANCE_TEMPLATE_VERSION,
             str(getattr(kingdom, "name", "") or ""),
             str(locale),
             ",".join(hand),
@@ -1339,6 +1350,37 @@ async def refresh_alliance_panels(
                         exc_info=True,
                     )
     return touched
+
+
+async def boot_refresh_alliance_panels(bot: Any) -> None:
+    """alliances-template-v1 (Drasah 29/11) : la passe de BOOT — un
+    déploiement S'APPLIQUE LUI-MÊME.
+
+    La signature vit en mémoire : au boot elle naît VIDE, donc une
+    seule passe re-rend TOUS les panneaux 🏆 au template du JOUR
+    (légende, mention Scriptorium, projection) même si aucune main
+    n'a bougé depuis l'ancien message. La garde de signature rend
+    la passe GRATUITE quand le rendu est déjà courant (elle ne
+    re-rend que les panneaux périmés). Attends le cache des guildes
+    (le gateway peut ne pas être prêt) puis relance une fois si la
+    première passe échoue — best-effort, jamais bloquante.
+    """
+    import asyncio as _asyncio
+
+    for _ in range(18):  # jusqu'à ~90 s : le cache des guildes arrive
+        if getattr(bot, "guilds", None):
+            break
+        await _asyncio.sleep(5)
+    try:
+        touched = await refresh_alliance_panels(bot)
+        logger.info(
+            "kingdom realm content: alliances boot pass — %s panel(s) re-rendered",
+            touched,
+        )
+    except Exception:  # noqa: BLE001 — a boot pass never blocks the boot
+        logger.warning(
+            "kingdom realm content: alliances boot pass failed", exc_info=True
+        )
 
 
 async def deploy_realm_content(

@@ -324,3 +324,41 @@ async def test_the_next_cycle_window_reads_the_engine_projection() -> None:
     assert "slave" in body, "dropping civs are announced"
     assert "+1 map: acropolis" in body, "the near-unlock hint rides the window"
     assert fr["alliances_next_nodata"] not in body
+
+
+def test_the_template_version_rides_the_signature() -> None:
+    """alliances-template-v1 : la VERSION du template fait partie de
+    la matière — un déploiement qui change le rendu re-rend les
+    panneaux même si la main n'a pas bougé."""
+    base = SimpleNamespace(
+        name="Aegis", civilizations=["tupi"], civilization_acquisitions={},
+        voliere_grants={},
+    )
+    sig = realm_content_cog._alliance_signature(base, "fr")
+    assert realm_content_cog._ALLIANCE_TEMPLATE_VERSION in sig, (
+        "the template version is part of the panel's matter"
+    )
+    old = realm_content_cog._ALLIANCE_TEMPLATE_VERSION
+    try:
+        realm_content_cog._ALLIANCE_TEMPLATE_VERSION = "alliances:v3"
+        assert realm_content_cog._alliance_signature(base, "fr") != sig, (
+            "a template bump re-renders even an unchanged hand"
+        )
+    finally:
+        realm_content_cog._ALLIANCE_TEMPLATE_VERSION = old
+
+
+@pytest.mark.asyncio
+async def test_the_boot_pass_applies_the_latest_template(monkeypatch) -> None:
+    """La passe de BOOT re-rend les panneaux périmés : un déploiement
+    s'applique lui-même, l'ancien rendu ne survit jamais."""
+    calls: list[Any] = []
+
+    async def _refresh(bot: Any, kingdom_ids: Any = None, locale: Any = "fr") -> int:
+        calls.append((bot, kingdom_ids))
+        return 3
+
+    monkeypatch.setattr(realm_content_cog, "refresh_alliance_panels", _refresh)
+    bot = SimpleNamespace(guilds=[SimpleNamespace(id="g1")])
+    await realm_content_cog.boot_refresh_alliance_panels(bot)
+    assert calls == [(bot, None)], "the boot pass refreshes every realm panel once"
