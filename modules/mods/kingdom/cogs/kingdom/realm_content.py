@@ -528,8 +528,15 @@ async def _upsert_marked(
             kwargs["content"] = content
         if view is not None:
             kwargs["view"] = view
+        # edit-typefix-v1 (Drasah 29/11, traceback capté 20:03) :
+        # Message.edit() n'A PAS de paramètre ``files`` — l'edit du
+        # panneau 🏆 plantait à 100 % en TypeError dès que la mosaïque
+        # voyageait (le panneau restait figé sur son dernier envoi
+        # réussi). Le chemin EDIT traduit : ``attachments=files`` (les
+        # discord.File REMPLACENT les pièces jointes ; None ne touche
+        # à rien). Le chemin ENVOI garde ``files`` (send() l'accepte).
         if files:
-            kwargs["files"] = files
+            kwargs["attachments"] = files
         try:
             await existing.edit(**kwargs)
             return str(getattr(existing, "id", ""))

@@ -343,56 +343,113 @@ class VoliereService:
             if lord.married_civilization is not None and not lord.left
         }
 
-    async def pick_civilization(self, kingdom_id: str, action: str, *, now: datetime) -> str:
+    async def pick_civilization(
+        self, kingdom_id: str, action: str, *, now: datetime
+    ) -> tuple[str, int]:
         """Draw one NEW civilization for the kingdom (Drasah's ruling).
 
-        The draw covers the WHOLE catalog except the kingdom's hand and
-        the married civilizations (exclusivité D74 conservée).
+        The draw covers the WHOLE catalog except the kingdom's hand,
+        its in-flight Pigeon draws and the married civilizations
+        (exclusivité D74 conservée).
+
+        pigeon-reveal-v1 (Drasah 29/11, design verrouillé) : le reveal
+        et le gain RÉEL n'arrivent qu'au RETOUR du Pigeon — le tirage
+        stocke la civ EN VOL (cachée, ``voliere_pending``), elle ne
+        rejoint NI la main NI le grants avant le retour. Retourne
+        ``(civ, return_epoch)`` : le return_ts alimente la note
+        « revient <t:...> » (la civ n'y figure JAMAIS).
         """
         await self._require_feudal(now)
         kingdom = await self._require_kingdom(kingdom_id)
         self._require_bird(kingdom, action)
         await self._spend(kingdom, action, now)
         hand = {str(civ) for civ in kingdom.civilizations}
+        pending = {str(civ) for civ in getattr(kingdom, "voliere_pending", None) or {}}
         married = await self._married_civs()
         pool = [
             civ.key
             for civ in self._config.civilizations
-            if civ.key not in hand and civ.key not in married
+            if civ.key not in hand and civ.key not in pending and civ.key not in married
         ]
         if not pool:
             raise VolierePoolEmptyError("no civilization is drawable")
         drawn = self._rng.choice(pool)
-        civilizations = list(kingdom.civilizations)
-        civilizations.append(drawn)
-        kingdom.civilizations = civilizations
-        # pigeon-civ-v1 (Drasah 29/11): la civ piochée est une
-        # acquisition TEMPORAIRE — provenance 🕊️ dans le registre,
-        # grant de 5 jours (1 en bêta, temps de jeu) qui la MAINTIENT
-        # en main jusqu'à l'échéance ; le cycle suivant la fait tomber
-        # (une civ sans maintenance = chute, règle du Jour du Seigneur).
-        at = int(now.timestamp())
-        beta = await self._beta_armed(now)
-        keep_days = 1 if beta else max(1, int(getattr(self.settings, "pigeon_civ_keep_days", 5)))
-        grants = dict(getattr(kingdom, "voliere_grants", None) or {})
-        grants[drawn] = at + keep_days * 86400
-        kingdom.voliere_grants = grants
-        kingdom.record_acquisition(drawn, "pigeon", at)
+        # le Pigeon s'envole AVEC la civ : le vol dure le cooldown de
+        # l'oiseau (5 min en bêta armée, sinon les heures de conf) —
+        # le retour du vol EST le moment du reveal.
+        return_at = int((kingdom.voliere_cooldowns or {}).get(bird_of(action), 0) or 0)
+        flights = dict(getattr(kingdom, "voliere_pending", None) or {})
+        flights[drawn] = return_at
+        kingdom.voliere_pending = flights
         await self._save(kingdom)
         # pigeon-civ-proof (Drasah 29/11): the draw's evidence — the
         # hand BEFORE the draw (the civ just drawn excluded), the
         # married exclusions and the pool size ride the log line, so
         # any « I already had it » doubt is settled by the log itself.
+        # Le reveal ne loggue RIEN : la civ reste secrète jusqu'au
+        # retour (la ligne ne nomme pas la civ, seulement le vol).
         logger.info(
-            "kingdom volière: %s drew the civilization %s (hand before: %s; "
-            "married excluded: %s; pool size: %d)",
+            "kingdom volière: %s launches the pigeon with a hidden civilization "
+            "(hand before: %s; married excluded: %s; pool size: %d; return %d)",
             kingdom_id,
-            drawn,
             sorted(hand),
             sorted(married),
             len(pool),
+            return_at,
         )
-        return drawn
+        return drawn, return_at
+
+    async def resolve_pigeon_returns(self, now: Any = None) -> list[str]:
+        """pigeon-reveal-v1 (Drasah 29/11) : le RETOUR du Pigeon.
+
+        Le balayage 5 min fait atterrir chaque vol échou : la civ
+        cachée rejoint la MAIN, son grant 🕊️ démarre AU RETOUR (5 j
+        classique / 1 j bêta, temps de jeu), l'acquisition est
+        enregistrée (provenance pigeon, date du retour) et le vol est
+        consommé. Retourne les ids des royaumes touchés — l'appelant
+        re-rend leurs panneaux 🏆 (le reveal EST un événement de main).
+        """
+        moment = now if now is not None else game_now()
+        now_ts = int(moment.timestamp())
+        touched: list[str] = []
+        for kingdom in await self._kingdoms.kingdoms():
+            if kingdom.is_gaia:
+                continue
+            flights = {
+                str(civ): int(until or 0)
+                for civ, until in (getattr(kingdom, "voliere_pending", None) or {}).items()
+            }
+            due = {civ for civ, at in flights.items() if at <= now_ts}
+            if not due:
+                continue
+            for civ in due:
+                if civ in kingdom.civilizations:
+                    flights.pop(civ, None)
+                    continue  # déjà en main par ailleurs — le vol ne double pas
+                # pigeon-civ-v1 : la civ atterrie est une acquisition
+                # TEMPORAIRE — provenance 🕊️, grant qui la maintient.
+                beta = await self._beta_armed(moment)
+                keep_days = (
+                    1 if beta else max(1, int(getattr(self.settings, "pigeon_civ_keep_days", 5)))
+                )
+                at = now_ts
+                grants = dict(getattr(kingdom, "voliere_grants", None) or {})
+                grants[civ] = at + keep_days * 86400
+                kingdom.voliere_grants = grants
+                kingdom.civilizations = [*kingdom.civilizations, civ]
+                kingdom.record_acquisition(civ, "pigeon", at)
+                flights.pop(civ, None)
+                logger.info(
+                    "kingdom volière: the pigeon of %s returns with %s "
+                    "(grant until %d)",
+                    kingdom.id,
+                    civ,
+                    at + keep_days * 86400,
+                )
+            kingdom.voliere_pending = flights
+            await self._save(kingdom)
+            touched.append(str(kingdom.id))
+        return touched
 
     async def pick_territory(self, kingdom_id: str, *, now: datetime) -> str:
         """Draw one not-yet-in-game map as a NEW territory for the kingdom."""

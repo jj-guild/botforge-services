@@ -15,7 +15,7 @@ Les règles verrouillées (chacune = un test) :
 from __future__ import annotations
 
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -106,21 +106,48 @@ def test_pigeon_is_a_first_class_acquisition_origin() -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_draw_grants_five_days_classic_one_day_beta() -> None:
-    """Le tirage : +5 jours classique (conf), +1 jour en bêta — et la
-    provenance 🕊️ part au MÊME moment que la civ."""
+async def test_the_draw_hides_the_civ_until_the_pigeon_returns() -> None:
+    """pigeon-reveal-v1 (design verrouillé Drasah 29/11) : le tirage
+    N'EST PAS le gain — la civ voyagé CACHÉE : ni la main, ni le
+    grant, ni le registre ne bougent au clic ; seul le vol part."""
+    lords = [SimpleNamespace(id="l1", married_civilization=None, left=False)]
+    kingdom = _kingdom("Aegis", ["francs"])
+    service = _voliere_service([kingdom], lords, beta=True)
+    drawn, return_ts = await service.pick_civilization(
+        "id-Aegis", "pigeon_civ", now=_NOW
+    )
+    assert drawn in ("tupi", "slave"), "the draw avoids the hand"
+    assert drawn in (kingdom.voliere_pending or {}), "the civ rides the flight"
+    assert drawn not in kingdom.civilizations, "the hand does NOT change at the click"
+    assert kingdom.voliere_grants == {}, "no grant before the return"
+    assert kingdom.civilization_acquisitions == {}, "no acquisition before the return"
+    assert int(return_ts) > int(_NOW.timestamp()), "the note carries the return stamp"
+
+
+@pytest.mark.asyncio
+async def test_the_return_reveals_grants_and_records() -> None:
+    """Au RETOUR du Pigeon : reveal — la civ rejoint la main, le grant
+    démarre AU RETOUR (5 j classique / 1 j bêta), l'acquisition 🕊️
+    part de la date du retour, et le royaume touché est retourné."""
     lords = [SimpleNamespace(id="l1", married_civilization=None, left=False)]
     for beta, days in ((False, 5), (True, 1)):
         kingdom = _kingdom("Aegis", ["francs"])
         service = _voliere_service([kingdom], lords, beta=beta)
-        drawn = await service.pick_civilization(
+        drawn, return_ts = await service.pick_civilization(
             "id-Aegis", "pigeon_civ", now=_NOW
         )
-        assert drawn in ("tupi", "slave"), "the draw avoids the hand"
-        at = int(_NOW.timestamp())
-        assert int(kingdom.voliere_grants[drawn]) == at + days * 86400
+        back_at = datetime.fromtimestamp(int(return_ts), tz=UTC)
+        # avant le retour : le balayage ne révèle RIEN
+        early = await service.resolve_pigeon_returns(now=back_at - timedelta(seconds=1))
+        assert early == [], "nothing lands before the pigeon returns"
+        assert drawn not in kingdom.civilizations
+        touched = await service.resolve_pigeon_returns(now=back_at)
+        assert touched == ["id-Aegis"], "the reveal touches the kingdom"
+        assert drawn in kingdom.civilizations, "the reveal joins the hand"
+        assert kingdom.voliere_pending == {}, "the flight is consumed"
+        assert int(kingdom.voliere_grants[drawn]) == int(return_ts) + days * 86400
         assert kingdom.civilization_acquisitions[drawn]["origin"] == "pigeon"
-        assert int(kingdom.civilization_acquisitions[drawn]["at"]) == at
+        assert int(kingdom.civilization_acquisitions[drawn]["at"]) == int(return_ts)
 
 
 def _diplomacy_service() -> diplomacy_engine.DiplomacyService:
@@ -379,3 +406,50 @@ async def test_the_boot_pass_honors_the_journeys_gate(monkeypatch) -> None:
     monkeypatch.setattr(realm_content_cog, "refresh_alliance_panels", _refresh)
     await realm_content_cog.boot_refresh_alliance_panels(SimpleNamespace(guilds=[]))
     assert not called, "the journeys gate cuts the boot pass"
+
+
+@pytest.mark.asyncio
+async def test_the_panel_edit_wears_attachments_not_files() -> None:
+    """edit-typefix-v1 (traceback 20:03) : Message.edit() n'a pas de
+    paramètre ``files`` — l'edit d'une fiche portant la mosaïque doit
+    passer les Files en ``attachments`` (le TypeError figeait le
+    panneau 🏆 depuis son dernier envoi)."""
+    marker = realm_content_cog._marker("alliances")
+    edits: list[dict[str, Any]] = []
+
+    class _Message:
+        id = "m1"
+        content = f"-# vieux rendu {marker}"
+
+        async def edit(self, **kwargs: Any) -> None:  # noqa: A003
+            edits.append(kwargs)
+
+    class _Channel:
+        def history(self, limit: int):
+            async def _gen():
+                yield _Message()
+
+            return _gen()
+
+        async def send(self, **kwargs: Any):
+            raise AssertionError("an existing sheet is EDITED, never resent")
+
+    mosaic = SimpleNamespace(filename="alliances.png")
+    mid = await realm_content_cog._upsert_marked(
+        _Channel(), "alliances", None, view=object(), files=[mosaic]
+    )
+    assert mid == "m1"
+    assert len(edits) == 1
+    assert "files" not in edits[0], "Message.edit() takes no files kwarg"
+    assert edits[0]["attachments"] == [mosaic], "the mosaic rides attachments"
+
+
+def test_the_pending_note_never_names_the_civ() -> None:
+    """La note du tirage ne révèle RIEN — seule l'heure du retour
+    voyage (fr et en), la civ cachée ne figure nulle part."""
+    fr = voliere_engine.voliere_strings("fr")
+    en = voliere_engine.voliere_strings("en")
+    for strings in (fr, en):
+        note = strings["civ_pending"].format(bird="Pigeon", ts=1770000000)
+        assert "1770000000" in note, "the return stamp rides the note"
+        assert "{" not in note

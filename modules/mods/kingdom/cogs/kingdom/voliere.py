@@ -74,6 +74,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         "act_pigeon_question": "🕊️ Anonymous question",
         "act_pigeon_dm": "🕊️ Anonymous MP",
         "civ_drawn": "🎲 The {bird} draws the civilization **{civ}**.",
+        "civ_pending": (
+            "🕊️ **The {bird} takes flight with a hidden civilization** —"
+            " the reveal and the gain arrive at its return <t:{ts}:R>."
+        ),
         "territory_drawn": "🎲 The faucon draws the territory **{map}** — it joins your kingdom.",
         "verify_choose": "🐦‍⬛ Which attack should the Corbeau inspect?",
         "verify_result": (
@@ -189,6 +193,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         "act_pigeon_question": "🕊️ Question anonyme",
         "act_pigeon_dm": "🕊️ MP anonyme",
         "civ_drawn": "🎲 Le {bird} pioche la civilisation **{civ}**.",
+        "civ_pending": (
+            "🕊️ **Le {bird} s'envole avec une civilisation inconnue** —"
+            " le reveal et le gain arrivent à son retour <t:{ts}:R>."
+        ),
         "territory_drawn": "🎲 Le faucon pioche le territoire **{map}** — il rejoint ton royaume.",
         "verify_choose": "🐦‍⬛ Quelle attaque le Corbeau doit-il inspecter ?",
         "verify_result": (
@@ -750,25 +758,24 @@ async def _draw_action(
     voliere = stack.voliere
     if action == "pigeon_civ":
         try:
-            drawn = await voliere.pick_civilization(str(kingdom.id), action, now=_now())
+            _, return_ts = await voliere.pick_civilization(
+                str(kingdom.id), action, now=_now()
+            )
         except Exception as exc:  # noqa: BLE001
             await _failed(interaction, strings, exc, kingdom, bird_of(action))
             return
-        await _record_action(stack, lord, action, civ=str(drawn))
-        # alliances-evenementiel-v1 (Drasah 29/11) : le tirage change la
-        # MAIN — le panneau 🏆 se re-rend (les images SONT la main).
-        try:
-            from .realm_content import refresh_alliance_panels
-
-            await refresh_alliance_panels(interaction.client, [str(kingdom.id)])
-        except Exception:  # noqa: BLE001
-            logger.info("kingdom volière: alliance refresh skipped", exc_info=True)
+        await _record_action(stack, lord, action)  # la civ reste SECRÈTE
+        # pigeon-reveal-v1 (Drasah 29/11, design verrouillé) : le
+        # reveal et le gain réel n'arrivent qu'au RETOUR du Pigeon —
+        # la main ne change PAS au tirage (aucun refresh 🏆 ici : la
+        # civ cachée n'y figure pas), c'est le balayage du retour qui
+        # révèle, ajoute la main et re-rend le panneau.
         await _back_to_sommaire(
             interaction,
             kingdom,
-            note=strings["civ_drawn"].format(
+            note=strings["civ_pending"].format(
                 bird=BIRD_LABEL.get(action, action),
-                civ=str(drawn),
+                ts=int(return_ts),
             ),
             open_bird=bird_of(action),
         )

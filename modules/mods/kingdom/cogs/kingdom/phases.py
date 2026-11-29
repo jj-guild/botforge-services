@@ -967,6 +967,19 @@ async def run_voliere_due_safe(bot: Any) -> None:
                 await refresh_alliance_panels(bot, touched)
     except Exception:
         logger.warning("kingdom: pigeon grant expiry failed — best-effort", exc_info=True)
+    # pigeon-reveal-v1 (Drasah 29/11, design verrouillé) : le RETOUR
+    # du Pigeon — la passe de 5 min fait atterrir les vols échus :
+    # reveal de la civ cachée, ajout à la main, grant 🕊️ démarré au
+    # retour. Le reveal EST un événement de main → les panneaux 🏆 des
+    # royaumes touchés se re-rendent (la mosaïque gagne sa tuile).
+    try:
+        returned = await voliere.resolve_pigeon_returns(now=game_now())
+        if returned:
+            from .realm_content import refresh_alliance_panels
+
+            await refresh_alliance_panels(bot, returned)
+    except Exception:
+        logger.warning("kingdom: pigeon return reveal failed — best-effort", exc_info=True)
     if not executed:
         return
     kingdoms = {str(k.id): k for k in await stack.kingdoms.kingdoms()}
