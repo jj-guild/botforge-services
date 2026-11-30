@@ -1910,30 +1910,12 @@ def _regie_drawer(
     de 40 composants, ce tiroir ne peut plus le dépasser.
     """
     states = states or {}
-    parcours_blocks: list[discord.ui.Item[discord.ui.LayoutView]] = [
-        # label + hint FUSIONNÉS : un seul composant au lieu de deux
-        discord.ui.TextDisplay(
-            f"## {strings['settings_regie_parcours_label']}\n"
-            f"{strings['settings_regie_parcours_hint']}"
-        ),
-    ]
-    parcours_row: Any = discord.ui.ActionRow()
-    for target, key, active in (
-        ("classic", "settings_regie_parcours_classic", not parcours_beta),
-        ("beta", "settings_regie_parcours_beta", parcours_beta),
-    ):
-        parcours_row.add_item(
-            KingdomRegieParcoursButton(
-                target, str(strings[key])[:80], active, season_running
-            ).item
-        )
-    parcours_blocks.append(parcours_row)
-    if season_running:
-        parcours_blocks.append(
-            discord.ui.TextDisplay(str(strings["settings_regie_parcours_locked_hint"]))
-        )
-    # formats-saison-v1 (Drasah 30/11): le LEVIER DE FORMAT — son
-    # propre bloc sous le parcours : « Lancer la saison » l'obéit.
+    # formats-fusion-v1 (Drasah 30/11) : « parcours » et « format »
+    # étaient UNE SEULE décision vue deux fois — le bloc parcours
+    # disparaît, le levier de format ABSORBE la bêta (4 positions :
+    # Classique / Rapide / Blitz / Bêta, un seul ● actif). La bêta
+    # pilote toujours les mêmes seams (registration_required + le
+    # drapeau bêta), c'est le CLIC qui les pose, plus un bloc dédié.
     from .regie import FORMAT_LABEL_KEYS as _FORMAT_LABEL_KEYS
 
     format_blocks: list[discord.ui.Item[discord.ui.LayoutView]] = [
@@ -1943,16 +1925,23 @@ def _regie_drawer(
         ),
     ]
     format_row: Any = discord.ui.ActionRow()
-    for target in ("classic", "rapid", "blitz"):
+    for target in ("classic", "rapid", "blitz", "beta"):
+        active = parcours_beta if target == "beta" else (
+            target == lever_format and not parcours_beta
+        )
         format_row.add_item(
             KingdomRegieFormatButton(
                 target,
                 str(strings[str(_FORMAT_LABEL_KEYS[target])])[:80],
-                target == lever_format,
+                active,
                 season_running,
             ).item
         )
     format_blocks.append(format_row)
+    if season_running:
+        format_blocks.append(
+            discord.ui.TextDisplay(str(strings["settings_regie_parcours_locked_hint"]))
+        )
     switch_blocks: list[discord.ui.Item[discord.ui.LayoutView]] = []
     from .regie import REGIE_SWITCHES, SWITCH_LABEL_KEYS
 
@@ -1979,9 +1968,8 @@ def _regie_drawer(
     container: discord.ui.Container[discord.ui.LayoutView] = discord.ui.Container(
         discord.ui.TextDisplay(f"# {strings['settings_regie_title']}"),
         discord.ui.TextDisplay(str(strings["settings_regie_hint"])),
-        *parcours_blocks,
-        discord.ui.TextDisplay(f"## {strings['settings_regie_switches_label']}"),
         *format_blocks,
+        discord.ui.TextDisplay(f"## {strings['settings_regie_switches_label']}"),
         *switch_blocks,
         accent_colour=_ADMIN_COLOUR,
     )
@@ -2973,22 +2961,25 @@ class KingdomRegieParcoursButton(
 
 class KingdomRegieFormatButton(
     discord.ui.DynamicItem[discord.ui.Button[Any]],
-    template=r"kingdom:console-regie:format:(?P<target>classic|rapid|blitz)$",
+    template=r"kingdom:console-regie:format:(?P<target>classic|rapid|blitz|beta)$",
 ):
-    """The FORMAT lever (formats-saison-v1, Drasah 30/11).
+    """The FORMAT lever — ONE lever, FOUR positions (formats-fusion-v1).
 
-    « Lancer la saison » obeys this lever: Classique / Rapide / Blitz
-    (the beta keeps its own PARCOURS lever — it never lives here). The
-    lever only stores the INTENTION: the launch reads it and applies
-    the format profile onto the shared config; once a season runs, the
-    season doc is the truth. FROZEN while a season lives, exactly like
-    the parcours lever.
+    Drasah 30/11 : « parcours » et « format » étaient UNE SEULE
+    décision vue deux fois — ce levier unique absorbe la bêta. Une
+    seule source visible : Classique / Rapide / Blitz / Bêta, un seul
+    ● actif. Sous le capot, la bêta pilote EXACTEMENT les mêmes seams
+    que l'ancien levier parcours (``registration_required`` + le
+    drapeau bêta), et Classique/Rapide/Blitz posent le format de la
+    saison en plus de ramener le parcours en normal (le drapeau
+    orphelin meurt au même clic, la gate des salons plie avec lui).
+    FROZEN while a season lives.
     """
 
     def __init__(
         self, target: str, label: str, active: bool, season_running: bool = True
     ) -> None:
-        if target not in ("classic", "rapid", "blitz"):
+        if target not in ("classic", "rapid", "blitz", "beta"):
             raise ValueError(target)
         mark = "●" if active else "○"
         super().__init__(
@@ -3018,17 +3009,21 @@ class KingdomRegieFormatButton(
         strings = strings_of(interaction)
         target = match["target"]
         current = "classic"
+        beta = False
         season_running = True
         try:
             gid = str(interaction.guild_id or "")
-            current = await read_season_format(interaction.client, gid)
+            beta = await _parcours_is_beta(interaction.client, gid)
+            if not beta:
+                current = await read_season_format(interaction.client, gid)
             season_running = not await season_runs(interaction.client)
         except Exception:  # noqa: BLE001 — a failed read renders classic
             logger.warning("kingdom: the format lever re-read failed", exc_info=True)
+        active = (target == "beta") if beta else (target == current)
         return cls(
             target,
             str(strings[FORMAT_LABEL_KEYS[target]])[:80],
-            target == current,
+            active,
             season_running,
         )
 
@@ -3046,18 +3041,54 @@ class KingdomRegieFormatButton(
                 interaction, content=str(strings["settings_regie_parcours_locked_hint"])
             )
             return
-        from .regie import set_season_format
-
         gid = str(interaction.guild_id or "")
+        from .regie import set_switch
+
         try:
-            await set_season_format(interaction.client, gid, self.target)
-            logger.info("kingdom: format lever -> %s", self.target)
+            if self.target == "beta":
+                # l'ancien CLIC PARCOURS BÊTA, à l'identique : compte non
+                # requis + drapeau bêta levé (le format stocké garde sa
+                # valeur, la bêta n'en lit jamais).
+                await set_switch(interaction.client, gid, "registration_required", False)
+                changed = await _raise_beta_flag(interaction)
+                logger.info(
+                    "kingdom: format lever -> beta (flag %s)",
+                    "raised" if changed else "already",
+                )
+            else:
+                # l'ancien CLIC PARCOURS CLASSIQUE + le format : le
+                # parcours redevient normal, le drapeau orphelin
+                # s'abaisse, et le levier pose le format de la saison.
+                from .regie import set_season_format
+
+                await set_switch(interaction.client, gid, "registration_required", True)
+                try:
+                    if await _lower_beta_flag(interaction):
+                        logger.info(
+                            "kingdom: format lever -> %s (a lingering beta flag lowered)",
+                            self.target,
+                        )
+                except Exception:  # noqa: BLE001 — the flag is best-effort
+                    logger.warning("kingdom: the format flag sync failed", exc_info=True)
+                await set_season_format(interaction.client, gid, self.target)
+                logger.info("kingdom: format lever -> %s", self.target)
         except Exception:  # noqa: BLE001 — the lever reports, never raises
             logger.warning("kingdom: the format flip failed", exc_info=True)
             await open_unique_ephemeral(
                 interaction, content=str(strings["settings_failed"])
             )
             return
+        # gate-bêta-v1 (Check 141) : le levier ne peut pas changer
+        # l'INTENTION sans pousser la CONSÉQUENCE — la gate des salons
+        # d'admission plie AU MÊME CLIC, bêta comme normal.
+        try:
+            from .conscription_gate import run_conscription_gate_pass
+
+            await run_conscription_gate_pass(
+                interaction.client, str(interaction.guild_id or "")
+            )
+        except Exception:  # noqa: BLE001 — the 5-min heal bends it back
+            logger.warning("kingdom: the lever gate pass failed", exc_info=True)
         await refresh_live_pins_after(interaction)
         view = await _build_drawer("regie", locale_of(interaction), interaction.client, gid)
         await open_unique_ephemeral(interaction, view=view)
@@ -3676,15 +3707,19 @@ async def _open_launch(interaction: discord.Interaction, strings: dict[str, str]
     if busy:
         await interaction.followup.send(busy, ephemeral=True)
         return
-    # formats-saison-v1 (Drasah 30/11): le LANCEMENT obéit au levier de
-    # format de la régie (Classique/Rapide/Blitz — la bêta reste le
-    # parcours). Le récap du format accompagne la note : l'admin voit
-    # ce qui est ON et ce qui est OFF AVANT que la saison ne parte.
+    # formats-fusion-v1 (Drasah 30/11): le LANCEMENT obéit au levier UNIQUE — si le parcours EFFECTIF est
+    # bêta, le doc saison porte « beta » (la bêta garde ses propres
+    # presets : apply_season_format("beta") = reset, aucun overlay).
     from botforge.mods.kingdom.config import SEASON_FORMAT_RECAPS
 
     season_format = await read_season_format(
         interaction.client, str(interaction.guild_id or "")
     )
+    try:
+        if await _parcours_is_beta(interaction.client, str(interaction.guild_id or "")):
+            season_format = "beta"
+    except Exception:  # noqa: BLE001 — an unreadable beta routes the lever
+        logger.warning("kingdom: the launch's beta read failed", exc_info=True)
     try:
         await stack.kingdoms.launch(None, format=season_format)
     except Exception as exc:  # the panel reports, never raises

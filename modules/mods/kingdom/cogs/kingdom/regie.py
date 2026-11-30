@@ -198,6 +198,9 @@ FORMAT_LABEL_KEYS: dict[str, str] = {
     "classic": "settings_regie_format_classic",
     "rapid": "settings_regie_format_rapid",
     "blitz": "settings_regie_format_blitz",
+    # formats-fusion-v1 (Drasah 30/11) : la bêta vit dans le MÊME
+    # levier que les formats — une décision, quatre positions.
+    "beta": "settings_regie_format_beta",
 }
 
 
