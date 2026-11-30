@@ -291,6 +291,9 @@ async def _refresh_game_data(bot: Any, kinds: list[str]) -> list[str]:  # noqa: 
         return []
     client = GameDataClient(uri)
     kind_map = {"civs": "factions", "maps": "maps"}
+    # the display names of the refreshed kinds (the counts ride along - a
+    # partial pass says so, the admin reads the truth owner 2026-11-30)
+    label_of = {"civs": "civs", "maps": "maps"}
     # the maps enrichment rides the Liquipedia pacing (one request per
     # map, ~60s each): a whole-catalog pass outlives the 900s default
     # and the caller's cancel hits the worker mid-flight (owner
@@ -302,7 +305,13 @@ async def _refresh_game_data(bot: Any, kinds: list[str]) -> list[str]:  # noqa: 
             what = kind_map.get(kind, kind)
             result = await client.sync_content("aoe2", what, timeout_s=timeout_map.get(what, 900.0))
             if result.get("ok"):
-                done.append(kind)
+                counts = dict(result.get("counts") or {})
+                label = label_of.get(kind, kind)
+                if what == "maps":
+                    # a partial maps pass (the Liquipedia circuit, a 429)
+                    # says so: the enriched count over the catalog
+                    label += f" ({int(counts.get('maps_enriched', 0))}/{int(counts.get('maps_total', 0))})"
+                done.append(label)
             else:
                 logger.warning(
                     "REPAIR: the %s data refresh failed (%s)", kind, result.get("error", "?")

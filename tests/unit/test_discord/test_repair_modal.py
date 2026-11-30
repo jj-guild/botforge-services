@@ -226,7 +226,10 @@ def test_the_refresh_game_data_runs_the_civs_and_the_maps() -> None:
 
         async def sync_content(self, game: str, what: str, timeout_s: float = 900.0) -> dict[str, Any]:
             calls.append((game, what))
-            return {"ok": True, "counts": {}}
+            # the maps pass carries its counts - the repair's step says
+            # how many of the catalog were enriched (owner 2026-11-30)
+            counts = {"maps_enriched": 6, "maps_total": 12} if what == "maps" else {}
+            return {"ok": True, "counts": counts}
 
     bot = _Bot()
     monkey = pytest.MonkeyPatch()
@@ -241,7 +244,7 @@ def test_the_refresh_game_data_runs_the_civs_and_the_maps() -> None:
         done = asyncio.run(tree._refresh_game_data(bot, ["civs", "maps"]))
     finally:
         monkey.undo()
-    assert done == ["civs", "maps"]
+    assert done == ["civs", "maps (6/12)"], "a partial maps pass says its counts"
     assert ("aoe2", "factions") in calls and ("aoe2", "maps") in calls
 
 
