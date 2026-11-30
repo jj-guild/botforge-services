@@ -253,7 +253,16 @@ async def _resolve_map_seeds(names: list[str]) -> dict[str, Any]:
             try:
                 descriptor = await client.get_map_seed("aoe2", name, force=True)
                 break
-            except Exception:
+            except Exception as exc:
+                code = getattr(exc, "code", None)
+                if code is not None and getattr(code(), "name", "") == "CANCELLED":
+                    # the whole batch is cancelled (the caller left):
+                    # retrying per map is noise - one line, then out
+                    logger.warning(
+                        "CONTENT REFRESH: the map seed batch is cancelled (%r)",
+                        name,
+                    )
+                    return None
                 logger.warning(
                     "CONTENT REFRESH: the map seed fetch failed for %r (attempt %d)",
                     name,

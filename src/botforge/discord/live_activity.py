@@ -175,6 +175,15 @@ async def instant_sweep(bot: discord.Client, guild_id: str) -> int:
         _SEEDED.discard(guild_id)
         await _maybe_seed_players_forum(bot, guild_id, channel_id)
         await _gap_fill_players_forum(bot, guild_id, channel_id)
+        # a rebuilt forum changed the world AGAIN (owner 2026-11-30: a
+        # recreated channel empties the posts registry mid-repair, the
+        # label pack memoized during the rebuild carries DEAD post
+        # links - the re-rendered cards lost their stars): the link
+        # memos die a SECOND time, the reconcile re-reads the fresh
+        # registry and the stars come back
+        _LABELS_MEMO.pop(guild_id, None)
+        _POST_LINKS_MEMO.pop(guild_id, None)
+        _NAME_MAP_MEMO.pop(guild_id, None)
         return await _reconcile_rendered_cards(bot, guild_id, channel_id)
     except Exception:
         logger.debug("the instant forum sweep failed (guild %s)", guild_id, exc_info=True)
@@ -216,6 +225,12 @@ async def repair_players_forum(bot: discord.Client, guild_id: str, full: bool) -
     if full:
         counts["cards"] = int(await instant_sweep(bot, guild_id) or 0)
     else:
+        # the seed re-renders the intros and the missing cards - the
+        # link memos die FIRST or the fresh renders would ride the dead
+        # ones (a recreated forum left the registry empty a moment ago)
+        _LABELS_MEMO.pop(guild_id, None)
+        _POST_LINKS_MEMO.pop(guild_id, None)
+        _NAME_MAP_MEMO.pop(guild_id, None)
         try:
             await _maybe_seed_players_forum(bot, guild_id, channel_id)
         except Exception:

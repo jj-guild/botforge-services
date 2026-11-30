@@ -291,10 +291,16 @@ async def _refresh_game_data(bot: Any, kinds: list[str]) -> list[str]:  # noqa: 
         return []
     client = GameDataClient(uri)
     kind_map = {"civs": "factions", "maps": "maps"}
+    # the maps enrichment rides the Liquipedia pacing (one request per
+    # map, ~60s each): a whole-catalog pass outlives the 900s default
+    # and the caller's cancel hits the worker mid-flight (owner
+    # 2026-11-30: the CANCELLED storm) - the repair waits, 2 hours
+    timeout_map = {"factions": 900.0, "maps": 7200.0}
     done: list[str] = []
     for kind in kinds:
         try:
-            result = await client.sync_content("aoe2", kind_map.get(kind, kind))
+            what = kind_map.get(kind, kind)
+            result = await client.sync_content("aoe2", what, timeout_s=timeout_map.get(what, 900.0))
             if result.get("ok"):
                 done.append(kind)
             else:
