@@ -103,7 +103,7 @@ _CONTENT_STRINGS: dict[str, dict[str, str]] = {
             " sa provenance :\n"
             "🎲 draft de départ · 🗺️ condition de cadastre · 💍 mariage ·"
             " 👑 mariage royal\n"
-            "📜 Chef Mercenaire · 🧭 expédition · 🕊️ pigeon (temporaire)"
+            "📜 Chef Mercenaire · 🕊️ pigeon (temporaire)"
         ),
         "alliances_panel_empty": (
             "Aucune civilisation en main — les alliances arrivent par le jeu"
@@ -215,7 +215,7 @@ _CONTENT_STRINGS: dict[str, dict[str, str]] = {
             " its origin:\n"
             "🎲 starter draft · 🗺️ cadastre condition · 💍 marriage ·"
             " 👑 royal marriage\n"
-            "📜 Chief Mercenary · 🧭 expedition · 🕊️ pigeon (temporary)"
+            "📜 Chief Mercenary · 🕊️ pigeon (temporary)"
         ),
         "alliances_panel_empty": (
             "No civilization in hand — alliances arrive through play"
