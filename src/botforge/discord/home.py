@@ -2086,9 +2086,10 @@ def _seat_text(
     alias_target = str(post_links.get(pid) or "") if pid else ""
     if not alias_target and pid:
         alias_target = _game_account_url("aoe2", pid)
-    # the KNOWN player wears his star before his name (owner
-    # 2026-11-30: the light U+2b50)
-    star = "\u2b50" if alias_target and pid and pid in post_links else ""
+    # the KNOWN player wears the players channel's icon before his name
+    # (owner 2026-11-30: "plutôt qu'une étoile, mets l'icône du channel
+    # des joueurs")
+    star = "\U0001F465" if alias_target and pid and pid in post_links else ""
     alias_link = f"{star}[{alias}]({alias_target})" if alias_target else alias
     # a COMPUTER wears its level (owner 2026-11-25: "IA (Extrême)")
     if bool(player.get("ai")):
@@ -2340,8 +2341,11 @@ def _card_team_blocks(
         # the scoped player's team (the seat grammar rides it,
         # whatever the team count)
         mine = any(str((p or {}).get("profile_id", "")) in me_ids for p in seats)
+        # the team's verdict: computed for EVERY team count - a
+        # single-team card (a broken payload, a solo seat) must not
+        # crash the scoped render on the unbound name (owner 2026-11-30)
+        won = _team_won(seats)
         if len(teams) > 1:
-            won = _team_won(seats)
             medal = ""
             if not scoped and verdict and finished:
                 medal = "\U0001f3c6 " if won else "\U0001f480 "

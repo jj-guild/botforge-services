@@ -1435,10 +1435,11 @@ def test_the_players_forum_repairs_on_the_button_only_never_on_a_timer() -> None
     assert not hasattr(feed, "_SEED_SWEEP_S"), "the sweep window must not come back"
 
 
-def test_the_known_players_pseudo_wears_his_star() -> None:
-    """The KNOWN player's pseudo wears a star before his name (owner
-    2026-11-27) and rides HIS post's profile message; the stranger
-    keeps his template link with no star."""
+def test_the_known_players_pseudo_wears_the_players_channel_icon() -> None:
+    """The KNOWN player's pseudo wears the PLAYERS CHANNEL's icon
+    before his name (owner 2026-11-30: "plutôt qu'une étoile, mets
+    l'icône du channel des joueurs") and rides HIS post's profile
+    message; the stranger keeps his template link with no icon."""
     from botforge.discord.home import _seat_text
 
     card = {"match_id": "507", "status": "finished", "finished_at": 1732300000, "players": []}
@@ -1448,11 +1449,11 @@ def test_the_known_players_pseudo_wears_his_star() -> None:
     mine, _ = _seat_text(
         {"profile_id": "848567", "alias": "Merlin", "civ": ""}, card, ctx, labels, known_ids={"848567"}
     )
-    assert "\u2b50[Merlin]" in mine, "the known player wears his star"
+    assert "\U0001F465[Merlin]" in mine, "the known player wears the channel icon"
     theirs, _ = _seat_text(
         {"profile_id": "17190369", "alias": "Rex", "civ": ""}, card, ctx, labels, known_ids={"848567"}
     )
-    assert "\u2b50" not in theirs, "the stranger wears no star"
+    assert "\U0001F465" not in theirs, "the stranger wears no icon"
 
 
 def test_the_render_hash_moves_when_the_post_links_move() -> None:
@@ -1504,3 +1505,68 @@ def test_a_known_player_shows_his_pseudo_not_his_account_name() -> None:
         known_ids={"848567"},
     )
     assert "Rex" in theirs, "the stranger keeps the payload's own name"
+
+
+def test_the_scoped_post_card_keeps_the_usual_known_links_and_bold_its_player() -> None:
+    """The post's SCOPED card (owner 2026-11-30): every KNOWN user's
+    link renders as usual (his post link under his pseudo), and the
+    scoped player alone carries the bold."""
+    from botforge.discord.home import _match_card_view
+
+    card = {
+        "match_id": "507",
+        "match_ref": "507",
+        "status": "finished",
+        "finished_at": 1732300000,
+        "map_name": "Arabia",
+        "players": [
+            {"profile_id": "848567", "alias": "JeanJack", "civ": "Britons", "slot": 1, "team": 1},
+            {"profile_id": "17190369", "alias": "Rex", "civ": "Franks", "slot": 2, "team": 2},
+        ],
+        "teams": [["848567"], ["17190369"]],
+        "winners": ["848567"],
+        "verdict": True,
+    }
+    labels = {
+        "ai": "IA",
+        "post_links": {
+            "848567": "https://discord.com/channels/42/77/78",
+            "17190369": "https://discord.com/channels/42/77/79",
+        },
+        "player_names": {"848567": "Kingdoms.merlin"},
+        "colours": {},
+        "settings": {},
+        "setting_bools": {},
+        "checkbox_names": {},
+        "ladder": {},
+    }
+    ctx = {
+        "civ_urls": {},
+        "civ_images": {},
+        "ladder": {},
+        "ladder_by_ts": {},
+        "map_images": {},
+        "map_urls": {},
+        "map_display": {},
+    }
+
+    def _texts(children: Any) -> Any:
+        for item in children:
+            content = getattr(item, "content", "")
+            if content:
+                yield content
+            yield from _texts(getattr(item, "children", ()) or ())
+
+    view = _match_card_view(card, ctx, {"848567"}, labels, {"848567", "17190369"})
+    text = "\n".join(_texts(view.children))
+    # the scoped player rides HIS post link under his PSEUDO, bold
+    assert "**\U0001F465[Kingdoms.merlin](https://discord.com/channels/42/77/78)**" in text, (
+        "the scoped player: pseudo + post link + bold"
+    )
+    # the OTHER known user's link renders as usual - his post link, no bold
+    assert "[Rex](https://discord.com/channels/42/77/79)" in text, (
+        "the known users keep their usual links"
+    )
+    assert "**[Rex](https://discord.com/channels/42/77/79)**" not in text, (
+        "only the scoped player carries the bold"
+    )

@@ -1489,6 +1489,11 @@ async def _reconcile_post_cards(
             await thread.get_partial_message(int(mid)).edit(view=view)
             hashes[ref] = mark
             changed += 1
+            # the reconcile edits a whole post's cards back-to-back:
+            # Discord's PATCH bucket throttles the burst (the 18:58
+            # repair ate 14 429s, ~5 s each) - one edit per beat, the
+            # bucket stays calm (owner 2026-11-30)
+            await asyncio.sleep(2.0)
         except Exception:
             logger.debug(
                 "the card re-render failed (post %s, match %s) - best-effort",
@@ -2118,10 +2123,10 @@ async def _player_link_md(bot: discord.Client, guild_id: str, profile_id: str, l
         # never under the account name the match payload carried
         label = (await player_name_map(bot, guild_id)).get(str(profile_id)) or label
     if url:
-        # the KNOWN player wears his star (owner 2026-11-30: the
-        # LIGHT U+2b50 one, exactly the one asked) - his pseudo names his
-        # own post's profile message
-        return f"\u2b50[{label}]({url})"
+        # the KNOWN player wears the PLAYERS CHANNEL's icon (owner
+        # 2026-11-30: "plutôt qu'une étoile, mets l'icône du channel
+        # des joueurs") - his pseudo names his own post's profile message
+        return f"\U0001F465[{label}]({url})"
     return format_profile_link("aoe2", {"profile_id": profile_id, "profile_name": label}, label=label) or label
 
 
