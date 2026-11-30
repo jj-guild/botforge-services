@@ -55,9 +55,12 @@ __all__ = ["start_live_activity_feed"]
 # the seed's BUILD: a seed producing broken cards gets versioned up -
 # every forum re-seeds once with the fixed build (the old cards stay,
 # the guild owns its channel)
-_SEED_VERSION = 14  # 14: the seats' pseudos link to the player's
-# #joueurs post (owner 2026-11-27), the rest falls back to the game's
-# profile_link_template; 13: the rebuild EDITS IN PLACE (owner
+_SEED_VERSION = 15  # 15: the seats' known players wear the PLAYERS
+# CHANNEL's icon U+1F465 (owner 2026-11-30: "plutôt qu'une étoile") -
+# the glyph rides no hash input, the build re-renders once; 14: the
+# seats' pseudos link to the player's #joueurs post (owner 2026-11-27),
+# the rest falls back to the game's profile_link_template; 13: the
+# rebuild EDITS IN PLACE (owner
 # 2026-11-27: a build change re-renders the registered card messages
 # instead of delete+repost - half the calls, no DELETE rate limit);
 # 12: the shed walks the thread; 11: the avatar header; 10: the

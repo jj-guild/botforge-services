@@ -368,6 +368,10 @@ async def run_scope_repair(  # noqa: C901 - one orchestration, no branch soup
 
     # 1. the game data (bot admins only - the civs and maps refresh)
     if chosen.get("data"):
+        tree_repair.step(
+            "the game data refresh runs",
+            display=say("repair_data_running"),
+        )
         done = await _refresh_game_data(bot, chosen["data"])
         if done:
             tree_repair.step(
@@ -426,6 +430,13 @@ async def run_scope_repair(  # noqa: C901 - one orchestration, no branch soup
         if "joueurs" in forum_values or "__matchs__" in forum_values:
             from botforge.discord.live_activity import repair_players_forum
 
+            # the history re-sync is the HEAVY arm (minutes upstream):
+            # the plan says it runs, the deferred view never looks dead
+            # (owner 2026-11-30: "defer sans réponse pour l'instant")
+            tree_repair.step(
+                "the players history re-syncs",
+                display=say("repair_history_running"),
+            )
             heavy = "__matchs__" in forum_values
             counts = await repair_players_forum(bot, guild_id, full=heavy)
             tree_repair.step(
