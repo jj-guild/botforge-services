@@ -398,6 +398,7 @@ def setup_hook(bot: Any) -> None:
     from .realm_content import realm_content_dynamic_items
     from .realms import realm_dynamic_items
     from .settings_panel import (
+        KingdomRegieFormatButton,
         KingdomRegieParcoursButton,
         KingdomRegieRealmButton,
         KingdomRegieResetPlayersButton,
@@ -479,6 +480,10 @@ def setup_hook(bot: Any) -> None:
         KingdomRegieRealmButton,
         KingdomRegieParcoursButton,
         KingdomRegieResetPlayersButton,
+        # formats-saison-v1 (Drasah 30/11) : le levier de format — SANS
+        # cet enregistrement les clics arrivent (ACTION loggé) mais AUCUN
+        # handler ne répond (l'incident live du 30/11 : boutons muets).
+        KingdomRegieFormatButton,
         KingdomRoyaumesPageButton,
         KingdomWindowCloseButton,
         *decisions_dynamic_items(),
