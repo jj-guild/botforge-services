@@ -26,10 +26,12 @@ class _Bot:
         self.guilds: list[Any] = []
 
 
-def test_the_repair_sections_offer_roles_channels_forums_and_data() -> None:
-    """The game repair's plan: the forums carry the scope's forum
-    channels plus the heavy matchs pass (UNselected - owner: "trop
-    lourd"), the data select rides the bot admins only."""
+def test_the_repair_sections_offer_forums_and_data_only() -> None:
+    """The game repair's plan (owner 2026-11-30: the ROLES and the
+    CHANNELS carry NO select - a select caps at 25, they are the
+    repair's base plan): the forums carry the scope's forum channels
+    plus the heavy matchs pass (UNselected - owner: "trop lourd"), the
+    data select rides the bot admins only."""
     bot = _Bot()
 
     async def _tr(key: str, **kwargs: Any) -> str:
@@ -56,8 +58,9 @@ def test_the_repair_sections_offer_roles_channels_forums_and_data() -> None:
         sections = asyncio.run(tree._repair_sections(bot, "games/aoe2", True, _tr))
     finally:
         monkey.undo()
-    assert [o["value"] for o in sections["channels"]] == ["games/aoe2"]
-    assert all(o["selected"] for o in sections["channels"])
+    assert "roles" not in sections and "channels" not in sections, (
+        "the roles and the channels carry NO select (owner 2026-11-30)"
+    )
     forums = {o["value"]: o for o in sections["forums"]}
     assert forums["civs"]["selected"], "the entity forums heal by default"
     assert forums["joueurs"]["selected"], "the players' posts are checked by default"
@@ -69,9 +72,11 @@ def test_the_repair_sections_offer_roles_channels_forums_and_data() -> None:
     assert "data" not in plain, "the provider data rides the BOT ADMINS only"
 
 
-def test_the_repair_sections_offer_the_mods_roles_and_channels() -> None:
-    """The mod repair rides the SAME sections (owner: "le repair d'un
-    mod et d'un jeu doit fonctionner de manière identique")."""
+def test_the_mod_repair_runs_its_base_plan_with_no_picks() -> None:
+    """The mod repair rides the SAME runner (owner: "le repair d'un
+    mod et d'un jeu doit fonctionner de manière identique") - and a
+    mod has NOTHING to pick: the base plan (channels + roles) IS the
+    repair, no select opens."""
     bot = _Bot(mods=("kingdom",))
     bot.registry = type("Registry", (), {"enabled": lambda self: ["kingdom"]})()
 
@@ -100,19 +105,29 @@ def test_the_repair_sections_offer_the_mods_roles_and_channels() -> None:
         sections = asyncio.run(tree._repair_sections(bot, "mods/kingdom", False, _tr))
     finally:
         monkey.undo()
-    assert [o["value"] for o in sections["roles"]] == ["mod:kingdom"], "the mod's roles recreate"
-    assert [o["value"] for o in sections["channels"]] == ["mods/kingdom"]
-    assert "forums" not in sections and "data" not in sections
+    assert sections == {}, "a mod repair has no picks - the base plan runs"
+    monkey2 = pytest.MonkeyPatch()
+    monkey2.setattr(
+        tree,
+        "_scope_specs_of",
+        lambda scope: [type("Spec", (), {"scope": "mods/kingdom"})()],
+    )
+    try:
+        plan = tree._base_plan(bot, "mods/kingdom")
+    finally:
+        monkey2.undo()
+    assert plan["roles"] == ["mod:kingdom"], "the mod's roles recreate"
+    assert plan["channels"] == ["mods/kingdom"]
 
 
 def test_the_repair_modal_wraps_every_select_in_a_label() -> None:
     """A bare select inside a modal is silently rejected by the API -
     every select rides its Label wrapper (the modal constraint)."""
     sections = {
-        "roles": [{"value": "admin", "label": "bot-admins", "selected": True}],
-        "channels": [{"value": "games/aoe2", "label": "AoE2", "selected": True}],
+        "forums": [{"value": "civs", "label": "Civs", "selected": True}],
+        "data": [{"value": "civs", "label": "Civs data", "selected": False}],
     }
-    texts = {"title": "Repair", "label:roles": "Roles", "label:channels": "Channels"}
+    texts = {"title": "Repair", "label:forums": "Forums", "label:data": "Data"}
     modal = tree.RepairModal("games/aoe2", sections, texts)
     labels = [c for c in modal.children if isinstance(c, discord.ui.Label)]
     assert len(labels) == 2, "every select rides its Label wrapper"

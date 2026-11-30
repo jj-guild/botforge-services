@@ -433,49 +433,19 @@ async def run_scope_repair(  # noqa: C901 - one orchestration, no branch soup
     return "\n".join(lines), tree_repair
 
 
-async def _repair_sections(  # noqa: C901 - one options fold
+async def _repair_sections(
     bot: Any, scope: str, bot_admin: bool, tr: Any
 ) -> dict[str, list[dict[str, Any]]]:
     """Build the repair modal's option sets (owner 2026-11-27).
 
-    The MOD and the GAME repairs offer the SAME sections - roles,
-    channels - and the games add their forums and (the bot admins) the
-    provider data: the modal is one, the scope decides the options.
+    The CHANNELS and the ROLES carry NO select (owner 2026-11-30: "pas
+    de select, il faut une contrainte à 25 si on veut des select
+    ici") - they are the repair's BASE PLAN, they always run for the
+    button's scope. Only the games' forums and (the bot admins) the
+    provider data stay picks - they are few, they fit the select.
     """
+    del bot
     sections: dict[str, list[dict[str, Any]]] = {}
-    roles: list[dict[str, Any]] = []
-    for part in _scope_parts(scope):
-        if part in ("bot", "root"):
-            roles.append(
-                {
-                    "value": "admin",
-                    "label": await tr("admin_tree.repair_roles_admin"),
-                    "selected": True,
-                }
-            )
-        elif part == "mods" or part.startswith("mods/"):
-            registry = getattr(bot, "registry", None)
-            names = (
-                [part.split("/", 1)[1]] if "/" in part else list(registry.enabled() or [])
-                if registry is not None
-                else []
-            )
-            for name in names:
-                roles.append(
-                    {
-                        "value": f"mod:{name}",
-                        "label": await tr("admin_tree.repair_roles_mod", mod=name),
-                        "selected": True,
-                    }
-                )
-    if roles:
-        sections["roles"] = roles
-    channels = [
-        {"value": spec.scope, "label": await tr(spec.category_key), "selected": True}
-        for spec in _scope_specs_of(scope)
-    ]
-    if channels:
-        sections["channels"] = channels
     specs = _scope_specs_of(scope)
     if any(spec.scope.startswith("games/") for spec in specs):
         forums: list[dict[str, Any]] = []
@@ -504,6 +474,29 @@ async def _repair_sections(  # noqa: C901 - one options fold
                 {"value": "maps", "label": await tr("admin_tree.repair_data_maps"), "selected": False},
             ]
     return sections
+
+
+def _base_plan(bot: Any, scope: str) -> dict[str, list[str]]:
+    """Return the repair's BASE PLAN: the scope's channels and roles.
+
+    A select cannot carry them (owner 2026-11-30: a select caps at 25
+    values) - the repair button heals its whole perimeter: every named
+    scope's channels provision (their permissions reapplied), every
+    named role set recreates.
+    """
+    roles: list[str] = []
+    for part in _scope_parts(scope):
+        if part in ("bot", "root"):
+            roles.append("admin")
+        elif part == "mods" or part.startswith("mods/"):
+            registry = getattr(bot, "registry", None)
+            if part.startswith("mods/"):
+                names = [part.split("/", 1)[1]]
+            else:
+                names = list(registry.enabled() or []) if registry is not None else []
+            roles.extend(f"mod:{name}" for name in names)
+    channels = [spec.scope for spec in _scope_specs_of(scope)]
+    return {"roles": roles, "channels": channels}
 
 
 class TreeOpenButton(
@@ -581,10 +574,11 @@ class RepairModal(discord.ui.Modal):
 
     No silent healing (owner: "si on a cassé des trucs, on clique sur
     réparer - jamais de autoheal"): the click opens the plan, the admin
-    CHOOSES the perimeter - the roles to recreate, the channels to
-    repair, the forums to refresh, the provider data to update. The
-    MOD and the GAME repairs ride the same modal: the scope decides the
-    options, the plan decides the run.
+    CHOOSES the optional perimeter - the forums to refresh, the
+    provider data to update. The ROLES and the CHANNELS carry no
+    select (owner 2026-11-30: "pas de select, il faut une contrainte à
+    25 si on veut des select ici") - they are the repair's base plan,
+    they always run for the button's scope.
     """
 
     def __init__(
@@ -593,7 +587,7 @@ class RepairModal(discord.ui.Modal):
         super().__init__(title=str(texts.get("title", ""))[:45], timeout=None)
         self.scope = scope
         self.selects: dict[str, discord.ui.Select[discord.ui.LayoutView]] = {}
-        for key in ("roles", "channels", "forums", "data"):
+        for key in ("forums", "data"):
             options = sections.get(key) or []
             if not options:
                 continue
@@ -625,77 +619,82 @@ class RepairModal(discord.ui.Modal):
         """Run the CHOSEN plan; the live view mirrors the steps."""
         if not await _guard(interaction):
             return
-        plan = {key: [str(v) for v in select.values or []] for key, select in self.selects.items()}
-        if not any(plan.values()):
-            await interaction.response.send_message(
-                await _tree_tr(interaction, "admin_tree.repair_nothing"), ephemeral=True
+        plan = _base_plan(interaction.client, self.scope)
+        plan.update(
+            {key: [str(v) for v in select.values or []] for key, select in self.selects.items()}
+        )
+        await _execute_repair(interaction, self.scope, plan)
+
+
+async def _execute_repair(
+    interaction: discord.Interaction, scope: str, plan: dict[str, list[str]]
+) -> None:
+    """Run one repair plan - the modal's and the button's shared arm."""
+    # THINKING (owner 2026-11-26: "ne dit pas que ça travaille"):
+    # the repair takes minutes - the live plan rides the deferred
+    # message's edits
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    guild_id = str(interaction.guild_id) if interaction.guild_id else ""
+    title = await _tree_tr(interaction, "admin_tree.repair_title")
+    running = await _tree_tr(interaction, "admin_tree.repair_running")
+
+    plan_tasks: list[asyncio.Task[None]] = []
+
+    def _plan_mirror(line: str, report: Any) -> None:
+        del line  # the view renders the report's display steps
+        plan_tasks.append(
+            asyncio.ensure_future(_edit_plan(interaction, report, title, running))
+        )
+
+    say = _say_of(interaction.client, await _guild_locale(interaction.client, guild_id))
+    try:
+        answer, report = await run_scope_repair(
+            interaction.client, guild_id, scope, plan, _plan_mirror, say
+        )
+    except _ThrottledError as throttled:
+        answer = (
+            f"\u23f3 Discord bloque la cr\u00e9ation de salons pour ce bot \u2014 "
+            f"r\u00e9essaie <t:{throttled.retry_at}:R> (<t:{throttled.retry_at}:t>).\n"
+            f"_Ce message dispara\u00eetra \u00e0 ce moment-l\u00e0._"
+        )
+        report = None
+    final_steps = list(report.steps) if report is not None else []
+    for task in plan_tasks:
+        task.cancel()
+    await asyncio.gather(*plan_tasks, return_exceptions=True)
+    import time as _time
+
+    delete_after: float | None = None
+    match = re.search(r"<t:(\d+):R>", answer)
+    if match:
+        delete_after = max(1.0, int(match.group(1)) - _time.time() + 2.0)
+    # the provisioning may RECREATE the very channel this
+    # interaction lives in: the followup webhook then targets a
+    # vanished channel (10003) - the provisioning SUCCEEDED, the
+    # verdict just cannot be delivered there
+    try:
+        final_view = discord.ui.LayoutView(timeout=None)
+        final_blocks: list[Any] = [discord.ui.TextDisplay(title)]
+        final_blocks.append(discord.ui.Separator())
+        final_blocks.extend(discord.ui.TextDisplay(f"\u2705 {step}") for step in final_steps)
+        final_blocks.append(discord.ui.Separator())
+        final_blocks.append(discord.ui.TextDisplay(answer))
+        final_view.add_item(
+            discord.ui.Container(*final_blocks, accent_colour=discord.Colour(0x2ECC71))
+        )
+        message: Any = await interaction.edit_original_response(view=final_view, content=None)
+    except discord.HTTPException as exc:
+        if getattr(exc, "code", None) == 10003:
+            logger.warning(
+                "ADMIN TREE: the invoking channel vanished during the "
+                "repair (scope %s) \u2014 the verdict is undeliverable, "
+                "the channels themselves are in place",
+                scope,
             )
             return
-        # THINKING (owner 2026-11-26: "ne dit pas que ça travaille"):
-        # the repair takes minutes - the live plan rides the deferred
-        # message's edits
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        guild_id = str(interaction.guild_id) if interaction.guild_id else ""
-        title = await _tree_tr(interaction, "admin_tree.repair_title")
-        running = await _tree_tr(interaction, "admin_tree.repair_running")
-
-        plan_tasks: list[asyncio.Task[None]] = []
-
-        def _plan_mirror(line: str, report: Any) -> None:
-            del line  # the view renders the report's display steps
-            plan_tasks.append(
-                asyncio.ensure_future(_edit_plan(interaction, report, title, running))
-            )
-
-        say = _say_of(interaction.client, await _guild_locale(interaction.client, guild_id))
-        try:
-            answer, report = await run_scope_repair(
-                interaction.client, guild_id, self.scope, plan, _plan_mirror, say
-            )
-        except _ThrottledError as throttled:
-            answer = (
-                f"\u23f3 Discord bloque la cr\u00e9ation de salons pour ce bot \u2014 "
-                f"r\u00e9essaie <t:{throttled.retry_at}:R> (<t:{throttled.retry_at}:t>).\n"
-                f"_Ce message dispara\u00eetra \u00e0 ce moment-l\u00e0._"
-            )
-            report = None
-        final_steps = list(report.steps) if report is not None else []
-        for task in plan_tasks:
-            task.cancel()
-        await asyncio.gather(*plan_tasks, return_exceptions=True)
-        import time as _time
-
-        delete_after: float | None = None
-        match = re.search(r"<t:(\d+):R>", answer)
-        if match:
-            delete_after = max(1.0, int(match.group(1)) - _time.time() + 2.0)
-        # the provisioning may RECREATE the very channel this
-        # interaction lives in: the followup webhook then targets a
-        # vanished channel (10003) - the provisioning SUCCEEDED, the
-        # verdict just cannot be delivered there
-        try:
-            final_view = discord.ui.LayoutView(timeout=None)
-            final_blocks: list[Any] = [discord.ui.TextDisplay(title)]
-            final_blocks.append(discord.ui.Separator())
-            final_blocks.extend(discord.ui.TextDisplay(f"\u2705 {step}") for step in final_steps)
-            final_blocks.append(discord.ui.Separator())
-            final_blocks.append(discord.ui.TextDisplay(answer))
-            final_view.add_item(
-                discord.ui.Container(*final_blocks, accent_colour=discord.Colour(0x2ECC71))
-            )
-            message: Any = await interaction.edit_original_response(view=final_view, content=None)
-        except discord.HTTPException as exc:
-            if getattr(exc, "code", None) == 10003:
-                logger.warning(
-                    "ADMIN TREE: the invoking channel vanished during the "
-                    "repair (scope %s) \u2014 the verdict is undeliverable, "
-                    "the channels themselves are in place",
-                    self.scope,
-                )
-                return
-            raise
-        if delete_after is not None:
-            await message.delete(delay=delete_after)
+        raise
+    if delete_after is not None:
+        await message.delete(delay=delete_after)
 
 
 class TreeEnsureButton(
@@ -749,10 +748,13 @@ class TreeEnsureButton(
 
         sections = await _repair_sections(bot, self.scope, bot_admin, _tr)
         if not sections:
-            await interaction.response.defer(ephemeral=True)
+            # a MOD repair has nothing to pick (owner 2026-11-30: the
+            # roles and the channels carry no select) - the base plan
+            # IS the repair, it runs now
+            await _execute_repair(interaction, self.scope, _base_plan(bot, self.scope))
             return
         texts = {"title": await _tree_tr(interaction, "admin_tree.repair_modal_title")}
-        for key in ("roles", "channels", "forums", "data"):
+        for key in ("forums", "data"):
             if key in sections:
                 texts[f"label:{key}"] = await _tree_tr(interaction, f"admin_tree.repair_{key}_label")
         await interaction.response.send_modal(RepairModal(self.scope, sections, texts))
