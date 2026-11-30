@@ -597,10 +597,14 @@ class RepairModal(discord.ui.Modal):
             options = sections.get(key) or []
             if not options:
                 continue
+            # required=False or Discord REJECTS the modal (50035: a
+            # required select cannot carry min_values=0) - the plan is
+            # the admin's choice, every select allows the empty pick
             select: discord.ui.Select[discord.ui.LayoutView] = discord.ui.Select(
                 custom_id=f"{_NS}:repair:plan:{key}",
                 min_values=0,
                 max_values=len(options),
+                required=False,
                 options=[
                     discord.SelectOption(
                         label=str(option["label"])[:100],

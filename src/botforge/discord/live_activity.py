@@ -171,6 +171,7 @@ async def instant_sweep(bot: discord.Client, guild_id: str) -> int:
         _CTX_MEMO.clear()
         _LABELS_MEMO.clear()
         _POST_LINKS_MEMO.pop(guild_id, None)
+        _NAME_MAP_MEMO.pop(guild_id, None)
         _SEEDED.discard(guild_id)
         await _maybe_seed_players_forum(bot, guild_id, channel_id)
         await _gap_fill_players_forum(bot, guild_id, channel_id)
@@ -2023,6 +2024,37 @@ async def rename_user_posts(bot: discord.Client, user_id: str, new_name: str) ->
 _POST_LINKS_MEMO: dict[str, tuple[float, dict[str, str]]] = {}
 
 
+# the guild's KNOWN players' bot pseudos (owner 2026-11-30: "tu dois
+# utiliser le pseudo quand tu affiches un joueur connu, pas le nom du
+# compte qu'il a utilisé") - memoized with the post links' window
+_NAME_MAP_MEMO: dict[str, tuple[float, dict[str, str]]] = {}
+
+
+async def player_name_map(bot: discord.Client, guild_id: str) -> dict[str, str]:
+    """Return {profile_id: the player's bot pseudo}.
+
+    A KNOWN player shows under his PSEUDO - never under the account
+    name the match's payload carries (an alias can be anything the
+    player typed in-game, the pseudo is who he IS on the server).
+    """
+    cached = _NAME_MAP_MEMO.get(guild_id)
+    if cached and time.monotonic() - cached[0] < _MEMO_TTL_S:
+        return cached[1]
+    names: dict[str, str] = {}
+    try:
+        users = await _guild_users(bot, guild_id)
+        for _uid, info in users.items():
+            pseudo = str(info.get("name") or "")
+            if not pseudo:
+                continue
+            for pid in (info.get("profiles") or {}):
+                names[str(pid)] = pseudo
+    except Exception:
+        logger.debug("the player name map read failed (guild %s)", guild_id, exc_info=True)
+    _NAME_MAP_MEMO[guild_id] = (time.monotonic(), names)
+    return names
+
+
 async def post_link_map(bot: discord.Client, guild_id: str) -> dict[str, str]:
     """Return {profile_id: the player's post intro jump url}.
 
@@ -2064,11 +2096,17 @@ async def _player_link_md(bot: discord.Client, guild_id: str, profile_id: str, l
 
     if not profile_id:
         return label
-    url = (await post_link_map(bot, guild_id)).get(str(profile_id)) or ""
+    links = await post_link_map(bot, guild_id)
+    url = links.get(str(profile_id)) or ""
     if url:
-        # the KNOWN player wears his star (owner 2026-11-27): his
-        # pseudo names his own post's profile message
-        return f"\U0001F31F[{label}]({url})"
+        # the KNOWN player shows under his PSEUDO (owner 2026-11-30) -
+        # never under the account name the match payload carried
+        label = (await player_name_map(bot, guild_id)).get(str(profile_id)) or label
+    if url:
+        # the KNOWN player wears his star (owner 2026-11-30: the
+        # LIGHT U+2b50 one, exactly the one asked) - his pseudo names his
+        # own post's profile message
+        return f"\u2b50[{label}]({url})"
     return format_profile_link("aoe2", {"profile_id": profile_id, "profile_name": label}, label=label) or label
 
 

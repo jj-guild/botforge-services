@@ -1448,11 +1448,11 @@ def test_the_known_players_pseudo_wears_his_star() -> None:
     mine, _ = _seat_text(
         {"profile_id": "848567", "alias": "Merlin", "civ": ""}, card, ctx, labels, known_ids={"848567"}
     )
-    assert "\U0001F31F[Merlin]" in mine, "the known player wears his star"
+    assert "\u2b50[Merlin]" in mine, "the known player wears his star"
     theirs, _ = _seat_text(
         {"profile_id": "17190369", "alias": "Rex", "civ": ""}, card, ctx, labels, known_ids={"848567"}
     )
-    assert "\U0001F31F" not in theirs, "the stranger wears no star"
+    assert "\u2b50" not in theirs, "the stranger wears no star"
 
 
 def test_the_render_hash_moves_when_the_post_links_move() -> None:
@@ -1469,3 +1469,38 @@ def test_the_render_hash_moves_when_the_post_links_move() -> None:
     untouched = feed._card_render_hash(card, ctx, {})
     assert before != after, "a moved post link moves the hash"
     assert before != untouched, "a gained post link moves the hash"
+
+
+def test_a_known_player_shows_his_pseudo_not_his_account_name() -> None:
+    """A KNOWN player shows under his PSEUDO (owner 2026-11-30: "tu
+    dois utiliser le pseudo quand tu affiches un joueur connu, pas le
+    nom du compte qu'il a utilisé") - the account alias never leads."""
+    from botforge.discord.home import _seat_text
+
+    card = {"match_id": "507", "status": "finished", "finished_at": 1732300000, "players": []}
+    labels = {
+        "ai": "IA",
+        "post_links": {"848567": "https://discord.com/channels/42/77/78"},
+        "player_names": {"848567": "Kingdoms.merlin"},
+    }
+    ctx = {"civ_urls": {}, "civ_images": {}, "ladder": {}, "ladder_by_ts": {}}
+
+    mine, _ = _seat_text(
+        {"profile_id": "848567", "alias": "JeanJack", "civ": ""},
+        card,
+        ctx,
+        labels,
+        known_ids={"848567"},
+    )
+    assert "Kingdoms.merlin" in mine and "JeanJack" not in mine, (
+        "the known player's PSEUDO leads, the account alias never shows"
+    )
+
+    theirs, _ = _seat_text(
+        {"profile_id": "17190369", "alias": "Rex", "civ": ""},
+        card,
+        ctx,
+        labels,
+        known_ids={"848567"},
+    )
+    assert "Rex" in theirs, "the stranger keeps the payload's own name"

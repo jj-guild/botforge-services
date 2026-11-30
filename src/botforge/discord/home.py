@@ -1604,12 +1604,17 @@ class _MatchSettingsButton(discord.ui.Button[Any]):
         CURRENT snapshot and rebuilds the card before rendering - no
         cache on a running match's settings, full freshness.
         """
+        # THINKING (owner 2026-11-30: "les clics sur paramètres ne
+        # répondent plus à temps"): the live re-read can outlive the
+        # 3-second window - the click ACKS first, the popup rides the
+        # deferred followup
+        await interaction.response.defer(ephemeral=True, thinking=True)
         card = self._card
         if card.get("status") in ("lobby", "ongoing"):
             fresh = await _refresh_live_card(interaction, card)
             if fresh is not None:
                 card = fresh
-        await interaction.response.send_message(
+        await interaction.followup.send(
             view=_settings_view(card, self._labels),
             ephemeral=True,
         )
@@ -1652,16 +1657,22 @@ class _SettingsRefreshButton(discord.ui.Button[Any]):
         self._labels = labels
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        # THINKING (owner 2026-11-30): the live re-read can outlive the
+        # 3-second window - the click ACKS first, the popup re-edits via
+        # the deferred followup
+        await interaction.response.defer()
         card = self._card
         if card.get("status") in ("lobby", "ongoing"):
             fresh = await _refresh_live_card(interaction, card)
             if fresh is not None:
                 card = fresh
         try:
-            await interaction.response.edit_message(view=_settings_view(card, self._labels))
+            message_id = getattr(interaction.message, "id", None)
+            if message_id is None:
+                return
+            await interaction.followup.edit_message(message_id, view=_settings_view(card, self._labels))
         except Exception:
             logger.debug("the settings refresh edit failed", exc_info=True)
-            await interaction.response.defer()
 
 
 def _settings_view(card: dict[str, Any], labels: dict[str, Any]) -> discord.ui.LayoutView:
@@ -2065,11 +2076,19 @@ def _seat_text(
     # (owner 2026-11-22)
     raw_links: Any = labels.get("post_links") if isinstance(labels, dict) else {}
     post_links: dict[str, str] = dict(raw_links) if isinstance(raw_links, dict) else {}
+    raw_names: Any = labels.get("player_names") if isinstance(labels, dict) else {}
+    player_names: dict[str, str] = dict(raw_names) if isinstance(raw_names, dict) else {}
+    # a KNOWN player shows under his PSEUDO (owner 2026-11-30: "tu dois
+    # utiliser le pseudo quand tu affiches un joueur connu, pas le nom
+    # du compte qu'il a utilisé") - the account alias never leads
+    if pid and pid in player_names:
+        alias = player_names[pid]
     alias_target = str(post_links.get(pid) or "") if pid else ""
     if not alias_target and pid:
         alias_target = _game_account_url("aoe2", pid)
-    # the KNOWN player wears his star before his name (owner 2026-11-27)
-    star = "\U0001F31F" if alias_target and pid and pid in post_links else ""
+    # the KNOWN player wears his star before his name (owner
+    # 2026-11-30: the light U+2b50)
+    star = "\u2b50" if alias_target and pid and pid in post_links else ""
     alias_link = f"{star}[{alias}]({alias_target})" if alias_target else alias
     # a COMPUTER wears its level (owner 2026-11-25: "IA (Extrême)")
     if bool(player.get("ai")):
@@ -2439,6 +2458,9 @@ def _match_card_parts(
     # 2026-11-25) - the finished cards keep their settings button alone
     if status in ("lobby", "ongoing"):
         buttons.append(_CardRefreshButton(card, labels))
+    # aoe2lobby is OFF in the delivery (owner 2026-11-30: "on a
+    # désactivé aoe2lobby - désactive/grise les boutons"): the join and
+    # spectate buttons render GRAYED, the urls behind them lead nowhere
     if status == "lobby" and card.get("lobby_url"):
         buttons.append(
             discord.ui.Button(
@@ -2446,6 +2468,7 @@ def _match_card_parts(
                 emoji="\U0001f3ae",
                 style=discord.ButtonStyle.link,
                 url=str(card["lobby_url"]),
+                disabled=True,
             )
         )
     if status == "ongoing" and card.get("spectate_url"):
@@ -2455,6 +2478,7 @@ def _match_card_parts(
                 emoji="\U0001f441\ufe0f",
                 style=discord.ButtonStyle.link,
                 url=str(card["spectate_url"]),
+                disabled=True,
             )
         )
     # the full settings live behind their own button (owner 2026-11-23:
@@ -2812,8 +2836,13 @@ async def _match_panel_labels_guild(guild_id: str, bot: Any) -> dict[str, Any]:
         post_links = await live_activity.post_link_map(bot, guild_id)
     except Exception:
         post_links = {}
+    try:
+        player_names = await live_activity.player_name_map(bot, guild_id)
+    except Exception:
+        player_names = {}
     return {
             "post_links": post_links,
+            "player_names": player_names,
             "team": await _r("profile.matches_team"),
             "with": await _r("profile.matches_with"),
             "join": await _r("profile.matches_join"),

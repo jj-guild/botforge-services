@@ -236,3 +236,16 @@ def _fake_mirror(tag: str) -> Any:
         return 1 if tag else 0
 
     return _mirror
+
+
+def test_the_repair_selects_are_not_required() -> None:
+    """Discord REJECTS a required select carrying min_values=0 (50035:
+    "Components marked as required cannot have a min_values of 0") -
+    the plan is the admin's choice, every select is optional."""
+    sections = {"channels": [{"value": "games/aoe2", "label": "AoE2", "selected": True}]}
+    texts = {"title": "Repair", "label:channels": "Channels"}
+    modal = tree.RepairModal("games/aoe2", sections, texts)
+    for child in modal.children:
+        if isinstance(child, discord.ui.Label) and isinstance(child.component, discord.ui.Select):
+            assert child.component.required is False, "the plan's selects are optional"
+            assert child.component.min_values == 0
