@@ -142,6 +142,13 @@ class TavernService:
             raise NoSeasonError("no season is running")
         if season.finished:
             raise TavernSeasonClosedError("the season is over — the Taverne is closed")
+        # formats-saison-v1 (Drasah 30/11): OFF in Rapide/Blitz — the
+        # comptoir closes with the format (the Chief Mercenaire rides
+        # its own enabled flag, closed by the same overlay).
+        if not bool(getattr(self._config, "tavern", None) and self._config.tavern.enabled):
+            raise TavernSeasonClosedError(
+                "the Taverne is closed by the season's format"
+            )
         lord = await self.lord(player_id)
         drink = self.drink(drink_key)
         timestamp = now or game_now()

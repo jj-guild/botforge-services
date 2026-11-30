@@ -683,12 +683,24 @@ async def _start_season(interaction: discord.Interaction, strings: dict[str, str
     # ouvrir le sas pour que les royaumes s'y inscrivent, ou injecter.
     from .regie import SAS_FLOORS
 
+    # formats-saison-v1 (Drasah 30/11): le plancher du sas lit le
+    # FORMAT de la saison lancée (le doc saison est la vérité — le
+    # levier ne compte plus une fois la saison partie). Un doc legacy
+    # sans format est « classic », le comportement d'avant ce patch.
+    season_format = "classic"
+    try:
+        live = await stack.kingdoms.current_season()
+        if live is not None:
+            season_format = str(getattr(live, "format", "classic") or "classic")
+    except Exception:  # noqa: BLE001 — an unreadable season routes classic
+        logger.warning("kingdom: the departure's format read failed", exc_info=True)
+    floor = int(SAS_FLOORS.get(season_format, SAS_FLOORS["classic"]))
     pending, admitted = await _sas_roster_counts(stack)
-    if pending + admitted < int(SAS_FLOORS["classic"]):
+    if pending + admitted < floor:
         await open_unique_ephemeral(
             interaction,
             content=str(strings["settings_start_floor_classic"]).format(
-                count=pending + admitted, floor=SAS_FLOORS["classic"]
+                count=pending + admitted, floor=floor
             ),
         )
         return
@@ -1875,6 +1887,7 @@ def _regie_drawer(
     season_live: bool = True,
     parcours_beta: bool = False,
     season_running: bool = True,
+    lever_format: str = "classic",
 ) -> discord.ui.LayoutView:
     """Les interrupteurs de la saison — UN tiroir (légéral, jamais 40).
 
@@ -1919,6 +1932,27 @@ def _regie_drawer(
         parcours_blocks.append(
             discord.ui.TextDisplay(str(strings["settings_regie_parcours_locked_hint"]))
         )
+    # formats-saison-v1 (Drasah 30/11): le LEVIER DE FORMAT — son
+    # propre bloc sous le parcours : « Lancer la saison » l'obéit.
+    from .regie import FORMAT_LABEL_KEYS as _FORMAT_LABEL_KEYS
+
+    format_blocks: list[discord.ui.Item[discord.ui.LayoutView]] = [
+        discord.ui.TextDisplay(
+            f"## {strings['settings_regie_format_label']}\n"
+            f"{strings['settings_regie_format_hint']}"
+        ),
+    ]
+    format_row: Any = discord.ui.ActionRow()
+    for target in ("classic", "rapid", "blitz"):
+        format_row.add_item(
+            KingdomRegieFormatButton(
+                target,
+                str(strings[str(_FORMAT_LABEL_KEYS[target])])[:80],
+                target == lever_format,
+                season_running,
+            ).item
+        )
+    format_blocks.append(format_row)
     switch_blocks: list[discord.ui.Item[discord.ui.LayoutView]] = []
     from .regie import REGIE_SWITCHES, SWITCH_LABEL_KEYS
 
@@ -1947,6 +1981,7 @@ def _regie_drawer(
         discord.ui.TextDisplay(str(strings["settings_regie_hint"])),
         *parcours_blocks,
         discord.ui.TextDisplay(f"## {strings['settings_regie_switches_label']}"),
+        *format_blocks,
         *switch_blocks,
         accent_colour=_ADMIN_COLOUR,
     )
@@ -2493,10 +2528,21 @@ async def _build_drawer(
             )
         except Exception:  # noqa: BLE001 — a read, never a crash
             season_rolling = False
+        # formats-saison-v1 (Drasah 30/11): le levier de format se
+        # positionne — la lecture vit ICI (le tiroir reste synchrone).
+        lever_format = "classic"
+        if bot is not None and guild_id:
+            from .regie import read_season_format
+
+            try:
+                lever_format = await read_season_format(bot, guild_id)
+            except Exception:  # noqa: BLE001 — an unreadable lever renders classic
+                logger.warning("kingdom: the format lever read failed", exc_info=True)
         view = _regie_drawer(
             strings, states, season_live=season_live,
             parcours_beta=parcours_beta,
             season_running=season_rolling,
+            lever_format=lever_format,
         )
     elif drawer == "royaumes":
         # tiroir-royaumes-v1 : UNE lecture de coquilles, deux filtres
@@ -2920,6 +2966,98 @@ class KingdomRegieParcoursButton(
             )
         except Exception:  # noqa: BLE001 — the 5-min heal bends it back
             logger.warning("kingdom: the lever gate pass failed", exc_info=True)
+        await refresh_live_pins_after(interaction)
+        view = await _build_drawer("regie", locale_of(interaction), interaction.client, gid)
+        await open_unique_ephemeral(interaction, view=view)
+
+
+class KingdomRegieFormatButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]],
+    template=r"kingdom:console-regie:format:(?P<target>classic|rapid|blitz)$",
+):
+    """The FORMAT lever (formats-saison-v1, Drasah 30/11).
+
+    « Lancer la saison » obeys this lever: Classique / Rapide / Blitz
+    (the beta keeps its own PARCOURS lever — it never lives here). The
+    lever only stores the INTENTION: the launch reads it and applies
+    the format profile onto the shared config; once a season runs, the
+    season doc is the truth. FROZEN while a season lives, exactly like
+    the parcours lever.
+    """
+
+    def __init__(
+        self, target: str, label: str, active: bool, season_running: bool = True
+    ) -> None:
+        if target not in ("classic", "rapid", "blitz"):
+            raise ValueError(target)
+        mark = "●" if active else "○"
+        super().__init__(
+            discord.ui.Button(
+                label=f"{str(label)[:72]} {mark}"[:80],
+                custom_id=f"kingdom:console-regie:format:{target}",
+                style=(
+                    discord.ButtonStyle.success
+                    if active
+                    else discord.ButtonStyle.secondary
+                ),
+            )
+        )
+        self.target = target
+        self.season_running = bool(season_running)
+
+    @classmethod
+    async def from_custom_id(
+        cls,
+        interaction: discord.Interaction,
+        item: discord.ui.Item[Any],
+        match: re.Match[str],
+        /,
+    ) -> KingdomRegieFormatButton:
+        from .regie import FORMAT_LABEL_KEYS, read_season_format
+
+        strings = strings_of(interaction)
+        target = match["target"]
+        current = "classic"
+        season_running = True
+        try:
+            gid = str(interaction.guild_id or "")
+            current = await read_season_format(interaction.client, gid)
+            season_running = not await season_runs(interaction.client)
+        except Exception:  # noqa: BLE001 — a failed read renders classic
+            logger.warning("kingdom: the format lever re-read failed", exc_info=True)
+        return cls(
+            target,
+            str(strings[FORMAT_LABEL_KEYS[target]])[:80],
+            target == current,
+            season_running,
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        """Refuse while a season lives, else point the lever, re-render."""
+        strings = strings_of(interaction)
+        if not await _panel_guard(interaction):
+            return
+        try:
+            await interaction.response.defer(ephemeral=True)
+        except Exception:  # noqa: BLE001 — an already-acked click
+            logger.debug("kingdom: the format defer skipped", exc_info=True)
+        if self.season_running:
+            await open_unique_ephemeral(
+                interaction, content=str(strings["settings_regie_parcours_locked_hint"])
+            )
+            return
+        from .regie import set_season_format
+
+        gid = str(interaction.guild_id or "")
+        try:
+            await set_season_format(interaction.client, gid, self.target)
+            logger.info("kingdom: format lever -> %s", self.target)
+        except Exception:  # noqa: BLE001 — the lever reports, never raises
+            logger.warning("kingdom: the format flip failed", exc_info=True)
+            await open_unique_ephemeral(
+                interaction, content=str(strings["settings_failed"])
+            )
+            return
         await refresh_live_pins_after(interaction)
         view = await _build_drawer("regie", locale_of(interaction), interaction.client, gid)
         await open_unique_ephemeral(interaction, view=view)
@@ -3524,7 +3662,7 @@ async def _open_launch(interaction: discord.Interaction, strings: dict[str, str]
     préparer sa saison ». Fermé : le geste refuse poliment, la régie
     🎚️ l'ouvre (la réouverture n'est jamais automatique).
     """
-    from .regie import regie_open
+    from .regie import read_season_format, regie_open
 
     if not await regie_open(
         interaction.client, str(interaction.guild_id or ""), "season_entry_open"
@@ -3538,8 +3676,17 @@ async def _open_launch(interaction: discord.Interaction, strings: dict[str, str]
     if busy:
         await interaction.followup.send(busy, ephemeral=True)
         return
+    # formats-saison-v1 (Drasah 30/11): le LANCEMENT obéit au levier de
+    # format de la régie (Classique/Rapide/Blitz — la bêta reste le
+    # parcours). Le récap du format accompagne la note : l'admin voit
+    # ce qui est ON et ce qui est OFF AVANT que la saison ne parte.
+    from botforge.mods.kingdom.config import SEASON_FORMAT_RECAPS
+
+    season_format = await read_season_format(
+        interaction.client, str(interaction.guild_id or "")
+    )
     try:
-        await stack.kingdoms.launch(None)
+        await stack.kingdoms.launch(None, format=season_format)
     except Exception as exc:  # the panel reports, never raises
         logger.warning("kingdom: launch failed", exc_info=True)
         await interaction.followup.send(
@@ -3552,7 +3699,11 @@ async def _open_launch(interaction: discord.Interaction, strings: dict[str, str]
     except Exception:  # noqa: BLE001 — the flag is best-effort, the launch stands
         logger.warning("kingdom: the launch flag lowering failed", exc_info=True)
     await _finish_launch(interaction, sas_answer="open")
-    await interaction.followup.send(str(strings["settings_launch_done"]), ephemeral=True)
+    note = str(strings["settings_launch_done"])
+    recap = SEASON_FORMAT_RECAPS.get(season_format)
+    if recap:
+        note = f"{note}\n{recap}"
+    await interaction.followup.send(note, ephemeral=True)
 
 
 async def _finish_launch(interaction: discord.Interaction, sas_answer: str) -> None:

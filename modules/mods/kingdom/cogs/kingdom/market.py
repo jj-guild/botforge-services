@@ -193,6 +193,13 @@ async def market_fiche(stack: Any, kingdom: Any, item: str, strings: dict[str, A
 
 async def _purchase(stack: Any, kingdom_id: str, item: str) -> None:
     """Run ONE engine purchase — the single dispatch, no ad hoc buys."""
+    # formats-saison-v1 (Drasah 30/11): OFF in Rapide/Blitz — the
+    # boutique closes; the distributed card kit replaces it (the cards
+    # themselves stay playable and visible in the Chambre des Comptes).
+    kingdoms = getattr(stack, "kingdoms", None)
+    config = getattr(kingdoms, "season_config", None)
+    if config is not None and not bool(getattr(config, "market_enabled", True)):
+        raise EconomyError("the market is closed by the season's format")
     if item in _COMBAT_TECHNOLOGIES:
         await stack.economy.buy_combat_technology(kingdom_id, item)
     elif item == "patrouille":

@@ -914,6 +914,11 @@ class DiplomacyService:
         coroutine object). No civ carried one until now, so nothing
         regressed; the bug is fixed with the threshold rewrite.
         """
+        # formats-saison-v1 (Drasah 30/11): « neutralisé à la source » —
+        # a format without map conditions never even EVALUATES them:
+        # the civs come from the starter draft only (Rapide/Blitz).
+        if not bool(getattr(self._config, "map_conditions_enabled", True)):
+            return False
         if await self._map_condition_met(civ, kingdom, owned):
             return True
         if civ.min_map_count is not None and len(owned) >= civ.min_map_count:
@@ -1010,6 +1015,10 @@ class DiplomacyService:
         timestamp = now or game_now()
         season = await self._require_season()
         del season
+        # formats-saison-v1 (Drasah 30/11): OFF in Rapide/Blitz — the
+        # marriage ACT itself closes (not only the parish bonuses).
+        if not bool(getattr(self._config, "marriage_enabled", True)):
+            raise MarriageError("the marriage is closed by the season's format")
         self._check_civilization(civilization)
         lord = next(
             (item for item in await self._kingdoms.lords() if item.id == player_id),

@@ -211,6 +211,14 @@ class VoliereSettings(BaseModel):
 
     model_config = ConfigDict(strict=True)
 
+    # formats-saison-v1 (Drasah 30/11): the format masks — a disabled
+    # volière refuses EVERY bird action; an empty ``available_actions``
+    # keeps the full catalog (the classic behaviour), a non-empty one
+    # whitelists the actions the format allows (Drasah's Rapide:
+    # corbeau_track + faucon_release ONLY, the pigeon unavailable).
+    enabled: bool = True
+    available_actions: tuple[str, ...] = ()
+
     corbeau_civ_cooldown_hours: int = Field(default=72, ge=0)
     corbeau_verify_cooldown_hours: int = Field(default=24, ge=0)
     corbeau_track_cooldown_hours: int = Field(default=48, ge=0)
@@ -369,6 +377,10 @@ class ParishSettings(BaseModel):
 
     model_config = ConfigDict(strict=True)
 
+    # formats-saison-v1 (Drasah 30/11): OFF in Rapide/Blitz — the
+    # ladder, its bonuses and its upgrades all close.
+    enabled: bool = True
+
     tiers: tuple[ParishTier, ...] = (
         ParishTier(key="chapelle", display_name="Chapelle", cost=0, marriage_lock_hours=24, offering=0),
         ParishTier(key="eglise", display_name="Église", cost=2, marriage_lock_hours=12, offering=1),
@@ -410,6 +422,23 @@ class TavernDrink(BaseModel):
     lock_minutes: int = Field(default=60, ge=0)
 
 
+class CardKitEntry(BaseModel):
+    """One distributed card of the format kit (formats-saison-v1).
+
+    Drasah's frozen ruling: the Blitz sabotage is REUSABLE (×2, the
+    volière-less format's own tool), everything else is CONSUMABLE.
+    """
+
+    model_config = ConfigDict(strict=True)
+
+    key: str
+    """The card's machine key (sabotage, contre_espionnage, embuscade,
+    patrouille)."""
+    label: str
+    count: int = Field(default=1, ge=1)
+    reusable: bool = False
+
+
 class TavernSettings(BaseModel):
     """The Taverne knobs (taverne-v1, Drasah 24/10/2026).
 
@@ -419,6 +448,10 @@ class TavernSettings(BaseModel):
     """
 
     model_config = ConfigDict(strict=True)
+
+    # formats-saison-v1 (Drasah 30/11): OFF in Rapide/Blitz — the
+    # comptoir and the Chef Mercenaire's stand close with it.
+    enabled: bool = True
 
     purse_start: int = Field(default=10, ge=0)
     """The opening purse of every lord (écus)."""
@@ -495,6 +528,42 @@ class KingdomSeasonConfig(BaseModel):
     gaia_territories: int = Field(default=8, ge=0)
     starting_civilizations: int = Field(default=0, ge=0)
     garrison_enabled: bool = False
+    # ------------------------------------------------------------------
+    # formats-saison-v1 (Drasah 30/11) : les FORMATS DE SAISON — Rapide
+    # (1 semaine) et Blitz (1 week-end) sont des PROFILS DE DONNÉES, la
+    # Classique et la Bêta ne sont JAMAIS affectées (leurs défauts
+    # reproduisent exactement le comportement d'avant ce champ). #369 :
+    # un format = un overlay de données, jamais une branche de code.
+    # ------------------------------------------------------------------
+    format: str = "classic"
+    """The season's format profile — classic (défaut), beta, rapid, blitz.
+    Legacy documents without the field default to classic."""
+    marriage_enabled: bool = True
+    """OFF in Rapide/Blitz: the marriage act itself closes."""
+    market_enabled: bool = True
+    """OFF in Rapide/Blitz: the boutique closes (the distributed card
+    kit replaces it — the cards stay playable and visible)."""
+    map_bonuses_enabled: bool = True
+    """OFF in Rapide/Blitz: a map carries NO bonus (name + tags only)."""
+    map_conditions_enabled: bool = True
+    """OFF in Rapide/Blitz: NO map unlocks or requires anything — the
+    cadastre conditions never even evaluate (Drasah: neutralisé à la
+    source)."""
+    lords_day_enabled: bool = True
+    """OFF in Rapide/Blitz: no Jour du Seigneur — no new maps enter."""
+    ages_enabled: bool = True
+    """OFF in Rapide/Blitz: no age system (no Âge Féodal gate)."""
+    attacks_per_lord: int | None = Field(default=None, ge=0)
+    """The per-lord attack quota for the whole season (None = no quota,
+    the classic behaviour; Rapide/Blitz: 2)."""
+    defenses_per_lord: int | None = Field(default=None, ge=0)
+    """The per-lord defense quota for the whole season (None = none)."""
+    weapons_pool_per_lord: int = Field(default=0, ge=0)
+    """formats-saison-v1: the « jeu d'armes » — one per lord, POOLED at
+    the kingdom (not nominative). 0 = off (the classic Arène path)."""
+    card_kit: tuple["CardKitEntry", ...] = ()
+    """The distributed card kit (Rapide/Blitz): visible in the Chambre
+    des Comptes, usable from the kingdom, no boutique needed."""
     maps: tuple[MapEntry, ...] = ()
     ages: tuple[Epoch, ...] = ()
     civilizations: tuple[CivilizationCondition, ...] = ()
@@ -697,3 +766,157 @@ def load_season_config(config_dir: Path) -> KingdomSeasonConfig:
         raise ValueError(f"{season_file}: season config must be a mapping")
     merged = _merge(default_season_config().model_dump(), _tuples(data))
     return KingdomSeasonConfig.model_validate(merged)
+
+
+# ---------------------------------------------------------------------------
+# formats-saison-v1 (Drasah 30/11) : les PROFILS DE FORMAT — des DONNÉES.
+# La Classique et la Bêta ne sont JAMAIS affectées : « classic » et « beta »
+# n'ont AUCUN overlay (la bêta garde ses propres presets compressés), et le
+# lancement restaure d'abord les valeurs normales. #369 : la saison 2
+# ajoute un format en ajoutant une entrée ICI, jamais une branche de code.
+# ---------------------------------------------------------------------------
+SEASON_FORMATS: tuple[str, ...] = ("classic", "rapid", "blitz")
+"""The launch lever's formats (the beta rides the parcours lever, not this
+one)."""
+
+_CARD_RAPID: tuple[CardKitEntry, ...] = (
+    CardKitEntry(key="contre_espionnage", label="🔎 Contre-espionnage", count=3),
+    CardKitEntry(key="embuscade", label="🗡️ Embuscade", count=2),
+    CardKitEntry(key="patrouille", label="🛡️ Patrouille", count=2),
+)
+# Drasah's ruling: a patrouille is a tranquillity slot the kingdom
+# defines on a time window; Rapide carries two of them.
+_CARD_BLITZ: tuple[CardKitEntry, ...] = (
+    CardKitEntry(key="sabotage", label="💣 Sabotage", count=2, reusable=True),
+    CardKitEntry(key="contre_espionnage", label="🔎 Contre-espionnage", count=3),
+    CardKitEntry(key="embuscade", label="🗡️ Embuscade", count=1),
+)
+
+SEASON_FORMAT_OVERLAYS: dict[str, dict[str, Any]] = {
+    # « classic » et « beta » : aucun overlay — la bêta plie la config par
+    # ses propres presets, la classique reste la référence intouchable.
+    "rapid": {
+        "top": {
+            "weeks": 1,
+            "gaia_territories": 0,
+            "starting_civilizations": 2,
+            "marriage_enabled": False,
+            "market_enabled": False,
+            "map_bonuses_enabled": False,
+            "map_conditions_enabled": False,
+            "lords_day_enabled": False,
+            "ages_enabled": False,
+            "garrison_enabled": False,
+            "attacks_per_lord": 2,
+            "defenses_per_lord": 2,
+            "weapons_pool_per_lord": 1,
+            "card_kit": _CARD_RAPID,
+        },
+        "voliere": {"enabled": True, "available_actions": ("corbeau_track", "faucon_release")},
+        "events": {"ffa_enabled": False, "lords_day_new_maps": 0},
+        "parish": {"enabled": False},
+        "tavern": {"enabled": False},
+        "mercenary": {"enabled": False},
+    },
+    "blitz": {
+        "top": {
+            "weeks": 1,
+            "gaia_territories": 0,
+            "starting_civilizations": 2,
+            "marriage_enabled": False,
+            "market_enabled": False,
+            "map_bonuses_enabled": False,
+            "map_conditions_enabled": False,
+            "lords_day_enabled": False,
+            "ages_enabled": False,
+            "garrison_enabled": False,
+            "attacks_per_lord": 2,
+            "defenses_per_lord": 2,
+            "weapons_pool_per_lord": 1,
+            "card_kit": _CARD_BLITZ,
+        },
+        "voliere": {"enabled": False, "available_actions": ()},
+        "events": {"ffa_enabled": False, "lords_day_new_maps": 0},
+        "parish": {"enabled": False},
+        "tavern": {"enabled": False},
+        "mercenary": {"enabled": False},
+    },
+}
+
+# The format's own display recap — announcement-ready (#396): one line
+# per system, FR, rendered from the overlay DATA (never hand-written).
+SEASON_FORMAT_RECAPS: dict[str, str] = {
+    "rapid": (
+        "⚡ Format Rapide (1 semaine) — civs par la draft d'ouverture uniquement · "
+        "volière : Corbeau ciblage + Lâcher de faucon (timers classiques) · "
+        "2 attaques / 2 défenses par seigneur pour la saison · "
+        "cartes du royaume : contre-espionnage ×3, embuscade ×2, patrouille ×2 · "
+        "jeu d'armes en commun (1/seigneur) · sans Gaïa · "
+        "hors-jeu : Taverne, Chef Mercenaire, Paroisse, mariage, FFA Exploration, "
+        "Jour du Seigneur, bonus de cartes, âges, garrison, économie d'écus"
+    ),
+    "blitz": (
+        "⚡ Format Blitz (un week-end) — civs par la draft d'ouverture uniquement · "
+        "aucune volière · 2 attaques / 2 défenses par seigneur pour la saison · "
+        "cartes du royaume : sabotage ×2 réutilisable, contre-espionnage ×3, "
+        "embuscade ×1 · jeu d'armes en commun (1/seigneur) · sans Gaïa · "
+        "hors-jeu : Taverne, Chef Mercenaire, Paroisse, mariage, FFA Exploration, "
+        "Jour du Seigneur, bonus de cartes, âges, garrison, économie d'écus"
+    ),
+}
+
+
+def _reset_format_fields(config: "KingdomSeasonConfig") -> None:
+    """Restore EVERY format-owned field to its pristine default.
+
+    The launch must never leak a previous format's values into the next
+    season (the beta's own lesson, saison-mode-lock-v1): the toggle
+    fields the overlays own are reset HERE, explicitly, whatever the
+    config object currently holds.
+    """
+    config.format = "classic"
+    config.marriage_enabled = True
+    config.market_enabled = True
+    config.map_bonuses_enabled = True
+    config.map_conditions_enabled = True
+    config.lords_day_enabled = True
+    config.ages_enabled = True
+    config.attacks_per_lord = None
+    config.defenses_per_lord = None
+    config.weapons_pool_per_lord = 0
+    config.card_kit = ()
+    config.garrison_enabled = False
+    config.voliere.enabled = True
+    config.voliere.available_actions = ()
+    config.parish.enabled = True
+    config.tavern.enabled = True
+    config.mercenary.enabled = True
+    config.events.ffa_enabled = True
+
+
+def apply_season_format(config: "KingdomSeasonConfig", season_format: str) -> None:
+    """Apply a format profile onto the shared config, IN PLACE.
+
+    formats-saison-v1 (Drasah 30/11): every service holds the SAME
+    config object, so the values apply instantly. The classic and beta
+    formats only RESET (the beta keeps its own preset seams) — the
+    reference behaviour is never bent. An unknown format raises: a
+    typo must never silently run a classic.
+    """
+    if season_format not in SEASON_FORMATS and season_format != "beta":
+        raise ValueError(f"format de saison inconnu : {season_format!r}")
+    from botforge.mods.kingdom.beta_weekend import restore_normal_config
+
+    restore_normal_config(config)
+    _reset_format_fields(config)
+    overlay = SEASON_FORMAT_OVERLAYS.get(season_format)
+    if not overlay:
+        return
+    for key, value in overlay["top"].items():
+        setattr(config, key, value)
+    config.voliere = VoliereSettings(**{**config.voliere.model_dump(), **overlay["voliere"]})
+    config.events = EventSettings(**{**config.events.model_dump(), **overlay["events"]})
+    config.parish = ParishSettings(**{**config.parish.model_dump(), **overlay["parish"]})
+    config.tavern = TavernSettings(**{**config.tavern.model_dump(), **overlay["tavern"]})
+    config.mercenary = MercenarySettings(**{**config.mercenary.model_dump(), **overlay["mercenary"]})
+    config.format = season_format

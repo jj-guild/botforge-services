@@ -689,6 +689,10 @@ class SeasonState(BaseModel):
     default to ``started`` so nothing changes for running seasons.
     """
     out_maps: list[str] = Field(default_factory=list)
+    format: str = "classic"
+    """formats-saison-v1 (Drasah 30/11): the season's format profile —
+    classic / beta / rapid / blitz. Legacy documents without the field
+    default to classic, so every running season keeps its behaviour."""
     finished: bool = False
     frozen: bool = False
     """The game-clock PAUSE (Drasah's time machine, 2026-10-11): when

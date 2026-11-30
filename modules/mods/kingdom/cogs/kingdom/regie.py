@@ -76,6 +76,11 @@ _REGIE_DEFAULTS: dict[str, bool] = {
 SAS_FLOORS: dict[str, int] = {
     "classic": 2,
     "beta": 1,
+    # formats-saison-v1 (Drasah 30/11): un Rapide/Blitz refuse aussi
+    # sous 2 royaumes — la géopolitique est le cœur de tous les
+    # formats, seul le test (bêta) part à 1.
+    "rapid": 2,
+    "blitz": 2,
 }
 # the FLOOR counts what the sas HOLDS when the admin reaches for the
 # departure: the ADMITTED realms (engaged) + the WAITING requests.
@@ -180,3 +185,53 @@ __all__ = [
     "set_switch",
     "toggle_switch",
 ]
+
+
+# ---------------------------------------------------------------------------
+# formats-saison-v1 (Drasah 30/11) : le LEVIER DE FORMAT — Classique /
+# Rapide / Blitz (la Bêta reste le levier parcours, elle ne vit pas ici).
+# Une valeur, pas un switch : le format est lu au LANCEMENT (le doc saison
+# l'emporte ensuite — un levier basculé en cours de saison ne plie rien).
+# ---------------------------------------------------------------------------
+SEASON_FORMAT_KEY = "season_format"
+FORMAT_LABEL_KEYS: dict[str, str] = {
+    "classic": "settings_regie_format_classic",
+    "rapid": "settings_regie_format_rapid",
+    "blitz": "settings_regie_format_blitz",
+}
+
+
+async def read_season_format(bot: Any, guild_id: str) -> str:
+    """The lever's live format — classic when unset (the safe default)."""
+    from botforge.mods.kingdom.config import SEASON_FORMATS
+
+    cache = _cache(bot)
+    if cache is None:
+        return "classic"
+    try:
+        stored = await cache.get(f"{REGIE_KEY}:{guild_id}") or {}
+    except Exception:  # noqa: BLE001 — unreadable data is the same as unset
+        logger.warning("kingdom: the régie format read failed", exc_info=True)
+        return "classic"
+    value = str(stored.get(SEASON_FORMAT_KEY, "classic") or "classic")
+    return value if value in SEASON_FORMATS else "classic"
+
+
+async def set_season_format(bot: Any, guild_id: str, season_format: str) -> bool:
+    """Point the lever at a format (best-effort: the drawer re-reads)."""
+    from botforge.mods.kingdom.config import SEASON_FORMATS
+
+    if season_format not in SEASON_FORMATS:
+        raise ValueError(season_format)
+    cache = _cache(bot)
+    if cache is None:
+        return False
+    stored_key = f"{REGIE_KEY}:{guild_id}"
+    try:
+        stored = (await cache.get(stored_key)) or {}
+    except Exception:  # noqa: BLE001
+        stored = {}
+    stored[SEASON_FORMAT_KEY] = str(season_format)
+    await cache.set(stored_key, stored)
+    logger.info("kingdom: régie season_format -> %s (guild %s)", season_format, guild_id)
+    return True

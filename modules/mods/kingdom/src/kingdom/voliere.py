@@ -205,7 +205,27 @@ class VoliereService:
         await self._save(kingdom)
 
     def _require_bird(self, kingdom: KingdomModel, action: str) -> None:
-        """Refuse the action when its bird is not in the volière (v2 slots)."""
+        """Refuse the action when its bird is not in the volière (v2 slots).
+
+        formats-saison-v1 (Drasah 30/11): the format masks live HERE —
+        a disabled volière refuses EVERY bird, and a non-empty
+        ``available_actions`` whitelist refuses the birds the format
+        keeps closed (Drasah's Rapide: corbeau_track + faucon_release
+        only; the Blitz volière is off entirely). The classic format
+        never masks anything (empty whitelist = the full catalog).
+        """
+        settings = getattr(self, "settings", None)
+        if settings is not None and not bool(getattr(settings, "enabled", True)):
+            if not bypass_guard(f"voliere disabled by the season format"):
+                raise VoliereLockedError(
+                    "the volière is closed by the season's format"
+                )
+        available = tuple(getattr(settings, "available_actions", ()) or ()) if settings else ()
+        if available and action not in available:
+            if not bypass_guard(f"voliere action {action} masked by the format"):
+                raise VoliereLockedError(
+                    f"the {action} is not part of the season's format"
+                )
         bird = bird_of(action)
         if bird not in (kingdom.voliere_slots or []) and not bypass_guard(
             f"voliere slot {bird} of {kingdom.name}"
@@ -227,6 +247,12 @@ class VoliereService:
         # but still ahead of T0 keeps the normal gate: the compressed life
         # applies at T0, exactly like the preset (beta-weekend-v2).
         if await self._beta_armed(now):
+            return
+        # formats-saison-v1 (Drasah 30/11): « pas d'histoire d'âge » —
+        # a format without the age system opens the volière from the
+        # season's very first hour (Drasah's Rapide: all three birds
+        # available from the start, timers classic).
+        if not bool(getattr(self._config, "ages_enabled", True)):
             return
         age_keys = [age.key for age in self._config.ages]
         if FEUDAL_AGE_KEY not in age_keys:
@@ -252,6 +278,11 @@ class VoliereService:
         Féodal = 1 slot, Château = 2, Impérial = 3 (v2): each age switch
         opens ONE new slot — never more birds than the ladder allows.
         """
+        # formats-saison-v1 (Drasah 30/11): a format without the age
+        # system opens EVERY slot from the start (the three birds
+        # available dès le début — the classic ladder never runs).
+        if not bool(getattr(self._config, "ages_enabled", True)):
+            return 3
         start = self._age_index(FEUDAL_AGE_KEY)
         if start < 0:
             return 0

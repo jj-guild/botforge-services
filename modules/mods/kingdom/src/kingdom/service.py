@@ -171,12 +171,25 @@ class KingdomService:
         self._store = store
         self._config = config
 
-    async def launch(self, imposed_names: list[str] | None = None) -> SeasonState:
+    @property
+    def season_config(self) -> KingdomSeasonConfig:
+        """The shared season config (formats-saison-v1: the cogs' read seam)."""
+        return self._config
+
+    async def launch(
+        self, imposed_names: list[str] | None = None, *, format: str = "classic"
+    ) -> SeasonState:
         """Launch a new season: wholesale reset, then the fresh state (D38).
 
         ``imposed_names`` switches to the imposed-kingdoms mode (D21):
         the admin-defined kingdoms exist up front and players may not
         found their own. Gaïa is always seeded (D32).
+
+        formats-saison-v1 (Drasah 30/11): ``format`` applies the
+        season's FORMAT PROFILE onto the shared config (classic and
+        beta only reset — the reference behaviour never bends, the
+        beta keeps its own preset seams). The keyword keeps every
+        existing caller byte-identical.
         """
         names = [name.strip() for name in imposed_names or [] if name.strip()]
         for name in names:
@@ -185,6 +198,18 @@ class KingdomService:
             raise KingdomLimitError("more imposed kingdoms than the configured maximum")
         await self._archive_current_data()
         await self._store.wipe_season_data()
+        # saison-mode-lock-v1 (Drasah 05/11, live report « attaque
+        # synfoni en retard »): a launch OVERWRITES the other format's
+        # choice. The fresh season doc carries no beta fields and the
+        # shared config is restored to the pristine normal values — a
+        # beta that ran before must never leak its compressed delays
+        # into the next normal season (they are read at declare time).
+        # formats-saison-v1 (Drasah 30/11): apply_season_format carries
+        # the restore AND the format overlay in ONE seam (classic/beta
+        # = reset), BEFORE the season doc reads the config (weeks...).
+        from botforge.mods.kingdom.config import apply_season_format
+
+        apply_season_format(self._config, str(format))
         now = game_now()
         season = SeasonState(
             _id=_season_id(now),
@@ -194,17 +219,9 @@ class KingdomService:
             current_age_key=self._config.ages[0].key if self._config.ages else "dark_age",
             imposed_kingdoms=bool(names),
             phase="setup",
+            format=str(format),
         )
         await self._store.upsert_season(season.to_mongo())
-        # saison-mode-lock-v1 (Drasah 05/11, live report « attaque
-        # synfoni en retard »): a launch OVERWRITES the other format's
-        # choice. The fresh season doc carries no beta fields and the
-        # shared config is restored to the pristine normal values — a
-        # beta that ran before must never leak its compressed delays
-        # into the next normal season (they are read at declare time).
-        from botforge.mods.kingdom.beta_weekend import restore_normal_config
-
-        restore_normal_config(self._config)
         kingdoms = [self._new_kingdom(GAIA_KINGDOM_KEY, KingdomType.GAIA, season.id, name_approved=True)]
         for index, name in enumerate(names):
             kingdoms.append(self._new_kingdom(f"k-{index + 1}", KingdomType.PLAYER, season.id, name=name))
@@ -779,6 +796,10 @@ class KingdomService:
         kingdom = await self._require_kingdom(kingdom_id)
         if kingdom.is_gaia:
             raise ParishError("Gaïa owns no Paroisse")
+        # formats-saison-v1 (Drasah 30/11): OFF in Rapide/Blitz — the
+        # ladder itself closes, no palier upgrade rides.
+        if not bool(getattr(self._config.parish, "enabled", True)):
+            raise ParishError("the Paroisse is closed by the season's format")
         tier = int(getattr(kingdom, "parish_tier", 1))
         tiers = self._config.parish.tiers
         if tier >= len(tiers):
