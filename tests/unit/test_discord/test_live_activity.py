@@ -928,7 +928,9 @@ def test_the_post_intro_signature_tracks_the_name_the_accounts_and_the_avatar() 
         "Merlin", {"profiles": {"848567": "Merlin"}}, "https://a/1.png"
     )
     assert json.loads(base) == {
-        "v": 5,
+        # v6 (owner 2026-12-01): the last match rides the profile name,
+        # a sub-line beneath each elo type - the seed rebuilds v5
+        "v": 6,
         "name": "Merlin",
         "avatar": "https://a/1.png",
         "profiles": {"848567": "Merlin"},

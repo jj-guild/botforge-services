@@ -1173,7 +1173,9 @@ async def _player_names(bot: discord.Client, guild_id: str) -> dict[str, str]:
 
 # the intro card's BUILD: the mention/catalog-link/admin-menu cut
 # re-edits every existing post once (owner 2026-11-26 review)
-_INTRO_TEMPLATE_V = 5  # 5: the accounts keep their OWN profile name and
+_INTRO_TEMPLATE_V = 6  # 6: the last match rides the profile name, a sub-line
+# beneath each elo type (the max falls back to the current); 5: the
+# accounts keep their OWN profile name and
 # the template link (owner 2026-12-01 - the pseudo and the post link
 # belong to the SEATS, not to the player's own accounts page); 4: the
 # accounts link to the player's post, else the game's
