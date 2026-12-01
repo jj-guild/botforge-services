@@ -111,7 +111,8 @@ class TestRealBotJourneys:
             if (c.get("type") if isinstance(c, dict) else c.type.value) == TYPE_TEXT_DISPLAY
         ]
         joined = "\n".join(texts)
-        assert "BotForge — Deployment" in joined
+        assert "— Deployment" in joined
+        assert "BotForge" not in joined, "the project name never reaches users"
         assert "Uptime" in joined
         assert "panel:status" in joined, "the panel carries its view id footer"
 

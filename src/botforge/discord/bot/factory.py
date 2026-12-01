@@ -397,6 +397,16 @@ class BotforgeBot(discord.Client):
                 guild = discord.Object(id=int(self.config.sync_guild_id))
                 await self.tree.sync(guild=guild)
                 logger.info("Slash commands synced to guild %s", self.config.sync_guild_id)
+                # the guild sync NEVER touches the application's GLOBAL
+                # list (owner 2026-12-01: "/live et /statut toujours
+                # disponibles") - a command that once synced globally keeps
+                # listing in every guild, dead but clickable. The guild
+                # carries the truth: wipe the global list at every boot
+                if self.application_id:
+                    await self.http.bulk_upsert_global_commands(self.application_id, payload=[])
+                    logger.info(
+                        "Global application commands cleared (the guild list is the truth)"
+                    )
             else:
                 await self.tree.sync()
                 logger.info("Slash commands synced globally")

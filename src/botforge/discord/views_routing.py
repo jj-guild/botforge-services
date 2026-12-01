@@ -664,8 +664,14 @@ def build_declared_menu(bot: Any, view_id: str) -> Any:
         catalog = _catalog(bot)
         locale = await _locale_of(bot, guild_id)
         prefix = "ui.views." + view_id.replace(":", ".")
-        title = _tr(catalog, f"{prefix}.title", locale, view_id)
-        description = _tr(catalog, f"{prefix}.description", locale)
+        # the bot's OWN display name titles the menus (owner 2026-12-01:
+        # "n'affiche jamais BotForge aux utilisateurs") - the locale's
+        # ``{bot}`` placeholder carries it, /home reads "🏰 <the bot>"
+        from botforge.discord.bot_name import bot_display_name
+
+        name = bot_display_name(bot)
+        title = _tr(catalog, f"{prefix}.title", locale, view_id).replace("{bot}", name)
+        description = _tr(catalog, f"{prefix}.description", locale).replace("{bot}", name)
         view = discord.ui.LayoutView(timeout=None)
         # the mod menus' STANDARD content (#378/#379): every mod's home
         # and admin render their declaration's presentation — a mod gets

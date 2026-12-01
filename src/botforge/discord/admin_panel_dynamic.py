@@ -386,7 +386,9 @@ async def build_pin_channel_menu(
     status = f"<#{channel_id}>" if channel_id else _t(catalog, locale, "not_provisioned")
 
     blocks: list[Any] = [
-        discord.ui.TextDisplay(f"# {icon} BotForge \u2014 {label}"),
+        # the bot never shows the project name (owner 2026-12-01) - the
+        # channel's own label heads the menu
+        discord.ui.TextDisplay(f"# {icon} {label}"),
         discord.ui.Separator(),
         discord.ui.TextDisplay(f"{_t(catalog, locale, 'channel')}: {status}"),
     ]

@@ -4,14 +4,14 @@ en:
     accounts_removed: '✅ Accounts removed: {listed} — your profile is up to date.'
     pseudo_updated: '✅ Nickname updated: {name}'
   common:
-    greeting: Welcome to BotForge!
+    greeting: Welcome!
     error: Something went wrong. Please try again.
     cancel: Cancel
     confirm: Confirm
   announce:
     commands_label: 'Commands (sync: {scope})'
     sync_none_label: none (DM)
-    title: BotForge — Deployment
+    title: '{bot} — Deployment'
     services_label: Services
     infra_label: Infra
     bot_label: Bot
@@ -323,7 +323,7 @@ en:
   guards:
     denied: You are not allowed to do that — this action is reserved for bot admins.
   admin:
-    title: BotForge — Admin
+    title: '{bot} — Admin'
     channel_bot_logs: Bot logs
     channel_bot_admins: Bot admins
     visibility_admin_label: Admin-only
@@ -350,7 +350,7 @@ en:
     no_service: Admin settings are unavailable (no LogService wired).
     panel_failed: Bot logs management failed — `{detail}`
   admin_dm:
-    title: BotForge — Bot admin
+    title: '{bot} — Bot admin'
     wiring_unavailable: Wiring unavailable.
     pending_title: 📩 Pending access requests
     language_title: 🌐 DM language
@@ -567,7 +567,7 @@ en:
         games_aoe2: ⚔️ games/aoe2
         mods: 🧩 mods
     homes:
-      root_home_title: 🏰 BotForge
+      root_home_title: '🏰 {bot}'
       root_home_description: Welcome — every button opens a view of your own. Discussions live in 💬 discussions.
       games_home_title: 🎮 Games
       games_home_description: 'The server''s games: data forums, discussions and management.'
@@ -613,7 +613,7 @@ en:
       btn_language: Language
     views:
       menu.home:
-        title: 🏰 BotForge
+        title: '🏰 {bot}'
         description: 'The starting point: your profile, the games, the mods and the admin.'
       menu.admin:
         title: 🛠️ Admin

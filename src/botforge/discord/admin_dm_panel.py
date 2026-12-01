@@ -23,6 +23,7 @@ from typing import Any, ClassVar
 
 import discord
 
+from botforge.discord.bot_name import bot_display_name
 from botforge.discord.ui.view_footer import add_view_footer
 
 logger = logging.getLogger("botforge.admin_dm")
@@ -157,7 +158,17 @@ async def build_admin_dm_panel(
 
     view.add_item(
         discord.ui.Container(
-            discord.ui.TextDisplay("# \U0001f6e1️ " + _dm_tr(interaction, dm_locale, "title")),
+            discord.ui.TextDisplay(
+                "# \U0001f6e1️ "
+                + _dm_tr(
+                    interaction, dm_locale, "title",
+                    bot=bot_display_name(
+                        interaction
+                        if isinstance(interaction, discord.Client)
+                        else getattr(interaction, "client", None)
+                    ),
+                )
+            ),
             discord.ui.TextDisplay("\n".join(status_parts)),
             accent_colour=discord.Colour(0x5865F2),
         )

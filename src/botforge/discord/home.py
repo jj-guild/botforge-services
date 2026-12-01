@@ -126,11 +126,14 @@ async def _view_status(interaction: discord.Interaction) -> None:
         return
     status = bot.status_service
     latency_raw: float | None = bot.latency if bot.latency == bot.latency and bot.latency != float("inf") else None
+    from botforge.discord.bot_name import bot_display_name
+
     layout = build_announcement_layout(
         status,
         AnnounceConfig(config_dir=Path(bot.config.config_dir)),
         env=bot.config.deploy_env,
         latency_ms=round(latency_raw * 1000) if latency_raw is not None else None,
+        bot_name=bot_display_name(bot),
     )
     await interaction.followup.send(view=layout, ephemeral=True)
 
