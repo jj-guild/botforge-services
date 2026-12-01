@@ -715,10 +715,15 @@ def test_the_forum_seed_posts_each_players_group_in_his_post() -> None:  # noqa:
         return _Forum()
 
     async def _fake_ensure(bot, guild_id, forum, users):
-        return {
+        # Alice's post already KNOWS her matches (the live events posted
+        # them); Bob's is fresh (owner 2026-12-01: a post never imports
+        # HISTORY - a backfill copies ONLY the already-known matches)
+        base = {
             uid: {"thread_id": f"t-{uid}", "name": u.get("name", uid), "refs": [], "messages": {}}
             for uid, u in users.items()
         }
+        base["u1"]["refs"] = ["m1", "m2"]
+        return base
 
     async def _fake_profiles(bot, guild_id):
         return ["7", "9", "8"]
@@ -788,8 +793,9 @@ def test_the_forum_seed_posts_each_players_group_in_his_post() -> None:  # noqa:
         for key, value in original.items():
             setattr(feed, key, value)
     threads = list(sent.values())
-    assert sorted(threads[0]) == ["m1", "m2"], "Alice's post carries BOTH her accounts' matches"
-    assert threads[1] == ["m1"], "Bob's post carries the shared match (duplicates assumed)"
+    assert threads[0] == ["m1"], (
+        "Bob's post carries ONLY the shared match he played - never a history import"
+    )
 
 
 def test_one_card_per_message_and_a_refusal_never_stops_the_run() -> None:
@@ -1570,3 +1576,19 @@ def test_the_scoped_post_card_keeps_the_usual_known_links_and_bold_its_player() 
     assert "**[Rex](https://discord.com/channels/42/77/79)**" not in text, (
         "only the scoped player carries the bold"
     )
+
+
+def test_a_post_never_imports_history_only_the_known_matches() -> None:
+    """A post shows NO history (owner 2026-12-01: "n'affiche pas
+    d'historique, seulement les nouveaux matchs des joueurs présents,
+    et les matchs déjà connus via d'autres joueurs connus déjà
+    présents") - a backfill copies ONLY the refs the registry already
+    knows; a stored match no post ever saw never enters the forum."""
+    posts = {
+        "u1": {"refs": ["507"], "messages": {}},
+        "u2": {"refs": [], "messages": {}},
+    }
+    # u2's own refs stay excluded, the KNOWN ceiling reads the others
+    assert feed._known_refs_of(posts, exclude="u2") == {"507"}
+    assert feed._known_refs_of(posts, exclude="u1") == set()
+    assert feed._known_refs_of(posts) == {"507"}

@@ -753,7 +753,18 @@ async def _maybe_seed_players_forum(  # noqa: C901 - one orchestration, no branc
             if not group:
                 continue
             refs = _post_refs(entry)
-            pending_cards = [c for c in group if str(c.get("match_id") or "") not in refs]
+            # NO HISTORY (owner 2026-12-01: "n'affiche pas d'historique,
+            # seulement les nouveaux matchs des joueurs présents, et les
+            # matchs déjà connus via d'autres joueurs connus déjà
+            # présents"): the seed copies ONLY the matches already posted
+            # somewhere - the live events own the rest
+            already_known = _known_refs_of(posts, exclude=uid)
+            pending_cards = [
+                c
+                for c in group
+                if str(c.get("match_id") or "") not in refs
+                and str(c.get("match_id") or "") in already_known
+            ]
             if not pending_cards:
                 continue
             thread = _thread_of(forum, entry)
@@ -993,6 +1004,21 @@ async def _save_post(guild_id: str, profile_id: str, entry: dict[str, Any] | Non
         )
     except Exception:
         logger.debug("the posts registry write failed (guild %s, post %s)", guild_id, profile_id, exc_info=True)
+
+
+def _known_refs_of(posts: dict[str, dict[str, Any]], exclude: str = "") -> set[str]:
+    """Return the match refs already POSTED somewhere (owner 2026-12-01).
+
+    A post never imports HISTORY: a match card enters the forum through
+    a live event, then rides the OTHER known players' posts - the refs
+    the registry already knows are the ceiling of every backfill.
+    """
+    out: set[str] = set()
+    for uid, entry in posts.items():
+        if uid == exclude:
+            continue
+        out |= _post_refs(entry)
+    return out
 
 
 def _post_refs(entry: dict[str, Any]) -> set[str]:
@@ -1977,9 +2003,15 @@ async def _gap_fill_players_forum(  # noqa: C901 - one orchestration, no branch 
     labels = await _label_pack(bot, guild_id)
     for uid, entry in posts.items():
         refs = _post_refs(entry)
+        # NO HISTORY (owner 2026-12-01): the gap-fill copies ONLY the
+        # matches already posted somewhere - a stored match no post
+        # ever saw never enters the forum through a backfill
+        already_known = _known_refs_of(posts, exclude=uid)
         group = [
-            c for c in _cards_of_user(cards, set((users.get(uid) or {}).get("profiles") or {}))
+            c
+            for c in _cards_of_user(cards, set((users.get(uid) or {}).get("profiles") or {}))
             if str(c.get("match_id") or "") not in refs
+            and str(c.get("match_id") or "") in already_known
         ]
         if not group:
             continue
