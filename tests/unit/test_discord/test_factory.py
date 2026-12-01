@@ -357,3 +357,40 @@ async def test_on_interaction_seeds_the_detected_user_locale(config_dir: str) ->
     member = MockMember(name="alice", guild=guild)
     await bot.on_interaction(MockInteraction(user=member, guild=guild, locale="fr"))
     assert (str(member.id), "fr") in fake.ensured_user_locales
+
+async def test_guild_sync_copies_the_global_commands_before_syncing(
+    config_dir: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The guild sync COPIES the tree's global commands first (aramatu bug).
+
+    The commands register globally on the tree (@tree.command without
+    guilds=): tree.sync(guild=...) alone PUTs an EMPTY list - the app
+    answers "cette application n'a aucune commande". copy_global_to
+    feeds the guild's list, then the sync publishes it, then the stale
+    GLOBAL list on the application is wiped.
+    """
+    bot = create_bot(BotConfig(config_dir=config_dir, sync_guild_id="12345"))
+    calls: list[str] = []
+
+    def _copy(*, guild: object) -> None:
+        # the real copy_global_to is SYNCHRONOUS
+        calls.append(f"copy:{getattr(guild, 'id', '?')}")
+
+    async def _sync(guild: object = None) -> list[object]:
+        calls.append(f"sync:{getattr(guild, 'id', None) if guild else 'global'}")
+        return []
+
+    async def _wipe(application_id: object, payload: list[object]) -> list[object]:
+        calls.append(f"wipe:{application_id}")
+        return []
+
+    bot.tree.copy_global_to = _copy  # type: ignore[method-assign]
+    bot.tree.sync = _sync  # type: ignore[method-assign]
+    # application_id reads the connection store: a fake id feeds the wipe
+    bot._connection.application_id = 42
+    bot.http.bulk_upsert_global_commands = _wipe  # type: ignore[method-assign]
+    with caplog.at_level(logging.INFO, logger="botforge.bot"):
+        await bot.on_ready()
+    assert calls[0] == "copy:12345", "the globals are copied BEFORE the sync"
+    assert calls[1] == "sync:12345"
+    assert calls[2] == "wipe:42", "the application's stale global list dies"

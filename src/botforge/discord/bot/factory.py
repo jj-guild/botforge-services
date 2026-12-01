@@ -395,6 +395,12 @@ class BotforgeBot(discord.Client):
         try:
             if self.config.sync_guild_id.strip().isdigit():
                 guild = discord.Object(id=int(self.config.sync_guild_id))
+                # the commands register GLOBALLY on the tree (@tree.command
+                # without guilds=) - tree.sync(guild=...) alone would PUT
+                # an EMPTY guild list (the exact aramatu bug: "cette
+                # application n'a aucune commande"). copy_global_to first:
+                # the guild's list becomes the tree's global registry
+                self.tree.copy_global_to(guild=guild)
                 await self.tree.sync(guild=guild)
                 logger.info("Slash commands synced to guild %s", self.config.sync_guild_id)
                 # the guild sync NEVER touches the application's GLOBAL
