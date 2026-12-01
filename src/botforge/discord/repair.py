@@ -111,7 +111,10 @@ class RepairReport:
         elapsed = time.time() - self._started_at
         line = f"{self.tag}: {message} in {elapsed:.1f}s{totals}"
         self._logger.info(line)
-        shown = display.format(duration=f"{elapsed:.1f}") if display else line
+        # the view's numbers ride ONE convention (owner 2026-12-01):
+        # every count - the duration included - in parentheses, whole
+        # seconds; the log keeps its own terse precision
+        shown = display.format(duration=f"{elapsed:.0f}") if display else line
         self.steps.append(shown)
         if self._progress is not None:
             try:

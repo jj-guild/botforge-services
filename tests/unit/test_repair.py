@@ -62,10 +62,11 @@ def test_the_done_line_speaks_when_given_a_display() -> None:
     report._started_at = _time.time() - 52.7  # the elapsed is the contract under test
     report.done(
         "the scopes stand",
-        display="✅ Réparation terminée en {duration}s",
+        display="✅ Réparation terminée ({duration}s)",
         channels=6,
     )
-    assert report.steps[-1] == "✅ Réparation terminée en 52.7s", "the view reads WORDS"
+    # every number rides parentheses, whole seconds (owner 2026-12-01)
+    assert report.steps[-1] == "✅ Réparation terminée (53s)", "the view reads WORDS"
     assert report.steps[-1] != "tree ensure REPAIR (42): the scopes stand", "never the raw tag"
     # without a display the technical line keeps its place (the logs' word)
     plain = RepairReport(logger, "seed", subject="42")

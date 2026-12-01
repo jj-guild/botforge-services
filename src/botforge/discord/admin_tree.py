@@ -225,10 +225,17 @@ async def _provision_one_scope(
     )
     pins_ok = await _ensure_scope_pins(bot, guild_id, spec.scope)
     roles_ok = await _ensure_scope_roles(bot, guild_id, spec.scope)
+    # one item per line (owner 2026-12-01: "retour à la ligne entre les
+    # items") - the pins and the roles are two steps, never one crammed
+    # line riding a separator
     report.step(
-        f"scope {spec.scope} surfaced",
-        display=say("repair_pins_roles", pins=pins_ok, roles=roles_ok),
+        f"scope {spec.scope} pins",
+        display=say("repair_pins", pins=pins_ok),
         pins=pins_ok,
+    )
+    report.step(
+        f"scope {spec.scope} roles",
+        display=say("repair_roles", roles=roles_ok),
         roles=roles_ok,
     )
     lines.append(say("repair_summary_pins", pins=pins_ok))

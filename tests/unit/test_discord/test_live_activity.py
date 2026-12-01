@@ -1050,7 +1050,7 @@ def test_the_repair_answers_in_the_guilds_words_not_paths() -> None:
 
     catalog = MessageCatalog("config")
     for locale in ("fr", "en"):
-        for key in ("repair_channels", "repair_pins_roles", "repair_forums", "repair_done",
+        for key in ("repair_channels", "repair_pins", "repair_roles", "repair_forums", "repair_done",
                     "repair_scope", "repair_absent", "repair_summary_pins",
                     "repair_summary_roles", "repair_summary_posts"):
             rendered = catalog.render(f"replies.admin_tree.{key}", locale)
