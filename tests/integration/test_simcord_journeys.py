@@ -22,6 +22,22 @@ IS_COMPONENTS_V2 = 1 << 15
 TYPE_TEXT_DISPLAY = 10
 
 
+@pytest.fixture(autouse=True)
+def _fast_mongo(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Make a missing mongo fail fast, never block (hermetic journeys).
+
+    The pinned-commit journeys job (infra deploy-env) runs WITHOUT mongo.
+    The real-bot journeys build surfaces whose db reads are best-effort
+    (locale, pin state) — they swallow their exception and fall back, but
+    pymongo's default 30s server selection would blow simcord's 5s
+    settle window first. A short timeout keeps the fallback instant; it
+    is a no-op when a real mongo is up (ci.yml exports MONGO_URI).
+    """
+    monkeypatch.setenv(
+        "MONGO_URI", "mongodb://127.0.0.1:27017/?serverSelectionTimeoutMS=100&connectTimeoutMS=100"
+    )
+
+
 def _walk(components):  # type: ignore[no-untyped-def]
     """Depth-first walk of a message component tree (wire dicts or objects)."""
     out: list[Any] = []
