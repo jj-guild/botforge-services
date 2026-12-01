@@ -301,11 +301,12 @@ class LibrematchAdapter:
         return previews
 
     async def fetch_match_history_raw(
-        self, profile_id: str, leaderboard_id: str = "", count: int = 1000
+        self, profile_id: str, leaderboard_id: str = ""
     ) -> list[dict[str, Any]]:
         """Fetch a profile's recent finished matches as RAW payloads (#404).
 
-        ``GetRecentMatchHistory`` with a real ``count`` — the history
+        ``GetRecentMatchHistory`` with NO count (owner 2026-12-01:
+        the upstream's own default page is the truth) — the history
         store ingests the raw documents first (store now, exploit
         later), never a filtered projection. The leaderboard narrows
         the upstream query when given; transport failures degrade to
@@ -316,7 +317,7 @@ class LibrematchAdapter:
         if not await self._allowed():
             logger.warning("librematch call over rate budget; degrading history to empty")
             return []
-        params: dict[str, str] = {"title": "age2", "profile_ids": f'["{profile_id}"]', "count": str(count)}
+        params: dict[str, str] = {"title": "age2", "profile_ids": f'["{profile_id}"]'}
         if leaderboard_id:
             params["leaderboard_id"] = leaderboard_id
         async with self._client() as client:

@@ -44,13 +44,8 @@ CAPTURE_ERA = 5
 logger = logging.getLogger("botforge.ext_librematch.history")
 
 STATS_LEADERBOARDS = ("0", "3", "4")
-DEFAULT_SYNC_COUNT = 1000
-# The INCREMENTAL fetch window rides the FULL history (owner
-# 2026-12-01: "on veut connaître tous les matchs joués, tout
-# l'historique"): every sync asks the upstream's maximum page - the
-# unknown ones insert, a finished match is immutable and never
-# rewritten.
-DEFAULT_QUICK_COUNT = DEFAULT_SYNC_COUNT
+# (owner 2026-12-01): the sync asks the upstream's OWN default page -
+# no count rides the query, every match the page serves is known
 _DAY_S = 86_400
 
 
@@ -452,24 +447,19 @@ class MatchHistorySyncer:
         adapter: Any,
         store: LibrematchStore,
         leaderboards: tuple[str, ...] = STATS_LEADERBOARDS,
-        sync_count: int = DEFAULT_SYNC_COUNT,
-        quick_count: int = DEFAULT_QUICK_COUNT,
     ) -> None:
         self._adapter = adapter
         self._store = store
         self._leaderboards = leaderboards
-        self._sync_count = sync_count
-        self._quick_count = quick_count
         self._last_seal_s = 0.0
 
     async def sync_account(self, profile_id: str) -> bool:
         """Sync one account: raw history + status, then the elo max.
 
-        The SMART fetch (the #404 T4 rule): the account's FIRST sync
-        pulls the deep window (``sync_count``), every later one reads
-        the incremental window (``quick_count``) and inserts ONLY the
-        unknown matches — a finished match is immutable, never
-        rewritten, never re-counted.
+        The SMART fetch (the #404 T4 rule, owner 2026-12-01): every
+        pass asks the upstream's OWN default page - no count rides the
+        query - and inserts ONLY the unknown matches; a finished match
+        is immutable, never rewritten, never re-counted.
 
         Returns True when anything was stored. Failures degrade to
         False — the provider keeps serving the previous store, the
@@ -486,22 +476,17 @@ class MatchHistorySyncer:
         # match facts stay what they are; only the capture completes).
         repair_docs = await self._store.find_incomplete_docs(profile_id)
         incomplete = _needs_repair(repair_docs)
-        deep = (
-            await self._store.count_matches_of_profile(profile_id) == 0
-            or incomplete
-        )
         if incomplete:
             logger.info(
                 "SYNC repair: %d incomplete stored capture(s) for %s \u2014 deep refetch",
                 len(repair_docs),
                 profile_id,
             )
-        count = self._sync_count if deep else self._quick_count
         # ONE history fetch: the upstream's ``leaderboard_id`` param does NOT
         # filter (verified live 2026-11-20 — the same matches answer under
         # every board), so the per-board loop only tripled the upstream
         # calls and stored every match three times.
-        raw_matches = await self._adapter.fetch_match_history_raw(profile_id, "", count)
+        raw_matches = await self._adapter.fetch_match_history_raw(profile_id, "")
         if raw_matches:
             documents = [self._match_doc(m) for m in raw_matches]
             if incomplete:

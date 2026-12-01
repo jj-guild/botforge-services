@@ -54,12 +54,12 @@ sync&nbsp;(periodic&nbsp;+&nbsp;on-demand,&nbsp;T4)&nbsp;keeps&nbsp;the&nbsp;sto
 <td class="section-title" colspan=3>&nbsp;<br><a name="MatchHistorySyncer">class <strong>MatchHistorySyncer</strong></a>(<a href="builtins.html#object">builtins.object</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#MatchHistorySyncer">MatchHistorySyncer</a>(adapter:&nbsp;'Any',&nbsp;store:&nbsp;'LibrematchStore',&nbsp;leaderboards:&nbsp;'tuple[str,&nbsp;...]'&nbsp;=&nbsp;('0',&nbsp;'3',&nbsp;'4'),&nbsp;sync_count:&nbsp;'int'&nbsp;=&nbsp;1000,&nbsp;quick_count:&nbsp;'int'&nbsp;=&nbsp;1000)&nbsp;-&amp;gt;&nbsp;'None'<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#MatchHistorySyncer">MatchHistorySyncer</a>(adapter:&nbsp;'Any',&nbsp;store:&nbsp;'LibrematchStore',&nbsp;leaderboards:&nbsp;'tuple[str,&nbsp;...]'&nbsp;=&nbsp;('0',&nbsp;'3',&nbsp;'4'))&nbsp;-&amp;gt;&nbsp;'None'<br>
 &nbsp;<br>
 Pull&nbsp;the&nbsp;known&nbsp;accounts'&nbsp;history&nbsp;into&nbsp;the&nbsp;store,&nbsp;exploit&nbsp;it&nbsp;after.<br>&nbsp;</span></td></tr>
 <tr><td>&nbsp;</td>
 <td class="singlecolumn">Methods defined here:<br>
-<dl><dt><a name="MatchHistorySyncer-__init__"><strong>__init__</strong></a>(self, adapter: 'Any', store: 'LibrematchStore', leaderboards: 'tuple[str, ...]' = ('0', '3', '4'), sync_count: 'int' = 1000, quick_count: 'int' = 1000) -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+<dl><dt><a name="MatchHistorySyncer-__init__"><strong>__init__</strong></a>(self, adapter: 'Any', store: 'LibrematchStore', leaderboards: 'tuple[str, ...]' = ('0', '3', '4')) -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
 <dl><dt>async <a name="MatchHistorySyncer-account_stats"><strong>account_stats</strong></a>(self, profile_ids: 'list[str]', at_s: 'int' = 0) -&gt; 'list[AccountEloStatus]'</dt><dd><span class="code">Serve&nbsp;the&nbsp;per-account&nbsp;status&nbsp;(current&nbsp;+&nbsp;max&nbsp;elo&nbsp;per&nbsp;board).<br>
 &nbsp;<br>
@@ -136,11 +136,10 @@ upstream&nbsp;-&nbsp;re-fetching&nbsp;it&nbsp;only&nbsp;added&nbsp;seconds&nbsp;
 
 <dl><dt>async <a name="MatchHistorySyncer-sync_account"><strong>sync_account</strong></a>(self, profile_id: 'str') -&gt; 'bool'</dt><dd><span class="code">Sync&nbsp;one&nbsp;account:&nbsp;raw&nbsp;history&nbsp;+&nbsp;status,&nbsp;then&nbsp;the&nbsp;elo&nbsp;max.<br>
 &nbsp;<br>
-The&nbsp;SMART&nbsp;fetch&nbsp;(the&nbsp;#404&nbsp;T4&nbsp;rule):&nbsp;the&nbsp;account's&nbsp;FIRST&nbsp;sync<br>
-pulls&nbsp;the&nbsp;deep&nbsp;window&nbsp;(``sync_count``),&nbsp;every&nbsp;later&nbsp;one&nbsp;reads<br>
-the&nbsp;incremental&nbsp;window&nbsp;(``quick_count``)&nbsp;and&nbsp;inserts&nbsp;ONLY&nbsp;the<br>
-unknown&nbsp;matches&nbsp;—&nbsp;a&nbsp;finished&nbsp;match&nbsp;is&nbsp;immutable,&nbsp;never<br>
-rewritten,&nbsp;never&nbsp;re-counted.<br>
+The&nbsp;SMART&nbsp;fetch&nbsp;(the&nbsp;#404&nbsp;T4&nbsp;rule,&nbsp;owner&nbsp;2026-12-01):&nbsp;every<br>
+pass&nbsp;asks&nbsp;the&nbsp;upstream's&nbsp;OWN&nbsp;default&nbsp;page&nbsp;-&nbsp;no&nbsp;count&nbsp;rides&nbsp;the<br>
+query&nbsp;-&nbsp;and&nbsp;inserts&nbsp;ONLY&nbsp;the&nbsp;unknown&nbsp;matches;&nbsp;a&nbsp;finished&nbsp;match<br>
+is&nbsp;immutable,&nbsp;never&nbsp;rewritten,&nbsp;never&nbsp;re-counted.<br>
 &nbsp;<br>
 Returns&nbsp;True&nbsp;when&nbsp;anything&nbsp;was&nbsp;stored.&nbsp;Failures&nbsp;degrade&nbsp;to<br>
 False&nbsp;—&nbsp;the&nbsp;provider&nbsp;keeps&nbsp;serving&nbsp;the&nbsp;previous&nbsp;store,&nbsp;the<br>
@@ -175,8 +174,6 @@ Data descriptors defined here:<br>
 <td class="singlecolumn"><strong>CAPTURE_ERA</strong> = 5<br>
 <strong>DECODE_BATCH</strong> = 25<br>
 <strong>DEFAULT_HISTORY_LIMIT</strong> = 50<br>
-<strong>DEFAULT_QUICK_COUNT</strong> = 1000<br>
-<strong>DEFAULT_SYNC_COUNT</strong> = 1000<br>
 <strong>LEADERBOARD_KEYS</strong> = {'0': 'unranked', '1': 'dm_1v1', '2': 'dm_team', '3': 'rm_1v1', '4': 'rm_team'}<br>
 <strong>OPTION_LOCATION</strong> = '10'<br>
 <strong>STATS_LEADERBOARDS</strong> = ('0', '3', '4')<br>

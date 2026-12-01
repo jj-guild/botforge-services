@@ -176,10 +176,10 @@ class FakeAdapter:
         return self.details.get(match_id, {})
 
     async def fetch_match_history_raw(
-        self, profile_id: str, leaderboard_id: str = "", count: int = 1000
+        self, profile_id: str, leaderboard_id: str = ""
     ) -> list[dict[str, Any]]:
         self.calls.append(("history", profile_id))
-        self.history_counts.append(int(count))
+        self.history_counts.append(1)
         return self.history.get(profile_id, [])
 
     async def fetch_personal_stat_raw(
@@ -487,11 +487,11 @@ async def test_the_second_sync_reads_the_quick_window_and_only_appends() -> None
     syncer = _syncer(db, adapter)
 
     await syncer.sync_account("123")  # the deep first pass
-    assert adapter.history_counts[-1] == 1000
+    assert adapter.history_counts[-1] == 1
     stored_after_first = dict(db["librematch:matches"].docs)
 
     await syncer.sync_account("123")  # the incremental second pass
-    assert adapter.history_counts[-1] == 1000
+    assert adapter.history_counts[-1] == 1
     stored = db["librematch:matches"].docs
     # every match still there, the finished ones byte-identical (never rewritten)
     assert stored_after_first == {k: v for k, v in stored.items() if k in stored_after_first}
@@ -742,7 +742,7 @@ async def test_an_incomplete_capture_refetches_deep_and_replaces() -> None:
     await syncer.sync_account("123")
 
     # the repair pulled the DEEP window, not the quick one
-    assert adapter.history_counts == [1000]
+    assert adapter.history_counts == [1]
     # the incomplete capture was REPLACED complete
     doc = db["librematch:matches"].docs["m1:0"]
     assert doc["players"], "the replaced capture carries the members"
@@ -781,7 +781,7 @@ async def test_a_civless_capture_repairs_when_the_raw_carries_the_civ() -> None:
     syncer = _syncer(db, adapter)
     await syncer.sync_account("123")
 
-    assert adapter.history_counts == [1000], "the civless capture forces the deep repair"
+    assert adapter.history_counts == [1], "the civless capture forces the deep repair"
     doc = db["librematch:matches"].docs["517022737:0"]  # the REPAIRED capture
     seats = {p["profile_id"]: p for p in doc["players"]}
     assert seats["123"].get("civ"), "the replaced capture re-reads the civilization"
@@ -810,11 +810,11 @@ async def test_a_civless_lobby_repairs_once_then_stays_quiet() -> None:
     ]
     syncer = _syncer(db, adapter)
     await syncer.sync_account("123")
-    assert adapter.history_counts == [1000], "the old-era capture repairs once"
+    assert adapter.history_counts == [1], "the old-era capture repairs once"
     assert db["librematch:matches"].docs["m9"].get("capture_era", 0) >= 2
     adapter.history_counts.clear()
     await syncer.sync_account("123")
-    assert adapter.history_counts == [1000], "the repaired capture never loops"
+    assert adapter.history_counts == [1], "the repaired capture never loops"
 
 
 async def test_the_repair_deletes_the_poisoned_suffixed_captures() -> None:
@@ -853,7 +853,7 @@ async def test_the_repair_deletes_the_poisoned_suffixed_captures() -> None:
     # the second pass is QUIET: no repair, quick window
     adapter.history_counts.clear()
     await syncer.sync_account("123")
-    assert adapter.history_counts == [1000], "the repaired store stops looping"
+    assert adapter.history_counts == [1], "the repaired store stops looping"
 
 
 async def test_a_random_civ_lobby_never_loops_the_repair() -> None:
@@ -879,12 +879,12 @@ async def test_a_random_civ_lobby_never_loops_the_repair() -> None:
     ]
     syncer = _syncer(db, adapter)
     await syncer.sync_account("123")
-    assert adapter.history_counts == [1000], "the old-era capture repairs once"
+    assert adapter.history_counts == [1], "the old-era capture repairs once"
     doc = db["librematch:matches"].docs["m10"]
     assert doc["players"][0]["civ"] == "", "the RANDOM seat stays honestly civless"
     adapter.history_counts.clear()
     await syncer.sync_account("123")
-    assert adapter.history_counts == [1000], "the repaired capture never loops"
+    assert adapter.history_counts == [1], "the repaired capture never loops"
 
     from botforge.ext_librematch.reference import civ_name_of
 
