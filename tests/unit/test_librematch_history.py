@@ -232,7 +232,13 @@ def _member(
 
 
 def _stat(
-    profile_id: str, rating: int, rank: int, wins: int, losses: int, board: str = "0"
+    profile_id: str,
+    rating: int,
+    rank: int,
+    wins: int,
+    losses: int,
+    board: str = "0",
+    last_match: int = 0,
 ) -> dict[str, Any]:
     """The RAW World's Edge GetPersonalStat reply (the statgroup join)."""
     return {
@@ -248,6 +254,7 @@ def _stat(
                 "wins": wins,
                 "losses": losses,
                 "highestrating": 0,
+                "last_match": last_match,
             }
         ],
     }
@@ -1060,3 +1067,57 @@ async def test_stale_solo_capture_with_completion_still_seals() -> None:
     # shows the sealed match, status line and all
     sealed = await syncer.match_history(["123"])
     assert len(sealed) == 1 and sealed[0].invalid is True
+
+async def test_the_daily_pass_gates_the_history_fetch_on_last_match() -> None:
+    """The daily sync (owner 2026-12-01): statuses for all, history gated.
+
+    Every pass refreshes every bound account's STATUS; the HEAVY
+    history fetch rides ONLY where the account's ``last_match`` moved
+    (changed, or newer than the last fetch) - the realtime layer can
+    fall, the system stays in sync within the day ("lag < 24h").
+    """
+    db, adapter = FakeDb(), FakeAdapter()
+    adapter.history["123"] = [_match("m1", "0", 100, 200, [_member("123", 1, 1, 1000, 1024)])]
+    adapter.stats["123"] = _stat("123", 1024, 55, 10, 2, last_match=1000)
+    await LibrematchStore(db).upsert_bindings(["123"], ["alice"])
+    syncer = _syncer(db, adapter)
+
+    def _history_calls() -> int:
+        return len([c for c in adapter.calls if c[0] == "history"])
+
+    # PASS 1 - the last_match is NEW (never stored): the history rides
+    statuses, histories = await syncer.daily_pass()
+    assert (statuses, histories) == (1, 1)
+    assert db["librematch:accounts"].docs["123"]["last_match_at"] == 1000
+    after_first = _history_calls()
+
+    # PASS 2 - the last_match UNCHANGED, the fetch fresher: statuses
+    # only, the heavy history stays a store read
+    statuses, histories = await syncer.daily_pass()
+    assert (statuses, histories) == (1, 0)
+    assert _history_calls() == after_first, "an unchanged last_match never refetches"
+
+    # PASS 3 - the player PLAYED (last_match moved): the history rides
+    adapter.stats["123"] = _stat("123", 1024, 55, 11, 2, last_match=2000)
+    adapter.history["123"] = [
+        *adapter.history["123"],
+        _match("m2", "0", 1500, 1600, [_member("123", 1, 1, 1024, 1030)]),
+    ]
+    statuses, histories = await syncer.daily_pass()
+    assert (statuses, histories) == (1, 1)
+    assert _history_calls() == after_first + 1
+    assert "m2:0" in db["librematch:matches"].docs, "the new match lands in the store"
+
+
+async def test_the_daily_pass_skips_the_account_without_a_last_match() -> None:
+    """An account whose stat answers NO last_match never rides the heavy
+    fetch - the gate reads the upstream's own word, never a guess."""
+    db, adapter = FakeDb(), FakeAdapter()
+    adapter.history["123"] = [_match("m1", "0", 100, 200, [_member("123", 1, 1, 1000, 1024)])]
+    adapter.stats["123"] = _stat("123", 1024, 55, 10, 2, last_match=0)
+    await LibrematchStore(db).upsert_bindings(["123"], ["alice"])
+    syncer = _syncer(db, adapter)
+
+    statuses, histories = await syncer.daily_pass()
+    assert (statuses, histories) == (1, 0), "unknown last_match - statuses only"
+    assert not [c for c in adapter.calls if c[0] == "history"]

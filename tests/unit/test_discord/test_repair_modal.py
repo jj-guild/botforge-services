@@ -290,10 +290,12 @@ def test_the_repair_view_puts_a_blank_line_between_the_items() -> None:
     )
 
 
-def test_the_live_dashboard_is_grayed_and_its_command_never_registers() -> None:
-    """aoe2lobby is OFF in the delivery (owner 2026-12-01): the Live
-    button renders GRAYED (the declared disabled flag) and the /live
-    command never registers - a dead command never lists."""
+def test_the_live_dashboard_and_its_command_ride_the_declared_flag() -> None:
+    """The live dashboard rides the declared flag (owner 2026-12-01:
+    aoe2lobby is BACK): the views.yaml data drives everything - the
+    Live button renders ENABLED and the /live command registers;
+    a future `disabled: true` flips both off again (the data decides,
+    rule 4 - discord never reads an env provider)."""
     from botforge.discord.home import register_live_command
     from botforge.discord.views_declared import _parse_button, load_views_config
 
@@ -303,7 +305,7 @@ def test_the_live_dashboard_is_grayed_and_its_command_never_registers() -> None:
         for b in (raw.get("menu:games:aoe2") or {}).get("buttons") or []
     ]
     live = next(b for b in buttons if b.target == "panel:game:aoe2:live")
-    assert live.disabled is True, "the Live button renders GRAYED (aoe2lobby off)"
+    assert live.disabled is not True, "the Live button renders LIVE (aoe2lobby back)"
 
     class _Tree:
         def __init__(self) -> None:
@@ -316,6 +318,9 @@ def test_the_live_dashboard_is_grayed_and_its_command_never_registers() -> None:
 
             return _decorator
 
+    from botforge.discord.home import live_dashboard_enabled
+
     tree = _Tree()
-    register_live_command(tree, games=("aoe2",), enabled=False)  # type: ignore[arg-type]
-    assert tree.commands == [], "the /live command never registers while the provider is off"
+    register_live_command(tree, games=("aoe2",), enabled=live_dashboard_enabled())  # type: ignore[arg-type]
+    assert live_dashboard_enabled() is True, "the declared flag is on (aoe2lobby back)"
+    assert tree.commands == ["live"], "the /live command registers with the provider back"

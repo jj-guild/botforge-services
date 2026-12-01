@@ -69,13 +69,13 @@ views:
     - target: panel:profile
       label: ui.homes.btn_profile
       emoji: 👤
-    # aoe2lobby is OFF in the delivery (owner 2026-11-30): the live
-    # dashboard has no source - the button renders GRAYED until the
-    # provider comes back (flip disabled: false with it)
+    # aoe2lobby is BACK in the delivery (owner 2026-12-01): the live
+    # dashboard rides the realtime provider again - unstable upstream
+    # accepted until the history-based replacement ships (the daily
+    # last_match-gated sync is the safety net, lag < 24h)
     - target: panel:game:aoe2:live
       label: ui.homes.btn_live
       emoji: 📡
-      disabled: true
     - target: panel:game:aoe2:players
       label: ui.homes.btn_users
       emoji: 👥

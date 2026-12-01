@@ -91,6 +91,14 @@ Idempotent&nbsp;but&nbsp;READ-MODIFY-WRITE&nbsp;per&nbsp;point:&nbsp;cheap&nbsp;
 scale,&nbsp;the&nbsp;incremental&nbsp;gate&nbsp;(last&nbsp;folded&nbsp;finished_at)&nbsp;comes<br>
 with&nbsp;the&nbsp;1M-matches&nbsp;horizon.</span></dd></dl>
 
+<dl><dt>async <a name="MatchHistorySyncer-daily_pass"><strong>daily_pass</strong></a>(self) -&gt; 'tuple[int, int]'</dt><dd><span class="code">Run&nbsp;the&nbsp;DAILY&nbsp;sync&nbsp;(owner&nbsp;2026-12-01):&nbsp;statuses&nbsp;for&nbsp;all,&nbsp;history&nbsp;gated.<br>
+&nbsp;<br>
+Every&nbsp;BOUND&nbsp;account's&nbsp;status&nbsp;refreshes&nbsp;once&nbsp;a&nbsp;day&nbsp;(one&nbsp;stat<br>
+call&nbsp;each&nbsp;-&nbsp;light).&nbsp;The&nbsp;HEAVY&nbsp;history&nbsp;fetch&nbsp;runs&nbsp;ONLY&nbsp;where<br>
+the&nbsp;account's&nbsp;``last_match``&nbsp;moved&nbsp;-&nbsp;changed,&nbsp;or&nbsp;newer&nbsp;than<br>
+the&nbsp;last&nbsp;fetch&nbsp;(the&nbsp;realtime&nbsp;layer&nbsp;can&nbsp;fall;&nbsp;the&nbsp;system&nbsp;stays<br>
+in&nbsp;sync&nbsp;within&nbsp;the&nbsp;day,&nbsp;"lag&nbsp;&lt;&nbsp;24h").</span></dd></dl>
+
 <dl><dt>async <a name="MatchHistorySyncer-decode_stored"><strong>decode_stored</strong></a>(self, profile_ids: 'list[str]', batch: 'int' = 25) -&gt; 'int'</dt><dd><span class="code">Decode&nbsp;the&nbsp;stored&nbsp;matches'&nbsp;encoded&nbsp;fields&nbsp;(#288,&nbsp;T2).<br>
 &nbsp;<br>
 The&nbsp;blobs&nbsp;ride&nbsp;the&nbsp;stored&nbsp;``raw``&nbsp;payload&nbsp;verbatim&nbsp;—&nbsp;the&nbsp;history<br>

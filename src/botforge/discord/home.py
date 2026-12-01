@@ -2467,9 +2467,10 @@ def _match_card_parts(
     # 2026-11-25) - the finished cards keep their settings button alone
     if status in ("lobby", "ongoing"):
         buttons.append(_CardRefreshButton(card, labels))
-    # aoe2lobby is OFF in the delivery (owner 2026-11-30: "on a
-    # désactivé aoe2lobby - désactive/grise les boutons"): the join and
-    # spectate buttons render GRAYED, the urls behind them lead nowhere
+    # aoe2lobby is BACK in the delivery (owner 2026-12-01): the join
+    # and spectate buttons render LIVE again - the urls carry the
+    # lobby, the unstable upstream is accepted until the history-based
+    # replacement ships
     if status == "lobby" and card.get("lobby_url"):
         buttons.append(
             discord.ui.Button(
@@ -2477,7 +2478,6 @@ def _match_card_parts(
                 emoji="\U0001f3ae",
                 style=discord.ButtonStyle.link,
                 url=str(card["lobby_url"]),
-                disabled=True,
             )
         )
     if status == "ongoing" and card.get("spectate_url"):
@@ -2487,7 +2487,6 @@ def _match_card_parts(
                 emoji="\U0001f441\ufe0f",
                 style=discord.ButtonStyle.link,
                 url=str(card["spectate_url"]),
-                disabled=True,
             )
         )
     # the full settings live behind their own button (owner 2026-11-23:

@@ -238,11 +238,13 @@ async def _sync_quietly(syncer: MatchHistorySyncer | None, profile_ids: list[str
 
 
 async def _daily_sync_loop(syncer: MatchHistorySyncer) -> None:
-    """Run the periodic HISTORY sync (T4): every known account, once a day.
+    """Run the DAILY sync (owner 2026-12-01): statuses for all, history gated.
 
-    The fetch is INCREMENTAL (the quick window): the first sync of an
-    account pulls deep, every later one appends the new matches only —
-    a finished match is immutable.
+    Every pass refreshes every bound account's STATUS (one light stat
+    call each); the HEAVY history fetch rides only where the account's
+    ``last_match`` moved (changed, or newer than the last fetch). The
+    realtime layer (aoe2lobby) may fall — this pass is the safety net,
+    the system stays in sync within the day ("lag < 24h").
     """
     period_s = float(os.environ.get("LIBREMATCH_SYNC_PERIOD_S", "86400"))
     while True:
@@ -250,9 +252,18 @@ async def _daily_sync_loop(syncer: MatchHistorySyncer) -> None:
         # core only pushes UpdateEnrollments when the roster CHANGES, so
         # a store purge (or a silent boot) would otherwise leave the
         # accounts unsynced for a full period with nothing to wake us
-        # up. The pass is cheap when the store is already warm (quick
-        # window, appends only — a finished match is immutable).
-        await _sync_quietly(syncer, [])
+        # up. The pass is cheap when the store is already warm.
+        try:
+            statuses, histories = await syncer.daily_pass()
+            logger.info(
+                "SYNC daily: %s status(es) refreshed, %s history fetch(es) (last_match moved)",
+                statuses,
+                histories,
+            )
+        except Exception:
+            logging.getLogger("botforge.ext_librematch.sync").warning(
+                "daily sync pass failed", exc_info=True
+            )
         await asyncio.sleep(period_s)
 
 

@@ -560,21 +560,26 @@ class MatchHistorySyncer:
             except Exception:
                 logger.debug("the stale-match seal failed", exc_info=True)
 
-    async def refresh_status(self, profile_id: str) -> bool:
-        """Refresh ONE account's elo status — no history fetch at all.
+    async def _status_pass(self, profile_id: str) -> tuple[bool, int]:
+        """One account's STATUS fetch: the boards + the fresh last_match stamp.
 
-        The light path of the hourly loop: only the per-board stats
-        (current elo, rank, wins/losses); the MAX never drops (the
-        account document merges with the stored max).
+        The light path the periodic loops ride (owner 2026-12-01: "une
+        sync quotidienne de status"): ONE stat fetch answers every
+        board AND the account's ``last_match`` — the gate the history
+        fetch reads. Returns (boards_ok, fresh last_match_at); a
+        transport failure answers (False, 0).
         """
         profile_id = str(profile_id)
         previous = await self._find_status(profile_id)
         # ONE stats fetch answers every board (the statgroup join).
         stat = await self._adapter.fetch_personal_stat_raw(profile_id, "")
         boards = self._boards_from_stat(stat, profile_id)
-        if not boards:
-            return False
-        await self._store.upsert_account(self._account_doc(profile_id, boards, previous))
+        last_match_at = _last_match_at_from_stat(stat, profile_id)
+        if not boards and not last_match_at:
+            return False, 0
+        await self._store.upsert_account(
+            self._account_doc(profile_id, boards, previous, last_match_at=last_match_at)
+        )
         # the timeseries wants the refresh too (owner 2026-11-25): a
         # board the matches never carried still tracks its current
         try:
@@ -587,7 +592,43 @@ class MatchHistorySyncer:
                     await self._store.record_elo_points(profile_id, str(board), [(now, cur)])
         except Exception:
             logger.debug("the elo series refresh failed", exc_info=True)
-        return True
+        return bool(boards), last_match_at
+
+    async def refresh_status(self, profile_id: str) -> bool:
+        """Refresh ONE account's elo status — no history fetch at all.
+
+        The light path of the hourly loop: only the per-board stats
+        (current elo, rank, wins/losses); the MAX never drops (the
+        account document merges with the stored max).
+        """
+        boards_ok, _ = await self._status_pass(profile_id)
+        return boards_ok
+
+    async def daily_pass(self) -> tuple[int, int]:
+        """Run the DAILY sync (owner 2026-12-01): statuses for all, history gated.
+
+        Every BOUND account's status refreshes once a day (one stat
+        call each - light). The HEAVY history fetch runs ONLY where
+        the account's ``last_match`` moved - changed, or newer than
+        the last fetch (the realtime layer can fall; the system stays
+        in sync within the day, "lag < 24h").
+        """
+        statuses = 0
+        histories = 0
+        for profile_id in await self._store.list_bound_profiles():
+            profile_id = str(profile_id)
+            try:
+                previous = (await self._find_status(profile_id)) or {}
+                stored_last = _int(previous.get("last_match_at"))
+                last_fetch_s = _int(previous.get("synced_at"))
+                boards_ok, fresh_last = await self._status_pass(profile_id)
+                statuses += 1 if boards_ok or fresh_last else 0
+                moved = fresh_last and (fresh_last != stored_last or fresh_last > last_fetch_s)
+                if moved and await self.sync_account(profile_id):
+                    histories += 1
+            except Exception:
+                logger.warning("daily pass failed (%s)", profile_id, exc_info=True)
+        return statuses, histories
 
     async def refresh_statuses(self, profile_ids: list[str]) -> int:
         """Run the light elo refresh (every BOUND account when empty).
@@ -868,7 +909,11 @@ class MatchHistorySyncer:
         return docs[0] if docs else None
 
     def _account_doc(
-        self, profile_id: str, boards: dict[str, dict[str, int]], previous: dict[str, Any] | None
+        self,
+        profile_id: str,
+        boards: dict[str, dict[str, int]],
+        previous: dict[str, Any] | None,
+        last_match_at: int = 0,
     ) -> dict[str, Any]:
         """Merge the fresh status into the account's document.
 
@@ -895,6 +940,11 @@ class MatchHistorySyncer:
         return {
             "_id": profile_id,
             "leaderboards": merged,
+            # the upstream's own "I played since you asked" stamp (owner
+            # 2026-12-01): the daily pass gates the HISTORY fetch on it -
+            # changed or newer than the last fetch means new matches ride
+            # the upstream, anything else stays a store read
+            "last_match_at": max(_int(last_match_at), _int((previous or {}).get("last_match_at"))),
             "last_synced_at": _now_ms(),
         }
 
@@ -1073,6 +1123,26 @@ class MatchHistorySyncer:
             last_synced_at=_int(doc.get("last_synced_at")),
             known=True,
         )
+
+
+def _last_match_at_from_stat(stat: dict[str, Any], profile_id: str) -> int:
+    """Read the account's freshest ``last_match`` off one raw stat reply.
+
+    The upstream answers per-board rows carrying the last match's
+    epoch (``last_match``/``last_match_time``) - the MAX across the
+    boards is the account's word for "I played since you last asked".
+    A missing or zero row reads 0: unknown, never a gate-opener.
+    """
+    member = _matching_member(stat, profile_id)
+    if member is None:
+        return 0
+    statgroup = _int(member.get("personal_statgroup_id"))
+    latest = 0
+    for entry in stat.get("leaderboardStats") or []:
+        if not isinstance(entry, dict) or _int(entry.get("statgroup_id")) != statgroup:
+            continue
+        latest = max(latest, _int(entry.get("last_match", entry.get("last_match_time"))))
+    return latest
 
 
 def _matching_member(stat: dict[str, Any], profile_id: str) -> dict[str, Any] | None:
