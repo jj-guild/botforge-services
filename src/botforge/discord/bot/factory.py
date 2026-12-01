@@ -1021,18 +1021,16 @@ def create_bot(config: BotConfig | None = None) -> BotforgeBot:  # noqa: C901
     bot.permission_service = _build_permission_service(resolved, bot, mod_roles_service, status.bot_admins)
 
     from botforge.discord.admin import register_admin_command
-    from botforge.discord.home import register_live_command
-    from botforge.discord.registration import register_registration_command
-    from botforge.discord.status import register_status_command
 
-    guild_id = resolved.sync_guild_id.strip()
-    sync_target = f"guild {guild_id}" if guild_id.isdigit() else "global"
-    register_status_command(bot.tree, status, sync_target=sync_target, catalog=bot.messages)
+    # /status never registers (owner 2026-12-01: "on déclare uniquement
+    # /home et /admin, tout le reste est accessible depuis /home ou
+    # /admin") - the status view rides the home and admin menus
     # the live dashboard rides the aoe2lobby realtime feed - the provider
     # is OFF in the delivery (owner 2026-12-01): the declared disabled
     # flag (views.yaml, the SAME data that grays the button) decides, the
     # discord layer never reads a provider's env (rule 4)
-    from botforge.discord.home import live_dashboard_enabled
+    from botforge.discord.home import live_dashboard_enabled, register_live_command
+    from botforge.discord.registration import register_registration_command
 
     register_live_command(
         bot.tree,
