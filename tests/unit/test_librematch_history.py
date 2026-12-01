@@ -491,7 +491,7 @@ async def test_the_second_sync_reads_the_quick_window_and_only_appends() -> None
     stored_after_first = dict(db["librematch:matches"].docs)
 
     await syncer.sync_account("123")  # the incremental second pass
-    assert adapter.history_counts[-1] == 25
+    assert adapter.history_counts[-1] == 1000
     stored = db["librematch:matches"].docs
     # every match still there, the finished ones byte-identical (never rewritten)
     assert stored_after_first == {k: v for k, v in stored.items() if k in stored_after_first}
@@ -814,7 +814,7 @@ async def test_a_civless_lobby_repairs_once_then_stays_quiet() -> None:
     assert db["librematch:matches"].docs["m9"].get("capture_era", 0) >= 2
     adapter.history_counts.clear()
     await syncer.sync_account("123")
-    assert adapter.history_counts == [25], "the repaired capture never loops"
+    assert adapter.history_counts == [1000], "the repaired capture never loops"
 
 
 async def test_the_repair_deletes_the_poisoned_suffixed_captures() -> None:
@@ -853,7 +853,7 @@ async def test_the_repair_deletes_the_poisoned_suffixed_captures() -> None:
     # the second pass is QUIET: no repair, quick window
     adapter.history_counts.clear()
     await syncer.sync_account("123")
-    assert adapter.history_counts == [25], "the repaired store stops looping"
+    assert adapter.history_counts == [1000], "the repaired store stops looping"
 
 
 async def test_a_random_civ_lobby_never_loops_the_repair() -> None:
@@ -884,7 +884,7 @@ async def test_a_random_civ_lobby_never_loops_the_repair() -> None:
     assert doc["players"][0]["civ"] == "", "the RANDOM seat stays honestly civless"
     adapter.history_counts.clear()
     await syncer.sync_account("123")
-    assert adapter.history_counts == [25], "the repaired capture never loops"
+    assert adapter.history_counts == [1000], "the repaired capture never loops"
 
     from botforge.ext_librematch.reference import civ_name_of
 

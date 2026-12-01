@@ -2090,7 +2090,9 @@ def _seat_text(
     # (owner 2026-11-30: "plutôt qu'une étoile, mets l'icône du channel
     # des joueurs")
     star = "\U0001F465" if alias_target and pid and pid in post_links else ""
-    alias_link = f"{star}[{alias}]({alias_target})" if alias_target else alias
+    # a SPACE rides between the icon and the pseudo (owner 2026-12-01)
+    prefix = f"{star} " if star else ""
+    alias_link = f"{prefix}[{alias}]({alias_target})" if alias_target else alias
     # a COMPUTER wears its level (owner 2026-11-25: "IA (Extrême)")
     if bool(player.get("ai")):
         level = _ai_level_label(card)
@@ -3662,16 +3664,39 @@ class LiveGamePicker(discord.ui.Modal):
         await _view_live(interaction, game_key)
 
 
+def live_dashboard_enabled(config_dir: Any = None) -> bool:
+    """Return whether the live dashboard is live (owner 2026-12-01).
+
+    The aoe2lobby realtime provider is OFF in the delivery: the
+    declared disabled flag (``config/views.yaml`` - the SAME data that
+    grays the Live button) is the single switch. Never a provider env
+    read from the discord layer (rule 4).
+    """
+    from botforge.discord.views_declared import load_views_config
+
+    raw = load_views_config(config_dir)
+    for view in raw.values():
+        for button in (view or {}).get("buttons") or []:
+            if (button or {}).get("target") == "panel:game:aoe2:live":
+                return not bool(button.get("disabled", False))
+    return False
+
+
 def register_live_command(
     tree: app_commands.CommandTree[discord.Client],
     catalog: Any = None,
     games: tuple[str, ...] = ("aoe2",),
+    enabled: bool = True,
 ) -> None:
     """Register the /live command: pick a game, see its live dashboard.
 
     Generic (owner direction 2026-10-23): a modal + select lists the
     installed games; the chosen game's dashboard renders ephemerally.
+    ``enabled=False`` (owner 2026-12-01: aoe2lobby is off in the
+    delivery) registers NOTHING - a dead command never lists.
     """
+    if not enabled:
+        return
 
     @tree.command(
         name=localized("commands.live_name", "live"),

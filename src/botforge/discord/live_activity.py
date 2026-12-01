@@ -55,7 +55,9 @@ __all__ = ["start_live_activity_feed"]
 # the seed's BUILD: a seed producing broken cards gets versioned up -
 # every forum re-seeds once with the fixed build (the old cards stay,
 # the guild owns its channel)
-_SEED_VERSION = 15  # 15: the seats' known players wear the PLAYERS
+_SEED_VERSION = 16  # 16: a SPACE rides between the seats' players icon
+# and the pseudo, and the intro's accounts keep their own profile names
+# (owner 2026-12-01); 15: the seats' known players wear the PLAYERS
 # CHANNEL's icon U+1F465 (owner 2026-11-30: "plutôt qu'une étoile") -
 # the glyph rides no hash input, the build re-renders once; 14: the
 # seats' pseudos link to the player's #joueurs post (owner 2026-11-27),
@@ -1171,8 +1173,11 @@ async def _player_names(bot: discord.Client, guild_id: str) -> dict[str, str]:
 
 # the intro card's BUILD: the mention/catalog-link/admin-menu cut
 # re-edits every existing post once (owner 2026-11-26 review)
-_INTRO_TEMPLATE_V = 4  # 4: the accounts link to the player's post,
-# else the game's profile_link_template (owner 2026-11-27)
+_INTRO_TEMPLATE_V = 5  # 5: the accounts keep their OWN profile name and
+# the template link (owner 2026-12-01 - the pseudo and the post link
+# belong to the SEATS, not to the player's own accounts page); 4: the
+# accounts link to the player's post, else the game's
+# profile_link_template (owner 2026-11-27)
 
 
 def _post_intro_signature(name: str, profile: dict[str, Any], avatar: str) -> str:
@@ -1248,7 +1253,15 @@ async def _post_intro_view(
     paragraphs: list[str] = []
     for pid in ordered:
         label = profiles.get(pid) or _LAST_NAME.get(pid) or f"Compte {pid}"
-        lines = [f"**{await _player_link_md(bot, guild_id, pid, label)}**"]
+        # the intro IS the player's own accounts page: each account keeps
+        # its PROFILE NAME and the game's template link (owner
+        # 2026-12-01) - never the player's pseudo, never his own post
+        from botforge.core.services.profile_sites import format_profile_link
+
+        link = format_profile_link(
+            "aoe2", {"profile_id": pid, "profile_name": label}, label=label
+        ) or label
+        lines = [f"**{link}**"]
         mine = boards.get(pid) or {}
         for key, ladder_label in (("rm_1v1", "1v1"), ("rm_team", "TG")):
             current, peak = mine.get(key, (0, 0))
@@ -2165,7 +2178,7 @@ async def _player_link_md(bot: discord.Client, guild_id: str, profile_id: str, l
         # the KNOWN player wears the PLAYERS CHANNEL's icon (owner
         # 2026-11-30: "plutôt qu'une étoile, mets l'icône du channel
         # des joueurs") - his pseudo names his own post's profile message
-        return f"\U0001F465[{label}]({url})"
+        return f"\U0001F465 [{label}]({url})"
     return format_profile_link("aoe2", {"profile_id": profile_id, "profile_name": label}, label=label) or label
 
 

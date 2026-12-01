@@ -54,12 +54,12 @@ sync&nbsp;(periodic&nbsp;+&nbsp;on-demand,&nbsp;T4)&nbsp;keeps&nbsp;the&nbsp;sto
 <td class="section-title" colspan=3>&nbsp;<br><a name="MatchHistorySyncer">class <strong>MatchHistorySyncer</strong></a>(<a href="builtins.html#object">builtins.object</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#MatchHistorySyncer">MatchHistorySyncer</a>(adapter:&nbsp;'Any',&nbsp;store:&nbsp;'LibrematchStore',&nbsp;leaderboards:&nbsp;'tuple[str,&nbsp;...]'&nbsp;=&nbsp;('0',&nbsp;'3',&nbsp;'4'),&nbsp;sync_count:&nbsp;'int'&nbsp;=&nbsp;1000,&nbsp;quick_count:&nbsp;'int'&nbsp;=&nbsp;25)&nbsp;-&amp;gt;&nbsp;'None'<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#MatchHistorySyncer">MatchHistorySyncer</a>(adapter:&nbsp;'Any',&nbsp;store:&nbsp;'LibrematchStore',&nbsp;leaderboards:&nbsp;'tuple[str,&nbsp;...]'&nbsp;=&nbsp;('0',&nbsp;'3',&nbsp;'4'),&nbsp;sync_count:&nbsp;'int'&nbsp;=&nbsp;1000,&nbsp;quick_count:&nbsp;'int'&nbsp;=&nbsp;1000)&nbsp;-&amp;gt;&nbsp;'None'<br>
 &nbsp;<br>
 Pull&nbsp;the&nbsp;known&nbsp;accounts'&nbsp;history&nbsp;into&nbsp;the&nbsp;store,&nbsp;exploit&nbsp;it&nbsp;after.<br>&nbsp;</span></td></tr>
 <tr><td>&nbsp;</td>
 <td class="singlecolumn">Methods defined here:<br>
-<dl><dt><a name="MatchHistorySyncer-__init__"><strong>__init__</strong></a>(self, adapter: 'Any', store: 'LibrematchStore', leaderboards: 'tuple[str, ...]' = ('0', '3', '4'), sync_count: 'int' = 1000, quick_count: 'int' = 25) -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+<dl><dt><a name="MatchHistorySyncer-__init__"><strong>__init__</strong></a>(self, adapter: 'Any', store: 'LibrematchStore', leaderboards: 'tuple[str, ...]' = ('0', '3', '4'), sync_count: 'int' = 1000, quick_count: 'int' = 1000) -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
 <dl><dt>async <a name="MatchHistorySyncer-account_stats"><strong>account_stats</strong></a>(self, profile_ids: 'list[str]', at_s: 'int' = 0) -&gt; 'list[AccountEloStatus]'</dt><dd><span class="code">Serve&nbsp;the&nbsp;per-account&nbsp;status&nbsp;(current&nbsp;+&nbsp;max&nbsp;elo&nbsp;per&nbsp;board).<br>
 &nbsp;<br>
@@ -175,7 +175,7 @@ Data descriptors defined here:<br>
 <td class="singlecolumn"><strong>CAPTURE_ERA</strong> = 5<br>
 <strong>DECODE_BATCH</strong> = 25<br>
 <strong>DEFAULT_HISTORY_LIMIT</strong> = 50<br>
-<strong>DEFAULT_QUICK_COUNT</strong> = 25<br>
+<strong>DEFAULT_QUICK_COUNT</strong> = 1000<br>
 <strong>DEFAULT_SYNC_COUNT</strong> = 1000<br>
 <strong>LEADERBOARD_KEYS</strong> = {'0': 'unranked', '1': 'dm_1v1', '2': 'dm_team', '3': 'rm_1v1', '4': 'rm_team'}<br>
 <strong>OPTION_LOCATION</strong> = '10'<br>

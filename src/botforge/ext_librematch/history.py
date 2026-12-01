@@ -45,11 +45,12 @@ logger = logging.getLogger("botforge.ext_librematch.history")
 
 STATS_LEADERBOARDS = ("0", "3", "4")
 DEFAULT_SYNC_COUNT = 1000
-# The INCREMENTAL fetch window: the periodic sync reads the last
-# matches only, and inserts just the unknown ones — a finished match is
-# immutable and never rewritten. The DEEP fetch (the full count) runs
-# once per account: on its first sync.
-DEFAULT_QUICK_COUNT = 25
+# The INCREMENTAL fetch window rides the FULL history (owner
+# 2026-12-01: "on veut connaître tous les matchs joués, tout
+# l'historique"): every sync asks the upstream's maximum page - the
+# unknown ones insert, a finished match is immutable and never
+# rewritten.
+DEFAULT_QUICK_COUNT = DEFAULT_SYNC_COUNT
 _DAY_S = 86_400
 
 

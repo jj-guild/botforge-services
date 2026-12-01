@@ -928,7 +928,7 @@ def test_the_post_intro_signature_tracks_the_name_the_accounts_and_the_avatar() 
         "Merlin", {"profiles": {"848567": "Merlin"}}, "https://a/1.png"
     )
     assert json.loads(base) == {
-        "v": 4,
+        "v": 5,
         "name": "Merlin",
         "avatar": "https://a/1.png",
         "profiles": {"848567": "Merlin"},
@@ -1455,7 +1455,7 @@ def test_the_known_players_pseudo_wears_the_players_channel_icon() -> None:
     mine, _ = _seat_text(
         {"profile_id": "848567", "alias": "Merlin", "civ": ""}, card, ctx, labels, known_ids={"848567"}
     )
-    assert "\U0001F465[Merlin]" in mine, "the known player wears the channel icon"
+    assert "\U0001F465 [Merlin]" in mine, "the known player wears the channel icon"
     theirs, _ = _seat_text(
         {"profile_id": "17190369", "alias": "Rex", "civ": ""}, card, ctx, labels, known_ids={"848567"}
     )
@@ -1566,7 +1566,7 @@ def test_the_scoped_post_card_keeps_the_usual_known_links_and_bold_its_player() 
     view = _match_card_view(card, ctx, {"848567"}, labels, {"848567", "17190369"})
     text = "\n".join(_texts(view.children))
     # the scoped player rides HIS post link under his PSEUDO, bold
-    assert "**\U0001F465[Kingdoms.merlin](https://discord.com/channels/42/77/78)**" in text, (
+    assert "**\U0001F465 [Kingdoms.merlin](https://discord.com/channels/42/77/78)**" in text, (
         "the scoped player: pseudo + post link + bold"
     )
     # the OTHER known user's link renders as usual - his post link, no bold

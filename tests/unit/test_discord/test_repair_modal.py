@@ -288,3 +288,34 @@ def test_the_repair_view_puts_a_blank_line_between_the_items() -> None:
     assert texts == ["## Title\n\n✅ step one\n\n✅ step two\n\nrunning"], (
         "one text block carries the whole plan, a blank line between the items"
     )
+
+
+def test_the_live_dashboard_is_grayed_and_its_command_never_registers() -> None:
+    """aoe2lobby is OFF in the delivery (owner 2026-12-01): the Live
+    button renders GRAYED (the declared disabled flag) and the /live
+    command never registers - a dead command never lists."""
+    from botforge.discord.home import register_live_command
+    from botforge.discord.views_declared import _parse_button, load_views_config
+
+    raw = load_views_config()
+    buttons = [
+        _parse_button("menu:games:aoe2", b)
+        for b in (raw.get("menu:games:aoe2") or {}).get("buttons") or []
+    ]
+    live = next(b for b in buttons if b.target == "panel:game:aoe2:live")
+    assert live.disabled is True, "the Live button renders GRAYED (aoe2lobby off)"
+
+    class _Tree:
+        def __init__(self) -> None:
+            self.commands: list[str] = []
+
+        def command(self, **kwargs: Any) -> Any:
+            def _decorator(func: Any) -> Any:
+                self.commands.append(str(kwargs.get("name", "?")))
+                return func
+
+            return _decorator
+
+    tree = _Tree()
+    register_live_command(tree, games=("aoe2",), enabled=False)  # type: ignore[arg-type]
+    assert tree.commands == [], "the /live command never registers while the provider is off"

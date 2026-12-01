@@ -1906,16 +1906,24 @@ classes&nbsp;in&nbsp;the&nbsp;first&nbsp;place&nbsp;with&nbsp;`class&nbsp;Foo[T]
 <td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Functions</strong></td></tr>
     
 <tr><td class="decor functions-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
-<td class="singlecolumn"><dl><dt>async <a name="-open_home_view_for_guild"><strong>open_home_view_for_guild</strong></a>(interaction: 'discord.Interaction', view_key: 'str', guild_id: 'str') -&gt; 'None'</dt><dd><span class="code">Re-dispatch&nbsp;a&nbsp;declared&nbsp;view&nbsp;with&nbsp;an&nbsp;explicit&nbsp;guild&nbsp;scope&nbsp;(DM&nbsp;pick).<br>
+<td class="singlecolumn"><dl><dt><a name="-live_dashboard_enabled"><strong>live_dashboard_enabled</strong></a>(config_dir: 'Any' = None) -&gt; 'bool'</dt><dd><span class="code">Return&nbsp;whether&nbsp;the&nbsp;live&nbsp;dashboard&nbsp;is&nbsp;live&nbsp;(owner&nbsp;2026-12-01).<br>
+&nbsp;<br>
+The&nbsp;aoe2lobby&nbsp;realtime&nbsp;provider&nbsp;is&nbsp;OFF&nbsp;in&nbsp;the&nbsp;delivery:&nbsp;the<br>
+declared&nbsp;disabled&nbsp;flag&nbsp;(``config/views.yaml``&nbsp;-&nbsp;the&nbsp;SAME&nbsp;data&nbsp;that<br>
+grays&nbsp;the&nbsp;Live&nbsp;button)&nbsp;is&nbsp;the&nbsp;single&nbsp;switch.&nbsp;Never&nbsp;a&nbsp;provider&nbsp;env<br>
+read&nbsp;from&nbsp;the&nbsp;discord&nbsp;layer&nbsp;(rule&nbsp;4).</span></dd></dl>
+ <dl><dt>async <a name="-open_home_view_for_guild"><strong>open_home_view_for_guild</strong></a>(interaction: 'discord.Interaction', view_key: 'str', guild_id: 'str') -&gt; 'None'</dt><dd><span class="code">Re-dispatch&nbsp;a&nbsp;declared&nbsp;view&nbsp;with&nbsp;an&nbsp;explicit&nbsp;guild&nbsp;scope&nbsp;(DM&nbsp;pick).<br>
 &nbsp;<br>
 The&nbsp;DM&nbsp;guild&nbsp;picker&nbsp;re-dispatches&nbsp;a&nbsp;view&nbsp;on&nbsp;a&nbsp;chosen&nbsp;guild;&nbsp;the<br>
 declared&nbsp;router&nbsp;owns&nbsp;the&nbsp;resolution&nbsp;(the&nbsp;legacy&nbsp;view&nbsp;keys&nbsp;map<br>
 through&nbsp;the&nbsp;same&nbsp;table&nbsp;as&nbsp;the&nbsp;home&nbsp;buttons).</span></dd></dl>
  <dl><dt><a name="-register_home_command"><strong>register_home_command</strong></a>(tree: 'app_commands.CommandTree[discord.Client]', home: 'HomeService', catalog: 'MessageCatalog | None' = None) -&gt; 'None'</dt><dd><span class="code">Register&nbsp;the&nbsp;/home&nbsp;slash&nbsp;command&nbsp;and&nbsp;the&nbsp;persistent&nbsp;home&nbsp;buttons.</span></dd></dl>
- <dl><dt><a name="-register_live_command"><strong>register_live_command</strong></a>(tree: 'app_commands.CommandTree[discord.Client]', catalog: 'Any' = None, games: 'tuple[str, ...]' = ('aoe2',)) -&gt; 'None'</dt><dd><span class="code">Register&nbsp;the&nbsp;/live&nbsp;command:&nbsp;pick&nbsp;a&nbsp;game,&nbsp;see&nbsp;its&nbsp;live&nbsp;dashboard.<br>
+ <dl><dt><a name="-register_live_command"><strong>register_live_command</strong></a>(tree: 'app_commands.CommandTree[discord.Client]', catalog: 'Any' = None, games: 'tuple[str, ...]' = ('aoe2',), enabled: 'bool' = True) -&gt; 'None'</dt><dd><span class="code">Register&nbsp;the&nbsp;/live&nbsp;command:&nbsp;pick&nbsp;a&nbsp;game,&nbsp;see&nbsp;its&nbsp;live&nbsp;dashboard.<br>
 &nbsp;<br>
 Generic&nbsp;(owner&nbsp;direction&nbsp;2026-10-23):&nbsp;a&nbsp;modal&nbsp;+&nbsp;select&nbsp;lists&nbsp;the<br>
-installed&nbsp;games;&nbsp;the&nbsp;chosen&nbsp;game's&nbsp;dashboard&nbsp;renders&nbsp;ephemerally.</span></dd></dl>
+installed&nbsp;games;&nbsp;the&nbsp;chosen&nbsp;game's&nbsp;dashboard&nbsp;renders&nbsp;ephemerally.<br>
+``enabled=False``&nbsp;(owner&nbsp;2026-12-01:&nbsp;aoe2lobby&nbsp;is&nbsp;off&nbsp;in&nbsp;the<br>
+delivery)&nbsp;registers&nbsp;NOTHING&nbsp;-&nbsp;a&nbsp;dead&nbsp;command&nbsp;never&nbsp;lists.</span></dd></dl>
 </td></tr></table><p>
 <table class="section">
 <tr class="decor data-decor heading-text">

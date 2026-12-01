@@ -364,15 +364,18 @@ class LibrematchAdapter:
         if not await self._allowed():
             logger.warning("librematch call over rate budget; degrading stat to empty")
             return {}
+        # an EMPTY leaderboard_id never rides the query (owner
+        # 2026-12-01: "tu ne devrais pas mettre &leaderboard_id= si tu
+        # n'as pas de valeur à donner") - the bare profile answers
+        # every board
+        params: dict[str, str] = {"title": "age2", "profile_ids": f'["{profile_id}"]'}
+        if leaderboard_id:
+            params["leaderboard_id"] = leaderboard_id
         async with self._client() as client:
             try:
                 reply = await client.get(
                     urljoin(self._base_url + "/", PERSONAL_STAT_PATH.lstrip("/")),
-                    params={
-                        "title": "age2",
-                        "profile_ids": f'["{profile_id}"]',
-                        "leaderboard_id": leaderboard_id,
-                    },
+                    params=params,
                 )
                 reply.raise_for_status()
                 payload = reply.json()
