@@ -165,7 +165,11 @@ fr:
       live_log_match_lost: "\U0001F480 {player} a perdu {match} \u2014 {badge}"
       matches_empty: 'Aucun match stock\u00e9 pour tes comptes \u2014 l\u2019historique se rafra\u00eechit quelques minutes apr\u00e8s la liaison.'
       add_button: Ajouter un compte
+      sync_button: Synchroniser les stats
       player_menu_denied: "Ce menu est réservé au joueur affiché et aux opérateurs du bot."
+      sync_done: "\u2705 Stats \u00e0 jour ({accounts} compte(s), {histories} historique(s) r\u00e9cup\u00e9r\u00e9(s))"
+      sync_none: Aucun compte à synchroniser.
+      sync_failed: "\u26a0\ufe0f La synchro a \u00e9chou\u00e9 : {error}"
       rename_button: Changer de pseudo
       header_no_name: '# 👤 Ton profil
 
@@ -399,7 +403,6 @@ fr:
     menu_status: 🌍 {servers} serveur(s)
     menu_btn_requests: Demandes
     menu_btn_servers: Serveurs
-    menu_btn_sync: "Synchro Age of Empires II"
     sync_title: Synchronisation cross-guild
     sync_civs_line: "**Civs** \u2014 r\u00e9concilie le catalogue et le contenu des civs avec le dataset aoe2techtree embarqu\u00e9 (rapide, donn\u00e9es locales)."
     sync_maps_line: "**Maps** \u2014 enrichit le contenu des maps depuis Liquipedia (\u00e0 la demande, au rythme impos\u00e9 par l'API : une page toutes les 60 s \u2014 un catalogue froid prend un moment)."
@@ -413,6 +416,13 @@ fr:
     menu_current_language: '🌐 Langue : {current}'
     access_btn_manage: Gérer les accès
     menu_btn_language: Langue
+    menu_btn_sync: "Synchroniser les stats des joueurs"
+    sync_modal_title: "Synchro des stats joueurs"
+    sync_games_label: "Jeux à synchroniser"
+    sync_done: "\u2705 {game} ({accounts} compte(s), {histories} historique(s) r\u00e9cup\u00e9r\u00e9(s))"
+    sync_skipped: "\u26a0\ufe0f {game} : service absent"
+    sync_no_game: "Aucun jeu sélectionné."
+    sync_summary: "\u2705 Synchro terminée : {accounts} compte(s), {histories} historique(s)"
     servers_title: 🖥 Serveurs
     servers_line: '- **{name}** `{guild_id}`'
   channel_audit:
@@ -448,6 +458,8 @@ fr:
     name_required: Le nom est obligatoire.
     selection_invalid: Sélection invalide.
   ui:
+    profile:
+      sync_button: Synchroniser les stats
     tree:
       channels_heading: '📺 Salons :'
       roles_heading: '👥 Rôles :'

@@ -134,7 +134,7 @@ def _sync_stats_handler(
 ) -> Any:
     """Build the on-demand sync callable; None syncer degrades."""
 
-    async def sync_stats(profile_ids: list[str], wait: bool) -> tuple[bool, int, str]:
+    async def sync_stats(profile_ids: list[str], wait: bool) -> tuple[bool, int, str, int]:
         """Serve the on-demand sync (T4): the given accounts, or all.
 
         The CLICK owns its freshness but never twice in a row
@@ -144,7 +144,7 @@ def _sync_stats_handler(
         the STALE ones wait for the upstream pass.
         """
         if syncer is None:
-            return False, 0, "stats store not configured (MONGO_URI unset)"
+            return False, 0, "stats store not configured (MONGO_URI unset)", 0
         if wait:
             try:
                 targets = [str(p) for p in profile_ids]
@@ -152,15 +152,19 @@ def _sync_stats_handler(
                     stale_s = int(os.environ.get("LIBREMATCH_SYNC_STALE_S", "120"))
                     targets = await syncer.stale_sync_targets(targets, stale_s)
                 if not targets:
-                    return True, 0, ""  # all warm: the store IS the truth
-                synced = await syncer.sync_accounts(targets)
-                return True, synced, ""
+                    return True, 0, "", 0  # all warm: the store IS the truth
+                # THE gated sync (owner 2026-12-01): statuses for all,
+                # the HEAVY history fetch only where last_match moved -
+                # the manual buttons and the daily loop ride the same
+                # rule: a moved last_match means missing matches ride
+                statuses, histories = await syncer.sync_gated(targets)
+                return True, statuses, "", histories
             except Exception as exc:  # a functional error, not a crash
-                return False, 0, f"{type(exc).__name__}: {exc}"[:400]
+                return False, 0, f"{type(exc).__name__}: {exc}"[:400], 0
         task = asyncio.get_running_loop().create_task(_sync_quietly(syncer, profile_ids))
         _BACKGROUND_TASKS.add(task)
         task.add_done_callback(_BACKGROUND_TASKS.discard)
-        return True, 0, ""
+        return True, 0, "", 0
 
     return sync_stats
 
@@ -229,8 +233,12 @@ async def _sync_quietly(syncer: MatchHistorySyncer | None, profile_ids: list[str
         logger.warning("SYNC skipped: no store wired in this process")
         return
     try:
-        synced = await syncer.sync_accounts(profile_ids)
-        logger.info("SYNC done: %s account(s) synced", synced)
+        statuses, histories = await syncer.sync_gated(profile_ids)
+        logger.info(
+            "SYNC done: %s status(es) refreshed, %s history fetch(es) (last_match moved)",
+            statuses,
+            histories,
+        )
     except Exception:
         logging.getLogger("botforge.ext_librematch.sync").warning(
             "background stats sync failed", exc_info=True

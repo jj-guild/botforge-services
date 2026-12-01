@@ -604,19 +604,19 @@ class MatchHistorySyncer:
         boards_ok, _ = await self._status_pass(profile_id)
         return boards_ok
 
-    async def daily_pass(self) -> tuple[int, int]:
-        """Run the DAILY sync (owner 2026-12-01): statuses for all, history gated.
+    async def sync_gated(self, targets: list[str]) -> tuple[int, int]:
+        """Run one GATED sync pass: statuses for all, history on last_match.
 
-        Every BOUND account's status refreshes once a day (one stat
-        call each - light). The HEAVY history fetch runs ONLY where
-        the account's ``last_match`` moved - changed, or newer than
-        the last fetch (the realtime layer can fall; the system stays
-        in sync within the day, "lag < 24h").
+        Every target's STATUS refreshes (one light stat call each);
+        the HEAVY history fetch rides ONLY where the account's
+        ``last_match`` moved - changed, or newer than the last fetch
+        (owner 2026-12-01). This is THE sync: the daily loop and every
+        manual button ride it; a failure on one account never stops
+        the walk.
         """
         statuses = 0
         histories = 0
-        for profile_id in await self._store.list_bound_profiles():
-            profile_id = str(profile_id)
+        for profile_id in [str(p) for p in targets]:
             try:
                 previous = (await self._find_status(profile_id)) or {}
                 stored_last = _int(previous.get("last_match_at"))
@@ -627,8 +627,16 @@ class MatchHistorySyncer:
                 if moved and await self.sync_account(profile_id):
                     histories += 1
             except Exception:
-                logger.warning("daily pass failed (%s)", profile_id, exc_info=True)
+                logger.warning("gated sync pass failed (%s)", profile_id, exc_info=True)
         return statuses, histories
+
+    async def daily_pass(self) -> tuple[int, int]:
+        """Run the DAILY sync (owner 2026-12-01): every bound account, gated.
+
+        The realtime layer may fall; this pass is the safety net - the
+        system stays in sync within the day ("lag < 24h").
+        """
+        return await self.sync_gated(await self._store.list_bound_profiles())
 
     async def refresh_statuses(self, profile_ids: list[str]) -> int:
         """Run the light elo refresh (every BOUND account when empty).

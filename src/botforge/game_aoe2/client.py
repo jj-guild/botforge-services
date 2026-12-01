@@ -160,7 +160,12 @@ class GameDataClient:
                 game_pb2.SyncStatsRequest(profile_ids=list(profile_ids), wait=wait),
                 timeout=120.0 if wait else 15.0,
             )
-        return {"ok": reply.ok, "synced": reply.synced, "error": reply.error}
+        return {
+            "ok": reply.ok,
+            "synced": reply.synced,
+            "error": reply.error,
+            "histories": reply.histories,
+        }
 
     async def sync_content(
         self, game_key: str, what: str, timeout_s: float = 900.0

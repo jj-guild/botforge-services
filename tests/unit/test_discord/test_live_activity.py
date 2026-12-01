@@ -1080,6 +1080,40 @@ def test_the_player_admin_menu_carries_the_profile_buttons_and_the_players_id() 
     assert button.custom_id == "panel:admin:player:1234"
 
 
+def test_the_player_sync_stats_button_targets_the_displayed_player() -> None:
+    """The manual stats sync (owner 2026-12-01): aoe2lobby is gone, the
+    admin bar carries a SYNC button - the wire carries the target,
+    the gated rule rides the shared seam (statuses now, the missing
+    matches when last_match moved)."""
+    from botforge.discord.home import PlayerSyncStatsButton
+
+    button = PlayerSyncStatsButton("Synchroniser les stats", "1234")
+    assert button.target == "1234"
+    assert button.custom_id == "home:player:sync:1234"
+    # the template only matches a numeric target - the wire always
+    # carries the displayed player's id
+    import re
+
+    pattern = re.compile(r"home:player:sync:(?P<target>\d+)")
+    assert pattern.match("home:player:sync:1234")
+    assert not pattern.match("home:player:sync:abc")
+
+
+def test_the_player_sync_stats_button_registers_and_the_keys_resolve() -> None:
+    """The button is a REGISTERED dynamic item and every user-facing
+    key resolves in both locales - the raw key never hits a view."""
+    from botforge.core.services.i18n import MessageCatalog
+
+    catalog = MessageCatalog("config")
+    for locale in ("fr", "en"):
+        for key in ("ui.profile.sync_button", "replies.profile.sync_done",
+                    "replies.profile.sync_none", "replies.profile.sync_failed"):
+            rendered = catalog.render(key, locale)
+            assert rendered != key, f"{locale}.{key} never resolves - the raw key would hit the view"
+        rendered = catalog.render("replies.profile.sync_done", locale, accounts=2, histories=1)
+        assert "2" in rendered and "1" in rendered, "the counts ride the report"
+
+
 def test_the_player_menu_bar_gates_on_the_global_admin_or_the_player() -> None:
     """The gate (owner 2026-11-26): a GLOBAL operator (BOT_ADMINS) or
     the DISPLAYED player himself - nobody else, guild admins included

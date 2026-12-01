@@ -176,6 +176,9 @@ async def build_admin_dm_panel(
     row: discord.ui.ActionRow[discord.ui.LayoutView] = discord.ui.ActionRow()
     row.add_item(DmOpenButton("servers", _dm_tr(interaction, dm_locale, "menu_btn_servers")))
     row.add_item(DmOpenButton("language", _dm_tr(interaction, dm_locale, "menu_btn_language")))
+    # the player-stats sync (owner 2026-12-01): aoe2lobby is gone, the
+    # modal syncs every player's accounts on the picked games
+    row.add_item(DmSyncStatsButton(_dm_tr(interaction, dm_locale, "menu_btn_sync")))
     view.add_item(row)
     rendered = add_view_footer(view, "panel:dm:admin")
     _PANEL_CACHE[dm_locale] = rendered
@@ -246,6 +249,133 @@ def track_admin_menu(message: Any) -> None:
     channel = getattr(message, "channel", None)
     if message is not None and channel is not None:
         _ADMIN_MENU_MESSAGES[channel.id] = message
+
+
+class DmSyncStatsModal(discord.ui.Modal):
+    """The player-stats sync picker: the games, multi-selected.
+
+    (owner 2026-12-01): one click syncs EVERY account of EVERY player
+    on the picked games - the GATED pass (statuses for all, the heavy
+    history fetch only where last_match moved). Every select in a
+    modal rides a label (the SDK constraint) and a choice is the
+    point: required, min one game.
+    """
+
+    def __init__(self, title: str, games_label: str, options: list[discord.SelectOption]) -> None:
+        super().__init__(title=title[:45], timeout=None)
+        self.games: discord.ui.Select[Any] = discord.ui.Select(
+            placeholder=games_label[:100],
+            options=options[:25],
+            min_values=1,
+            max_values=min(len(options[:25]), 25),
+            custom_id=f"{_NS}:sync:stats:games",
+        )
+        # a bare select inside a modal is silently rejected by the API -
+        # the Label wrapper is REQUIRED (the modal constraint)
+        self.add_item(discord.ui.Label(text=games_label[:45], component=self.games))
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        """Defer (the sync is heavy), sync every picked game, report."""
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        dm_locale = await _dm_locale(interaction)
+        registration = getattr(interaction.client, "registration_service", None)
+        picked = list(self.games.values or [])
+        if not picked or registration is None:
+            await interaction.followup.send(_dm_tr(interaction, dm_locale, "sync_no_game"), ephemeral=True)
+            return
+        from botforge.discord.home import sync_player_stats
+
+        lines: list[str] = []
+        total_accounts = 0
+        total_histories = 0
+        for game_key in picked:
+            game_key = str(game_key)
+            try:
+                bindings = await registration.list_bindings_for_game(game_key)
+            except Exception:
+                logger.warning("DM SYNC: the bindings read failed (%s)", game_key, exc_info=True)
+                bindings = []
+            profiles = [str(b.get("profile_id", "")) for b in bindings if str(b.get("profile_id", ""))]
+            if not profiles:
+                lines.append(_dm_tr(interaction, dm_locale, "sync_skipped", game=game_key))
+                continue
+            result = await sync_player_stats(profiles)
+            if result.get("ok"):
+                accounts = int(result.get("synced", 0))
+                histories = int(result.get("histories", 0))
+                total_accounts += accounts
+                total_histories += histories
+                lines.append(
+                    _dm_tr(
+                        interaction, dm_locale, "sync_done", game=game_key,
+                        accounts=accounts, histories=histories,
+                    )
+                )
+            else:
+                lines.append(
+                    _dm_tr(interaction, dm_locale, "sync_skipped", game=game_key)
+                )
+        summary = _dm_tr(
+            interaction, dm_locale, "sync_summary",
+            accounts=total_accounts, histories=total_histories,
+        )
+        await interaction.followup.send(summary + "\n" + "\n".join(lines), ephemeral=True)
+
+
+class DmSyncStatsButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]],
+    template=rf"{_NS}:sync:stats",
+):
+    """Open the player-stats sync modal (owner 2026-12-01).
+
+    The DM admin's one-click safety net: aoe2lobby is gone, the modal
+    syncs every player's accounts on the picked games - the gated
+    rule, statuses for all, the missing matches when last_match moved.
+    """
+
+    def __init__(self, label: str) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=label[:80],
+                emoji="\U0001F504",
+                style=discord.ButtonStyle.secondary,
+                custom_id=f"{_NS}:sync:stats",
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(
+        cls,
+        interaction: discord.Interaction,
+        item: discord.ui.Item[Any],
+        match: re.Match[str],
+        /,
+    ) -> DmSyncStatsButton:
+        """Rebuild from the wire (labels via the admin's DM locale)."""
+        del item, match
+        dm_locale = await _dm_locale(interaction)
+        return cls(_dm_tr(interaction, dm_locale, "menu_btn_sync"))
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        """Guard, build the game options, open the modal."""
+        if not _is_bot_admin(interaction):
+            await _deny(interaction)
+            return
+        dm_locale = await _dm_locale(interaction)
+        options = [discord.SelectOption(label="Age of Empires II", value="aoe2", default=True)]
+        try:
+            from botforge.discord.home import _game_select_options
+
+            options = list(await _game_select_options())[:25] or options
+        except Exception:
+            logger.debug("the game options read failed - the default stands", exc_info=True)
+        await interaction.response.send_modal(
+            DmSyncStatsModal(
+                _dm_tr(interaction, dm_locale, "sync_modal_title"),
+                _dm_tr(interaction, dm_locale, "sync_games_label"),
+                options,
+            )
+        )
 
 
 class DmOpenButton(
@@ -351,3 +481,4 @@ async def _open_servers(interaction: discord.Interaction) -> None:
 def register_admin_dm_items(bot: discord.Client) -> None:
     """Register the DM panel's persistent dynamic items."""
     bot.add_dynamic_items(DmOpenButton)
+    bot.add_dynamic_items(DmSyncStatsButton)

@@ -515,10 +515,12 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
             raise AssertionError
         from botforge.rpc_generated.botforge.v1 import game_pb2
 
-        ok, synced, error = await self._stats_provider.sync_stats(
+        ok, synced, error, histories = await self._stats_provider.sync_stats(
             list(request.profile_ids), bool(request.wait)
         )
-        return game_pb2.SyncStatsReply(ok=ok, synced=synced, error=error)
+        return game_pb2.SyncStatsReply(
+            ok=ok, synced=synced, error=error, histories=histories
+        )
 
     async def GetMatchHistory(
         self,

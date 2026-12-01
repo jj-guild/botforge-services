@@ -343,7 +343,7 @@ class GameServicer(game_pb2_grpc.GameServicer):
         player_stats: Callable[[str], Awaitable[PlayerStats | None]] | None = None,
         update_subscriptions: Callable[[list[str], list[str]], Awaitable[bool]] | None = None,
         match_result: Callable[[list[str], int], Awaitable[MatchResult | None]] | None = None,
-        sync_stats: Callable[[list[str], bool], Awaitable[tuple[bool, int, str]]] | None = None,
+        sync_stats: Callable[[list[str], bool], Awaitable[tuple[bool, int, str, int]]] | None = None,
         match_history: Callable[[list[str], int, int, str], Awaitable[list[MatchHistoryEntry]]] | None = None,
         account_stats: Callable[..., Awaitable[list[AccountEloStatus]]] | None = None,
         user_stats: Callable[[str, int], Awaitable[UserEloStats | None]] | None = None,
@@ -464,8 +464,10 @@ class GameServicer(game_pb2_grpc.GameServicer):
         """Trigger the provider's history sync (on-demand, #404 T4)."""
         if self._sync_stats is None:
             await context.abort(grpc.StatusCode.UNIMPLEMENTED, "stats sync not available")
-        ok, synced, error = await self._sync_stats(list(request.profile_ids), bool(request.wait))
-        return game_pb2.SyncStatsReply(ok=ok, synced=synced, error=error)
+        ok, synced, error, histories = await self._sync_stats(
+            list(request.profile_ids), bool(request.wait)
+        )
+        return game_pb2.SyncStatsReply(ok=ok, synced=synced, error=error, histories=histories)
 
     async def GetMatchHistory(
         self,

@@ -168,7 +168,11 @@ en:
       live_log_match_lost: "\U0001F480 {player} lost {match} \u2014 {badge}"
       matches_empty: 'No stored match yet for your accounts \u2014 the history refreshes a few minutes after binding.'
       add_button: Add an account
+      sync_button: Sync stats
       player_menu_denied: "This menu belongs to the displayed player and the bot operators."
+      sync_done: "\u2705 Stats up to date ({accounts} account(s), {histories} history fetch(es))"
+      sync_none: No account to sync.
+      sync_failed: "\u26a0\ufe0f The sync failed: {error}"
       rename_button: Change nickname
       header_no_name: '# 👤 Your profile
 
@@ -402,7 +406,6 @@ en:
     menu_status: 🌍 {servers} server(s)
     menu_btn_requests: Requests
     menu_btn_servers: Servers
-    menu_btn_sync: "Sync Age of Empires II"
     sync_title: Cross-guild sync
     sync_subtitle: 'AoE2 data synchronization shared by every server — each button updates Age of Empires II data (common to all servers).'
     sync_civs_line: "**Civs** \u2014 reconcile the civs catalog and content with the vendored aoe2techtree dataset (fast, local data)."
@@ -416,6 +419,13 @@ en:
     menu_current_language: '🌐 Language: {current}'
     access_btn_manage: Manage access
     menu_btn_language: Language
+    menu_btn_sync: "Sync player stats"
+    sync_modal_title: "Player stats sync"
+    sync_games_label: "Games to sync"
+    sync_done: "\u2705 {game} ({accounts} account(s), {histories} history fetch(es))"
+    sync_skipped: "\u26a0\ufe0f {game}: service unavailable"
+    sync_no_game: "No game selected."
+    sync_summary: "\u2705 Sync finished: {accounts} account(s), {histories} history fetch(es)"
     servers_title: 🖥 Servers
     servers_line: '- **{name}** `{guild_id}`'
   channel_audit:
@@ -451,6 +461,8 @@ en:
     name_required: The name is required.
     selection_invalid: Invalid selection.
   ui:
+    profile:
+      sync_button: Sync stats
     tree:
       channels_heading: '📺 Channels:'
       roles_heading: '👥 Roles:'

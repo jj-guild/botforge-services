@@ -206,6 +206,7 @@ class BotforgeBot(discord.Client):
         from botforge.discord.admin_persistent import register_admin_panel_bot, register_admin_persistent_items
         from botforge.discord.home import (
             HomeButton,
+            PlayerSyncStatsButton,
             ProfileAddAccountButton,
             ProfileRemoveAccountButton,
             ProfileRenameButton,
@@ -219,6 +220,7 @@ class BotforgeBot(discord.Client):
         self.add_dynamic_items(HomeButton)
         self.add_dynamic_items(ProfileAddAccountButton)
         self.add_dynamic_items(ProfileRemoveAccountButton)
+        self.add_dynamic_items(PlayerSyncStatsButton)
         self.add_dynamic_items(ProfileRenameButton)
         self.add_dynamic_items(ProfileSiteSelect)
         from botforge.discord.live import LiveRefreshButton

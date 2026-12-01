@@ -215,6 +215,43 @@ def test_the_dm_admin_sync_buttons_are_gone() -> None:
     assert "sync-aoe2" not in panel.DmOpenButton.SECTIONS, "the DM menu lost the sync section"
 
 
+def test_the_dm_sync_stats_button_opens_a_label_wrapped_game_modal() -> None:
+    """The DM admin's player-stats sync (owner 2026-12-01): aoe2lobby is
+    gone, the panel carries a SYNC button - it opens a modal whose
+    games select rides a Label (the modal constraint: a bare select is
+    silently rejected), required with a min of ONE game."""
+    import discord
+
+    import botforge.discord.admin_dm_panel as panel
+
+    # the wire
+    button = panel.DmSyncStatsButton("Sync player stats")
+    assert button.custom_id == "admin:dm:sync:stats"
+    # the modal: the select rides a LABEL, one game is the floor
+    modal = panel.DmSyncStatsModal(
+        "Player stats sync",
+        "Games to sync",
+        [discord.SelectOption(label="Age of Empires II", value="aoe2")],
+    )
+    labels = [item for item in modal.children if isinstance(item, discord.ui.Label)]
+    assert labels, "the modal's select rides a Label - a bare select is rejected (50035)"
+    assert labels[0].component is modal.games, "the label carries the games select"
+    assert modal.games.min_values == 1, "a choice is the point: at least one game"
+    # the panel row carries the button
+    from botforge.core.services.i18n import MessageCatalog
+
+    catalog = MessageCatalog("config")
+    for locale in ("fr", "en"):
+        for key in ("admin_dm.menu_btn_sync", "admin_dm.sync_modal_title",
+                    "admin_dm.sync_games_label", "admin_dm.sync_done",
+                    "admin_dm.sync_summary", "admin_dm.sync_skipped",
+                    "admin_dm.sync_no_game"):
+            rendered = catalog.render(key, locale)
+            assert rendered != key, f"{locale}.{key} never resolves - the raw key would hit the view"
+        rendered = catalog.render("admin_dm.sync_done", locale, game="aoe2", accounts=2, histories=1)
+        assert "2" in rendered and "1" in rendered, "the counts ride the report"
+
+
 def test_the_refresh_game_data_runs_the_civs_and_the_maps() -> None:
     """The migrated sync: the civs ride the factions (techtree), the
     maps ride the maps (Liquipedia) - through the game service."""
@@ -290,12 +327,11 @@ def test_the_repair_view_puts_a_blank_line_between_the_items() -> None:
     )
 
 
-def test_the_live_dashboard_and_its_command_ride_the_declared_flag() -> None:
-    """The live dashboard rides the declared flag (owner 2026-12-01:
-    aoe2lobby is BACK): the views.yaml data drives everything - the
-    Live button renders ENABLED and the /live command registers;
-    a future `disabled: true` flips both off again (the data decides,
-    rule 4 - discord never reads an env provider)."""
+def test_the_live_dashboard_is_grayed_and_its_command_never_registers() -> None:
+    """aoe2lobby is OFF again (owner 2026-12-01: the upstream's ws never
+    handshakes): the Live button renders GRAYED (the declared disabled
+    flag) and the /live command never registers - a dead command never
+    lists; the manual sync buttons take the relay."""
     from botforge.discord.home import register_live_command
     from botforge.discord.views_declared import _parse_button, load_views_config
 
@@ -305,7 +341,7 @@ def test_the_live_dashboard_and_its_command_ride_the_declared_flag() -> None:
         for b in (raw.get("menu:games:aoe2") or {}).get("buttons") or []
     ]
     live = next(b for b in buttons if b.target == "panel:game:aoe2:live")
-    assert live.disabled is not True, "the Live button renders LIVE (aoe2lobby back)"
+    assert live.disabled is True, "the Live button renders GRAYED (aoe2lobby off again)"
 
     class _Tree:
         def __init__(self) -> None:
@@ -322,5 +358,5 @@ def test_the_live_dashboard_and_its_command_ride_the_declared_flag() -> None:
 
     tree = _Tree()
     register_live_command(tree, games=("aoe2",), enabled=live_dashboard_enabled())  # type: ignore[arg-type]
-    assert live_dashboard_enabled() is True, "the declared flag is on (aoe2lobby back)"
-    assert tree.commands == ["live"], "the /live command registers with the provider back"
+    assert live_dashboard_enabled() is False, "the declared flag is off (aoe2lobby off again)"
+    assert tree.commands == [], "the /live command never registers while the provider is off"

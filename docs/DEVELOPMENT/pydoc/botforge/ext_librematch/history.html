@@ -91,13 +91,10 @@ Idempotent&nbsp;but&nbsp;READ-MODIFY-WRITE&nbsp;per&nbsp;point:&nbsp;cheap&nbsp;
 scale,&nbsp;the&nbsp;incremental&nbsp;gate&nbsp;(last&nbsp;folded&nbsp;finished_at)&nbsp;comes<br>
 with&nbsp;the&nbsp;1M-matches&nbsp;horizon.</span></dd></dl>
 
-<dl><dt>async <a name="MatchHistorySyncer-daily_pass"><strong>daily_pass</strong></a>(self) -&gt; 'tuple[int, int]'</dt><dd><span class="code">Run&nbsp;the&nbsp;DAILY&nbsp;sync&nbsp;(owner&nbsp;2026-12-01):&nbsp;statuses&nbsp;for&nbsp;all,&nbsp;history&nbsp;gated.<br>
+<dl><dt>async <a name="MatchHistorySyncer-daily_pass"><strong>daily_pass</strong></a>(self) -&gt; 'tuple[int, int]'</dt><dd><span class="code">Run&nbsp;the&nbsp;DAILY&nbsp;sync&nbsp;(owner&nbsp;2026-12-01):&nbsp;every&nbsp;bound&nbsp;account,&nbsp;gated.<br>
 &nbsp;<br>
-Every&nbsp;BOUND&nbsp;account's&nbsp;status&nbsp;refreshes&nbsp;once&nbsp;a&nbsp;day&nbsp;(one&nbsp;stat<br>
-call&nbsp;each&nbsp;-&nbsp;light).&nbsp;The&nbsp;HEAVY&nbsp;history&nbsp;fetch&nbsp;runs&nbsp;ONLY&nbsp;where<br>
-the&nbsp;account's&nbsp;``last_match``&nbsp;moved&nbsp;-&nbsp;changed,&nbsp;or&nbsp;newer&nbsp;than<br>
-the&nbsp;last&nbsp;fetch&nbsp;(the&nbsp;realtime&nbsp;layer&nbsp;can&nbsp;fall;&nbsp;the&nbsp;system&nbsp;stays<br>
-in&nbsp;sync&nbsp;within&nbsp;the&nbsp;day,&nbsp;"lag&nbsp;&lt;&nbsp;24h").</span></dd></dl>
+The&nbsp;realtime&nbsp;layer&nbsp;may&nbsp;fall;&nbsp;this&nbsp;pass&nbsp;is&nbsp;the&nbsp;safety&nbsp;net&nbsp;-&nbsp;the<br>
+system&nbsp;stays&nbsp;in&nbsp;sync&nbsp;within&nbsp;the&nbsp;day&nbsp;("lag&nbsp;&lt;&nbsp;24h").</span></dd></dl>
 
 <dl><dt>async <a name="MatchHistorySyncer-decode_stored"><strong>decode_stored</strong></a>(self, profile_ids: 'list[str]', batch: 'int' = 25) -&gt; 'int'</dt><dd><span class="code">Decode&nbsp;the&nbsp;stored&nbsp;matches'&nbsp;encoded&nbsp;fields&nbsp;(#288,&nbsp;T2).<br>
 &nbsp;<br>
@@ -158,6 +155,15 @@ periodic&nbsp;sync&nbsp;retries&nbsp;later.</span></dd></dl>
 The&nbsp;met&nbsp;players&nbsp;stay&nbsp;OUT&nbsp;of&nbsp;the&nbsp;walk&nbsp;(list_bound_profiles)<br>
 —&nbsp;the&nbsp;encounter&nbsp;fold&nbsp;already&nbsp;harvests&nbsp;their&nbsp;boards&nbsp;(see<br>
 refresh_statuses).</span></dd></dl>
+
+<dl><dt>async <a name="MatchHistorySyncer-sync_gated"><strong>sync_gated</strong></a>(self, targets: 'list[str]') -&gt; 'tuple[int, int]'</dt><dd><span class="code">Run&nbsp;one&nbsp;GATED&nbsp;sync&nbsp;pass:&nbsp;statuses&nbsp;for&nbsp;all,&nbsp;history&nbsp;on&nbsp;last_match.<br>
+&nbsp;<br>
+Every&nbsp;target's&nbsp;STATUS&nbsp;refreshes&nbsp;(one&nbsp;light&nbsp;stat&nbsp;call&nbsp;each);<br>
+the&nbsp;HEAVY&nbsp;history&nbsp;fetch&nbsp;rides&nbsp;ONLY&nbsp;where&nbsp;the&nbsp;account's<br>
+``last_match``&nbsp;moved&nbsp;-&nbsp;changed,&nbsp;or&nbsp;newer&nbsp;than&nbsp;the&nbsp;last&nbsp;fetch<br>
+(owner&nbsp;2026-12-01).&nbsp;This&nbsp;is&nbsp;THE&nbsp;sync:&nbsp;the&nbsp;daily&nbsp;loop&nbsp;and&nbsp;every<br>
+manual&nbsp;button&nbsp;ride&nbsp;it;&nbsp;a&nbsp;failure&nbsp;on&nbsp;one&nbsp;account&nbsp;never&nbsp;stops<br>
+the&nbsp;walk.</span></dd></dl>
 
 <dl><dt>async <a name="MatchHistorySyncer-user_stats"><strong>user_stats</strong></a>(self, user_id: 'str', window_days: 'int' = 0) -&gt; 'UserEloStats | None'</dt><dd><span class="code">Serve&nbsp;the&nbsp;per-USER&nbsp;unified&nbsp;view&nbsp;over&nbsp;the&nbsp;user's&nbsp;accounts.<br>
 &nbsp;<br>

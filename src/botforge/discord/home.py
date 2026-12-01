@@ -683,6 +683,105 @@ async def _poke_players_forum(interaction: discord.Interaction) -> None:
         logger.debug("the players forum poke failed - best-effort", exc_info=True)
 
 
+async def sync_player_stats(profile_ids: list[str]) -> dict[str, Any]:
+    """Run the GATED stats sync through the game service (rule 4).
+
+    The buttons' shared seam (owner 2026-12-01): statuses refresh for
+    every account, the HEAVY history fetch rides only where the
+    account's ``last_match`` moved - "si last match date modifi\u00e9e,
+    r\u00e9cup\u00e9rer les matchs manquants". The discord layer never touches
+    a provider: the game service owns the call. Returns the reply's
+    counts (ok, synced, histories, error).
+    """
+    import os
+
+    ids = sorted({str(p) for p in profile_ids if str(p)})
+    if not ids:
+        return {"ok": True, "synced": 0, "histories": 0, "error": ""}
+    uri = os.environ.get("GAME_AOE2_URI", "")
+    if not uri:
+        return {"ok": False, "synced": 0, "histories": 0, "error": "game service not wired"}
+    from botforge.game_aoe2.client import GameDataClient
+
+    try:
+        return dict(await GameDataClient(uri).sync_stats(ids, wait=True))
+    except Exception as exc:
+        return {"ok": False, "synced": 0, "histories": 0, "error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
+class PlayerSyncStatsButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]],
+    template=r"home:player:sync:(?P<target>\d+)",
+):
+    """Force the displayed player's stats refresh (owner 2026-12-01).
+
+    The players forum's admin bar carries the button: one click runs
+    the GATED sync for the player's accounts - the statuses refresh,
+    the missing matches ride only when ``last_match`` moved (aoe2lobby
+    is gone, this button + the daily pass keep the system in sync).
+    """
+
+    def __init__(self, label: str, target: str) -> None:
+        self.target = str(target) if str(target).isdigit() else ""
+        super().__init__(
+            discord.ui.Button(
+                label=label[:80],
+                emoji="\U0001F504",
+                style=discord.ButtonStyle.secondary,
+                custom_id=f"home:player:sync:{self.target}"[:100],
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(
+        cls,
+        interaction: discord.Interaction,
+        item: discord.ui.Item[Any],
+        match: re.Match[str],
+        /,
+    ) -> PlayerSyncStatsButton:
+        """Rebuild the item from the wire."""
+        del item
+        label = await tr(interaction, "profile.sync_button", "Synchroniser les stats")
+        return cls(label, match.group("target") or "")
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        """Guard, defer (3s), sync, report - never a silent run."""
+        if not await _player_menu_guard(interaction, self.target):
+            return
+        # the sync is HEAVY (stat + history fetches upstream): the
+        # ACK lands inside the window, the verdict rides the followup
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        registration = getattr(interaction.client, "registration_service", None)
+        profiles: list[str] = []
+        if registration is not None:
+            try:
+                for binding in await registration.list_bindings(self.target):
+                    if str(binding.get("game_key", "")) == "aoe2":
+                        profiles.append(str(binding.get("profile_id", "")))
+            except Exception:
+                logger.warning("PLAYER SYNC: the bindings read failed", exc_info=True)
+        if not profiles:
+            await interaction.followup.send(await reply(interaction, "profile.sync_none"), ephemeral=True)
+            return
+        result = await sync_player_stats(profiles)
+        if result.get("ok"):
+            await interaction.followup.send(
+                await reply(
+                    interaction,
+                    "profile.sync_done",
+                    accounts=result.get("synced", 0),
+                    histories=result.get("histories", 0),
+                ),
+                ephemeral=True,
+            )
+        else:
+            await interaction.followup.send(
+                await reply(interaction, "profile.sync_failed", error=str(result.get("error", ""))[:200]),
+                ephemeral=True,
+            )
+
+
 async def _player_menu_bar(interaction: discord.Interaction, user_id: str) -> discord.ui.LayoutView:
     """Build the displayed player's ephemeral account menu (owner 2026-11-26).
 
@@ -701,6 +800,12 @@ async def _player_menu_bar(interaction: discord.Interaction, user_id: str) -> di
         ProfileRemoveAccountButton(
             await tr(interaction, "profile.remove_button", "Retirer un compte"), target=user_id
         )
+    )
+    # the manual stats sync (owner 2026-12-01): aoe2lobby is gone, the
+    # click forces the gated refresh - statuses now, the missing
+    # matches when last_match moved
+    row.add_item(
+        PlayerSyncStatsButton(await tr(interaction, "profile.sync_button", "Synchroniser les stats"), user_id)
     )
     from botforge.discord.ui.view_footer import add_view_footer
 
@@ -2467,10 +2572,8 @@ def _match_card_parts(
     # 2026-11-25) - the finished cards keep their settings button alone
     if status in ("lobby", "ongoing"):
         buttons.append(_CardRefreshButton(card, labels))
-    # aoe2lobby is BACK in the delivery (owner 2026-12-01): the join
-    # and spectate buttons render LIVE again - the urls carry the
-    # lobby, the unstable upstream is accepted until the history-based
-    # replacement ships
+    # aoe2lobby is OFF again (owner 2026-12-01): the join and spectate
+    # buttons render GRAYED - the urls behind them lead nowhere
     if status == "lobby" and card.get("lobby_url"):
         buttons.append(
             discord.ui.Button(
@@ -2478,6 +2581,7 @@ def _match_card_parts(
                 emoji="\U0001f3ae",
                 style=discord.ButtonStyle.link,
                 url=str(card["lobby_url"]),
+                disabled=True,
             )
         )
     if status == "ongoing" and card.get("spectate_url"):
@@ -2487,6 +2591,7 @@ def _match_card_parts(
                 emoji="\U0001f441\ufe0f",
                 style=discord.ButtonStyle.link,
                 url=str(card["spectate_url"]),
+                disabled=True,
             )
         )
     # the full settings live behind their own button (owner 2026-11-23:

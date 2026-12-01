@@ -57,11 +57,11 @@ def test_create_bot_builds_client_with_tree_and_services(config_dir: str) -> Non
     assert isinstance(bot, discord.Client)
     assert isinstance(bot.tree, discord.app_commands.CommandTree)
     assert bot.status_service is not None
-    # /home, /admin and (aoe2lobby back, owner 2026-12-01) the
-    # data-driven /live: the views.yaml flag decides (owner 2026-12-01:
+    # only /home and /admin stay in the command list (owner 2026-12-01:
+    # aoe2lobby is off again - the manual sync buttons take the relay;
     # "on déclare uniquement /home et /admin, tout le reste est
-    # accessible depuis /home ou /admin" - /live rides the declared flag)
-    assert {command.name for command in bot.tree.get_commands()} == {"admin", "home", "live"}
+    # accessible depuis /home ou /admin")
+    assert {command.name for command in bot.tree.get_commands()} == {"admin", "home"}
 
 
 def test_create_bot_keeps_ready_marker_contract(config_dir: str) -> None:

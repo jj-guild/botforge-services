@@ -223,6 +223,7 @@ message SyncStatsReply {
   bool ok = 1;
   int32 synced = 2;      // accounts the sync covered
   string error = 3;      // functional error, empty when ok
+  int32 histories = 4;   // heavy history fetches that ran (last_match moved)
 }
 
 message MatchHistoryRequest {
