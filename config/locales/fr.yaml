@@ -421,6 +421,7 @@ fr:
     sync_games_label: "Jeux à synchroniser"
     sync_done: "\u2705 {game} ({accounts} compte(s), {histories} historique(s) r\u00e9cup\u00e9r\u00e9(s))"
     sync_skipped: "\u26a0\ufe0f {game} : service absent"
+    sync_error: "\u26a0\ufe0f {game} : la synchro a \u00e9chou\u00e9 ({error})"
     sync_no_game: "Aucun jeu sélectionné."
     sync_summary: "\u2705 Synchro terminée : {accounts} compte(s), {histories} historique(s)"
     servers_title: 🖥 Serveurs

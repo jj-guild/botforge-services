@@ -424,6 +424,7 @@ en:
     sync_games_label: "Games to sync"
     sync_done: "\u2705 {game} ({accounts} account(s), {histories} history fetch(es))"
     sync_skipped: "\u26a0\ufe0f {game}: service unavailable"
+    sync_error: "\u26a0\ufe0f {game}: the sync failed ({error})"
     sync_no_game: "No game selected."
     sync_summary: "\u2705 Sync finished: {accounts} account(s), {histories} history fetch(es)"
     servers_title: 🖥 Servers

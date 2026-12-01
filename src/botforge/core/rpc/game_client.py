@@ -239,11 +239,16 @@ class GameProviderClient:
                     return
                 raise
 
-    async def sync_stats(self, profile_ids: list[str], wait: bool = False) -> tuple[bool, int, str]:
-        """Trigger the provider's history sync (on-demand, #404 T4).
+    async def sync_stats(
+        self, profile_ids: list[str], wait: bool = False
+    ) -> tuple[bool, int, str, int]:
+        """Trigger the provider's gated sync (on-demand, #404 T4).
 
-        Degrades to (False, 0, error) — an unreachable provider never
-        fails the caller; the periodic sync catches up later.
+        The reply carries BOTH counts (owner 2026-12-01): the statuses
+        refreshed and the heavy history fetches that ran (last_match
+        moved). Degrades to (False, 0, error, 0) — an unreachable
+        provider never fails the caller; the periodic sync catches up
+        later.
         """
         async with build_channel(self._provider_uri) as channel:
             stub = game_pb2_grpc.GameStub(channel)
@@ -257,9 +262,9 @@ class GameProviderClient:
                     grpc.StatusCode.UNIMPLEMENTED,
                     grpc.StatusCode.UNAVAILABLE,
                 ):
-                    return False, 0, f"provider unreachable: {exc.code()}"
+                    return False, 0, f"provider unreachable: {exc.code()}", 0
                 raise
-        return bool(reply.ok), int(reply.synced), reply.error
+        return bool(reply.ok), int(reply.synced), reply.error, int(reply.histories)
 
     async def get_match_history(
         self,

@@ -19,6 +19,7 @@ from botforge.core.rpc.game import (
     match_result_to_wire,
     player_stats_to_wire,
 )
+from botforge.core.rpc.game_client import GameProviderClient
 from botforge.rpc_generated.botforge.v1 import gamedata_pb2, gamedata_pb2_grpc
 
 logger = logging.getLogger("botforge.game_aoe2")
@@ -187,7 +188,7 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         aggregator: Any,
         poll_interval_s: float = 2.0,
         enrollments: Any = None,
-        stats_provider: Any = None,
+        stats_provider: GameProviderClient | None = None,
         map_seeds: Any = None,
         catalog: Any = None,
         stats_cache: Any = None,
@@ -533,8 +534,10 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
             raise AssertionError
         from botforge.game_aoe2.stats_cache import TTL_MATCH_HISTORY_S
 
+        provider = self._stats_provider
+
         async def fetch() -> Any:
-            return await self._stats_provider.get_match_history_wire(request)
+            return await provider.get_match_history_wire(request)
 
         if request.refresh:
             # the owner's rule (2026-11-23): a click that just synced
@@ -560,8 +563,10 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
             raise AssertionError
         from botforge.game_aoe2.stats_cache import TTL_ACCOUNT_STATS_S
 
+        provider = self._stats_provider
+
         async def fetch() -> Any:
-            return await self._stats_provider.get_account_stats_wire(request)
+            return await provider.get_account_stats_wire(request)
 
         # the AS-OF read never caches (owner 2026-11-25): the elo
         # history answer is point-per-moment, the CURRENT status
@@ -584,8 +589,10 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
             raise AssertionError
         from botforge.game_aoe2.stats_cache import TTL_USER_STATS_S
 
+        provider = self._stats_provider
+
         async def fetch() -> Any:
-            return await self._stats_provider.get_user_stats_wire(request)
+            return await provider.get_user_stats_wire(request)
 
         return await self._cached(
             "user", TTL_USER_STATS_S, [request.user_id, str(request.window_days)], fetch
@@ -606,8 +613,10 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
             raise AssertionError
         from botforge.game_aoe2.stats_cache import TTL_PROFILE_SEARCH_S
 
+        provider = self._stats_provider
+
         async def fetch() -> Any:
-            return await self._stats_provider.search_profiles_wire(request.alias)
+            return await provider.search_profiles_wire(request.alias)
 
         return await self._cached("search", TTL_PROFILE_SEARCH_S, [request.alias], fetch)
 

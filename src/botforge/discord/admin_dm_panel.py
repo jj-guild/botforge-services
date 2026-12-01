@@ -312,8 +312,16 @@ class DmSyncStatsModal(discord.ui.Modal):
                     )
                 )
             else:
+                # a REAL failure names its error - never the generic
+                # "service absent" (the wire's own word decides)
                 lines.append(
-                    _dm_tr(interaction, dm_locale, "sync_skipped", game=game_key)
+                    _dm_tr(
+                        interaction,
+                        dm_locale,
+                        "sync_error",
+                        game=game_key,
+                        error=str(result.get("error", ""))[:150],
+                    )
                 )
         summary = _dm_tr(
             interaction, dm_locale, "sync_summary",
