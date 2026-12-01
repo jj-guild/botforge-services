@@ -160,6 +160,7 @@ class LeaderboardElo:
     rank: int = 0
     wins: int = 0
     losses: int = 0
+    total: int = 0  # ranked players on the board (the top% denominator)
 
 
 @dataclass(frozen=True, slots=True)

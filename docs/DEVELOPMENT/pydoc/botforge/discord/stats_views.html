@@ -46,7 +46,7 @@ crashes&nbsp;the&nbsp;view&nbsp;(the&nbsp;panels&nbsp;degrade&nbsp;quietly).</sp
 <td class="section-title" colspan=3>&nbsp;<br><a name="AccountBoard">class <strong>AccountBoard</strong></a>(<a href="builtins.html#tuple">builtins.tuple</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#AccountBoard">AccountBoard</a>(current:&nbsp;ForwardRef('int'),&nbsp;max:&nbsp;ForwardRef('int'),&nbsp;wins:&nbsp;ForwardRef('int'),&nbsp;losses:&nbsp;ForwardRef('int'),&nbsp;rank:&nbsp;ForwardRef('int'))<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#AccountBoard">AccountBoard</a>(current:&nbsp;ForwardRef('int'),&nbsp;max:&nbsp;ForwardRef('int'),&nbsp;wins:&nbsp;ForwardRef('int'),&nbsp;losses:&nbsp;ForwardRef('int'),&nbsp;rank:&nbsp;ForwardRef('int'),&nbsp;total:&nbsp;ForwardRef('int')&nbsp;=&nbsp;0)<br>
 &nbsp;<br>
 One&nbsp;account's&nbsp;one&nbsp;RM&nbsp;board:&nbsp;the&nbsp;ladder&nbsp;line&nbsp;AND&nbsp;its&nbsp;sub-line.<br>
 &nbsp;<br>
@@ -75,7 +75,7 @@ Class methods defined here:<br>
 
 <hr>
 Static methods defined here:<br>
-<dl><dt><a name="AccountBoard-__new__"><strong>__new__</strong></a>(_cls, current: ForwardRef('int'), max: ForwardRef('int'), wins: ForwardRef('int'), losses: ForwardRef('int'), rank: ForwardRef('int'))<span class="grey"><span class="heading-text"> from namedtuple_AccountBoard.AccountBoard</span></span></dt><dd><span class="code">Create&nbsp;new&nbsp;instance&nbsp;of&nbsp;<a href="#AccountBoard">AccountBoard</a>(current,&nbsp;max,&nbsp;wins,&nbsp;losses,&nbsp;rank)</span></dd></dl>
+<dl><dt><a name="AccountBoard-__new__"><strong>__new__</strong></a>(_cls, current: ForwardRef('int'), max: ForwardRef('int'), wins: ForwardRef('int'), losses: ForwardRef('int'), rank: ForwardRef('int'), total: ForwardRef('int') = 0)<span class="grey"><span class="heading-text"> from namedtuple_AccountBoard.AccountBoard</span></span></dt><dd><span class="code">Create&nbsp;new&nbsp;instance&nbsp;of&nbsp;<a href="#AccountBoard">AccountBoard</a>(current,&nbsp;max,&nbsp;wins,&nbsp;losses,&nbsp;rank,&nbsp;total)</span></dd></dl>
 
 <hr>
 Data descriptors defined here:<br>
@@ -94,17 +94,20 @@ Data descriptors defined here:<br>
 <dl><dt><strong>rank</strong></dt>
 <dd><span class="code">Alias&nbsp;for&nbsp;field&nbsp;number&nbsp;4</span></dd>
 </dl>
+<dl><dt><strong>total</strong></dt>
+<dd><span class="code">Alias&nbsp;for&nbsp;field&nbsp;number&nbsp;5</span></dd>
+</dl>
 <hr>
 Data and other attributes defined here:<br>
-<dl><dt><strong>__annotations__</strong> = {'current': ForwardRef('int'), 'losses': ForwardRef('int'), 'max': ForwardRef('int'), 'rank': ForwardRef('int'), 'wins': ForwardRef('int')}</dl>
+<dl><dt><strong>__annotations__</strong> = {'current': ForwardRef('int'), 'losses': ForwardRef('int'), 'max': ForwardRef('int'), 'rank': ForwardRef('int'), 'total': ForwardRef('int'), 'wins': ForwardRef('int')}</dl>
 
-<dl><dt><strong>__match_args__</strong> = ('current', 'max', 'wins', 'losses', 'rank')</dl>
+<dl><dt><strong>__match_args__</strong> = ('current', 'max', 'wins', 'losses', 'rank', 'total')</dl>
 
 <dl><dt><strong>__orig_bases__</strong> = (&lt;function NamedTuple&gt;,)</dl>
 
-<dl><dt><strong>_field_defaults</strong> = {}</dl>
+<dl><dt><strong>_field_defaults</strong> = {'total': 0}</dl>
 
-<dl><dt><strong>_fields</strong> = ('current', 'max', 'wins', 'losses', 'rank')</dl>
+<dl><dt><strong>_fields</strong> = ('current', 'max', 'wins', 'losses', 'rank', 'total')</dl>
 
 <hr>
 Methods inherited from <a href="builtins.html#tuple">builtins.tuple</a>:<br>
@@ -177,10 +180,15 @@ history&nbsp;answers,&nbsp;never&nbsp;an&nbsp;upstream&nbsp;wait;&nbsp;the&nbsp;
 stored&nbsp;match&nbsp;map&nbsp;to&nbsp;0&nbsp;(unknown,&nbsp;nothing&nbsp;rendered).</span></dd></dl>
  <dl><dt><a name="-board_sub_line"><strong>board_sub_line</strong></a>(board: 'AccountBoard', locale: 'str', catalog: 'Any') -&gt; 'str'</dt><dd><span class="code">Render&nbsp;the&nbsp;sub-line&nbsp;beneath&nbsp;one&nbsp;elo&nbsp;type&nbsp;(owner&nbsp;2026-12-01).<br>
 &nbsp;<br>
-"{matches}&nbsp;matchs&nbsp;·&nbsp;{winpct}%&nbsp;win&nbsp;·&nbsp;top&nbsp;{rank}"&nbsp;-&nbsp;every&nbsp;word&nbsp;rides<br>
-the&nbsp;locale;&nbsp;the&nbsp;rank&nbsp;reads&nbsp;"top&nbsp;{rank}"&nbsp;(the&nbsp;upstream&nbsp;serves&nbsp;no<br>
-leaderboard&nbsp;size,&nbsp;a&nbsp;percentile&nbsp;cannot&nbsp;be&nbsp;computed),&nbsp;an&nbsp;unknown<br>
-rank&nbsp;drops&nbsp;the&nbsp;tail.</span></dd></dl>
+"{matches}&nbsp;matchs&nbsp;·&nbsp;{winpct}%&nbsp;win&nbsp;·&nbsp;top&nbsp;{top}%&nbsp;({rank})"&nbsp;-&nbsp;every<br>
+word&nbsp;rides&nbsp;the&nbsp;locale;&nbsp;the&nbsp;top%&nbsp;rides&nbsp;the&nbsp;stored&nbsp;board&nbsp;total<br>
+(clamped&nbsp;1-99),&nbsp;a&nbsp;missing&nbsp;denominator&nbsp;falls&nbsp;back&nbsp;to&nbsp;the&nbsp;rank<br>
+alone,&nbsp;an&nbsp;unknown&nbsp;rank&nbsp;drops&nbsp;the&nbsp;tail.</span></dd></dl>
+ <dl><dt><a name="-board_top_pct"><strong>board_top_pct</strong></a>(board: 'AccountBoard') -&gt; 'int'</dt><dd><span class="code">Compute&nbsp;the&nbsp;board's&nbsp;top&nbsp;PERCENT&nbsp;(owner&nbsp;2026-12-01):&nbsp;rank&nbsp;over&nbsp;the&nbsp;total.<br>
+&nbsp;<br>
+Clamped&nbsp;between&nbsp;1%&nbsp;and&nbsp;99%&nbsp;-&nbsp;a&nbsp;top&nbsp;player&nbsp;never&nbsp;reads&nbsp;"top&nbsp;0%",<br>
+the&nbsp;ladder's&nbsp;tail&nbsp;never&nbsp;reads&nbsp;"top&nbsp;100%";&nbsp;0&nbsp;when&nbsp;the&nbsp;denominator<br>
+is&nbsp;unknown&nbsp;(the&nbsp;rank&nbsp;alone&nbsp;renders).</span></dd></dl>
  <dl><dt><a name="-criteria_lines"><strong>criteria_lines</strong></a>(application: 'Any') -&gt; 'list[str]'</dt><dd><span class="code">Render&nbsp;the&nbsp;application's&nbsp;criteria&nbsp;results&nbsp;(stats&nbsp;vs&nbsp;criteria).<br>
 &nbsp;<br>
 One&nbsp;line&nbsp;per&nbsp;evaluated&nbsp;criterion&nbsp;—&nbsp;passed&nbsp;✓,&nbsp;failed&nbsp;✗,&nbsp;unknown&nbsp;❔<br>

@@ -125,30 +125,53 @@ class AccountBoard(NamedTuple):
     wins: int
     losses: int
     rank: int
+    total: int = 0
+
+
+def board_top_pct(board: AccountBoard) -> int:
+    """Compute the board's top PERCENT (owner 2026-12-01): rank over the total.
+
+    Clamped between 1% and 99% - a top player never reads "top 0%",
+    the ladder's tail never reads "top 100%"; 0 when the denominator
+    is unknown (the rank alone renders).
+    """
+    rank = int(board.rank)
+    total = int(board.total)
+    if rank <= 0 or total <= 0:
+        return 0
+    return max(1, min(99, round(rank * 100 / total)))
 
 
 def board_sub_line(board: AccountBoard, locale: str, catalog: Any) -> str:
     """Render the sub-line beneath one elo type (owner 2026-12-01).
 
-    "{matches} matchs · {winpct}% win · top {rank}" - every word rides
-    the locale; the rank reads "top {rank}" (the upstream serves no
-    leaderboard size, a percentile cannot be computed), an unknown
-    rank drops the tail.
+    "{matches} matchs · {winpct}% win · top {top}% ({rank})" - every
+    word rides the locale; the top% rides the stored board total
+    (clamped 1-99), a missing denominator falls back to the rank
+    alone, an unknown rank drops the tail.
     """
     matches = int(board.wins) + int(board.losses)
     if matches <= 0:
         return ""
     winpct = round(int(board.wins) * 100 / matches)
-    key = "replies.profile.board_line" if int(board.rank) > 0 else "replies.profile.board_line_norank"
+    top = board_top_pct(board)
+    if int(board.rank) > 0 and top > 0:
+        key = "replies.profile.board_line"
+    elif int(board.rank) > 0:
+        key = "replies.profile.board_line_rank"
+    else:
+        key = "replies.profile.board_line_norank"
     if catalog is not None:
-        rendered = catalog.render(key, locale, matches=matches, winpct=winpct, rank=int(board.rank))
+        rendered = catalog.render(
+            key, locale, matches=matches, winpct=winpct, top=top, rank=int(board.rank)
+        )
         if rendered != key:
             return str(rendered)
-    return (
-        f"{matches} matchs · {winpct}% win · top {int(board.rank)}"
-        if int(board.rank) > 0
-        else f"{matches} matchs · {winpct}% win"
-    )
+    if top > 0:
+        return f"{matches} matchs · {winpct}% win · top {top}% ({int(board.rank)})"
+    if int(board.rank) > 0:
+        return f"{matches} matchs · {winpct}% win · top {int(board.rank)}"
+    return f"{matches} matchs · {winpct}% win"
 
 
 async def account_boards_by_profile(
@@ -188,6 +211,7 @@ async def account_boards_by_profile(
                     wins=int(board.wins),
                     losses=int(board.losses),
                     rank=int(board.rank),
+                    total=int(getattr(board, "total", 0)),
                 )
         if mine:
             boards[str(account.profile_id)] = mine

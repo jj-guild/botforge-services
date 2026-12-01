@@ -184,6 +184,35 @@ class LibrematchStore:
             cursor = cursor.limit(limit)
         return [dict(doc) async for doc in cursor]
 
+    async def board_totals(self) -> dict[str, int]:
+        """Read the stored RANKED PLAYERS TOTAL per board (owner 2026-12-01).
+
+        The top% denominator - refreshed by the gated sync pass (one
+        light upstream read per board, throttled), the SERVE path
+        never waits: what the store knows is the word.
+        """
+        import time
+
+        cursor = self._db["librematch:boards"].find({}, {"_id": 1, "total": 1, "at": 1})
+        out: dict[str, int] = {}
+        week = int(time.time()) - 7 * 86400
+        async for doc in cursor:
+            if int(doc.get("at", 0) or 0) >= week:
+                out[str(doc["_id"])] = int(doc.get("total", 0) or 0)
+        return out
+
+    async def store_board_total(self, leaderboard_id: str, total: int) -> None:
+        """Persist one board's ranked-players total with its stamp."""
+        import time
+
+        if not leaderboard_id or int(total) <= 0:
+            return
+        await self._db["librematch:boards"].replace_one(
+            {"_id": str(leaderboard_id)},
+            {"_id": str(leaderboard_id), "total": int(total), "at": int(time.time())},
+            upsert=True,
+        )
+
     async def stamp_synced(self, profile_ids: list[str], when: int = 0) -> None:
         """Stamp the accounts' LAST history sync (the click's freshness gate).
 

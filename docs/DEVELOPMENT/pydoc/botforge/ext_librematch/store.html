@@ -60,6 +60,12 @@ The&nbsp;provider's&nbsp;own&nbsp;persistence&nbsp;seam&nbsp;over&nbsp;async&nbs
 <td class="singlecolumn">Methods defined here:<br>
 <dl><dt><a name="LibrematchStore-__init__"><strong>__init__</strong></a>(self, database: 'Any') -&gt; 'None'</dt><dd><span class="code">Wrap&nbsp;the&nbsp;provider's&nbsp;async&nbsp;Mongo&nbsp;database.</span></dd></dl>
 
+<dl><dt>async <a name="LibrematchStore-board_totals"><strong>board_totals</strong></a>(self) -&gt; 'dict[str, int]'</dt><dd><span class="code">Read&nbsp;the&nbsp;stored&nbsp;RANKED&nbsp;PLAYERS&nbsp;TOTAL&nbsp;per&nbsp;board&nbsp;(owner&nbsp;2026-12-01).<br>
+&nbsp;<br>
+The&nbsp;top%&nbsp;denominator&nbsp;-&nbsp;refreshed&nbsp;by&nbsp;the&nbsp;gated&nbsp;sync&nbsp;pass&nbsp;(one<br>
+light&nbsp;upstream&nbsp;read&nbsp;per&nbsp;board,&nbsp;throttled),&nbsp;the&nbsp;SERVE&nbsp;path<br>
+never&nbsp;waits:&nbsp;what&nbsp;the&nbsp;store&nbsp;knows&nbsp;is&nbsp;the&nbsp;word.</span></dd></dl>
+
 <dl><dt>async <a name="LibrematchStore-count_incomplete_matches"><strong>count_incomplete_matches</strong></a>(self, profile_id: 'str') -&gt; 'int'</dt><dd><span class="code">Count&nbsp;the&nbsp;profile's&nbsp;stored&nbsp;matches&nbsp;whose&nbsp;capture&nbsp;is&nbsp;incomplete.<br>
 &nbsp;<br>
 A&nbsp;document&nbsp;stored&nbsp;by&nbsp;an&nbsp;older&nbsp;revision&nbsp;may&nbsp;carry&nbsp;a&nbsp;raw&nbsp;payload<br>
@@ -164,6 +170,8 @@ The&nbsp;on-demand&nbsp;sync&nbsp;(the&nbsp;listing's&nbsp;click)&nbsp;checks&nb
 before&nbsp;re-fetching&nbsp;the&nbsp;upstream:&nbsp;a&nbsp;profile&nbsp;synced&nbsp;seconds&nbsp;ago<br>
 answers&nbsp;straight&nbsp;from&nbsp;the&nbsp;store,&nbsp;the&nbsp;STALE&nbsp;ones&nbsp;only&nbsp;wait<br>
 (owner&nbsp;2026-11-25:&nbsp;"le&nbsp;chargement&nbsp;est&nbsp;beaucoup&nbsp;trop&nbsp;lent").</span></dd></dl>
+
+<dl><dt>async <a name="LibrematchStore-store_board_total"><strong>store_board_total</strong></a>(self, leaderboard_id: 'str', total: 'int') -&gt; 'None'</dt><dd><span class="code">Persist&nbsp;one&nbsp;board's&nbsp;ranked-players&nbsp;total&nbsp;with&nbsp;its&nbsp;stamp.</span></dd></dl>
 
 <dl><dt>async <a name="LibrematchStore-stored_match_ids"><strong>stored_match_ids</strong></a>(self, ids: 'list[str]') -&gt; 'set[str]'</dt><dd><span class="code">Return&nbsp;which&nbsp;of&nbsp;the&nbsp;given&nbsp;match&nbsp;ids&nbsp;are&nbsp;already&nbsp;stored.</span></dd></dl>
 

@@ -1173,7 +1173,9 @@ async def _player_names(bot: discord.Client, guild_id: str) -> dict[str, str]:
 
 # the intro card's BUILD: the mention/catalog-link/admin-menu cut
 # re-edits every existing post once (owner 2026-11-26 review)
-_INTRO_TEMPLATE_V = 6  # 6: the last match rides the profile name, a sub-line
+_INTRO_TEMPLATE_V = 7  # 7: the boards' top% rides the ranked total
+# and the ladders' colons line up (TG padded to 1v1); 6: the last match
+# rides the profile name, a sub-line
 # beneath each elo type (the max falls back to the current); 5: the
 # accounts keep their OWN profile name and
 # the template link (owner 2026-12-01 - the pseudo and the post link
@@ -1281,7 +1283,12 @@ async def _post_intro_view(  # noqa: C901 - the seat grammar's own walk
             header = f"{header} <t:{int(latest[pid])}:R>"
         lines = [header]
         mine = boards.get(pid) or {}
-        for key, ladder_label in (("rm_1v1", "1v1"), ("rm_team", "TG")):
+        for key, ladder_label in (
+                ("rm_1v1", "1v1"),
+                # the colon lines up (owner 2026-12-01): "TG" pads with a
+                # braille blank to the width of "1v1"
+                ("rm_team", "TG⠀"),
+            ):
             board = mine.get(key)
             if board is None or not board.current:
                 continue

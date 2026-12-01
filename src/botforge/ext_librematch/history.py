@@ -452,6 +452,7 @@ class MatchHistorySyncer:
         self._store = store
         self._leaderboards = leaderboards
         self._last_seal_s = 0.0
+        self._board_totals_at = 0.0
 
     async def sync_account(self, profile_id: str) -> bool:
         """Sync one account: raw history + status, then the elo max.
@@ -604,6 +605,28 @@ class MatchHistorySyncer:
         boards_ok, _ = await self._status_pass(profile_id)
         return boards_ok
 
+    async def refresh_board_totals(self) -> None:
+        """Refresh the boards' RANKED PLAYERS TOTALS (owner 2026-12-01).
+
+        The top% denominator, throttled - once a day per process, TWO
+        light upstream reads (one page of one entry per board); the
+        serve path never waits, the stored totals are the word.
+        """
+        import os
+        import time as _time
+
+        ttl_s = float(os.environ.get("LIBREMATCH_BOARDS_TTL_S", "86400"))
+        if _time.time() - self._board_totals_at < ttl_s:
+            return
+        self._board_totals_at = _time.time()
+        for board in self._leaderboards:
+            try:
+                total = int(await self._adapter.fetch_leaderboard_total(str(board)))
+                if total > 0:
+                    await self._store.store_board_total(str(board), total)
+            except Exception:
+                logger.debug("the board total refresh failed (%s)", board, exc_info=True)
+
     async def sync_gated(self, targets: list[str]) -> tuple[int, int]:
         """Run one GATED sync pass: statuses for all, history on last_match.
 
@@ -616,6 +639,7 @@ class MatchHistorySyncer:
         """
         statuses = 0
         histories = 0
+        await self.refresh_board_totals()
         for profile_id in [str(p) for p in targets]:
             try:
                 previous = (await self._find_status(profile_id)) or {}
@@ -796,10 +820,16 @@ class MatchHistorySyncer:
             ]
         docs = await self._store.find_accounts([str(p) for p in profile_ids])
         by_id = {str(doc["_id"]): doc for doc in docs}
+        # the top% denominator (owner 2026-12-01): the STORED board
+        # totals - never an upstream read on the serve path
+        try:
+            totals = await self._store.board_totals()
+        except Exception:
+            totals = {}
         statuses: list[AccountEloStatus] = []
         for profile_id in profile_ids:
             doc = by_id.get(str(profile_id))
-            statuses.append(self._status_of(str(profile_id), doc))
+            statuses.append(self._status_of(str(profile_id), doc, totals))
         return statuses
 
     def _as_of_status(self, profile_id: str, boards: dict[str, tuple[int, int]]) -> AccountEloStatus:
@@ -1109,11 +1139,17 @@ class MatchHistorySyncer:
             settings_json=json.dumps(doc.get("settings") or [], ensure_ascii=False),
         )
 
-    def _status_of(self, profile_id: str, doc: dict[str, Any] | None) -> AccountEloStatus:
+    def _status_of(
+        self,
+        profile_id: str,
+        doc: dict[str, Any] | None,
+        totals: dict[str, int] | None = None,
+    ) -> AccountEloStatus:
         """Build the served account status from the stored document."""
         if doc is None:
             return AccountEloStatus(profile_id=profile_id, known=False)
         boards = doc.get("leaderboards") or {}
+        totals = totals or {}
         return AccountEloStatus(
             profile_id=profile_id,
             leaderboards=tuple(
@@ -1125,6 +1161,8 @@ class MatchHistorySyncer:
                     rank=_int(board.get("rank")),
                     wins=_int(board.get("wins")),
                     losses=_int(board.get("losses")),
+                    # the ranked players of the board - the top% denominator
+                    total=_int(totals.get(board_id)),
                 )
                 for board_id, board in sorted(boards.items())
             ),

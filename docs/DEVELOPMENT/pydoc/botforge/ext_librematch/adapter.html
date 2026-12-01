@@ -58,6 +58,13 @@ an&nbsp;empty&nbsp;answer,&nbsp;never&nbsp;an&nbsp;error.<br>&nbsp;</span></td><
 <td class="singlecolumn">Methods defined here:<br>
 <dl><dt><a name="LibrematchAdapter-__init__"><strong>__init__</strong></a>(self, base_url: 'str' = 'https://aoe-api.worldsedgelink.com', timeout_s: 'float' = 10.0, transport: 'httpx.AsyncBaseTransport | None' = None, api_key: 'str' = '', rate_limiter: 'ProviderRateLimiter | None' = None) -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
+<dl><dt>async <a name="LibrematchAdapter-fetch_leaderboard_total"><strong>fetch_leaderboard_total</strong></a>(self, leaderboard_id: 'str') -&gt; 'int'</dt><dd><span class="code">Fetch&nbsp;one&nbsp;board's&nbsp;RANKED&nbsp;PLAYERS&nbsp;TOTAL&nbsp;(owner&nbsp;2026-12-01).<br>
+&nbsp;<br>
+The&nbsp;top%&nbsp;denominator:&nbsp;GetLeaderboard's&nbsp;``count``&nbsp;field&nbsp;answers<br>
+the&nbsp;total&nbsp;ranked&nbsp;players&nbsp;of&nbsp;the&nbsp;board.&nbsp;One&nbsp;page&nbsp;of&nbsp;ONE&nbsp;entry<br>
+rides&nbsp;the&nbsp;query&nbsp;-&nbsp;the&nbsp;cheapest&nbsp;possible&nbsp;read;&nbsp;a&nbsp;transport<br>
+failure&nbsp;degrades&nbsp;to&nbsp;0&nbsp;(unknown,&nbsp;the&nbsp;rank&nbsp;alone&nbsp;renders).</span></dd></dl>
+
 <dl><dt>async <a name="LibrematchAdapter-fetch_lobbies"><strong>fetch_lobbies</strong></a>(self) -&gt; 'list[dict[str, Any]]'</dt><dd><span class="code">Fetch&nbsp;the&nbsp;current&nbsp;public&nbsp;lobby&nbsp;listings&nbsp;(raw&nbsp;API&nbsp;payloads).</span></dd></dl>
 
 <dl><dt>async <a name="LibrematchAdapter-fetch_match_details_raw"><strong>fetch_match_details_raw</strong></a>(self, match_id: 'str') -&gt; 'dict[str, Any]'</dt><dd><span class="code">Fetch&nbsp;one&nbsp;stored&nbsp;match's&nbsp;detailed&nbsp;payload,&nbsp;RAW&nbsp;(#288,&nbsp;T2).<br>
@@ -146,6 +153,7 @@ Data descriptors defined here:<br>
 <td class="singlecolumn"><strong>DEFAULT_BASE_URL</strong> = 'https://aoe-api.worldsedgelink.com'<br>
 <strong>LEADERBOARDS_PATH</strong> = '/api/leaderboard'<br>
 <strong>LEADERBOARD_KEYS</strong> = {'0': 'unranked', '1': 'dm_1v1', '2': 'dm_team', '3': 'rm_1v1', '4': 'rm_team'}<br>
+<strong>LEADERBOARD_PATH</strong> = '/community/leaderboard/GetLeaderboard'<br>
 <strong>LOBBIES_PATH</strong> = '/community/advertisement/findAdvertisements'<br>
 <strong>LOBBIES_QUERY_PARAMS</strong> = {'title': 'age2'}<br>
 <strong>MATCH_DETAILS_HISTORY_PATH</strong> = '/community/leaderboard/GetMatchHistory'<br>

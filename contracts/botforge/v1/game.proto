@@ -273,6 +273,7 @@ message LeaderboardElo {
   int32 rank = 5;              // 0 when unknown
   int32 wins = 6;
   int32 losses = 7;
+  int32 total = 8;             // ranked players on the board (the top% denominator)
 }
 
 message AccountStats {

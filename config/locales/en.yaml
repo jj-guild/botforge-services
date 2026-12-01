@@ -173,7 +173,8 @@ en:
       sync_done: "\u2705 Stats up to date ({accounts} account(s), {histories} history fetch(es))"
       sync_none: No account to sync.
       sync_failed: "\u26a0\ufe0f The sync failed: {error}"
-      board_line: "{matches} matches · {winpct}% win · top {rank}"
+      board_line: "{matches} matches · {winpct}% win · top {top}% ({rank})"
+      board_line_rank: "{matches} matches · {winpct}% win · top {rank}"
       board_line_norank: "{matches} matches · {winpct}% win"
       rename_button: Change nickname
       header_no_name: '# 👤 Your profile

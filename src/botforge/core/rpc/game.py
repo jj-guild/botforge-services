@@ -223,6 +223,7 @@ def leaderboard_elo_to_wire(elo: LeaderboardElo) -> game_pb2.LeaderboardElo:
         rank=elo.rank,
         wins=elo.wins,
         losses=elo.losses,
+        total=elo.total,
     )
 
 
@@ -236,6 +237,7 @@ def leaderboard_elo_from_wire(wire: game_pb2.LeaderboardElo) -> LeaderboardElo:
         rank=wire.rank,
         wins=wire.wins,
         losses=wire.losses,
+        total=wire.total,
     )
 
 

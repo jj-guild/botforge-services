@@ -150,7 +150,7 @@ Data and other attributes defined here:<br>
 <td class="section-title" colspan=3>&nbsp;<br><a name="LeaderboardElo">class <strong>LeaderboardElo</strong></a>(<a href="builtins.html#object">builtins.object</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#LeaderboardElo">LeaderboardElo</a>(leaderboard_id:&nbsp;'str',&nbsp;name:&nbsp;'str'&nbsp;=&nbsp;'',&nbsp;current:&nbsp;'int'&nbsp;=&nbsp;0,&nbsp;max:&nbsp;'int'&nbsp;=&nbsp;0,&nbsp;rank:&nbsp;'int'&nbsp;=&nbsp;0,&nbsp;wins:&nbsp;'int'&nbsp;=&nbsp;0,&nbsp;losses:&nbsp;'int'&nbsp;=&nbsp;0)&nbsp;-&amp;gt;&nbsp;None<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#LeaderboardElo">LeaderboardElo</a>(leaderboard_id:&nbsp;'str',&nbsp;name:&nbsp;'str'&nbsp;=&nbsp;'',&nbsp;current:&nbsp;'int'&nbsp;=&nbsp;0,&nbsp;max:&nbsp;'int'&nbsp;=&nbsp;0,&nbsp;rank:&nbsp;'int'&nbsp;=&nbsp;0,&nbsp;wins:&nbsp;'int'&nbsp;=&nbsp;0,&nbsp;losses:&nbsp;'int'&nbsp;=&nbsp;0,&nbsp;total:&nbsp;'int'&nbsp;=&nbsp;0)&nbsp;-&amp;gt;&nbsp;None<br>
 &nbsp;<br>
 One&nbsp;leaderboard's&nbsp;elo&nbsp;status&nbsp;of&nbsp;an&nbsp;account&nbsp;(botforge-services#404).<br>
 &nbsp;<br>
@@ -170,7 +170,7 @@ both,&nbsp;the&nbsp;core&nbsp;never&nbsp;re-derives&nbsp;them.<br>&nbsp;</span><
 
 <dl><dt><a name="LeaderboardElo-__hash__"><strong>__hash__</strong></a>(self)</dt><dd><span class="code">Return&nbsp;hash(self).</span></dd></dl>
 
-<dl><dt><a name="LeaderboardElo-__init__"><strong>__init__</strong></a>(self, leaderboard_id: 'str', name: 'str' = '', current: 'int' = 0, max: 'int' = 0, rank: 'int' = 0, wins: 'int' = 0, losses: 'int' = 0) -&gt; None</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+<dl><dt><a name="LeaderboardElo-__init__"><strong>__init__</strong></a>(self, leaderboard_id: 'str', name: 'str' = '', current: 'int' = 0, max: 'int' = 0, rank: 'int' = 0, wins: 'int' = 0, losses: 'int' = 0, total: 'int' = 0) -&gt; None</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
 <dl><dt><a name="LeaderboardElo-__repr__"><strong>__repr__</strong></a>(self)</dt><dd><span class="code">Return&nbsp;repr(self).</span></dd></dl>
 
@@ -192,17 +192,19 @@ Data descriptors defined here:<br>
 </dl>
 <dl><dt><strong>rank</strong></dt>
 </dl>
+<dl><dt><strong>total</strong></dt>
+</dl>
 <dl><dt><strong>wins</strong></dt>
 </dl>
 <hr>
 Data and other attributes defined here:<br>
-<dl><dt><strong>__annotations__</strong> = {'current': 'int', 'leaderboard_id': 'str', 'losses': 'int', 'max': 'int', 'name': 'str', 'rank': 'int', 'wins': 'int'}</dl>
+<dl><dt><strong>__annotations__</strong> = {'current': 'int', 'leaderboard_id': 'str', 'losses': 'int', 'max': 'int', 'name': 'str', 'rank': 'int', 'total': 'int', 'wins': 'int'}</dl>
 
-<dl><dt><strong>__dataclass_fields__</strong> = {'current': Field(name='current',type='int',default=0,defaul...appingproxy({}),kw_only=False,_field_type=_FIELD), 'leaderboard_id': Field(name='leaderboard_id',type='str',default=&lt;...appingproxy({}),kw_only=False,_field_type=_FIELD), 'losses': Field(name='losses',type='int',default=0,default...appingproxy({}),kw_only=False,_field_type=_FIELD), 'max': Field(name='max',type='int',default=0,default_fa...appingproxy({}),kw_only=False,_field_type=_FIELD), 'name': Field(name='name',type='str',default='',default_...appingproxy({}),kw_only=False,_field_type=_FIELD), 'rank': Field(name='rank',type='int',default=0,default_f...appingproxy({}),kw_only=False,_field_type=_FIELD), 'wins': Field(name='wins',type='int',default=0,default_f...appingproxy({}),kw_only=False,_field_type=_FIELD)}</dl>
+<dl><dt><strong>__dataclass_fields__</strong> = {'current': Field(name='current',type='int',default=0,defaul...appingproxy({}),kw_only=False,_field_type=_FIELD), 'leaderboard_id': Field(name='leaderboard_id',type='str',default=&lt;...appingproxy({}),kw_only=False,_field_type=_FIELD), 'losses': Field(name='losses',type='int',default=0,default...appingproxy({}),kw_only=False,_field_type=_FIELD), 'max': Field(name='max',type='int',default=0,default_fa...appingproxy({}),kw_only=False,_field_type=_FIELD), 'name': Field(name='name',type='str',default='',default_...appingproxy({}),kw_only=False,_field_type=_FIELD), 'rank': Field(name='rank',type='int',default=0,default_f...appingproxy({}),kw_only=False,_field_type=_FIELD), 'total': Field(name='total',type='int',default=0,default_...appingproxy({}),kw_only=False,_field_type=_FIELD), 'wins': Field(name='wins',type='int',default=0,default_f...appingproxy({}),kw_only=False,_field_type=_FIELD)}</dl>
 
 <dl><dt><strong>__dataclass_params__</strong> = _DataclassParams(init=True,repr=True,eq=True,ord...True,kw_only=False,slots=True,weakref_slot=False)</dl>
 
-<dl><dt><strong>__match_args__</strong> = ('leaderboard_id', 'name', 'current', 'max', 'rank', 'wins', 'losses')</dl>
+<dl><dt><strong>__match_args__</strong> = ('leaderboard_id', 'name', 'current', 'max', 'rank', 'wins', 'losses', 'total')</dl>
 
 </td></tr></table> <p>
 <table class="section">

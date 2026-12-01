@@ -928,9 +928,10 @@ def test_the_post_intro_signature_tracks_the_name_the_accounts_and_the_avatar() 
         "Merlin", {"profiles": {"848567": "Merlin"}}, "https://a/1.png"
     )
     assert json.loads(base) == {
-        # v6 (owner 2026-12-01): the last match rides the profile name,
-        # a sub-line beneath each elo type - the seed rebuilds v5
-        "v": 6,
+        # v7 (owner 2026-12-01): the boards' top% rides the ranked
+        # total, the ladders' colons line up (v6 brought the last match
+        # and the sub-lines) - the seed rebuilds v6
+        "v": 7,
         "name": "Merlin",
         "avatar": "https://a/1.png",
         "profiles": {"848567": "Merlin"},
@@ -1027,7 +1028,9 @@ def test_the_post_intro_is_the_entity_card_of_the_displayed_player() -> None:
         "the last match rides as a relative timestamp after the profile name"
     )
     assert "1v1 : 1039 - 1120" in text, "the 1v1 elo with its max"
-    assert "TG : 1300 - 1421" in text, "the TG elo with its max"
+    assert "TG\u2800 : 1300 - 1421" in text, (
+        "the TG elo with its max - the braille pad lines the colon up with 1v1"
+    )
     # the sub-line beneath each elo type (owner 2026-12-01): the
     # volume, the win rate, the rank - catalog None rides the fallback
     assert "15 matchs" in text and "67% win" in text and "top 1543" in text

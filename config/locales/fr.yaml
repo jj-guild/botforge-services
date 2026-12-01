@@ -170,7 +170,8 @@ fr:
       sync_done: "\u2705 Stats \u00e0 jour ({accounts} compte(s), {histories} historique(s) r\u00e9cup\u00e9r\u00e9(s))"
       sync_none: Aucun compte à synchroniser.
       sync_failed: "\u26a0\ufe0f La synchro a \u00e9chou\u00e9 : {error}"
-      board_line: "{matches} matchs · {winpct}% win · top {rank}"
+      board_line: "{matches} matchs · {winpct}% win · top {top}% ({rank})"
+      board_line_rank: "{matches} matchs · {winpct}% win · top {rank}"
       board_line_norank: "{matches} matchs · {winpct}% win"
       rename_button: Changer de pseudo
       header_no_name: '# 👤 Ton profil

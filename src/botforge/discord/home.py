@@ -268,7 +268,12 @@ async def _profile_game_blocks(  # noqa: C901 - the seat grammar's own walk
             # current), a sub-line with the volume, the win rate, the
             # rank under each elo type
             mine = boards.get(pid) or {}
-            for key, ladder_label in (("rm_1v1", "1v1"), ("rm_team", "TG")):
+            for key, ladder_label in (
+                ("rm_1v1", "1v1"),
+                # the colon lines up (owner 2026-12-01): "TG" pads with a
+                # braille blank to the width of "1v1"
+                ("rm_team", "TG⠀"),
+            ):
                 board = mine.get(key)
                 if board is None or not board.current:
                     continue

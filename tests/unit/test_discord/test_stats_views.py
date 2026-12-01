@@ -436,3 +436,23 @@ async def test_account_last_match_reads_the_stored_history(monkeypatch: Any) -> 
 
     latest = await account_last_match_by_profile(None, ["123", "456"])
     assert latest == {"123": 200, "456": 200}, "the newest finished match per account"
+
+def test_board_top_pct_clamps_between_one_and_ninety_nine() -> None:
+    """The top% rides the stored total (owner 2026-12-01): a top player
+    reads top 1% (never 0%), the ladder's tail reads top 99% (never
+    100%), an unknown denominator reads 0 (the rank alone renders)."""
+    from botforge.core.services.i18n import MessageCatalog
+    from botforge.discord.stats_views import AccountBoard, board_sub_line, board_top_pct
+
+    assert board_top_pct(AccountBoard(1185, 1210, 10, 5, 1, 50000)) == 1
+    assert board_top_pct(AccountBoard(1185, 1210, 10, 5, 49999, 50000)) == 99
+    assert board_top_pct(AccountBoard(1185, 1210, 10, 5, 1543, 50000)) == 3
+    assert board_top_pct(AccountBoard(1185, 1210, 10, 5, 1543, 0)) == 0, "no total, no %"
+    assert board_top_pct(AccountBoard(1185, 1210, 10, 5, 0, 50000)) == 0, "no rank, no %"
+
+    catalog = MessageCatalog("config")
+    line = board_sub_line(AccountBoard(1185, 1210, 10, 5, 1543, 50000), "fr", catalog)
+    assert line == "15 matchs · 67% win · top 3% (1543)", line
+    # no denominator: the rank alone
+    fallback = board_sub_line(AccountBoard(1185, 1210, 10, 5, 1543, 0), "fr", catalog)
+    assert fallback == "15 matchs · 67% win · top 1543", fallback
