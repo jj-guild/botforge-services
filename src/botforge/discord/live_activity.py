@@ -1551,6 +1551,10 @@ async def _reshuffle_post_cards(
                     ctx = await _card_ctx(bot, guild_id, cards_by_ref[traced])
                     view = view_builder(cards_by_ref[traced], ctx, profiles, labels, known)
                     await message.edit(view=view)
+                    # the build change edits a whole post's cards
+                    # back-to-back: same PATCH pacing as the reconcile
+                    # (owner 2026-11-30 - the burst eats 429s)
+                    await asyncio.sleep(2.0)
                     kept[traced] = str(message.id)
                     _pl = labels.get("post_links") or {}
                     kept_hashes[traced] = _card_render_hash(
