@@ -43,6 +43,14 @@ en:
       visibility: Bot logs visibility set to {state}, by <@{by}>.
       language: 'Server language: {lang}, by <@{by}>.'
   replies:
+    sync_stats:
+      denied: "This sync belongs to the bot operators."
+      no_game: "No game selected."
+      skipped: "⚠️ {game}: no account to sync"
+      done: "✅ {game} ({accounts} account(s), {histories} history fetch(es))"
+      error: "⚠️ {game}: the sync failed ({error})"
+      summary: "✅ Sync finished: {accounts} account(s), {histories} history fetch(es)"
+
     unavailable: Registration is unavailable.
     unavailable_deploy: Registration is unavailable on this deployment.
     not_configured: Registration is not configured.
@@ -168,11 +176,7 @@ en:
       live_log_match_lost: "\U0001F480 {player} lost {match} \u2014 {badge}"
       matches_empty: 'No stored match yet for your accounts \u2014 the history refreshes a few minutes after binding.'
       add_button: Add an account
-      sync_button: Sync stats
       player_menu_denied: "This menu belongs to the displayed player and the bot operators."
-      sync_done: "\u2705 Stats up to date ({accounts} account(s), {histories} history fetch(es))"
-      sync_none: No account to sync.
-      sync_failed: "\u26a0\ufe0f The sync failed: {error}"
       board_line: "{matches} matches · {winpct}% win · top {top}% ({rank})"
       board_line_rank: "{matches} matches · {winpct}% win · top {rank}"
       board_line_norank: "{matches} matches · {winpct}% win"
@@ -423,13 +427,6 @@ en:
     access_btn_manage: Manage access
     menu_btn_language: Language
     menu_btn_sync: "Sync player stats"
-    sync_modal_title: "Player stats sync"
-    sync_games_label: "Games to sync"
-    sync_done: "\u2705 {game} ({accounts} account(s), {histories} history fetch(es))"
-    sync_skipped: "\u26a0\ufe0f {game}: service unavailable"
-    sync_error: "\u26a0\ufe0f {game}: the sync failed ({error})"
-    sync_no_game: "No game selected."
-    sync_summary: "\u2705 Sync finished: {accounts} account(s), {histories} history fetch(es)"
     servers_title: 🖥 Servers
     servers_line: '- **{name}** `{guild_id}`'
   channel_audit:
@@ -465,8 +462,12 @@ en:
     name_required: The name is required.
     selection_invalid: Invalid selection.
   ui:
+    sync_stats:
+      button: "Sync player stats"
+      modal_title: "Player stats sync"
+      games_label: "Games to sync"
+
     profile:
-      sync_button: Sync stats
     tree:
       channels_heading: '📺 Channels:'
       roles_heading: '👥 Roles:'

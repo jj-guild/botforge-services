@@ -496,6 +496,23 @@ async def _menu_action_row(
     row: Any = discord.ui.ActionRow[discord.ui.LayoutView]()
     for button in menu_buttons(decl, catalog, locale):
         row.add_item(button)
+    # the GENERIC player-stats sync (owner 2026-12-01): EVERY game's
+    # admin menu carries the button, the guild scope - the accounts
+    # of the guild's PRESENT players. The component is game-agnostic
+    # (a new game plugs in without touching the routing)
+    import re as _game_re
+
+    _game_admin = _game_re.match(r"^menu:game:(?P<game>[a-z0-9_-]+):admin$", str(decl.id))
+    if _game_admin:
+        from botforge.discord.scope_pins import _tr as _sync_tr
+        from botforge.discord.sync_stats import SyncScope, SyncStatsButton
+
+        row.add_item(
+            SyncStatsButton(
+                _sync_tr(catalog, "ui.sync_stats.button", locale, "Sync player stats"),
+                SyncScope("guild", guild_id),
+            )
+        )
     # the AUTO-INJECTED entries (#377): the mods/games home and admin
     # menus list the guild's INSTALLED items. The dev declares NOTHING;
     # the platform lists (the dev is constrained, not trusted).

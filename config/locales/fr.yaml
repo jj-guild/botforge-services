@@ -43,6 +43,14 @@ fr:
       visibility: 'Visibilité des logs : {state}, par <@{by}>.'
       language: 'Langue du serveur : {lang}, par <@{by}>.'
   replies:
+    sync_stats:
+      denied: "Cette synchro est réservée aux opérateurs du bot."
+      no_game: "Aucun jeu sélectionné."
+      skipped: "⚠️ {game} : aucun compte à synchroniser"
+      done: "✅ {game} ({accounts} compte(s), {histories} historique(s) récupéré(s))"
+      error: "⚠️ {game} : la synchro a échoué ({error})"
+      summary: "✅ Synchro terminée : {accounts} compte(s), {histories} historique(s) récupéré(s)"
+
     unavailable: Inscription indisponible.
     unavailable_deploy: Inscription indisponible sur ce déploiement.
     not_configured: L'inscription n'est pas configurée.
@@ -165,11 +173,7 @@ fr:
       live_log_match_lost: "\U0001F480 {player} a perdu {match} \u2014 {badge}"
       matches_empty: 'Aucun match stock\u00e9 pour tes comptes \u2014 l\u2019historique se rafra\u00eechit quelques minutes apr\u00e8s la liaison.'
       add_button: Ajouter un compte
-      sync_button: Synchroniser les stats
       player_menu_denied: "Ce menu est réservé au joueur affiché et aux opérateurs du bot."
-      sync_done: "\u2705 Stats \u00e0 jour ({accounts} compte(s), {histories} historique(s) r\u00e9cup\u00e9r\u00e9(s))"
-      sync_none: Aucun compte à synchroniser.
-      sync_failed: "\u26a0\ufe0f La synchro a \u00e9chou\u00e9 : {error}"
       board_line: "{matches} matchs · {winpct}% win · top {top}% ({rank})"
       board_line_rank: "{matches} matchs · {winpct}% win · top {rank}"
       board_line_norank: "{matches} matchs · {winpct}% win"
@@ -420,13 +424,6 @@ fr:
     access_btn_manage: Gérer les accès
     menu_btn_language: Langue
     menu_btn_sync: "Synchroniser les stats des joueurs"
-    sync_modal_title: "Synchro des stats joueurs"
-    sync_games_label: "Jeux à synchroniser"
-    sync_done: "\u2705 {game} ({accounts} compte(s), {histories} historique(s) r\u00e9cup\u00e9r\u00e9(s))"
-    sync_skipped: "\u26a0\ufe0f {game} : service absent"
-    sync_error: "\u26a0\ufe0f {game} : la synchro a \u00e9chou\u00e9 ({error})"
-    sync_no_game: "Aucun jeu sélectionné."
-    sync_summary: "\u2705 Synchro terminée : {accounts} compte(s), {histories} historique(s)"
     servers_title: 🖥 Serveurs
     servers_line: '- **{name}** `{guild_id}`'
   channel_audit:
@@ -462,8 +459,12 @@ fr:
     name_required: Le nom est obligatoire.
     selection_invalid: Sélection invalide.
   ui:
+    sync_stats:
+      button: Synchroniser les stats des joueurs
+      modal_title: "Synchro des stats joueurs"
+      games_label: "Jeux à synchroniser"
+
     profile:
-      sync_button: Synchroniser les stats
     tree:
       channels_heading: '📺 Salons :'
       roles_heading: '👥 Rôles :'

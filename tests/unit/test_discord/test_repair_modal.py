@@ -216,39 +216,46 @@ def test_the_dm_admin_sync_buttons_are_gone() -> None:
 
 
 def test_the_dm_sync_stats_button_opens_a_label_wrapped_game_modal() -> None:
-    """The DM admin's player-stats sync (owner 2026-12-01): aoe2lobby is
-    gone, the panel carries a SYNC button - it opens a modal whose
-    games select rides a Label (the modal constraint: a bare select is
-    silently rejected), required with a min of ONE game."""
+    """The DM admin's player-stats sync (owner 2026-12-01, generalized):
+    the panel carries the GENERIC sync button (scope "all" - every
+    player, every server) - it opens a modal whose games select rides
+    a Label (the modal constraint: a bare select is silently
+    rejected), required with a min of ONE game."""
     import discord
 
-    import botforge.discord.admin_dm_panel as panel
+    from botforge.discord.sync_stats import SyncScope, SyncStatsButton, SyncStatsModal
 
-    # the wire
-    button = panel.DmSyncStatsButton("Sync player stats")
-    assert button.custom_id == "admin:dm:sync:stats"
+    # the wire: the DM panel rides the ALL scope
+    button = SyncStatsButton("Sync player stats", SyncScope("all"))
+    assert button.custom_id == "sync:stats:all"
     # the modal: the select rides a LABEL, one game is the floor
-    modal = panel.DmSyncStatsModal(
+    modal = SyncStatsModal(
         "Player stats sync",
         "Games to sync",
         [discord.SelectOption(label="Age of Empires II", value="aoe2")],
+        SyncScope("all"),
     )
     labels = [item for item in modal.children if isinstance(item, discord.ui.Label)]
     assert labels, "the modal's select rides a Label - a bare select is rejected (50035)"
     assert labels[0].component is modal.games, "the label carries the games select"
     assert modal.games.min_values == 1, "a choice is the point: at least one game"
     # the panel row carries the button
+    import botforge.discord.admin_dm_panel as panel_mod
+    import botforge.discord.sync_stats as sync_mod
+
+    assert not hasattr(panel_mod, "DmSyncStatsButton"), "the DM-only class is gone - one component"
+    assert hasattr(sync_mod, "register_sync_stats_items"), "the generic registration stands"
     from botforge.core.services.i18n import MessageCatalog
 
     catalog = MessageCatalog("config")
     for locale in ("fr", "en"):
-        for key in ("admin_dm.menu_btn_sync", "admin_dm.sync_modal_title",
-                    "admin_dm.sync_games_label", "admin_dm.sync_done",
-                    "admin_dm.sync_summary", "admin_dm.sync_skipped",
-                    "admin_dm.sync_no_game"):
+        for key in ("admin_dm.menu_btn_sync", "ui.sync_stats.button",
+                    "ui.sync_stats.modal_title", "ui.sync_stats.games_label",
+                    "replies.sync_stats.done", "replies.sync_stats.summary",
+                    "replies.sync_stats.skipped", "replies.sync_stats.no_game"):
             rendered = catalog.render(key, locale)
             assert rendered != key, f"{locale}.{key} never resolves - the raw key would hit the view"
-        rendered = catalog.render("admin_dm.sync_done", locale, game="aoe2", accounts=2, histories=1)
+        rendered = catalog.render("replies.sync_stats.done", locale, game="aoe2", accounts=2, histories=1)
         assert "2" in rendered and "1" in rendered, "the counts ride the report"
 
 

@@ -206,12 +206,12 @@ class BotforgeBot(discord.Client):
         from botforge.discord.admin_persistent import register_admin_panel_bot, register_admin_persistent_items
         from botforge.discord.home import (
             HomeButton,
-            PlayerSyncStatsButton,
             ProfileAddAccountButton,
             ProfileRemoveAccountButton,
             ProfileRenameButton,
             ProfileSiteSelect,
         )
+        from botforge.discord.sync_stats import register_sync_stats_items
         from botforge.discord.ui.persistent import register_persistent_items
 
         register_persistent_items(self)
@@ -220,7 +220,9 @@ class BotforgeBot(discord.Client):
         self.add_dynamic_items(HomeButton)
         self.add_dynamic_items(ProfileAddAccountButton)
         self.add_dynamic_items(ProfileRemoveAccountButton)
-        self.add_dynamic_items(PlayerSyncStatsButton)
+        # the GENERIC player-stats sync (owner 2026-12-01): ONE dynamic
+        # item carries the three scopes (player, guild, all)
+        register_sync_stats_items(self)
         self.add_dynamic_items(ProfileRenameButton)
         self.add_dynamic_items(ProfileSiteSelect)
         from botforge.discord.live import LiveRefreshButton
