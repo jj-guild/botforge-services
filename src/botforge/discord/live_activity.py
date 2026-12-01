@@ -1200,7 +1200,7 @@ def _post_intro_signature(name: str, profile: dict[str, Any], avatar: str) -> st
     )
 
 
-async def _post_intro_view(
+async def _post_intro_view(  # noqa: C901 - the seat grammar's own walk
     bot: discord.Client, guild_id: str, user_id: str, name: str, profile: dict[str, Any], avatar: str
 ) -> discord.ui.LayoutView:
     """Build the post's first message: the player's card, the shared template.
@@ -1218,11 +1218,17 @@ async def _post_intro_view(
     from botforge.discord.commands_i18n import _feed_locale
     from botforge.discord.home import _game_label
     from botforge.discord.player_admin_menu import PlayerAdminButton
-    from botforge.discord.stats_views import account_boards_by_profile, recent_match_entries
+    from botforge.discord.stats_views import (
+        account_boards_by_profile,
+        board_sub_line,
+        recent_match_entries,
+    )
     from botforge.discord.ui.entity_cards import EntityCardBuilder
 
     profiles = {str(k): str(v) for k, v in (profile.get("profiles") or {}).items()}
-    boards: dict[str, dict[str, tuple[int, int]]] = {}
+    from botforge.discord.stats_views import AccountBoard as _Board
+
+    boards: dict[str, dict[str, _Board]] = {}
     try:
         boards = await account_boards_by_profile(bot, sorted(profiles))
     except Exception:
@@ -1243,6 +1249,10 @@ async def _post_intro_view(
     except Exception:
         logger.debug("the intro ordering read failed - best-effort", exc_info=True)
     ordered = sorted(profiles, key=lambda pid: (-latest.get(pid, 0), pid))
+    try:
+        locale = str(await _feed_locale(guild_id, bot) or "en")
+    except Exception:
+        locale = "en"
     # the seat grammar, minus the seat (owner 2026-11-26: "affiche les
     # comptes comme ils le sont lors d'un match, sans les civs, spot,
     # replay" - the bold insight link, the RM ladder lines beneath)
@@ -1261,19 +1271,33 @@ async def _post_intro_view(
         link = format_profile_link(
             "aoe2", {"profile_id": pid, "profile_name": label}, label=label
         ) or label
-        lines = [f"**{link}**"]
+        # the account's LAST MATCH rides as a relative timestamp right
+        # after the profile name (owner 2026-12-01) - never on the
+        # match cards, the profile page only
+        header = f"**{link}**"
+        if latest.get(pid, 0):
+            header = f"{header} <t:{int(latest[pid])}:R>"
+        lines = [header]
         mine = boards.get(pid) or {}
         for key, ladder_label in (("rm_1v1", "1v1"), ("rm_team", "TG")):
-            current, peak = mine.get(key, (0, 0))
-            if not current:
+            board = mine.get(key)
+            if board is None or not board.current:
                 continue
-            span = f"{current} - {peak}" if peak and peak > current else f"{current}"
+            span = (
+                f"{board.current} - {board.max}"
+                if board.max > board.current
+                else f"{board.current}"
+            )
             lines.append(f"-# {indent}{ladder_label} : {span}")
+            # the sub-line beneath each elo type (owner 2026-12-01):
+            # the volume, the win rate, the rank
+            try:
+                sub = board_sub_line(board, locale, getattr(bot, "messages", None))
+            except Exception:
+                sub = ""
+            if sub:
+                lines.append(f"-# {indent}\u2800{sub}")
         paragraphs.append("\n".join(lines))
-    try:
-        locale = str(await _feed_locale(guild_id, bot) or "en")
-    except Exception:
-        locale = "en"
     # the game's line LINKS its catalog post when it lives (owner
     # 2026-11-26: "a la place du nom du jeu, mets un lien vers la page
     # du jeu dans le catalogue, si le forum et le post existent")

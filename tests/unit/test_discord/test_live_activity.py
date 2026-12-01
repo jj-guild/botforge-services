@@ -964,11 +964,17 @@ def test_the_post_intro_is_the_entity_card_of_the_displayed_player() -> None:
     import discord
 
     import botforge.discord.live_activity as feed
+    from botforge.discord.stats_views import AccountBoard
 
     async def _fake_boards(bot, profile_ids):
+        # the AccountBoard seam (owner 2026-12-01): the max falls back
+        # to the current, the wins/losses/rank ride the sub-line
         return {
-            "848567": {"rm_1v1": (1039, 1120), "rm_team": (1300, 1421)},
-            "17190369": {"rm_1v1": (1100, 1100)},
+            "848567": {
+                "rm_1v1": AccountBoard(1039, 1120, 10, 5, 1543),
+                "rm_team": AccountBoard(1300, 1421, 20, 10, 980),
+            },
+            "17190369": {"rm_1v1": AccountBoard(1100, 1100, 2, 1, 0)},
         }
 
     def _entry(mid, pid, when):
@@ -1015,9 +1021,15 @@ def test_the_post_intro_is_the_entity_card_of_the_displayed_player() -> None:
     assert "`u1`" not in text, "the backticked id is GONE - the mention replaced it"
     # the LATEST account first, the seats' grammar, both ladders
     assert text.index("alt") < text.index("[Merlin]"), "the latest match orders the accounts"
-    assert "**[Merlin](https://www.aoe2insights.com/user/relic/848567/)**" in text
+    assert "**[Merlin](https://www.aoe2insights.com/user/relic/848567/)** <t:100:R>" in text, (
+        "the last match rides as a relative timestamp after the profile name"
+    )
     assert "1v1 : 1039 - 1120" in text, "the 1v1 elo with its max"
     assert "TG : 1300 - 1421" in text, "the TG elo with its max"
+    # the sub-line beneath each elo type (owner 2026-12-01): the
+    # volume, the win rate, the rank - catalog None rides the fallback
+    assert "15 matchs" in text and "67% win" in text and "top 1543" in text
+    assert "3 matchs" in text, "the account without a rank drops the tail"
     # the ladder lines indent LESS than a match seat (owner
     # 2026-11-26: no slot badge rides the account lines)
     assert text.count("\u2800\u28001v1") == 2, "two braille blanks of indent, not four"

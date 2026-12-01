@@ -363,3 +363,76 @@ def test_the_lobby_booleans_read_their_own_section() -> None:
     )
     assert all("Cacher les civilisations" not in line for line in blob)
     assert all("Mot de passe" not in line for line in blob)
+
+async def test_account_boards_fall_the_max_back_to_the_current(monkeypatch: Any) -> None:
+    """The MAX never reads missing (owner 2026-12-01): an absent peak
+    becomes the CURRENT rating, and the wins/losses/rank ride along
+    for the sub-line."""
+    _wire(
+        monkeypatch,
+        _Client(
+            accounts=[
+                AccountEloStatus(
+                    profile_id="123",
+                    known=True,
+                    leaderboards=(
+                        LeaderboardElo(
+                            leaderboard_id="3", name="rm_1v1", current=1185, max=0,
+                            wins=10, losses=5, rank=1543,
+                        ),
+                    ),
+                ),
+            ]
+        ),
+    )
+    from botforge.discord.stats_views import account_boards_by_profile
+
+    boards = await account_boards_by_profile(None, ["123"])
+    board = boards["123"]["rm_1v1"]
+    assert board.current == 1185 and board.max == 1185, "the missing peak reads the current"
+    assert (board.wins, board.losses, board.rank) == (10, 5, 1543)
+
+
+def test_board_sub_line_carries_the_volume_the_rate_and_the_rank() -> None:
+    """The sub-line beneath each elo type (owner 2026-12-01): "{matches}
+    matchs · {winpct}% win · top {rank}" - an unknown rank drops the
+    tail, a wordless board (no games) renders nothing."""
+    from botforge.core.services.i18n import MessageCatalog
+    from botforge.discord.stats_views import AccountBoard, board_sub_line
+
+    catalog = MessageCatalog("config")
+    line = board_sub_line(AccountBoard(1185, 1210, 10, 5, 1543), "fr", catalog)
+    assert line == "15 matchs · 67% win · top 1543", line
+    norank = board_sub_line(AccountBoard(1185, 1210, 10, 5, 0), "fr", catalog)
+    assert norank == "15 matchs · 67% win", norank
+    english = board_sub_line(AccountBoard(1185, 1210, 10, 5, 1543), "en", catalog)
+    assert "matches" in english and "top 1543" in english
+    assert board_sub_line(AccountBoard(1185, 1210, 0, 0, 0), "fr", catalog) == ""
+
+
+async def test_account_last_match_reads_the_stored_history(monkeypatch: Any) -> None:
+    """The profile pages' relative timestamp reads the STORE, never an
+    upstream wait - the newest finished match per account wins."""
+
+    class _HistoryClient:
+        async def get_match_history(self, profile_ids: list[str], limit: int = 0) -> list[Any]:
+            from types import SimpleNamespace
+
+            return [
+                SimpleNamespace(
+                    match_id="m2", profile_ids=("123", "456"),
+                    finished_at=200, started_at=150,
+                ),
+                SimpleNamespace(
+                    match_id="m1", profile_ids=("123",),
+                    finished_at=100, started_at=90,
+                ),
+            ]
+
+    import botforge.discord.stats_views as views
+
+    monkeypatch.setattr(views, "stats_client", lambda: _HistoryClient())
+    from botforge.discord.stats_views import account_last_match_by_profile
+
+    latest = await account_last_match_by_profile(None, ["123", "456"])
+    assert latest == {"123": 200, "456": 200}, "the newest finished match per account"

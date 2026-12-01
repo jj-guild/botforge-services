@@ -13,7 +13,7 @@ import inspect
 import json
 import logging
 import os
-from typing import Any
+from typing import Any, NamedTuple
 
 logger = logging.getLogger("botforge.discord.stats_views")
 
@@ -112,13 +112,57 @@ async def account_elo_by_profile(
     return lines
 
 
-async def account_boards_by_profile(bot: Any, profile_ids: list[str]) -> dict[str, dict[str, tuple[int, int]]]:
-    """Serve the per-account RM boards: {pid: {board: (current, max)}}.
+class AccountBoard(NamedTuple):
+    """One account's one RM board: the ladder line AND its sub-line.
+
+    (owner 2026-12-01): the elo line stays "current - max"; the
+    sub-line beneath carries the volume (wins + losses), the win
+    rate and the rank.
+    """
+
+    current: int
+    max: int
+    wins: int
+    losses: int
+    rank: int
+
+
+def board_sub_line(board: AccountBoard, locale: str, catalog: Any) -> str:
+    """Render the sub-line beneath one elo type (owner 2026-12-01).
+
+    "{matches} matchs · {winpct}% win · top {rank}" - every word rides
+    the locale; the rank reads "top {rank}" (the upstream serves no
+    leaderboard size, a percentile cannot be computed), an unknown
+    rank drops the tail.
+    """
+    matches = int(board.wins) + int(board.losses)
+    if matches <= 0:
+        return ""
+    winpct = round(int(board.wins) * 100 / matches)
+    key = "replies.profile.board_line" if int(board.rank) > 0 else "replies.profile.board_line_norank"
+    if catalog is not None:
+        rendered = catalog.render(key, locale, matches=matches, winpct=winpct, rank=int(board.rank))
+        if rendered != key:
+            return str(rendered)
+    return (
+        f"{matches} matchs · {winpct}% win · top {int(board.rank)}"
+        if int(board.rank) > 0
+        else f"{matches} matchs · {winpct}% win"
+    )
+
+
+async def account_boards_by_profile(
+    bot: Any, profile_ids: list[str]
+) -> dict[str, dict[str, AccountBoard]]:
+    """Serve the per-account RM boards: {pid: {board: AccountBoard}}.
 
     The players forum's profile card reads BOTH ladders (owner
     2026-11-26: the seat-like account lines carry the 1v1 elo AND the
     TG elo, current and max) - the same stats seam the seat lines ride
-    (LB3/LB4 only, never the exotic boards).
+    (LB3/LB4 only, never the exotic boards). The MAX never reads
+    missing (owner 2026-12-01: "si tu ne l'as pas, utilise l'elo
+    courant") - an absent peak falls back to the current rating, and
+    each board carries its wins/losses/rank for the sub-line.
     """
     del bot
     if not profile_ids:
@@ -131,16 +175,55 @@ async def account_boards_by_profile(bot: Any, profile_ids: list[str]) -> dict[st
     except Exception:
         logger.warning("STATS VIEWS: the account boards fetch failed", exc_info=True)
         return {}
-    boards: dict[str, dict[str, tuple[int, int]]] = {}
+    boards: dict[str, dict[str, AccountBoard]] = {}
     for account in accounts:
-        mine: dict[str, tuple[int, int]] = {}
+        mine: dict[str, AccountBoard] = {}
         for board in account.leaderboards:
             name = str(board.name)
-            if name in ("rm_1v1", "rm_team") and int(board.current):
-                mine[name] = (int(board.current), int(board.max))
+            current = int(board.current)
+            if name in ("rm_1v1", "rm_team") and current:
+                mine[name] = AccountBoard(
+                    current=current,
+                    max=int(board.max) or current,
+                    wins=int(board.wins),
+                    losses=int(board.losses),
+                    rank=int(board.rank),
+                )
         if mine:
             boards[str(account.profile_id)] = mine
     return boards
+
+
+async def account_last_match_by_profile(bot: Any, profile_ids: list[str]) -> dict[str, int]:
+    """Serve the last match's epoch per account (owner 2026-12-01).
+
+    The profile pages render each account's last match as a relative
+    timestamp (``<t:...:R>``) after the profile name - the stored
+    history answers, never an upstream wait; the accounts without a
+    stored match map to 0 (unknown, nothing rendered).
+    """
+    del bot
+    wanted = {str(p) for p in profile_ids if str(p)}
+    if not wanted:
+        return {}
+    client = stats_client()
+    if client is None:
+        return {}
+    try:
+        entries = await client.get_match_history(sorted(wanted), limit=200)
+    except Exception:
+        logger.warning("STATS VIEWS: the last-match read failed", exc_info=True)
+        return {}
+    latest: dict[str, int] = {}
+    for entry in entries:
+        when = int(getattr(entry, "finished_at", 0) or 0) or int(getattr(entry, "started_at", 0) or 0)
+        if not when:
+            continue
+        for pid in getattr(entry, "profile_ids", ()) or ():
+            pid = str(pid)
+            if pid in wanted and when > latest.get(pid, 0):
+                latest[pid] = when
+    return latest
 
 
 async def recent_match_blocks(

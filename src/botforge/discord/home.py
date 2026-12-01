@@ -203,7 +203,7 @@ async def _resolve_missing_names_from_provider(
         logger.warning("HOME: provider name resolve failed — best-effort", exc_info=True)
 
 
-async def _profile_game_blocks(
+async def _profile_game_blocks(  # noqa: C901 - the seat grammar's own walk
     interaction: discord.Interaction, bindings: list[dict[str, Any]], user_id: str
 ) -> list[discord.ui.TextDisplay[discord.ui.LayoutView]]:
     """Render the linked accounts grouped by game (one block per game)."""
@@ -222,27 +222,33 @@ async def _profile_game_blocks(
     # The stats enrichment (#404 T6): the profile view carries each
     # account's current elo and its stored peak — best-effort, the
     # account line stays as it was when the stats are unknown.
-    from botforge.discord.stats_views import account_elo_by_profile
+    from botforge.discord.locales import interaction_locale
+    from botforge.discord.stats_views import (
+        account_boards_by_profile,
+        account_last_match_by_profile,
+        board_sub_line,
+    )
 
-    elo_lines: dict[str, str] = {}
+    pids = [str(e.get("profile_id", "")) for e in bindings]
+    boards: dict[str, dict[str, Any]] = {}
+    last_match: dict[str, int] = {}
     try:
-        elo_lines = await account_elo_by_profile(
-            interaction.client,
-            [str(e.get("profile_id", "")) for e in bindings],
-            translate=lambda key, **fmt: reply(interaction, key, **fmt),
-        )
+        boards = await account_boards_by_profile(interaction.client, pids)
     except Exception:
         logger.warning("HOME: the account stats enrichment failed", exc_info=True)
+    try:
+        last_match = await account_last_match_by_profile(interaction.client, pids)
+    except Exception:
+        logger.warning("HOME: the last-match read failed", exc_info=True)
+    locale = interaction_locale(interaction)
+    catalog = getattr(interaction.client, "messages", None)
+    indent = "⠀" * 2
+    deep = "⠀" * 3
     for game, entries in sorted(by_game.items()):
         lines = [f"## {_game_label(game)}"]
         for entry in entries:
             pid = str(entry.get("profile_id", "?"))
             name = resolved.get(pid) or pid
-            player = players_by_id.get(user_id)
-            elo = f" — {player.get('rating')} elo" if player else ""
-            stored = elo_lines.get(pid)
-            if stored:
-                elo = f" — {stored}" if not elo else f"{elo} · {stored}"
             # the account link rides the game's profile_link_template
             # (owner 2026-11-27), the model's vars injected prefixed
             from botforge.core.services.profile_sites import format_profile_link
@@ -251,7 +257,30 @@ async def _profile_game_blocks(
                 game, {"profile_id": pid, "profile_name": name}, label=name
             )
             account = f"{link} (`{pid}`)" if link else f"{name} (`{pid}`)"
-            lines.append(f"• {account}{elo}")
+            # the account's LAST MATCH rides as a relative timestamp
+            # right after the profile name (owner 2026-12-01) - the
+            # profile page only, never the match cards
+            when = int(last_match.get(pid, 0) or 0)
+            account = f"{account} <t:{when}:R>" if when else account
+            lines.append(f"• {account}")
+            # the ladder lines beneath, the seat grammar (owner
+            # 2026-12-01): current - max (the max falls back to the
+            # current), a sub-line with the volume, the win rate, the
+            # rank under each elo type
+            mine = boards.get(pid) or {}
+            for key, ladder_label in (("rm_1v1", "1v1"), ("rm_team", "TG")):
+                board = mine.get(key)
+                if board is None or not board.current:
+                    continue
+                span = (
+                    f"{board.current} - {board.max}"
+                    if board.max > board.current
+                    else f"{board.current}"
+                )
+                lines.append(f"-# {indent}{ladder_label} : {span}")
+                sub = board_sub_line(board, locale, catalog)
+                if sub:
+                    lines.append(f"-# {deep}{sub}")
         blocks.append(discord.ui.TextDisplay(chr(10).join(lines)))
     return blocks
 
