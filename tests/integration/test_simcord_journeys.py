@@ -53,14 +53,39 @@ class TestRealBotJourneys:
     """Journeys through the real bot built by create_bot (botforge-services#12)."""
 
     @pytest.mark.simcord(strict_sync=False)
-    async def test_status_answers_with_the_announcement_layout(self, simcord_env) -> None:  # type: ignore[no-untyped-def]
+    async def test_the_status_panel_rides_the_home_menu(self, simcord_env) -> None:  # type: ignore[no-untyped-def]
         guild = simcord_env.create_guild()
         channel = guild.create_text_channel("general")
         alice = guild.add_member(simcord_env.create_user("alice"))
 
-        result = await alice.slash(channel, "status")
+        # /home answers the declared menu — /status no longer registers
+        # (owner 2026-12-01: only /home and /live-less /admin stay in the
+        # command list; everything else rides the menus).
+        menu_result = await alice.slash(channel, "home")
+        assert menu_result.deferred, "the command acknowledges within the 3s window (defer)"
+        assert menu_result.followups, "the home menu arrives through the followup"
+        menu = menu_result.followups[-1]
 
-        assert result.deferred, "the command acknowledges within the 3s window (defer)"
+        def _custom_id(component: Any) -> str:
+            if isinstance(component, dict):
+                return str(component.get("custom_id", ""))
+            return str(getattr(component, "custom_id", "") or "")
+
+        def _buttons(message: object) -> set[str]:
+            return {
+                _custom_id(c)
+                for c in _walk(getattr(message, "components", []))
+                if (c.get("type") if isinstance(c, dict) else c.type.value) == 2
+            }
+
+        assert "view:open:menu:admin" in _buttons(menu), "the home menu carries the admin button"
+        admin = await alice.click(menu, custom_id="view:open:menu:admin")
+        admin_menu = admin.followups[-1]
+        assert "view:open:panel:status" in _buttons(admin_menu), "the admin menu carries the status button"
+
+        result = await alice.click(admin_menu, custom_id="view:open:panel:status")
+
+        assert result.deferred, "the panel acknowledges within the 3s window (defer)"
         assert result.followups, "the layout arrives through the followup"
         message = result.followups[-1]
         assert message.flags.value & IS_COMPONENTS_V2
@@ -72,7 +97,7 @@ class TestRealBotJourneys:
         joined = "\n".join(texts)
         assert "BotForge — Deployment" in joined
         assert "Uptime" in joined
-        assert "Commands (sync:" in joined
+        assert "panel:status" in joined, "the panel carries its view id footer"
 
 
 class TestUIPatterns:
