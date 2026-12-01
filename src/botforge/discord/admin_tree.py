@@ -104,20 +104,19 @@ async def _ensure_scope_pins(bot: Any, guild_id: str, scope: str) -> int:
 
 
 def _repair_view(steps: list[str], running: str, title: str) -> discord.ui.LayoutView:
-    """Build the repair's progress view (owner 2026-11-26).
+    """Build the repair's progress view (owner 2026-11-26, 2026-12-01).
 
-    A container, a checked step per line, the running banner while
-    it works.
+    ONE text block, a BLANK LINE between the items - a TextDisplay per
+    step renders crammed on some clients ("mets des retours à la ligne
+    entre les items"). The running banner stays the last line.
     """
     view = discord.ui.LayoutView(timeout=None)
-    blocks: list[Any] = [discord.ui.TextDisplay(title)]
-    if steps:
-        blocks.append(discord.ui.Separator())
-        blocks.extend(discord.ui.TextDisplay(f"\u2705 {step}") for step in steps)
-    blocks.append(discord.ui.Separator())
-    blocks.append(discord.ui.TextDisplay(running))
+    items = [title, *(f"\u2705 {step}" for step in steps), running]
     view.add_item(
-        discord.ui.Container(*blocks, accent_colour=discord.Colour(0x5865F2))
+        discord.ui.Container(
+            discord.ui.TextDisplay("\n\n".join(items)),
+            accent_colour=discord.Colour(0x5865F2),
+        )
     )
     return view
 
@@ -376,7 +375,7 @@ async def run_scope_repair(  # noqa: C901 - one orchestration, no branch soup
         if done:
             tree_repair.step(
                 f"game data refreshed ({','.join(done)})",
-                display=say("repair_data_done", kinds="\u00b7 ".join(done)),
+                display=say("repair_data_done", kinds=" \u00b7 ".join(done)),
             )
     # 2. the roles - recreated, the channels pass REAPPLIES the
     # permissions (a fresh role id must reach the overwrites)
@@ -700,13 +699,12 @@ async def _execute_repair(
     # verdict just cannot be delivered there
     try:
         final_view = discord.ui.LayoutView(timeout=None)
-        final_blocks: list[Any] = [discord.ui.TextDisplay(title)]
-        final_blocks.append(discord.ui.Separator())
-        final_blocks.extend(discord.ui.TextDisplay(f"\u2705 {step}") for step in final_steps)
-        final_blocks.append(discord.ui.Separator())
-        final_blocks.append(discord.ui.TextDisplay(answer))
+        final_items = [title, *(f"\u2705 {step}" for step in final_steps), answer]
         final_view.add_item(
-            discord.ui.Container(*final_blocks, accent_colour=discord.Colour(0x2ECC71))
+            discord.ui.Container(
+                discord.ui.TextDisplay("\n\n".join(final_items)),
+                accent_colour=discord.Colour(0x2ECC71),
+            )
         )
         message: Any = await interaction.edit_original_response(view=final_view, content=None)
     except discord.HTTPException as exc:

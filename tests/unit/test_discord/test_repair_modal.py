@@ -267,3 +267,24 @@ def test_the_repair_selects_are_not_required() -> None:
         if isinstance(child, discord.ui.Label) and isinstance(child.component, discord.ui.Select):
             assert child.component.required is False, "the plan's selects are optional"
             assert child.component.min_values == 0
+
+
+def test_the_repair_view_puts_a_blank_line_between_the_items() -> None:
+    """The plan renders as ONE text block with a BLANK LINE between the
+    items (owner 2026-12-01: "mets des retours à la ligne entre les
+    items") - a TextDisplay per step renders crammed on some clients."""
+    view = tree._repair_view(["step one", "step two"], "running", "## Title")
+
+    def _texts(children: Any) -> list[str]:
+        out: list[str] = []
+        for child in children:
+            content = getattr(child, "content", "")
+            if content:
+                out.append(content)
+            out.extend(_texts(getattr(child, "children", ()) or ()))
+        return out
+
+    texts = _texts(view.children)
+    assert texts == ["## Title\n\n✅ step one\n\n✅ step two\n\nrunning"], (
+        "one text block carries the whole plan, a blank line between the items"
+    )
