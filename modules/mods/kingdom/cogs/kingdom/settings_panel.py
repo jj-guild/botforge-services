@@ -2881,7 +2881,7 @@ class KingdomRegieParcoursButton(
             beta = (not bool(states.get("registration_required", True))) or (
                 await kingdom_is_beta(interaction.client, str(interaction.guild_id or ""))
             )
-            season_running = not await season_runs(interaction.client)
+            season_running = await season_runs(interaction.client)
         except Exception:  # noqa: BLE001 — a failed read renders classic
             logger.warning("kingdom: the parcours lever re-read failed", exc_info=True)
         key = (
@@ -3016,7 +3016,7 @@ class KingdomRegieFormatButton(
             beta = await _parcours_is_beta(interaction.client, gid)
             if not beta:
                 current = await read_season_format(interaction.client, gid)
-            season_running = not await season_runs(interaction.client)
+            season_running = await season_runs(interaction.client)
         except Exception:  # noqa: BLE001 — a failed read renders classic
             logger.warning("kingdom: the format lever re-read failed", exc_info=True)
         active = (target == "beta") if beta else (target == current)
