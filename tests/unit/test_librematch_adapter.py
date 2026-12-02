@@ -339,7 +339,9 @@ async def test_fetch_leaderboard_total_rides_the_api_leaderboard_route() -> None
     assert request.url.path == "/api/leaderboard", (
         "the total rides the api route - the community GetLeaderboard 404s"
     )
-    assert "leaderboard_id=3" in str(request.url)
+    assert "leaderboard_id=rm_1v1" in str(request.url), (
+        "the api route speaks the NAMED ids - the numeric board 404s"
+    )
 
     # an EMPTY board id is a no-op - never a call
     assert await adapter.fetch_leaderboard_total("") == 0

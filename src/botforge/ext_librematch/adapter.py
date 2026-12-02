@@ -402,9 +402,13 @@ class LibrematchAdapter:
         if not await self._allowed():
             logger.warning("librematch call over rate budget; degrading total to 0")
             return 0
+        # /api/leaderboard speaks the NAMED ids (rm_1v1...), the
+        # GetPersonalStat numeric ids (3, 4) 404 there - the board
+        # keys translate before the query (the probe's live finding)
+        named = LEADERBOARD_KEYS.get(str(leaderboard_id), str(leaderboard_id))
         params: dict[str, str] = {
             "title": "age2",
-            "leaderboard_id": str(leaderboard_id),
+            "leaderboard_id": named,
             "start": "1",
             "count": "1",
         }
