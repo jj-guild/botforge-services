@@ -47,18 +47,23 @@ class _Client:
 
 
 def test_the_wire_ids_carry_the_three_scopes() -> None:
-    """One wire, three scopes: the custom id IS the scope - the guild
-    target rides the id, the all scope carries nothing."""
-    assert SyncScope("player", "1234").custom_id == "sync:stats:player:1234"
-    assert SyncScope("guild", "1556420786720473178").custom_id == "sync:stats:guild:1556420786720473178"
+    """One wire, three scopes: the custom id IS the scope - the game
+    scopes carry their game then their target, the all scope carries
+    nothing (it alone opens the games modal)."""
+    assert SyncScope("player", "aoe2", "1234").custom_id == "sync:stats:player:aoe2:1234"
+    assert SyncScope("guild", "aoe2", "1556420786720473178").custom_id == (
+        "sync:stats:guild:aoe2:1556420786720473178"
+    )
     assert SyncScope("all").custom_id == "sync:stats:all"
     # an unknown kind degrades to all, a non-numeric target drops
-    assert SyncScope.from_match("bogus", "12").custom_id == "sync:stats:all"
-    assert SyncScope.from_match("player", "abc").target == ""
+    assert SyncScope.from_match("bogus", "aoe2", "12").custom_id == "sync:stats:all"
+    assert SyncScope.from_match("player", "aoe2", "abc").target == ""
+    # the all scope never carries a game - a stale wire value drops
+    assert SyncScope.from_match("all", "aoe2", "12").game == ""
     # the buttons carry their scope
-    button = SyncStatsButton("Sync player stats", SyncScope("guild", "42"))
-    assert button.custom_id == "sync:stats:guild:42"
-    assert button.scope == SyncScope("guild", "42")
+    button = SyncStatsButton("Sync player stats", SyncScope("guild", "aoe2", "42"))
+    assert button.custom_id == "sync:stats:guild:aoe2:42"
+    assert button.scope == SyncScope("guild", "aoe2", "42")
 
 
 def test_the_modal_select_rides_a_label_and_caps_at_twenty_five() -> None:
@@ -78,7 +83,7 @@ def test_the_player_scope_reads_the_displayed_players_bindings() -> None:
     """The player scope syncs ONE player's accounts, on the picked game
     only - the other games' bindings never ride."""
     profiles = asyncio.run(
-        _scoped_profiles(_Registration(), SyncScope("player", "1"), "aoe2", _Client())
+        _scoped_profiles(_Registration(), SyncScope("player", "aoe2", "1"), "aoe2", _Client())
     )
     assert profiles == ["111", "222"]
 
@@ -106,7 +111,7 @@ def test_the_guild_scope_filters_the_bindings_down_to_the_present_players() -> N
     cache.guild_members = lambda guild: client._members_of(guild)  # type: ignore[assignment]
     try:
         profiles = asyncio.run(
-            _scoped_profiles(_Registration(), SyncScope("guild", "42"), "aoe2", client)
+            _scoped_profiles(_Registration(), SyncScope("guild", "aoe2", "42"), "aoe2", client)
         )
     finally:
         cache.guild_members = original  # type: ignore[assignment]
@@ -114,7 +119,7 @@ def test_the_guild_scope_filters_the_bindings_down_to_the_present_players() -> N
     assert profiles == ["111", "222"], "user 2 is NOT present - his account never rides"
     # an unknown guild syncs nobody (fail-closed)
     profiles = asyncio.run(
-        _scoped_profiles(_Registration(), SyncScope("guild", "999"), "aoe2", client)
+        _scoped_profiles(_Registration(), SyncScope("guild", "aoe2", "999"), "aoe2", client)
     )
     assert profiles == []
 
@@ -136,19 +141,41 @@ def test_the_games_picker_carries_every_game() -> None:
 
 
 def test_every_game_admin_menu_carries_the_guild_scoped_button() -> None:
-    """The GENERIC injection (owner 2026-12-01): EVERY game's admin
-    menu carries the button - the game admin menu's row build appends
-    the guild-scoped sync, a new game plugs in without touching it."""
+    """The GENERIC injection (owner 2026-12-01, rescoped 2026-12-02):
+    EVERY game's admin menu carries the button - the guild scope of
+    THAT game, a DIRECT run (never a game picker); the GLOBAL bot
+    admin menu is the modal's other home beside the DM panel."""
     import re
 
     source = open("src/botforge/discord/views_routing.py", encoding="utf-8").read()
     pattern = re.compile(r"\^menu:game:\(\?P<game>\[a-z0-9_-\]\+\):admin\$")
     assert pattern.search(source), "the routing matches the game admin menus"
-    assert 'SyncScope("guild", guild_id)' in source, "the injected button rides the guild scope"
+    assert 'SyncScope("guild", _game_admin["game"], guild_id)' in source, (
+        "the game admin menu's button carries ITS OWN game"
+    )
+    assert 'SyncScope("all")' in source and '"menu:admin"' in source, (
+        "the global bot admin menu opens the games modal"
+    )
     # the factory registers ONE dynamic item for the three scopes
     factory = open("src/botforge/discord/bot/factory.py", encoding="utf-8").read()
     assert "register_sync_stats_items" in factory, "the generic registration stands at boot"
     assert "PlayerSyncStatsButton" not in factory, "the player-only button is gone"
+
+
+def test_the_game_scopes_run_directly_and_only_all_opens_the_modal() -> None:
+    """(owner 2026-12-02) In a game's scope the click RUNS the game's
+    sync - never a game picker; only the all scope (the bot admin
+    menu, the DM panel) opens the games modal."""
+    import inspect
+
+    from botforge.discord import sync_stats
+
+    source = inspect.getsource(sync_stats.SyncStatsButton.callback)
+    assert "_run_guarded" in source, "the game scopes run their game's sync directly"
+    assert "send_modal" in source, "the all scope still opens the modal"
+    run_source = inspect.getsource(sync_stats.SyncStatsButton._run_guarded)
+    assert "sync_game_stats" in run_source, "the direct run rides the same seam"
+    assert "sync_game_stats(game, profiles)" in run_source or "await sync_game_stats" in run_source
 
 
 def test_the_seam_names_the_game_and_stays_typed() -> None:

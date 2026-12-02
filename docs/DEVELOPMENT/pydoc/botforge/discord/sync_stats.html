@@ -15,20 +15,24 @@ Every&nbsp;game's&nbsp;admin&nbsp;surface&nbsp;needs&nbsp;the&nbsp;SAME&nbsp;too
 stats&nbsp;refresh&nbsp;(and&nbsp;fetch&nbsp;their&nbsp;missing&nbsp;matches&nbsp;when&nbsp;``last_match``<br>
 moved).&nbsp;The&nbsp;component&nbsp;is&nbsp;therefore&nbsp;GAME-AGNOSTIC&nbsp;and&nbsp;SCOPE-DRIVEN:<br>
 &nbsp;<br>
--&nbsp;``player``&nbsp;-&nbsp;the&nbsp;displayed&nbsp;player's&nbsp;accounts&nbsp;(the&nbsp;players&nbsp;forum's<br>
-&nbsp;&nbsp;admin&nbsp;bar):&nbsp;guarded&nbsp;by&nbsp;the&nbsp;player&nbsp;himself&nbsp;or&nbsp;a&nbsp;BOT_ADMINS&nbsp;operator<br>
+-&nbsp;``player``&nbsp;-&nbsp;the&nbsp;displayed&nbsp;player's&nbsp;accounts&nbsp;on&nbsp;the&nbsp;panel's&nbsp;game<br>
+&nbsp;&nbsp;(the&nbsp;players&nbsp;forum's&nbsp;admin&nbsp;bar):&nbsp;guarded&nbsp;by&nbsp;the&nbsp;player&nbsp;himself&nbsp;or<br>
+&nbsp;&nbsp;a&nbsp;BOT_ADMINS&nbsp;operator<br>
 -&nbsp;``guild``&nbsp;-&nbsp;the&nbsp;accounts&nbsp;of&nbsp;the&nbsp;players&nbsp;PRESENT&nbsp;in&nbsp;the&nbsp;clicked<br>
-&nbsp;&nbsp;guild&nbsp;(every&nbsp;game's&nbsp;admin&nbsp;menu&nbsp;carries&nbsp;the&nbsp;button):&nbsp;guarded&nbsp;by&nbsp;a<br>
+&nbsp;&nbsp;guild,&nbsp;on&nbsp;that&nbsp;game&nbsp;(every&nbsp;game's&nbsp;admin&nbsp;menu&nbsp;carries&nbsp;the&nbsp;button):<br>
+&nbsp;&nbsp;guarded&nbsp;by&nbsp;a&nbsp;BOT_ADMINS&nbsp;operator<br>
+-&nbsp;``all``&nbsp;-&nbsp;every&nbsp;player's&nbsp;accounts,&nbsp;every&nbsp;server,&nbsp;on&nbsp;the&nbsp;PICKED<br>
+&nbsp;&nbsp;games&nbsp;(the&nbsp;bot&nbsp;admin&nbsp;menu&nbsp;and&nbsp;the&nbsp;DM&nbsp;admin&nbsp;panel):&nbsp;guarded&nbsp;by&nbsp;a<br>
 &nbsp;&nbsp;BOT_ADMINS&nbsp;operator<br>
--&nbsp;``all``&nbsp;-&nbsp;every&nbsp;player's&nbsp;accounts,&nbsp;every&nbsp;server&nbsp;(the&nbsp;DM&nbsp;admin<br>
-&nbsp;&nbsp;panel):&nbsp;guarded&nbsp;by&nbsp;a&nbsp;BOT_ADMINS&nbsp;operator<br>
 &nbsp;<br>
-One&nbsp;button,&nbsp;one&nbsp;modal,&nbsp;one&nbsp;wire:&nbsp;``sync:stats:&lt;kind&gt;[:&lt;target&gt;]``.<br>
-The&nbsp;modal's&nbsp;games&nbsp;select&nbsp;carries&nbsp;EVERY&nbsp;game&nbsp;by&nbsp;design&nbsp;(the&nbsp;picker<br>
-answers&nbsp;"which&nbsp;games",&nbsp;the&nbsp;SCOPE&nbsp;answers&nbsp;"which&nbsp;players")&nbsp;-&nbsp;a&nbsp;new<br>
-game&nbsp;plugs&nbsp;in&nbsp;without&nbsp;touching&nbsp;this&nbsp;module.&nbsp;The&nbsp;GATED&nbsp;rule&nbsp;rides&nbsp;the<br>
-shared&nbsp;seam:&nbsp;statuses&nbsp;refresh&nbsp;for&nbsp;all,&nbsp;the&nbsp;HEAVY&nbsp;history&nbsp;fetch&nbsp;only<br>
-where&nbsp;the&nbsp;account's&nbsp;``last_match``&nbsp;moved.<br>
+The&nbsp;GAME-SCOPED&nbsp;surfaces&nbsp;(player,&nbsp;guild)&nbsp;run&nbsp;their&nbsp;game's&nbsp;sync<br>
+DIRECTLY&nbsp;-&nbsp;never&nbsp;a&nbsp;game&nbsp;picker&nbsp;(owner&nbsp;2026-12-02:&nbsp;"quand&nbsp;on&nbsp;est<br>
+&nbsp;dans&nbsp;le&nbsp;scope&nbsp;d'un&nbsp;jeu,&nbsp;ne&nbsp;propose&nbsp;pas&nbsp;de&nbsp;choisir&nbsp;le&nbsp;jeu");&nbsp;only<br>
+the&nbsp;GLOBAL&nbsp;surfaces&nbsp;(the&nbsp;bot&nbsp;admin&nbsp;menu,&nbsp;the&nbsp;DM&nbsp;panel)&nbsp;open&nbsp;the<br>
+modal&nbsp;whose&nbsp;games&nbsp;select&nbsp;carries&nbsp;every&nbsp;game&nbsp;by&nbsp;design.&nbsp;One&nbsp;button,<br>
+one&nbsp;wire:&nbsp;``sync:stats:&lt;kind&gt;[:&lt;game&gt;[:&lt;target&gt;]]``.&nbsp;The&nbsp;GATED&nbsp;rule<br>
+rides&nbsp;the&nbsp;shared&nbsp;seam:&nbsp;statuses&nbsp;refresh&nbsp;for&nbsp;all,&nbsp;the&nbsp;HEAVY&nbsp;history<br>
+fetch&nbsp;only&nbsp;where&nbsp;the&nbsp;account's&nbsp;``last_match``&nbsp;moved.<br>
 &nbsp;<br>
 The&nbsp;discord&nbsp;layer&nbsp;never&nbsp;touches&nbsp;a&nbsp;provider&nbsp;(rule&nbsp;4):&nbsp;the&nbsp;game<br>
 service&nbsp;owns&nbsp;the&nbsp;call,&nbsp;one&nbsp;seam&nbsp;per&nbsp;game&nbsp;key.</span></p>
@@ -74,12 +78,17 @@ service&nbsp;owns&nbsp;the&nbsp;call,&nbsp;one&nbsp;seam&nbsp;per&nbsp;game&nbsp
 <td class="section-title" colspan=3>&nbsp;<br><a name="SyncScope">class <strong>SyncScope</strong></a>(<a href="builtins.html#object">builtins.object</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#SyncScope">SyncScope</a>(kind:&nbsp;'str',&nbsp;target:&nbsp;'str'&nbsp;=&nbsp;'')&nbsp;-&amp;gt;&nbsp;None<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#SyncScope">SyncScope</a>(kind:&nbsp;'str',&nbsp;game:&nbsp;'str'&nbsp;=&nbsp;'',&nbsp;target:&nbsp;'str'&nbsp;=&nbsp;'')&nbsp;-&amp;gt;&nbsp;None<br>
 &nbsp;<br>
-The&nbsp;sync's&nbsp;player&nbsp;scope:&nbsp;the&nbsp;kind&nbsp;plus&nbsp;its&nbsp;target&nbsp;id.<br>
+The&nbsp;sync's&nbsp;player&nbsp;scope:&nbsp;the&nbsp;kind,&nbsp;its&nbsp;game,&nbsp;its&nbsp;target&nbsp;id.<br>
 &nbsp;<br>
-``player``&nbsp;carries&nbsp;the&nbsp;displayed&nbsp;player's&nbsp;user&nbsp;id;&nbsp;``guild``&nbsp;the<br>
-clicked&nbsp;guild's&nbsp;id;&nbsp;``all``&nbsp;carries&nbsp;nothing&nbsp;(every&nbsp;server).<br>&nbsp;</span></td></tr>
+``player``&nbsp;carries&nbsp;the&nbsp;displayed&nbsp;player's&nbsp;user&nbsp;id&nbsp;and&nbsp;the&nbsp;panel's<br>
+game;&nbsp;``guild``&nbsp;the&nbsp;clicked&nbsp;guild's&nbsp;id&nbsp;and&nbsp;the&nbsp;menu's&nbsp;game&nbsp;-&nbsp;both<br>
+are&nbsp;GAME-SCOPED&nbsp;(owner&nbsp;2026-12-02:&nbsp;"quand&nbsp;on&nbsp;est&nbsp;dans&nbsp;le&nbsp;scope<br>
+d'un&nbsp;jeu,&nbsp;ne&nbsp;propose&nbsp;pas&nbsp;de&nbsp;choisir&nbsp;le&nbsp;jeu"&nbsp;-&nbsp;the&nbsp;click&nbsp;runs&nbsp;the<br>
+game's&nbsp;sync&nbsp;directly,&nbsp;never&nbsp;a&nbsp;game&nbsp;picker);&nbsp;``all``&nbsp;carries<br>
+nothing&nbsp;(every&nbsp;server,&nbsp;every&nbsp;game&nbsp;-&nbsp;the&nbsp;GLOBAL&nbsp;surfaces,&nbsp;the&nbsp;bot<br>
+admin&nbsp;menu&nbsp;and&nbsp;the&nbsp;DM&nbsp;panel,&nbsp;open&nbsp;the&nbsp;games&nbsp;modal).<br>&nbsp;</span></td></tr>
 <tr><td>&nbsp;</td>
 <td class="singlecolumn">Methods defined here:<br>
 <dl><dt><a name="SyncScope-__delattr__"><strong>__delattr__</strong></a>(self, name)</dt><dd><span class="code">Implement&nbsp;delattr(self,&nbsp;name).</span></dd></dl>
@@ -88,7 +97,7 @@ clicked&nbsp;guild's&nbsp;id;&nbsp;``all``&nbsp;carries&nbsp;nothing&nbsp;(every
 
 <dl><dt><a name="SyncScope-__hash__"><strong>__hash__</strong></a>(self)</dt><dd><span class="code">Return&nbsp;hash(self).</span></dd></dl>
 
-<dl><dt><a name="SyncScope-__init__"><strong>__init__</strong></a>(self, kind: 'str', target: 'str' = '') -&gt; None</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+<dl><dt><a name="SyncScope-__init__"><strong>__init__</strong></a>(self, kind: 'str', game: 'str' = '', target: 'str' = '') -&gt; None</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
 <dl><dt><a name="SyncScope-__repr__"><strong>__repr__</strong></a>(self)</dt><dd><span class="code">Return&nbsp;repr(self).</span></dd></dl>
 
@@ -96,15 +105,15 @@ clicked&nbsp;guild's&nbsp;id;&nbsp;``all``&nbsp;carries&nbsp;nothing&nbsp;(every
 
 <hr>
 Class methods defined here:<br>
-<dl><dt><a name="SyncScope-from_match"><strong>from_match</strong></a>(kind: 'str', target: 'str' = '') -&gt; 'SyncScope'</dt><dd><span class="code">Rebuild&nbsp;a&nbsp;scope&nbsp;from&nbsp;the&nbsp;wire&nbsp;(an&nbsp;unknown&nbsp;kind&nbsp;degrades&nbsp;to&nbsp;all).<br>
+<dl><dt><a name="SyncScope-from_match"><strong>from_match</strong></a>(kind: 'str', game: 'str' = '', target: 'str' = '') -&gt; 'SyncScope'</dt><dd><span class="code">Rebuild&nbsp;a&nbsp;scope&nbsp;from&nbsp;the&nbsp;wire&nbsp;(an&nbsp;unknown&nbsp;kind&nbsp;degrades&nbsp;to&nbsp;all).<br>
 &nbsp;<br>
-The&nbsp;all&nbsp;scope&nbsp;carries&nbsp;NO&nbsp;target&nbsp;-&nbsp;a&nbsp;stale&nbsp;target&nbsp;on&nbsp;the&nbsp;wire<br>
-never&nbsp;leaks&nbsp;into&nbsp;the&nbsp;id.</span></dd></dl>
+The&nbsp;all&nbsp;scope&nbsp;carries&nbsp;NO&nbsp;game,&nbsp;NO&nbsp;target&nbsp;-&nbsp;a&nbsp;stale&nbsp;value&nbsp;on<br>
+the&nbsp;wire&nbsp;never&nbsp;leaks&nbsp;into&nbsp;the&nbsp;id.</span></dd></dl>
 
 <hr>
 Readonly properties defined here:<br>
 <dl><dt><strong>custom_id</strong></dt>
-<dd><span class="code">Render&nbsp;the&nbsp;wire&nbsp;id:&nbsp;``sync:stats:&lt;kind&gt;[:&lt;target&gt;]``.</span></dd>
+<dd><span class="code">Render&nbsp;the&nbsp;wire&nbsp;id:&nbsp;``sync:stats:&lt;kind&gt;[:&lt;game&gt;[:&lt;target&gt;]]``.</span></dd>
 </dl>
 <hr>
 Data descriptors defined here:<br>
@@ -116,13 +125,15 @@ Data descriptors defined here:<br>
 </dl>
 <hr>
 Data and other attributes defined here:<br>
-<dl><dt><strong>__annotations__</strong> = {'kind': 'str', 'target': 'str'}</dl>
+<dl><dt><strong>__annotations__</strong> = {'game': 'str', 'kind': 'str', 'target': 'str'}</dl>
 
-<dl><dt><strong>__dataclass_fields__</strong> = {'kind': Field(name='kind',type='str',default=&lt;dataclasse...appingproxy({}),kw_only=False,_field_type=_FIELD), 'target': Field(name='target',type='str',default='',defaul...appingproxy({}),kw_only=False,_field_type=_FIELD)}</dl>
+<dl><dt><strong>__dataclass_fields__</strong> = {'game': Field(name='game',type='str',default='',default_...appingproxy({}),kw_only=False,_field_type=_FIELD), 'kind': Field(name='kind',type='str',default=&lt;dataclasse...appingproxy({}),kw_only=False,_field_type=_FIELD), 'target': Field(name='target',type='str',default='',defaul...appingproxy({}),kw_only=False,_field_type=_FIELD)}</dl>
 
 <dl><dt><strong>__dataclass_params__</strong> = _DataclassParams(init=True,repr=True,eq=True,ord...rue,kw_only=False,slots=False,weakref_slot=False)</dl>
 
-<dl><dt><strong>__match_args__</strong> = ('kind', 'target')</dl>
+<dl><dt><strong>__match_args__</strong> = ('kind', 'game', 'target')</dl>
+
+<dl><dt><strong>game</strong> = ''</dl>
 
 <dl><dt><strong>target</strong> = ''</dl>
 
@@ -134,13 +145,16 @@ Data and other attributes defined here:<br>
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
 <td class="decor title-decor" colspan=2><span class="code"><a href="#SyncStatsButton">SyncStatsButton</a>(label:&nbsp;'str',&nbsp;scope:&nbsp;'<a href="#SyncScope">SyncScope</a>')&nbsp;-&amp;gt;&nbsp;'None'<br>
 &nbsp;<br>
-Open&nbsp;the&nbsp;player-stats&nbsp;sync&nbsp;modal&nbsp;for&nbsp;the&nbsp;button's&nbsp;scope.<br>
+The&nbsp;player-stats&nbsp;sync,&nbsp;game-scoped&nbsp;or&nbsp;global&nbsp;(owner&nbsp;2026-12-02).<br>
 &nbsp;<br>
-ONE&nbsp;component,&nbsp;three&nbsp;scopes&nbsp;(owner&nbsp;2026-12-01):&nbsp;the&nbsp;players<br>
-forum's&nbsp;admin&nbsp;bar&nbsp;(the&nbsp;displayed&nbsp;player),&nbsp;every&nbsp;game's&nbsp;admin<br>
-menu&nbsp;(the&nbsp;guild's&nbsp;players),&nbsp;the&nbsp;DM&nbsp;admin&nbsp;panel&nbsp;(every&nbsp;server).<br>
-The&nbsp;GATED&nbsp;rule&nbsp;rides&nbsp;the&nbsp;shared&nbsp;seam&nbsp;-&nbsp;statuses&nbsp;for&nbsp;all,&nbsp;the<br>
-missing&nbsp;matches&nbsp;when&nbsp;``last_match``&nbsp;moved.<br>&nbsp;</span></td></tr>
+ONE&nbsp;component,&nbsp;three&nbsp;scopes:&nbsp;the&nbsp;GAME-SCOPED&nbsp;surfaces&nbsp;run&nbsp;their<br>
+game's&nbsp;sync&nbsp;DIRECTLY&nbsp;-&nbsp;never&nbsp;a&nbsp;game&nbsp;picker&nbsp;("quand&nbsp;on&nbsp;est&nbsp;dans&nbsp;le<br>
+scope&nbsp;d'un&nbsp;jeu,&nbsp;ne&nbsp;propose&nbsp;pas&nbsp;de&nbsp;choisir&nbsp;le&nbsp;jeu"):&nbsp;every&nbsp;game's<br>
+admin&nbsp;menu&nbsp;(the&nbsp;guild's&nbsp;players,&nbsp;that&nbsp;game),&nbsp;the&nbsp;players&nbsp;forum's<br>
+admin&nbsp;bar&nbsp;(the&nbsp;displayed&nbsp;player,&nbsp;the&nbsp;panel's&nbsp;game).&nbsp;The&nbsp;GLOBAL<br>
+surfaces&nbsp;-&nbsp;the&nbsp;bot&nbsp;admin&nbsp;menu&nbsp;and&nbsp;the&nbsp;DM&nbsp;admin&nbsp;panel&nbsp;-&nbsp;open&nbsp;the<br>
+games&nbsp;modal&nbsp;(the&nbsp;picker&nbsp;answers&nbsp;"which&nbsp;games",&nbsp;the&nbsp;scope&nbsp;answers<br>
+"which&nbsp;players").&nbsp;The&nbsp;GATED&nbsp;rule&nbsp;rides&nbsp;the&nbsp;shared&nbsp;seam&nbsp;either&nbsp;way.<br>&nbsp;</span></td></tr>
 <tr><td>&nbsp;</td>
 <td class="singlecolumn"><dl><dt>Method resolution order:</dt>
 <dd><a href="botforge.discord.sync_stats.html#SyncStatsButton">SyncStatsButton</a></dd>
@@ -153,7 +167,7 @@ missing&nbsp;matches&nbsp;when&nbsp;``last_match``&nbsp;moved.<br>&nbsp;</span><
 Methods defined here:<br>
 <dl><dt><a name="SyncStatsButton-__init__"><strong>__init__</strong></a>(self, label: 'str', scope: 'SyncScope') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(<a href="#SyncStatsButton-type">type</a>(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
-<dl><dt>async <a name="SyncStatsButton-callback"><strong>callback</strong></a>(self, interaction: 'discord.Interaction') -&gt; 'None'</dt><dd><span class="code">Guard&nbsp;per&nbsp;scope,&nbsp;build&nbsp;the&nbsp;game&nbsp;options,&nbsp;open&nbsp;the&nbsp;modal.</span></dd></dl>
+<dl><dt>async <a name="SyncStatsButton-callback"><strong>callback</strong></a>(self, interaction: 'discord.Interaction') -&gt; 'None'</dt><dd><span class="code">Guard&nbsp;per&nbsp;scope,&nbsp;then&nbsp;the&nbsp;game's&nbsp;direct&nbsp;run&nbsp;or&nbsp;the&nbsp;global&nbsp;modal.</span></dd></dl>
 
 <hr>
 Class methods defined here:<br>
@@ -163,7 +177,7 @@ Class methods defined here:<br>
 Data and other attributes defined here:<br>
 <dl><dt><strong>__annotations__</strong> = {}</dl>
 
-<dl><dt><strong>__discord_ui_compiled_template__</strong> = re.compile('sync:stats:(?P&lt;kind&gt;player|guild|all)(?::(?P&lt;target&gt;\\d+))?')</dl>
+<dl><dt><strong>__discord_ui_compiled_template__</strong> = re.compile('sync:stats:(?P&lt;kind&gt;player|guild|all)(?::(?P&lt;game&gt;[a-z0-9_-]+)(?::(?P&lt;target&gt;\\d+))?)?')</dl>
 
 <dl><dt><strong>__orig_bases__</strong> = (discord.ui.dynamic.DynamicItem[discord.ui.button.Button[typing.Any]],)</dl>
 

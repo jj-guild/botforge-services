@@ -4,20 +4,24 @@ Every game's admin surface needs the SAME tool: force the players'
 stats refresh (and fetch their missing matches when ``last_match``
 moved). The component is therefore GAME-AGNOSTIC and SCOPE-DRIVEN:
 
-- ``player`` - the displayed player's accounts (the players forum's
-  admin bar): guarded by the player himself or a BOT_ADMINS operator
+- ``player`` - the displayed player's accounts on the panel's game
+  (the players forum's admin bar): guarded by the player himself or
+  a BOT_ADMINS operator
 - ``guild`` - the accounts of the players PRESENT in the clicked
-  guild (every game's admin menu carries the button): guarded by a
+  guild, on that game (every game's admin menu carries the button):
+  guarded by a BOT_ADMINS operator
+- ``all`` - every player's accounts, every server, on the PICKED
+  games (the bot admin menu and the DM admin panel): guarded by a
   BOT_ADMINS operator
-- ``all`` - every player's accounts, every server (the DM admin
-  panel): guarded by a BOT_ADMINS operator
 
-One button, one modal, one wire: ``sync:stats:<kind>[:<target>]``.
-The modal's games select carries EVERY game by design (the picker
-answers "which games", the SCOPE answers "which players") - a new
-game plugs in without touching this module. The GATED rule rides the
-shared seam: statuses refresh for all, the HEAVY history fetch only
-where the account's ``last_match`` moved.
+The GAME-SCOPED surfaces (player, guild) run their game's sync
+DIRECTLY - never a game picker (owner 2026-12-02: "quand on est
+ dans le scope d'un jeu, ne propose pas de choisir le jeu"); only
+the GLOBAL surfaces (the bot admin menu, the DM panel) open the
+modal whose games select carries every game by design. One button,
+one wire: ``sync:stats:<kind>[:<game>[:<target>]]``. The GATED rule
+rides the shared seam: statuses refresh for all, the HEAVY history
+fetch only where the account's ``last_match`` moved.
 
 The discord layer never touches a provider (rule 4): the game
 service owns the call, one seam per game key.
@@ -53,31 +57,40 @@ def scope_label_key(kind: str) -> str:
 
 @dataclass(frozen=True)
 class SyncScope:
-    """The sync's player scope: the kind plus its target id.
+    """The sync's player scope: the kind, its game, its target id.
 
-    ``player`` carries the displayed player's user id; ``guild`` the
-    clicked guild's id; ``all`` carries nothing (every server).
+    ``player`` carries the displayed player's user id and the panel's
+    game; ``guild`` the clicked guild's id and the menu's game - both
+    are GAME-SCOPED (owner 2026-12-02: "quand on est dans le scope
+    d'un jeu, ne propose pas de choisir le jeu" - the click runs the
+    game's sync directly, never a game picker); ``all`` carries
+    nothing (every server, every game - the GLOBAL surfaces, the bot
+    admin menu and the DM panel, open the games modal).
     """
 
     kind: str
+    game: str = ""
     target: str = ""
 
     @property
     def custom_id(self) -> str:
-        """Render the wire id: ``sync:stats:<kind>[:<target>]``."""
+        """Render the wire id: ``sync:stats:<kind>[:<game>[:<target>]]``."""
         cid = f"{_NS}:{self.kind}"
+        if self.game:
+            cid = f"{cid}:{self.game}"
         return f"{cid}:{self.target}"[:100] if self.target else cid
 
     @classmethod
-    def from_match(cls, kind: str, target: str = "") -> SyncScope:
+    def from_match(cls, kind: str, game: str = "", target: str = "") -> SyncScope:
         """Rebuild a scope from the wire (an unknown kind degrades to all).
 
-        The all scope carries NO target - a stale target on the wire
-        never leaks into the id.
+        The all scope carries NO game, NO target - a stale value on
+        the wire never leaks into the id.
         """
         safe_kind = kind if kind in ("player", "guild", "all") else "all"
+        safe_game = game if safe_kind in ("player", "guild") and re.fullmatch(r"[a-z0-9_-]+", game) else ""
         safe_target = target if str(target).isdigit() and safe_kind in ("player", "guild") else ""
-        return cls(safe_kind, safe_target)
+        return cls(safe_kind, safe_game, safe_target)
 
 
 async def sync_game_stats(game_key: str, profile_ids: list[str]) -> dict[str, Any]:
@@ -270,15 +283,18 @@ class SyncStatsModal(discord.ui.Modal):
 
 class SyncStatsButton(
     discord.ui.DynamicItem[discord.ui.Button[Any]],
-    template=rf"{_NS}:(?P<kind>player|guild|all)(?::(?P<target>\d+))?",
+    template=rf"{_NS}:(?P<kind>player|guild|all)(?::(?P<game>[a-z0-9_-]+)(?::(?P<target>\d+))?)?",
 ):
-    """Open the player-stats sync modal for the button's scope.
+    """The player-stats sync, game-scoped or global (owner 2026-12-02).
 
-    ONE component, three scopes (owner 2026-12-01): the players
-    forum's admin bar (the displayed player), every game's admin
-    menu (the guild's players), the DM admin panel (every server).
-    The GATED rule rides the shared seam - statuses for all, the
-    missing matches when ``last_match`` moved.
+    ONE component, three scopes: the GAME-SCOPED surfaces run their
+    game's sync DIRECTLY - never a game picker ("quand on est dans le
+    scope d'un jeu, ne propose pas de choisir le jeu"): every game's
+    admin menu (the guild's players, that game), the players forum's
+    admin bar (the displayed player, the panel's game). The GLOBAL
+    surfaces - the bot admin menu and the DM admin panel - open the
+    games modal (the picker answers "which games", the scope answers
+    "which players"). The GATED rule rides the shared seam either way.
     """
 
     def __init__(self, label: str, scope: SyncScope) -> None:
@@ -306,10 +322,56 @@ class SyncStatsButton(
         label = await tr(
             interaction, scope_label_key(kind), "Sync player stats" if kind == "player" else "Sync stats"
         )
-        return cls(label, SyncScope.from_match(kind, match.group("target") or ""))
+        return cls(
+            label,
+            SyncScope.from_match(kind, match.group("game") or "", match.group("target") or ""),
+        )
+
+    async def _run_guarded(self, interaction: discord.Interaction) -> None:
+        """Run ONE game's sync for the scope - the direct, pickerless path."""
+        # the sync is HEAVY: the ACK lands inside the window, the
+        # verdict rides the followup
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        registration = getattr(interaction.client, "registration_service", None)
+        game = self.scope.game
+        if not game or registration is None:
+            await interaction.followup.send(await reply(interaction, "sync_stats.no_game"), ephemeral=True)
+            return
+        try:
+            profiles = await _scoped_profiles(registration, self.scope, game, interaction.client)
+        except Exception:
+            logger.warning("SYNC STATS: the bindings read failed (%s)", game, exc_info=True)
+            profiles = []
+        if not profiles:
+            await interaction.followup.send(
+                await reply(interaction, "sync_stats.skipped", game=game), ephemeral=True
+            )
+            return
+        result = await sync_game_stats(game, profiles)
+        if result.get("ok"):
+            await interaction.followup.send(
+                await reply(
+                    interaction,
+                    "sync_stats.done",
+                    game=game,
+                    accounts=int(result.get("synced", 0)),
+                    histories=int(result.get("histories", 0)),
+                ),
+                ephemeral=True,
+            )
+        else:
+            await interaction.followup.send(
+                await reply(
+                    interaction,
+                    "sync_stats.error",
+                    game=game,
+                    error=str(result.get("error", ""))[:150],
+                ),
+                ephemeral=True,
+            )
 
     async def callback(self, interaction: discord.Interaction) -> None:
-        """Guard per scope, build the game options, open the modal."""
+        """Guard per scope, then the game's direct run or the global modal."""
         if self.scope.kind == "player":
             # the player scope's gate: the displayed player himself or
             # a BOT_ADMINS operator (the guard answers the refusal)
@@ -321,6 +383,11 @@ class SyncStatsButton(
             await interaction.response.send_message(
                 await reply(interaction, "sync_stats.denied"), ephemeral=True
             )
+            return
+        if self.scope.kind in ("player", "guild"):
+            # GAME-SCOPED: the click runs the game's sync directly -
+            # never a game picker (owner 2026-12-02)
+            await self._run_guarded(interaction)
             return
         await interaction.response.send_modal(
             SyncStatsModal(

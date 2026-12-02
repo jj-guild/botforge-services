@@ -1098,24 +1098,25 @@ def test_the_player_admin_menu_carries_the_profile_buttons_and_the_players_id() 
 
 
 def test_the_player_sync_stats_button_targets_the_displayed_player() -> None:
-    """The manual stats sync (owner 2026-12-01, generalized): the admin
-    bar carries the GENERIC sync button - the wire carries the scope
-    (the displayed player), the modal's games select carries every
-    game by design."""
+    """The manual stats sync (owner 2026-12-01, game-scoped 2026-12-02):
+    the admin bar carries the GENERIC sync button - the wire carries
+    the scope (the displayed player, the panel's game) and the click
+    runs the game's sync DIRECTLY, never a game picker."""
     from botforge.discord.sync_stats import SyncScope, SyncStatsButton
 
-    button = SyncStatsButton("Synchroniser les stats", SyncScope("player", "1234"))
-    assert button.scope == SyncScope("player", "1234")
-    assert button.custom_id == "sync:stats:player:1234"
-    # the template only matches a numeric target - the wire always
-    # carries the displayed player's id
+    button = SyncStatsButton("Synchroniser les stats", SyncScope("player", "aoe2", "1234"))
+    assert button.scope == SyncScope("player", "aoe2", "1234")
+    assert button.custom_id == "sync:stats:player:aoe2:1234"
+    # the template carries the game then the numeric target
     import re
 
-    pattern = re.compile(r"sync:stats:(?P<kind>player|guild|all)(?::(?P<target>\d+))?")
-    assert pattern.fullmatch("sync:stats:player:1234")
-    assert pattern.fullmatch("sync:stats:guild:1556420786720473178")
+    pattern = re.compile(
+        r"sync:stats:(?P<kind>player|guild|all)(?::(?P<game>[a-z0-9_-]+)(?::(?P<target>\d+))?)?"
+    )
+    assert pattern.fullmatch("sync:stats:player:aoe2:1234")
+    assert pattern.fullmatch("sync:stats:guild:aoe2:1556420786720473178")
     assert pattern.fullmatch("sync:stats:all")
-    assert not pattern.fullmatch("sync:stats:player:abc")
+    assert not pattern.fullmatch("sync:stats:player:aoe2:abc")
 
 
 def test_the_player_sync_stats_button_registers_and_the_keys_resolve() -> None:

@@ -737,14 +737,15 @@ async def _player_menu_bar(interaction: discord.Interaction, user_id: str) -> di
         )
     )
     # the manual stats sync (owner 2026-12-01): aoe2lobby is gone, the
-    # click opens the GENERIC sync modal - the scope is the displayed
-    # player, the games select carries every game
+    # click runs the GAME-SCOPED sync directly (owner 2026-12-02: in a
+    # game's scope, never a game picker) - the displayed player's
+    # accounts on the panel's game
     from botforge.discord.sync_stats import SyncScope, SyncStatsButton
 
     row.add_item(
         SyncStatsButton(
             await tr(interaction, "ui.sync_stats.button_player", "Synchroniser les stats"),
-            SyncScope("player", user_id),
+            SyncScope("player", "aoe2", user_id),
         )
     )
     from botforge.discord.ui.view_footer import add_view_footer
