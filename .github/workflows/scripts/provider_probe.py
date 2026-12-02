@@ -62,7 +62,10 @@ def _dump_blob_bytes(blob: str, label: str) -> None:
 
 async def probe_librematch(profile_id: str, timeout_s: float) -> None:
     """HTTP probe: lobbies, one lobby's decoded match details, player stats."""
-    from botforge.core.games.aoe2.blobs import BlobDecodeError, decode_blob
+    # the codecs moved to botforge.aoe2.codecs (the 2026-11 rename):
+    # the stale import crashed the WHOLE librematch probe on every run
+    # since - the board totals never verified against the real API
+    from botforge.aoe2.codecs import BlobDecodeError, decode_blob
     from botforge.ext_librematch.adapter import LibrematchAdapter
 
     adapter = LibrematchAdapter(timeout_s=timeout_s)
