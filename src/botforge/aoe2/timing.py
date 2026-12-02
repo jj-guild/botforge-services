@@ -37,7 +37,7 @@ class LobbyClosedGrace:
 
         No recorded lobby_closed means nothing to downgrade (idempotent
         — external events can be received multiple times). A caller may
-        pass its OWN window (``grace_s``): the aoe2lobby close rides the
+        pass its OWN window (``grace_s``): the lobby close rides the
         reason's window — an explicit leave fires fast, a snapshot
         absence needs sustained silence (owner 2026-11-26).
         """

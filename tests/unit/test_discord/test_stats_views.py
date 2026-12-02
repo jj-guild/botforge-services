@@ -128,7 +128,7 @@ def test_the_live_lobby_settings_render_through_the_popup_tables() -> None:
 
     card = {
         "match_id": "523203059",
-        # a real live lobby capture (aoe2lobby ws, 2026-11-23): raw named json
+        # a real live lobby capture (2026-11-23): raw named json
         "live_settings_json": (
             '{"mode": 0, "size": 5, "population": 200, "speed": 2, "victory": 5,'
             ' "victory_threshold": 14000, "resources": 0, "reveal_map": 0,'
@@ -183,8 +183,8 @@ def test_the_live_dashboard_cards_come_from_the_snapshot_with_settings() -> None
                         '[{"profile_id": "17190369", "name": "Merlin Pinpin",'
                         ' "civ": "Franks", "team": 1}]'
                     ),
-                    "lobby_url": "https://www.aoe2lobby.com/j/523203059",
-                    "spectate_url": "https://www.aoe2lobby.com/w/523203059",
+                    "lobby_url": "https://www.example.com/j/523203059",
+                    "spectate_url": "https://www.example.com/w/523203059",
                     "settings_json": '{"speed": 2, "lock_teams": true}',
                 },
             },

@@ -176,7 +176,7 @@ async def build_admin_dm_panel(
     row: discord.ui.ActionRow[discord.ui.LayoutView] = discord.ui.ActionRow()
     row.add_item(DmOpenButton("servers", _dm_tr(interaction, dm_locale, "menu_btn_servers")))
     row.add_item(DmOpenButton("language", _dm_tr(interaction, dm_locale, "menu_btn_language")))
-    # the player-stats sync (owner 2026-12-01): aoe2lobby is gone, the
+    # the player-stats sync (owner 2026-12-01): the realtime provider is gone, the
     # modal syncs every player's accounts on the picked games
     # the player-stats sync (owner 2026-12-01, generalized 2026-12-02):
     # the GENERIC component, scope "all" - every player, every server

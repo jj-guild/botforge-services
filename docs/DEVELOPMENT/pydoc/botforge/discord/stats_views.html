@@ -208,7 +208,7 @@ the&nbsp;queue&nbsp;holds&nbsp;the&nbsp;candidate.&nbsp;Empty&nbsp;when&nbsp;no&
  <dl><dt><a name="-live_match_block"><strong>live_match_block</strong></a>(match: 'dict[str, Any]', me_ids: 'set[str]', known_ids: 'set[str]', labels: 'dict[str, str]') -&gt; 'list[str]'</dt><dd><span class="code">Render&nbsp;one&nbsp;ongoing-match&nbsp;block:&nbsp;header&nbsp;with&nbsp;the&nbsp;live&nbsp;marker,&nbsp;teams.<br>
 &nbsp;<br>
 ``match``&nbsp;is&nbsp;the&nbsp;aggregator&nbsp;snapshot's&nbsp;per-player&nbsp;match&nbsp;context<br>
-(aoe2lobby:&nbsp;map,&nbsp;format,&nbsp;per-slot&nbsp;players).&nbsp;No&nbsp;outcome,&nbsp;no&nbsp;delta&nbsp;—<br>
+(map,&nbsp;format,&nbsp;per-slot&nbsp;players).&nbsp;No&nbsp;outcome,&nbsp;no&nbsp;delta&nbsp;—<br>
 the&nbsp;seats&nbsp;carry&nbsp;the&nbsp;alias,&nbsp;the&nbsp;civ,&nbsp;the&nbsp;team;&nbsp;the&nbsp;same&nbsp;layout&nbsp;the<br>
 finished&nbsp;blocks&nbsp;render,&nbsp;so&nbsp;both&nbsp;sources&nbsp;read&nbsp;identically.</span></dd></dl>
  <dl><dt>async <a name="-recent_match_blocks"><strong>recent_match_blocks</strong></a>(profile_ids: 'list[str]', me_ids: 'set[str]', known_ids: 'set[str]', labels: 'dict[str, str]', limit: 'int' = 10) -&gt; 'list[list[str]]'</dt><dd><span class="code">Render&nbsp;the&nbsp;accounts'&nbsp;last&nbsp;finished&nbsp;matches&nbsp;as&nbsp;bullet&nbsp;blocks.<br>

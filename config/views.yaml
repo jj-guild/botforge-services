@@ -69,7 +69,7 @@ views:
     - target: panel:profile
       label: ui.homes.btn_profile
       emoji: 👤
-    # aoe2lobby is OFF again (owner 2026-12-01: the upstream's ws never
+    # No realtime feed rides the delivery (owner 2026-12-02: the in-house
     # handshakes): the live button renders GRAYED - the player panel's
     # sync button and the DM admin's sync modal take the relay, the
     # daily last_match-gated sync stays the safety net (lag < 24h)

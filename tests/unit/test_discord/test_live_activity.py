@@ -21,8 +21,8 @@ def _event(old: str, new: str, ref: str = "523338329", user: str = "u1") -> dict
         "match_ref": ref,
         "map": "Budapest",
         "match_type": "Unranked solo",
-        "lobby_url": "https://aoe2lobby.com/join",
-        "spectate_url": "https://aoe2lobby.com/watch",
+        "lobby_url": "https://www.example.com/join",
+        "spectate_url": "https://www.example.com/watch",
         "settings_json": "{}",
         "players": [{"profile_id": "848567", "name": "Merlin Pinpin", "civ": "Mayans", "team": 2, "slot": 4}],
     }
@@ -150,7 +150,7 @@ def test_the_ai_decrease_the_scoped_emoji_to_a_loss() -> None:
 
 
 def test_the_live_card_serves_the_ai_seats_of_the_other_provider() -> None:
-    """An aoe2lobby lobby against computers renders their seats (owner 2026-11-24).
+    """A lobby against computers renders their seats (owner 2026-11-24).
 
     The LIVE provider (the WS feed) rides a DIFFERENT payload than the
     WE store: the summary's own ``players`` json carries ``ai: true``

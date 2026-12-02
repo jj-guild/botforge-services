@@ -3,7 +3,7 @@
 Translates between the GameData contract and the aggregator's
 snapshots/transitions. The match summaries ride the wire as the
 ``GameMatchSummary`` message (map, format, slots, host, players with
-civs, aoe2lobby join/spectate URLs, aoe2de deep link).
+civs, join/spectate URLs, aoe2de deep link).
 """
 
 from __future__ import annotations
@@ -221,7 +221,7 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
     ) -> Any:
         """Stream snapshots: one immediately, then one per effective change.
 
-        The aggregator folds the provider (aoe2lobby) events in the
+        The aggregator folds the provider events in the
         background consumer; this stream polls its snapshot, emitting
         only when the payload changed so the channel never spams.
         """
@@ -242,7 +242,7 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
     ) -> Any:
         """Stream the player transitions to every subscriber (fan-out).
 
-        The service subscribes to its provider (aoe2lobby) in its
+        The service subscribes to its provider in its
         background consumer, maintains the coherent player state (the
         aggregator) and serves its subscribers — a mod, the bot: each
         stream owns its queue, one consumer never starves another.

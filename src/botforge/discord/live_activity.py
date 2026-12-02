@@ -2419,7 +2419,7 @@ async def _log_line(
     if verb in ("lobby_open", "lobby_update") and lobby_url:
         # the link LABELS carry NO emoji (owner 2026-11-25: they
         # never render inside a masked link)
-        links.append(f"[aoe2lobby]({lobby_url})")
+        links.append(f"[lobby]({lobby_url})")
     if verb == "match_start" and spectate_url:
         links.append(f"[spectate]({spectate_url})")
     if match_ref:

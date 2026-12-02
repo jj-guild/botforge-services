@@ -1045,7 +1045,7 @@ def create_bot(config: BotConfig | None = None) -> BotforgeBot:  # noqa: C901
     # /status never registers (owner 2026-12-01: "on déclare uniquement
     # /home et /admin, tout le reste est accessible depuis /home ou
     # /admin") - the status view rides the home and admin menus
-    # the live dashboard rides the aoe2lobby realtime feed - the provider
+    # the live dashboard rides a realtime feed - no provider rides the
     # is OFF in the delivery (owner 2026-12-01): the declared disabled
     # flag (views.yaml, the SAME data that grays the button) decides, the
     # discord layer never reads a provider's env (rule 4)

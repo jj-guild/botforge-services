@@ -27,7 +27,7 @@ if _version_not_supported:
 
 class GameStub:
     """Game provider service (ADR-0020): an external game data provider process
-    (ext-librematch, ext-aoe2lobby, ...) serves this contract to svc-core.
+    (ext-librematch, ...) serves this contract to svc-core.
     The core never interprets provider-internal identifiers: match_ref,
     profile_id and faction_key are opaque strings at the contract level.
 
@@ -118,7 +118,7 @@ class GameStub:
 
 class GameServicer:
     """Game provider service (ADR-0020): an external game data provider process
-    (ext-librematch, ext-aoe2lobby, ...) serves this contract to svc-core.
+    (ext-librematch, ...) serves this contract to svc-core.
     The core never interprets provider-internal identifiers: match_ref,
     profile_id and faction_key are opaque strings at the contract level.
 
@@ -340,7 +340,7 @@ def add_GameServicer_to_server(servicer, server):
  # This class is part of an EXPERIMENTAL API.
 class Game:
     """Game provider service (ADR-0020): an external game data provider process
-    (ext-librematch, ext-aoe2lobby, ...) serves this contract to svc-core.
+    (ext-librematch, ...) serves this contract to svc-core.
     The core never interprets provider-internal identifiers: match_ref,
     profile_id and faction_key are opaque strings at the contract level.
 

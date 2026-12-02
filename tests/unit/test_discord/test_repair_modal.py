@@ -335,7 +335,7 @@ def test_the_repair_view_puts_a_blank_line_between_the_items() -> None:
 
 
 def test_the_live_dashboard_is_grayed_and_its_command_never_registers() -> None:
-    """aoe2lobby is OFF again (owner 2026-12-01: the upstream's ws never
+    """No realtime feed rides the delivery (owner 2026-12-02: the in-house
     handshakes): the Live button renders GRAYED (the declared disabled
     flag) and the /live command never registers - a dead command never
     lists; the manual sync buttons take the relay."""
@@ -348,7 +348,7 @@ def test_the_live_dashboard_is_grayed_and_its_command_never_registers() -> None:
         for b in (raw.get("menu:games:aoe2") or {}).get("buttons") or []
     ]
     live = next(b for b in buttons if b.target == "panel:game:aoe2:live")
-    assert live.disabled is True, "the Live button renders GRAYED (aoe2lobby off again)"
+    assert live.disabled is True, "the Live button renders GRAYED (no realtime feed)"
 
     class _Tree:
         def __init__(self) -> None:
@@ -365,5 +365,5 @@ def test_the_live_dashboard_is_grayed_and_its_command_never_registers() -> None:
 
     tree = _Tree()
     register_live_command(tree, games=("aoe2",), enabled=live_dashboard_enabled())  # type: ignore[arg-type]
-    assert live_dashboard_enabled() is False, "the declared flag is off (aoe2lobby off again)"
+    assert live_dashboard_enabled() is False, "the declared flag is off (no realtime feed)"
     assert tree.commands == [], "the /live command never registers while the provider is off"

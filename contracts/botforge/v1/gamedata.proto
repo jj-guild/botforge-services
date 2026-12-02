@@ -9,7 +9,7 @@ package botforge.v1;
 
 // Game data service (direction développeur, architecture cible):
 // one process per game (game-aoe2), the ONLY consumer of the external
-// providers (ext-librematch, ext-aoe2lobby, ...) for that game. It owns
+// providers (ext-librematch, ...) for that game. It owns
 // the game domain tables (matches, players, stats), exploits the raw
 // provider data, and serves the consolidated state to svc-core and the
 // bot. svc-core never talks to the providers, and vice versa.
@@ -155,11 +155,11 @@ message GameMatchSummary {
   int32 slots_total = 6;
   string host_name = 7;      // display name of the host, empty when unknown
   repeated GamePlayerSlot players = 8; // per-slot summary (civs, avatars, teams)
-  string lobby_url = 9;      // aoe2lobby.com/j/<id> (lobby) — join page
-  string spectate_url = 10;  // aoe2lobby.com/w/<id> (in game) — watch page
+  string lobby_url = 9;      // the lobby's join page
+  string spectate_url = 10;  // the game's watch page
   string deep_link = 11;     // aoe2de:// join deep link when available
   string match_type = 12;    // the game mode label (RandomMap, FFA, ...)
-  string settings_json = 13; // live lobby settings, raw named json (aoe2lobby)
+  string settings_json = 13; // live lobby settings, raw named json
 }
 
 message GamePlayerSlot {

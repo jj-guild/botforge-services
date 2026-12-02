@@ -4,7 +4,7 @@ Same shape as the dashboard client seam (``watch`` + ``stream_snapshots`` +
 ``stream_player_events``) so the bot wiring picks whichever process is
 configured: the enriched GameData feed when ``GAME_AOE2_URI`` is set,
 the plain Live feed otherwise. The GameData feed carries the full
-match summaries (map, format, civs, aoe2lobby links, aoe2de deep
+match summaries (map, format, civs, lobby links, aoe2de deep
 link) through ``GamePlayerState.match``.
 """
 

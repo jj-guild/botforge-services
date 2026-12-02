@@ -4,7 +4,7 @@ botforge-services#423: the log taxonomy rides the known ids — a line
 about a known profile (or a match it plays) is INFO and NAMES the
 player; everything else (lobby counts, heartbeats, stranger matches)
 is DEBUG. Both the game_aoe2 aggregator (which owns the roster pushed
-through UpdateEnrollments) and the ext_aoe2lobby adapter (which
+through UpdateEnrollments) and the realtime layer (which
 forwards the same enrollments) resolve ids and names through this
 module — one rule, one implementation (botforge.aoe2 sits on the ext
 providers' shared-utils whitelist, layering rule R1).

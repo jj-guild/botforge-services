@@ -49,17 +49,6 @@ services:
       - EXT_GRPC_PORT=50061
     expose:
       - "50061"
-  botforge-ext-aoe2lobby:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    profiles: ["all", "providers", "aoe2lobby"]
-    environment:
-      - BOTFORGE_PROCESS=ext-aoe2lobby
-      - AOE2LOBBY_WS_URL=${AOE2LOBBY_WS_URL:-wss://data.aoe2lobby.com/ws/}
-      - EXT_GRPC_PORT=50062
-    expose:
-      - "50062"
   botforge-ext-liquipedia:
     build:
       context: .
@@ -76,10 +65,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    profiles: ["all", "providers", "aoe2lobby"]
+    profiles: ["all", "providers"]
     environment:
       - BOTFORGE_PROCESS=game-aoe2
-      - EXT_AOE2LOBBY_URI=${EXT_AOE2LOBBY_URI:-botforge-ext-aoe2lobby:50062}
       - EXT_LIBREMATCH_URI=${EXT_LIBREMATCH_URI:-botforge-ext-librematch:50061}
       - GAME_GRPC_PORT=50071
     expose:

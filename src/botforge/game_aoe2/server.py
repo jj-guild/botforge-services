@@ -1,7 +1,7 @@
 """game-aoe2 process entrypoint (botforge.v1.GameData server).
 
 The single consumer of the AoE2 providers (developer direction):
-consumes their ``StreamMatchEvents`` (ext-aoe2lobby realtime,
+consumes their ``StreamMatchEvents`` (ext-librematch,
 ext-librematch source of truth), folds them into the enriched
 per-player state, and serves the GameData contract (dashboard,
 player events, enrollments) to svc-core and the bot.
@@ -135,7 +135,6 @@ class _EnrollmentPusher:
     def __init__(self, aggregator: Any) -> None:
         self._aggregator = aggregator
         self._last_ids: list[str] | None = None
-        self._client: Any = None
 
     async def apply(
         self, game_key: str, profile_ids: list[str], user_ids: list[str] | None = None
@@ -150,31 +149,17 @@ class _EnrollmentPusher:
             ]
             or profile_ids
         )
-        # Without the REALTIME provider (owner 2026-11-27: aoe2lobby
-        # rides DISABLED in the delivery), the enrollments still
-        # STAND: the roster records, the stats provider subscribes -
-        # applied=True, a healthy steady state the core's retry loop
-        # must never treat as a failure
+        # No realtime provider rides the delivery (owner 2026-12-02:
+        # the in-house realtime layer is issue #461): the enrollments
+        # still STAND - the roster
+        # records, the stats provider subscribes; applied=True, a
+        # healthy steady state the core's retry loop must never
+        # treat as a failure
         applied = True
-        uri = os.environ.get("EXT_AOE2LOBBY_URI", "")
-        if uri:
-            try:
-                from botforge.core.rpc.game_client import GameProviderClient
-
-                if self._client is None:
-                    self._client = GameProviderClient(uri, "ext-aoe2lobby", "aoe2")
-                applied = await self._client.update_subscriptions(profile_ids, user_ids or [])
-                if applied:
-                    self._last_ids = list(profile_ids)
-            except Exception:
-                logger.warning("enrollment push to the realtime provider failed", exc_info=True)
-                applied = False
-        else:
-            self._last_ids = None
+        self._last_ids = None
         # The stats provider keeps the profile -> user mapping too
         # (#404): the same enrollment list rides its UpdateSubscriptions,
-        # which triggers the on-demand history sync (T4) - it rides
-        # whether or not the realtime layer is wired.
+        # which triggers the on-demand history sync (T4).
         stats_uri = os.environ.get("EXT_LIBREMATCH_URI", "")
         if stats_uri:
             try:
@@ -190,7 +175,6 @@ class _EnrollmentPusher:
 async def _consume_providers(aggregator: Any) -> None:
     """Fold every configured provider's event stream into the aggregator."""
     providers = [
-        ("ext-aoe2lobby", os.environ.get("EXT_AOE2LOBBY_URI", "")),
         ("ext-librematch", os.environ.get("EXT_LIBREMATCH_URI", "")),
     ]
     tasks = [

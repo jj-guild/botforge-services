@@ -1,7 +1,7 @@
 """game-aoe2 aggregator: provider events → enriched player states.
 
 The game service consumes the providers' ``StreamMatchEvents``
-(ext-aoe2lobby realtime layer; ext-librematch the source of truth),
+(ext-librematch, the source of truth),
 folds them into per-profile states, and keeps the full match summary
 carried by the events' metadata (map, format, civs, host, join and
 spectate links, aoe2de deep link) so the dashboard and the mod

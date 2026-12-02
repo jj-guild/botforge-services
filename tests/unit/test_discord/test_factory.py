@@ -58,7 +58,7 @@ def test_create_bot_builds_client_with_tree_and_services(config_dir: str) -> Non
     assert isinstance(bot.tree, discord.app_commands.CommandTree)
     assert bot.status_service is not None
     # only /home and /admin stay in the command list (owner 2026-12-01:
-    # aoe2lobby is off again - the manual sync buttons take the relay;
+    # no realtime feed rides the delivery - the manual sync buttons take the relay;
     # "on déclare uniquement /home et /admin, tout le reste est
     # accessible depuis /home ou /admin")
     assert {command.name for command in bot.tree.get_commands()} == {"admin", "home"}

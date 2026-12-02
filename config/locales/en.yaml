@@ -148,7 +148,6 @@ en:
       matches_duration: "Duration: {clock}"
       matches_source: "Source: [libre:match]({url})"
 
-      matches_source_live: "Source: [aoe2lobby]({url})"
       matches_setting_mode: Mode
       matches_setting_size: Size
       matches_setting_pop: Pop
@@ -478,7 +477,6 @@ en:
       aoe2:
         name: "⚔️ Age of Empires II"
         providers:
-          aoe2lobby: "Live lobbies and spectated games (aoe2lobby)"
           librematch: "Player profiles, ratings and match history (libre Match API)"
           liquipedia: "The wiki: tournaments, maps, civilizations (Liquipedia)"
           aoe2techtree: "Tech trees and civilization data (aoe2techtree)"

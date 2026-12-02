@@ -40,7 +40,6 @@ from botforge.core.rpc.game_client import (
     GameProviderClient,
     UnsupportedCapabilityError,
 )
-from botforge.ext_aoe2lobby import DECLARED_CAPABILITIES as AOE2LOBBY_CAPS
 from botforge.ext_librematch import DECLARED_CAPABILITIES as LIBREMATCH_CAPS
 from botforge.rpc_generated.botforge.v1 import game_pb2, game_pb2_grpc
 
@@ -77,15 +76,14 @@ def test_capabilities_wire_round_trip_zero() -> None:
 
 
 def test_provider_declarations_are_zero_safe() -> None:
-    """Both real providers declare their game key and conservative defaults."""
-    for caps in (LIBREMATCH_CAPS, AOE2LOBBY_CAPS):
-        assert caps.game_key == "aoe2"
-        assert caps.provider_id.startswith("ext-")
-        # Lobby events come from ext-aoe2lobby (push); librematch is stats/maps.
-        if caps is AOE2LOBBY_CAPS:
-            assert caps.realtime is True
-        else:
-            assert caps.realtime is False
+    """The provider declares its game key and conservative defaults.
+
+    librematch serves the stats/maps (no realtime push - the lobby
+    events went with their provider, owner 2026-12-02).
+    """
+    assert LIBREMATCH_CAPS.game_key == "aoe2"
+    assert LIBREMATCH_CAPS.provider_id.startswith("ext-")
+    assert LIBREMATCH_CAPS.realtime is False
 
 
 def _match_details(match_ref: str) -> MatchDetails:
@@ -178,7 +176,7 @@ async def test_client_round_trips_match_details_and_maps() -> None:
 async def test_servicer_streams_match_events_with_since_filter() -> None:
     """StreamMatchEvents yields wire events, honoring the since filter."""
     servicer = GameServicer(
-        lambda: AOE2LOBBY_CAPS,
+        lambda: LIBREMATCH_CAPS,
         match_events=_async_match_events,
     )
     received = []
@@ -218,12 +216,12 @@ async def test_client_degrades_match_details_and_maps() -> None:
 @pytest.mark.asyncio
 async def test_servicer_serves_declared_capabilities() -> None:
     """The Game servicer serves the provider's declaration over the wire."""
-    servicer = GameServicer(lambda: AOE2LOBBY_CAPS)
+    servicer = GameServicer(lambda: LIBREMATCH_CAPS)
     reply = await servicer.GetCapabilities(
         game_pb2.CapabilitiesRequest(),
         _ServicerContext(),  # type: ignore[arg-type]
     )
-    assert capabilities_from_wire(reply) == AOE2LOBBY_CAPS
+    assert capabilities_from_wire(reply) == LIBREMATCH_CAPS
 
 
 def _serve(
@@ -298,12 +296,10 @@ class _UnimplementedGameServicer(game_pb2_grpc.GameServicer):
 
 @pytest.mark.asyncio
 async def test_provider_entrypoints_are_importable() -> None:
-    """Both ext process entrypoints exist and expose main()."""
-    from botforge.ext_aoe2lobby.server import main as aoe2lobby_main
+    """The ext process entrypoint exists and exposes main()."""
     from botforge.ext_librematch.server import main as librematch_main
 
     assert callable(librematch_main)
-    assert callable(aoe2lobby_main)
 
 
 def test_asyncio_no_orphan_tasks() -> None:

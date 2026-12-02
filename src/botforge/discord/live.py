@@ -304,7 +304,7 @@ def _render_active_profile(
 
     Line 1: state icon, mention, display name, elo.
     Line 2 (indented): map, format, civ, the enrolled co-players
-    (🤝 with / ⚔️ against), the aoe2lobby link.
+    (🤝 with / ⚔️ against), the lobby link.
     """
     match = profile.get("match") or {}
     state_icon = _STATE_ICONS.get(profile["state"], "⚫")
@@ -391,10 +391,10 @@ def _match_players(match: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _match_links(match: dict[str, Any], state: str) -> list[str]:
-    """Render the match's aoe2lobby link (one, labelled by state).
+    """Render the match's lobby link (one, labelled by state).
 
     The aoe2de:// deep link does not render as clickable in Discord
-    (non-http schemes are stripped) — the aoe2lobby pages carry the
+    (non-http schemes are stripped) — the lobby pages carry the
     join/spectate actions themselves.
     """
     if state == "in_game" and match.get("spectate_url"):

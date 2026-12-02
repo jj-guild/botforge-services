@@ -3,7 +3,7 @@ syntax = "proto3";
 package botforge.v1;
 
 // Game provider service (ADR-0020): an external game data provider process
-// (ext-librematch, ext-aoe2lobby, ...) serves this contract to svc-core.
+// (ext-librematch, ...) serves this contract to svc-core.
 // The core never interprets provider-internal identifiers: match_ref,
 // profile_id and faction_key are opaque strings at the contract level.
 
@@ -95,7 +95,7 @@ message UpdateSubscriptionsResponse {
 message CapabilitiesRequest {}
 
 message Capabilities {
-  string provider_id = 1;   // e.g. "ext-librematch", "ext-aoe2lobby"
+  string provider_id = 1;   // e.g. "ext-librematch"
   string game_key = 2;      // e.g. "aoe2"
   bool realtime = 3;        // lobby/game lifecycle events available
   bool reliable_results = 4; // trustworthy automated match results

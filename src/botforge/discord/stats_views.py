@@ -397,7 +397,7 @@ def live_match_block(
     """Render one ongoing-match block: header with the live marker, teams.
 
     ``match`` is the aggregator snapshot's per-player match context
-    (aoe2lobby: map, format, per-slot players). No outcome, no delta —
+    (map, format, per-slot players). No outcome, no delta —
     the seats carry the alias, the civ, the team; the same layout the
     finished blocks render, so both sources read identically.
     """

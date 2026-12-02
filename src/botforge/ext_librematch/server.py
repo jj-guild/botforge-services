@@ -251,7 +251,7 @@ async def _daily_sync_loop(syncer: MatchHistorySyncer) -> None:
     Every pass refreshes every bound account's STATUS (one light stat
     call each); the HEAVY history fetch rides only where the account's
     ``last_match`` moved (changed, or newer than the last fetch). The
-    realtime layer (aoe2lobby) may fall — this pass is the safety net,
+    realtime layer may fall — this pass is the safety net,
     the system stays in sync within the day ("lag < 24h").
     """
     period_s = float(os.environ.get("LIBREMATCH_SYNC_PERIOD_S", "86400"))

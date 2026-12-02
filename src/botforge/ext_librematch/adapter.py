@@ -469,7 +469,7 @@ class LibrematchAdapter:
 
         ``GetRecentMatchHistory`` lists a profile's recent finished
         matches with the full outcome (winner, duration, map, elo
-        deltas). The WorldsEdge match id is NOT the aoe2lobby ref:
+        deltas). The WorldsEdge match id is NOT the lobby provider's ref:
         the correlation rides the profiles and the time window —
         the most recent match whose start follows ``since`` and whose
         members include one of the ``profile_ids``.

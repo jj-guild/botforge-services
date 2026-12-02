@@ -18,7 +18,7 @@ SUMMARY = {
     "slots_taken": "2",
     "slots_total": "2",
     "host": "Alice",
-    "lobby_url": "https://www.aoe2lobby.com/j/111",
+    "lobby_url": "https://www.example.com/j/111",
     "deep_link": "aoe2de://1/-111",
 }
 

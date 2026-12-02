@@ -756,7 +756,7 @@ async def _player_menu_bar(interaction: discord.Interaction, user_id: str) -> di
             await tr(interaction, "profile.remove_button", "Retirer un compte"), target=user_id
         )
     )
-    # the manual stats sync (owner 2026-12-01): aoe2lobby is gone, the
+    # the manual stats sync (owner 2026-12-01): the realtime provider is gone, the
     # click runs the GAME-SCOPED sync directly (owner 2026-12-02: in a
     # game's scope, never a game picker) - the displayed player's
     # accounts on the panel's game
@@ -1187,11 +1187,11 @@ SETTING_LABEL_KEYS = {
 #: aoe2insights' own rendering of match 506901691 (owner 2026-11-23):
 #: every ticked rule reads 'y' in the blob, every unticked one 'n'
 #: (the collector's "!bool" notes sat the values the wrong way).
-#: the named settings the LIVE lobby payload carries (aoe2lobby
+#: the named settings the LIVE lobby payload carries (the realtime
 #: rides them RAW and named - NOT the encoded World's Edge blob,
 #: verified live 2026-11-23): the SAME canonical French labels as the
 #: finished cards' blob, the VALUE tables follow the provider's OWN
-#: schema ws enums (wss://data.aoe2lobby.com/ws/lobby/ - captured
+#: schema enums (the live lobby feed - captured
 #: live: speed 0-3, victory 0-5, size 0-12, resources 0-6, ages,
 #: difficulty 0-5); unknown values render raw, absent keys nothing.
 _LIVE_SETTINGS_KEYS: dict[str, tuple[str, dict[str, str] | None]] = {
@@ -1323,17 +1323,10 @@ def _card_footer_text(card: dict[str, Any], labels: dict[str, Any], me_ids: set[
     (getMatchHistory?matchIDs, the public GET - owner 2026-11-23):
     the card's match id, no profile page, no count.
     """
-    status = str(card.get("status") or "")
-    if status in ("lobby", "ongoing"):
-        # a LIVE match names its source: aoe2lobby (owner 2026-11-23) -
-        # the join page while the lobby stands, the watch page during
-        # the game; libre:match serves the FINISHED history only
-        # the site has NO per-match page (owner 2026-11-24): the link
-        # names the provider, the join/watch buttons own the match
-        source = str(labels.get("source_live", "Source : [aoe2lobby]({url})")).format(
-            url="https://aoe2lobby.com/"
-        )
-        return f"-# {source}"
+    # the LIVE source branch went with its provider (owner 2026-12-02:
+    # no realtime feed rides the delivery, the in-house layer is
+    # issue #461) - libre:match serves the FINISHED history, the only
+    # source the cards name
     match_id = str(card.get("match_id") or "").strip()
     source_url = LIBREMATCH_SOURCE_URL.format(match_id=match_id) if match_id else ""
     source = str(labels.get("source", "Source : libre:match")).format(url=source_url or "libre:match")
@@ -1377,7 +1370,7 @@ _LIVE_SETTING_BOOLEANS = {
     "team_positions": "profile.matches_setting_team_positions",
     "team_together": "profile.matches_setting_team_together",
     "turbo_mode": "profile.matches_setting_turbo",
-    # the mode flags (owner 2026-11-23): the aoe2lobby payload names
+    # the mode flags (owner 2026-11-23): the live payload names
     # them, the schema labels them Yes/No - the checkboxes render them
     "ew_mode": "profile.matches_setting_ew",
     "sudden_death_mode": "profile.matches_setting_sudden_death",
@@ -1428,7 +1421,7 @@ def _settings_named_pairs(card: dict[str, Any]) -> list[tuple[str, str]]:
     Victoire) stay the canonical summary; the raw options blob
     completes them (Ressources, Vision, ages, difficult\u00e9, trait\u00e9)
     when it rides the card. The LIVE lobby cards (no blob at all)
-    render through the aoe2lobby named tables instead - one popup,
+    render through the named tables instead - one popup,
     two sources, one grammar.
     """
     import json as _json
@@ -1452,7 +1445,7 @@ def _settings_named_pairs(card: dict[str, Any]) -> list[tuple[str, str]]:
             shown = str((table or {}).get(str(value), value)) if table is not None else f"{value} min"
             pairs.append((label, shown))
         return _order_settings_pairs(_sized_pairs(card, pairs))
-    # the LIVE lobby carries its settings RAW and named (aoe2lobby,
+    # the LIVE lobby carries its settings RAW and named (the feed,
     # not the encoded blob): the same popup renders them through the
     # live tables (owner 2026-11-23: the settings button of a live
     # card answered empty)
@@ -1502,7 +1495,7 @@ def _live_bool_lines(card: dict[str, Any], labels: dict[str, Any], lines: list[s
 
 
 def _live_named_pairs(card: dict[str, Any]) -> list[tuple[str, str]]:
-    """Render the live lobby's named settings through the aoe2lobby tables."""
+    """Render the live lobby's named settings through the captured tables."""
     live = _live_settings(card)
     pairs: list[tuple[str, str]] = []
     for key, (label, table) in _LIVE_SETTINGS_KEYS.items():
@@ -1554,7 +1547,7 @@ def _sized_pairs(card: dict[str, Any], pairs: list[tuple[str, str]]) -> list[tup
 
 
 def _live_settings(card: dict[str, Any]) -> dict[str, Any]:
-    """Parse the card's raw named live settings (aoe2lobby)."""
+    """Parse the card's raw named live settings."""
     import json as _json
 
     raw = str(card.get("live_settings_json") or "")
@@ -1578,7 +1571,7 @@ def _settings_bool_lines(card: dict[str, Any], labels: dict[str, Any]) -> list[s
         options = {}
     lines: list[str] = []
     if not isinstance(options, dict) or not options:
-        # the live lobby's booleans are RAW true/false json (aoe2lobby)
+        # the live lobby's booleans are RAW true/false json
         return _live_bool_lines(card, labels, lines)
     # the finished cards: the blob's 'y'/'n' flags, the game's order
     blob_labels: dict[str, str] = dict(labels.get("setting_bools") or {})
@@ -2536,7 +2529,7 @@ def _match_card_parts(
     # 2026-11-25) - the finished cards keep their settings button alone
     if status in ("lobby", "ongoing"):
         buttons.append(_CardRefreshButton(card, labels))
-    # aoe2lobby is OFF again (owner 2026-12-01): the join and spectate
+    # no realtime feed rides the delivery (owner 2026-12-02): the join and spectate
     # buttons render GRAYED - the urls behind them lead nowhere
     if status == "lobby" and card.get("lobby_url"):
         buttons.append(
@@ -3738,7 +3731,7 @@ class LiveGamePicker(discord.ui.Modal):
 def live_dashboard_enabled(config_dir: Any = None) -> bool:
     """Return whether the live dashboard is live (owner 2026-12-01).
 
-    The aoe2lobby realtime provider is OFF in the delivery: the
+    No realtime provider rides the delivery (owner 2026-12-02): the
     declared disabled flag (``config/views.yaml`` - the SAME data that
     grays the Live button) is the single switch. Never a provider env
     read from the discord layer (rule 4).
@@ -3763,7 +3756,7 @@ def register_live_command(
 
     Generic (owner direction 2026-10-23): a modal + select lists the
     installed games; the chosen game's dashboard renders ephemerally.
-    ``enabled=False`` (owner 2026-12-01: aoe2lobby is off in the
+    ``enabled=False`` (owner 2026-12-02: no realtime feed in the
     delivery) registers NOTHING - a dead command never lists.
     """
     if not enabled:

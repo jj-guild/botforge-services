@@ -1,8 +1,9 @@
-"""The enrollments without the realtime provider (owner 2026-11-27).
+"""The enrollments with NO realtime provider (owner 2026-12-02).
 
-aoe2lobby rides disabled in the delivery: the enrollment push must
-read it as a healthy steady state - applied=True (the core's retry
-loop never warns) and the STATS provider still subscribes (the
+No realtime provider exists at all (the in-house realtime
+layer is issue #461): nothing wires a realtime push at all - the
+enrollments always STAND (applied=True, the core's retry loop
+never warns) and the STATS provider still subscribes (the
 on-demand history sync, T4).
 """
 
@@ -50,22 +51,30 @@ async def test_without_the_realtime_uri_the_enrollments_stand(monkeypatch: Any) 
 
 
 @pytest.mark.asyncio
-async def test_a_failing_realtime_provider_still_warns(monkeypatch: Any) -> None:
-    """A WIRED realtime provider that refuses: applied=False, the warn."""
+async def test_a_refusing_stats_provider_never_fails_the_enrollments(monkeypatch: Any) -> None:
+    """A STATS provider that refuses: the enrollments still STAND.
+
+    The stats push is best-effort (a warning rides the log); with no
+    realtime provider anywhere (owner 2026-12-02), nothing can fail
+    the apply - the core's retry loop never sees a failure.
+    """
     from botforge.game_aoe2.server import _EnrollmentPusher
 
     class _RefusingClient:
         def __init__(self, uri: str, provider: str, game: str) -> None:
             del uri, provider, game
 
-        async def update_subscriptions(self, profile_ids: list[str], user_ids: list[str]) -> bool:
+        async def update_subscriptions(
+            self, profile_ids: list[str], user_ids: list[str]
+        ) -> bool:
             raise RuntimeError("refused")
 
     import botforge.core.rpc.game_client as game_client
 
     monkeypatch.setattr(game_client, "GameProviderClient", _RefusingClient, raising=False)
-    monkeypatch.setenv("EXT_AOE2LOBBY_URI", "botforge-ext-aoe2lobby:50062")
-    monkeypatch.delenv("EXT_LIBREMATCH_URI", raising=False)
+    monkeypatch.setenv("EXT_LIBREMATCH_URI", "botforge-ext-librematch:50061")
     pusher = _EnrollmentPusher(_Aggregator())
     applied = await pusher.apply("aoe2", ["848567"], ["123"])
-    assert applied == (1, False), "a wired-but-refusing provider stays a failure (the retry warns)"
+    assert applied == (1, True), (
+        "a refusing stats push stays best-effort - the enrollments never fail"
+    )
