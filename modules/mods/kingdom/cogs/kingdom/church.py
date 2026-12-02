@@ -483,7 +483,7 @@ class ChurchNextButton(
         ))
 
     @classmethod
-    def from_custom_id(cls, interaction: discord.Interaction, item: Any, match: dict[str, Any]) -> "ChurchNextButton":
+    async def from_custom_id(cls, interaction: discord.Interaction, item: Any, match: dict[str, Any]) -> "ChurchNextButton":
         strings = church_strings(str(await _guild_locale(str(interaction.guild_id or "")) or "fr"))
         return cls(strings["next_button"])
 
