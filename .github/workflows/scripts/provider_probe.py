@@ -97,6 +97,25 @@ async def probe_librematch(profile_id: str, timeout_s: float) -> None:
         print(f"fetch_leaderboard_total(board {board_id}) -> {total}")
         if total <= 0:
             print(f"!! zero total on board {board_id} - the endpoint or the payload is broken")
+    # the raw standings page: the backend's own reply decides which
+    # field carries the ladder's total (no field, no top% denominator)
+    import json as _json
+
+    import httpx as _httpx
+
+    async with _httpx.AsyncClient(timeout=timeout_s) as client:
+        reply = await client.get(
+            "https://aoe-api.worldsedgelink.com/community/leaderboard/getLeaderboard2",
+            params={"title": "age2", "leaderboard_id": "3", "sortBy": "1", "start": "1", "count": "1"},
+        )
+        print(f"getLeaderboard2 raw status={reply.status_code}")
+        try:
+            payload = reply.json()
+            print("getLeaderboard2 raw keys:", sorted(payload.keys()) if isinstance(payload, dict) else type(payload))
+            print("getLeaderboard2 raw payload (trimmed):", _json.dumps(payload)[:1500])
+        except Exception as err:
+            print(f"!! getLeaderboard2 raw parse failed: {err}")
+            print(reply.text[:1500])
 
 
 async def probe_aoe2lobby(timeout_s: float, profile_id: str) -> None:
