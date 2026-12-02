@@ -87,6 +87,13 @@ async def probe_librematch(profile_id: str, timeout_s: float) -> None:
     _print("match_details('probe') -> mapped from lobby", details)
     stats = await adapter.player_stats(profile_id)
     _print(f"player_stats({profile_id})", stats)
+    # the boards' ranked totals (the merlin 2026-12-02 finding: a wrong
+    # path 404'd silently and every top% fell back to the bare rank)
+    for board_id in ("0", "3", "4"):
+        total = await adapter.fetch_leaderboard_total(board_id)
+        print(f"fetch_leaderboard_total(board {board_id}) -> {total}")
+        if total <= 0:
+            print(f"!! zero total on board {board_id} - the endpoint or the payload is broken")
 
 
 async def probe_aoe2lobby(timeout_s: float, profile_id: str) -> None:

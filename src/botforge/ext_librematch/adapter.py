@@ -41,7 +41,6 @@ LEADERBOARDS_PATH = "/api/leaderboard"
 PERSONAL_STAT_PATH = "/community/leaderboard/GetPersonalStat"
 RECENT_MATCH_PATH = "/community/leaderboard/GetRecentMatchHistory"
 MATCH_DETAILS_HISTORY_PATH = "/community/leaderboard/GetMatchHistory"
-LEADERBOARD_PATH = "/community/leaderboard/GetLeaderboard"
 LOBBIES_QUERY_PARAMS = {"title": "age2"}
 # The REAL World's Edge leaderboard ids (verified live 2026-11-20:
 # the GetPersonalStat probe returned JeanJack's RM 1v1 rating under
@@ -389,10 +388,14 @@ class LibrematchAdapter:
     async def fetch_leaderboard_total(self, leaderboard_id: str) -> int:
         """Fetch one board's RANKED PLAYERS TOTAL (owner 2026-12-01).
 
-        The top% denominator: GetLeaderboard's ``count`` field answers
-        the total ranked players of the board. One page of ONE entry
-        rides the query - the cheapest possible read; a transport
-        failure degrades to 0 (unknown, the rank alone renders).
+        The top% denominator: ``/api/leaderboard``'s ``count`` field
+        answers the total ranked players of the board (the merlin
+        2026-12-02 finding: the community endpoint carries NO
+        GetLeaderboard route - the 404 degraded every total to 0 and
+        the sub-line fell back to the bare rank). One page of ONE
+        entry rides the query - the cheapest possible read; a
+        transport failure degrades to 0 (unknown, the rank alone
+        renders).
         """
         if not leaderboard_id:
             return 0
@@ -408,7 +411,7 @@ class LibrematchAdapter:
         try:
             async with self._client() as client:
                 reply = await client.get(
-                    urljoin(self._base_url + "/", LEADERBOARD_PATH.lstrip("/")),
+                    urljoin(self._base_url + "/", LEADERBOARDS_PATH.lstrip("/")),
                     params=params,
                 )
                 reply.raise_for_status()

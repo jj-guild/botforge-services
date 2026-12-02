@@ -307,3 +307,49 @@ async def test_empty_base_url_never_builds_a_protocol_less_url() -> None:
     assert adapter._base_url.startswith("https://"), "the base url must carry its protocol"
     stats = await adapter.player_stats("123456")
     assert stats is not None, "the default base url must serve the leaderboard call"
+
+
+class _CapturingTransport(httpx.AsyncBaseTransport):
+    """Serve one canned JSON response, CAPTURE the request (the URL)."""
+
+    def __init__(self, payload: object, status: int = 200) -> None:
+        self._payload = payload
+        self._status = status
+        self.requests: list[httpx.Request] = []
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        """Record the request, answer the canned payload."""
+        self.requests.append(request)
+        return httpx.Response(self._status, json=self._payload)
+
+
+@pytest.mark.asyncio
+async def test_fetch_leaderboard_total_rides_the_api_leaderboard_route() -> None:
+    """The board total rides ``/api/leaderboard`` and its ``count``.
+
+    The merlin 2026-12-02 finding: the community leaderboard carries
+    NO GetLeaderboard route - the invented path 404'd on every refresh
+    and every top% fell back to the bare rank. The guard pins the REAL
+    route: ``/api/leaderboard?title=age2&...`` answers ``count``.
+    """
+    transport = _CapturingTransport({"count": 4321, "leaderboard": []})
+    adapter = LibrematchAdapter(base_url="https://test", transport=transport)
+    assert await adapter.fetch_leaderboard_total("3") == 4321
+    request = transport.requests[-1]
+    assert request.url.path == "/api/leaderboard", (
+        "the total rides the api route - the community GetLeaderboard 404s"
+    )
+    assert "leaderboard_id=3" in str(request.url)
+
+    # an EMPTY board id is a no-op - never a call
+    assert await adapter.fetch_leaderboard_total("") == 0
+
+
+@pytest.mark.asyncio
+async def test_fetch_leaderboard_total_degrades_to_zero_on_a_transport_failure() -> None:
+    """A 404 (or any transport failure) degrades to 0 - the rank alone
+    renders, never an error to the caller."""
+    transport = _CapturingTransport({"detail": "not found"}, status=404)
+    adapter = LibrematchAdapter(base_url="https://test", transport=transport)
+    assert await adapter.fetch_leaderboard_total("3") == 0
+    assert transport.requests, "the guard above proves the call was MADE (not skipped)"
