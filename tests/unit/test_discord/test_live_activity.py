@@ -1028,8 +1028,8 @@ def test_the_post_intro_is_the_entity_card_of_the_displayed_player() -> None:
         "the last match rides as a relative timestamp after the profile name"
     )
     assert "1v1 : 1039 - 1120" in text, "the 1v1 elo with its max"
-    assert "TG\u2800 : 1300 - 1421" in text, (
-        "the TG elo with its max - the braille pad lines the colon up with 1v1"
+    assert "TG : 1300 - 1421" in text, (
+        "the TG elo with its max - ONE space between TG and the colon"
     )
     # the sub-line beneath each elo type (owner 2026-12-01): the
     # volume, the win rate, the rank - catalog None rides the fallback

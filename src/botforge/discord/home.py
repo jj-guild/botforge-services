@@ -279,9 +279,9 @@ async def _profile_game_blocks(  # noqa: C901 - the seat grammar's own walk
             mine = boards.get(pid) or {}
             for key, ladder_label in (
                 ("rm_1v1", "1v1"),
-                # the colon lines up (owner 2026-12-01): "TG" pads with a
-                # braille blank to the width of "1v1"
-                ("rm_team", "TG⠀"),
+                # ONE space between TG and the colon (owner
+                # 2026-12-02: "n'en mets qu'un seul") - no braille pad
+                ("rm_team", "TG"),
             ):
                 board = mine.get(key)
                 if board is None or not board.current:
