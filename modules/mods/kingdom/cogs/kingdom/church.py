@@ -392,10 +392,12 @@ async def build_church_panel(guild_id: str) -> discord.ui.LayoutView:
         items.append(discord.ui.TextDisplay(str(strings["end_line_pending"])))
     items.append(discord.ui.Separator())
 
-    # the frise — three cases, ONE word each: past dim, present loud, next dim
-    items.append(discord.ui.TextDisplay(f"-# ⬅️ {timeline['avant']}"))
-    items.append(discord.ui.TextDisplay(f"# 🔶 {timeline['stage_label']}"))
-    items.append(discord.ui.TextDisplay(f"-# ➡️ {timeline['apres']}"))
+    # the frise — ONE line, three cases left to right: past dim,
+    # present loud, next dim (one word each, the pin's own timeline)
+    frise = f"⬅️ {timeline['avant']} · 🔶 **{timeline['stage_label']}**"
+    if timeline["apres"]:
+        frise += f" · ➡️ {timeline['apres']}"
+    items.append(discord.ui.TextDisplay(frise))
 
     # the next event, right under the frise
     if timeline["next_at"] is not None:

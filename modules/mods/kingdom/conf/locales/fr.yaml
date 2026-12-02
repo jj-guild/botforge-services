@@ -700,7 +700,7 @@ fr:
       end_line: "⏳ Fin de saison dans {0}"
       end_line_over: "⏳ La saison est terminée"
       end_line_pending: "⏳ La saison attend son verdict"
-      in_countdown: "dans {0}"
+      in_countdown: "{0}"
       next_line: "🔔 **Prochain : {0} {1}**"
       context_head: "🔶"
       stage_waiting: "En attente de saison"

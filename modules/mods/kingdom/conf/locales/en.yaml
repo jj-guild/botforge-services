@@ -683,7 +683,7 @@ en:
       end_line: "⏳ Season ends {0}"
       end_line_over: "⏳ The season is over"
       end_line_pending: "⏳ The season awaits its verdict"
-      in_countdown: "in {0}"
+      in_countdown: "{0}"
       next_line: "🔔 **Next: {0} {1}**"
       context_head: "🔶"
       stage_waiting: "Awaiting a season"
