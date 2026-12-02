@@ -78,12 +78,10 @@ jobs:
       - name: Run the probe (real provider calls, raw payloads printed)
         env:
           PROFILE_ID: ${{ inputs.profile_id }}
-          SKIP_WS: ${{ inputs.skip_ws }}
           SKIP_HTTP: ${{ inputs.skip_http }}
           LIQUIPEDIA_PAGES: ${{ inputs.liquipedia_pages }}
         run: |
           args=(--profile-id "$PROFILE_ID")
-          [[ "$SKIP_WS" == true ]] && args+=(--skip-ws)
           [[ "$SKIP_HTTP" == true ]] && args+=(--skip-http)
           [[ -n "$LIQUIPEDIA_PAGES" ]] && args+=(--liquipedia-page "$LIQUIPEDIA_PAGES")
           python .github/workflows/scripts/provider_probe.py "${args[@]}"
