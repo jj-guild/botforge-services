@@ -393,21 +393,53 @@ async def test_account_boards_fall_the_max_back_to_the_current(monkeypatch: Any)
     assert (board.wins, board.losses, board.rank) == (10, 5, 1543)
 
 
-def test_board_sub_line_carries_the_volume_the_rate_and_the_rank() -> None:
-    """The sub-line beneath each elo type (owner 2026-12-01): "{matches}
-    matchs · {winpct}% win · top {rank}" - an unknown rank drops the
-    tail, a wordless board (no games) renders nothing."""
+def test_board_sub_line_heads_the_winrate_in_bold_then_the_volume() -> None:
+    """The sub-line beneath each elo type (owner 2026-12-02: "place le
+    winrate en gras, puis le nombre de matchs") - the rank/top rides
+    the ELO LINE now, never here; a wordless board (no games) renders
+    nothing."""
     from botforge.core.services.i18n import MessageCatalog
     from botforge.discord.stats_views import AccountBoard, board_sub_line
 
     catalog = MessageCatalog("config")
     line = board_sub_line(AccountBoard(1185, 1210, 10, 5, 1543), "fr", catalog)
-    assert line == "15 matchs · 67% win · top 1543", line
-    norank = board_sub_line(AccountBoard(1185, 1210, 10, 5, 0), "fr", catalog)
-    assert norank == "15 matchs · 67% win", norank
+    assert line == "**67% win** · 15 matchs", line
     english = board_sub_line(AccountBoard(1185, 1210, 10, 5, 1543), "en", catalog)
-    assert "matches" in english and "top 1543" in english
+    assert english == "**67% win** · 15 matches", english
     assert board_sub_line(AccountBoard(1185, 1210, 0, 0, 0), "fr", catalog) == ""
+
+
+def test_the_rank_tail_rides_the_elo_line_after_the_rating() -> None:
+    """(owner 2026-12-02: "si le joueur a un rank/top, mets-le après
+    l'elo, pas sur la 2nde ligne") - the tail rides right after the
+    rating, the top% with its denominator, the rank alone without; an
+    unknown rank renders nothing at all."""
+    from botforge.core.services.i18n import MessageCatalog
+    from botforge.discord.stats_views import AccountBoard, board_rank_tail
+
+    catalog = MessageCatalog("config")
+    assert board_rank_tail(AccountBoard(1185, 1210, 10, 5, 1543, 50000), "fr", catalog) == (
+        " · top 3% (1543)"
+    )
+    # no denominator: the rank alone
+    assert board_rank_tail(AccountBoard(1185, 1210, 10, 5, 1543, 0), "fr", catalog) == (
+        " · top 1543"
+    )
+    # no rank: nothing at all
+    assert board_rank_tail(AccountBoard(1185, 1210, 10, 5, 0, 50000), "fr", catalog) == ""
+
+
+def test_the_country_flag_spells_from_the_two_letter_code() -> None:
+    """The flag emoji rides the account's name (owner 2026-12-02:
+    "si tu as l'emoji de son pays, affiche-le après son nom, avant la
+    date du dernier match") - a bad or missing code renders nothing."""
+    from botforge.discord.stats_views import country_flag
+
+    assert country_flag("fr") == "\U0001F1EB\U0001F1F7"
+    assert country_flag("AR") == "\U0001F1E6\U0001F1F7", "the case never matters"
+    assert country_flag("") == ""
+    assert country_flag("f1") == "", "a digit never spells a flag"
+    assert country_flag("fra") == "", "three letters never spell a flag"
 
 
 async def test_account_last_match_reads_the_stored_history(monkeypatch: Any) -> None:
@@ -451,8 +483,6 @@ def test_board_top_pct_clamps_between_one_and_ninety_nine() -> None:
     assert board_top_pct(AccountBoard(1185, 1210, 10, 5, 0, 50000)) == 0, "no rank, no %"
 
     catalog = MessageCatalog("config")
+    # the sub-line never carries the rank (it rides the elo line now)
     line = board_sub_line(AccountBoard(1185, 1210, 10, 5, 1543, 50000), "fr", catalog)
-    assert line == "15 matchs · 67% win · top 3% (1543)", line
-    # no denominator: the rank alone
-    fallback = board_sub_line(AccountBoard(1185, 1210, 10, 5, 1543, 0), "fr", catalog)
-    assert fallback == "15 matchs · 67% win · top 1543", fallback
+    assert line == "**67% win** · 15 matchs", line

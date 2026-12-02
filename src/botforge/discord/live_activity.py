@@ -1111,7 +1111,13 @@ async def _guild_users(bot: discord.Client, guild_id: str) -> dict[str, dict[str
             or _LAST_NAME.get(pid)
             or pid
         )
-        out.setdefault(uid, {"name": "", "profiles": {}})["profiles"][pid] = alias
+        # the account's COUNTRY rides beside the alias (owner
+        # 2026-12-02: the flag renders after the name) - the
+        # validated profile carries the code (GetPersonalStat's own)
+        country = str((binding.get("profile") or {}).get("country") or "")
+        entry = out.setdefault(uid, {"name": "", "profiles": {}, "countries": {}})
+        entry["profiles"][pid] = alias
+        entry["countries"][pid] = country
     identity = getattr(bot, "identity_service", None)
     for uid, entry in out.items():
         name = ""
@@ -1173,7 +1179,9 @@ async def _player_names(bot: discord.Client, guild_id: str) -> dict[str, str]:
 
 # the intro card's BUILD: the mention/catalog-link/admin-menu cut
 # re-edits every existing post once (owner 2026-11-26 review)
-_INTRO_TEMPLATE_V = 7  # 7: the boards' top% rides the ranked total
+_INTRO_TEMPLATE_V = 8  # 8: the rank/top rides the elo line, the
+# winrate heads the sub-line in bold, the country flag rides the
+# name; 7: the boards' top% rides the ranked total
 # and the ladders' colons line up (TG padded to 1v1); 6: the last match
 # rides the profile name, a sub-line
 # beneath each elo type (the max falls back to the current); 5: the
@@ -1224,12 +1232,19 @@ async def _post_intro_view(  # noqa: C901 - the seat grammar's own walk
     from botforge.discord.player_admin_menu import PlayerAdminButton
     from botforge.discord.stats_views import (
         account_boards_by_profile,
+        board_rank_tail,
         board_sub_line,
+        country_flag,
         recent_match_entries,
     )
     from botforge.discord.ui.entity_cards import EntityCardBuilder
 
     profiles = {str(k): str(v) for k, v in (profile.get("profiles") or {}).items()}
+    # the accounts' COUNTRIES (owner 2026-12-02: the flag rides the
+    # name) - the roster fold carries the code per profile
+    countries = {
+        str(k): str(v) for k, v in (profile.get("countries") or {}).items()
+    }
     from botforge.discord.stats_views import AccountBoard as _Board
 
     boards: dict[str, dict[str, _Board]] = {}
@@ -1279,6 +1294,12 @@ async def _post_intro_view(  # noqa: C901 - the seat grammar's own walk
         # after the profile name (owner 2026-12-01) - never on the
         # match cards, the profile page only
         header = f"**{link}**"
+        # the account's COUNTRY FLAG rides right after the name
+        # (owner 2026-12-02: "si tu as l'emoji de son pays,
+        # affiche-le après son nom, avant la date du dernier match")
+        flag = country_flag(countries.get(pid, ""))
+        if flag:
+            header = f"{header} {flag}"
         if latest.get(pid, 0):
             header = f"{header} <t:{int(latest[pid])}:R>"
         lines = [header]
@@ -1297,15 +1318,25 @@ async def _post_intro_view(  # noqa: C901 - the seat grammar's own walk
                 if board.max > board.current
                 else f"{board.current}"
             )
-            lines.append(f"-# {indent}{ladder_label} : {span}")
+            # the rank/top rides the ELO LINE now, right after
+            # the rating (owner 2026-12-02: "si le joueur a un
+            # rank/top, mets-le après l'elo, pas sur la 2nde ligne")
+            lines.append(
+                f"-# {indent}{ladder_label} : {span}"
+                f"{board_rank_tail(board, locale, getattr(bot, 'messages', None))}"
+            )
             # the sub-line beneath each elo type (owner 2026-12-01):
             # the volume, the win rate, the rank
             try:
                 sub = board_sub_line(board, locale, getattr(bot, "messages", None))
             except Exception:
                 sub = ""
+            # the sub-line shifts RIGHT under the elo line
+            # (owner 2026-12-02: "décale vers la droite, ajoute des
+            # espaces") - four braille blanks past the elo line's
+            # own indent
             if sub:
-                lines.append(f"-# {indent}\u2800{sub}")
+                lines.append(f"-# {indent}\u2800\u2800\u2800\u2800{sub}")
         paragraphs.append("\n".join(lines))
     # the game's line LINKS its catalog post when it lives (owner
     # 2026-11-26: "a la place du nom du jeu, mets un lien vers la page

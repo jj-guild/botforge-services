@@ -178,17 +178,27 @@ The&nbsp;profile&nbsp;pages&nbsp;render&nbsp;each&nbsp;account's&nbsp;last&nbsp;
 timestamp&nbsp;(``&lt;t:...:R&gt;``)&nbsp;after&nbsp;the&nbsp;profile&nbsp;name&nbsp;-&nbsp;the&nbsp;stored<br>
 history&nbsp;answers,&nbsp;never&nbsp;an&nbsp;upstream&nbsp;wait;&nbsp;the&nbsp;accounts&nbsp;without&nbsp;a<br>
 stored&nbsp;match&nbsp;map&nbsp;to&nbsp;0&nbsp;(unknown,&nbsp;nothing&nbsp;rendered).</span></dd></dl>
- <dl><dt><a name="-board_sub_line"><strong>board_sub_line</strong></a>(board: 'AccountBoard', locale: 'str', catalog: 'Any') -&gt; 'str'</dt><dd><span class="code">Render&nbsp;the&nbsp;sub-line&nbsp;beneath&nbsp;one&nbsp;elo&nbsp;type&nbsp;(owner&nbsp;2026-12-01).<br>
+ <dl><dt><a name="-board_rank_tail"><strong>board_rank_tail</strong></a>(board: 'AccountBoard', locale: 'str', catalog: 'Any') -&gt; 'str'</dt><dd><span class="code">Render&nbsp;the&nbsp;board's&nbsp;rank&nbsp;tail,&nbsp;"·&nbsp;top&nbsp;N%&nbsp;(rank)"&nbsp;(owner&nbsp;2026-12-02).<br>
 &nbsp;<br>
-"{matches}&nbsp;matchs&nbsp;·&nbsp;{winpct}%&nbsp;win&nbsp;·&nbsp;top&nbsp;{top}%&nbsp;({rank})"&nbsp;-&nbsp;every<br>
-word&nbsp;rides&nbsp;the&nbsp;locale;&nbsp;the&nbsp;top%&nbsp;rides&nbsp;the&nbsp;stored&nbsp;board&nbsp;total<br>
-(clamped&nbsp;1-99),&nbsp;a&nbsp;missing&nbsp;denominator&nbsp;falls&nbsp;back&nbsp;to&nbsp;the&nbsp;rank<br>
-alone,&nbsp;an&nbsp;unknown&nbsp;rank&nbsp;drops&nbsp;the&nbsp;tail.</span></dd></dl>
+The&nbsp;rank/top&nbsp;rides&nbsp;the&nbsp;ELO&nbsp;LINE&nbsp;now&nbsp;-&nbsp;right&nbsp;after&nbsp;the&nbsp;rating,<br>
+never&nbsp;the&nbsp;sub-line:&nbsp;"1543&nbsp;-&nbsp;1610&nbsp;·&nbsp;top&nbsp;3%&nbsp;(1543)".&nbsp;A&nbsp;missing<br>
+denominator&nbsp;falls&nbsp;back&nbsp;to&nbsp;the&nbsp;bare&nbsp;rank,&nbsp;an&nbsp;unknown&nbsp;rank&nbsp;renders<br>
+nothing&nbsp;at&nbsp;all.</span></dd></dl>
+ <dl><dt><a name="-board_sub_line"><strong>board_sub_line</strong></a>(board: 'AccountBoard', locale: 'str', catalog: 'Any') -&gt; 'str'</dt><dd><span class="code">Render&nbsp;the&nbsp;sub-line&nbsp;beneath&nbsp;one&nbsp;elo&nbsp;type&nbsp;(owner&nbsp;2026-12-01,&nbsp;re-laid&nbsp;2026-12-02).<br>
+&nbsp;<br>
+The&nbsp;win&nbsp;rate&nbsp;heads&nbsp;the&nbsp;line&nbsp;in&nbsp;BOLD,&nbsp;the&nbsp;volume&nbsp;follows&nbsp;-&nbsp;the<br>
+rank/top&nbsp;rides&nbsp;the&nbsp;elo&nbsp;line&nbsp;now&nbsp;(owner&nbsp;2026-12-02:&nbsp;"place&nbsp;le<br>
+winrate&nbsp;en&nbsp;gras,&nbsp;puis&nbsp;le&nbsp;nombre&nbsp;de&nbsp;matchs").</span></dd></dl>
  <dl><dt><a name="-board_top_pct"><strong>board_top_pct</strong></a>(board: 'AccountBoard') -&gt; 'int'</dt><dd><span class="code">Compute&nbsp;the&nbsp;board's&nbsp;top&nbsp;PERCENT&nbsp;(owner&nbsp;2026-12-01):&nbsp;rank&nbsp;over&nbsp;the&nbsp;total.<br>
 &nbsp;<br>
 Clamped&nbsp;between&nbsp;1%&nbsp;and&nbsp;99%&nbsp;-&nbsp;a&nbsp;top&nbsp;player&nbsp;never&nbsp;reads&nbsp;"top&nbsp;0%",<br>
 the&nbsp;ladder's&nbsp;tail&nbsp;never&nbsp;reads&nbsp;"top&nbsp;100%";&nbsp;0&nbsp;when&nbsp;the&nbsp;denominator<br>
 is&nbsp;unknown&nbsp;(the&nbsp;rank&nbsp;alone&nbsp;renders).</span></dd></dl>
+ <dl><dt><a name="-country_flag"><strong>country_flag</strong></a>(code: 'str') -&gt; 'str'</dt><dd><span class="code">Render&nbsp;one&nbsp;country's&nbsp;FLAG&nbsp;emoji&nbsp;from&nbsp;its&nbsp;two-letter&nbsp;code.<br>
+&nbsp;<br>
+The&nbsp;regional&nbsp;indicators&nbsp;spell&nbsp;the&nbsp;flag&nbsp;("fr"&nbsp;-&gt;&nbsp;the&nbsp;French<br>
+flag);&nbsp;an&nbsp;unknown&nbsp;shape&nbsp;renders&nbsp;empty&nbsp;-&nbsp;the&nbsp;account&nbsp;line&nbsp;simply<br>
+skips&nbsp;the&nbsp;flag,&nbsp;never&nbsp;a&nbsp;placeholder.</span></dd></dl>
  <dl><dt><a name="-criteria_lines"><strong>criteria_lines</strong></a>(application: 'Any') -&gt; 'list[str]'</dt><dd><span class="code">Render&nbsp;the&nbsp;application's&nbsp;criteria&nbsp;results&nbsp;(stats&nbsp;vs&nbsp;criteria).<br>
 &nbsp;<br>
 One&nbsp;line&nbsp;per&nbsp;evaluated&nbsp;criterion&nbsp;—&nbsp;passed&nbsp;✓,&nbsp;failed&nbsp;✗,&nbsp;unknown&nbsp;❔<br>

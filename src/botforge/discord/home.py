@@ -226,7 +226,9 @@ async def _profile_game_blocks(  # noqa: C901 - the seat grammar's own walk
     from botforge.discord.stats_views import (
         account_boards_by_profile,
         account_last_match_by_profile,
+        board_rank_tail,
         board_sub_line,
+        country_flag,
     )
 
     pids = [str(e.get("profile_id", "")) for e in bindings]
@@ -243,7 +245,6 @@ async def _profile_game_blocks(  # noqa: C901 - the seat grammar's own walk
     locale = interaction_locale(interaction)
     catalog = getattr(interaction.client, "messages", None)
     indent = "⠀" * 2
-    deep = "⠀" * 3
     for game, entries in sorted(by_game.items()):
         lines = [f"## {_game_label(game)}"]
         for entry in entries:
@@ -257,9 +258,17 @@ async def _profile_game_blocks(  # noqa: C901 - the seat grammar's own walk
                 game, {"profile_id": pid, "profile_name": name}, label=name
             )
             account = f"{link} (`{pid}`)" if link else f"{name} (`{pid}`)"
+            # the account's COUNTRY FLAG rides right after the name
+            # (owner 2026-12-02: "si tu as l'emoji de son pays,
+            # affiche-le après son nom, avant la date du dernier
+            # match") - the validated profile carries the code, an
+            # unknown country renders nothing at all
+            flag = country_flag(str((entry.get("profile") or {}).get("country") or ""))
+            if flag:
+                account = f"{account} {flag}"
             # the account's LAST MATCH rides as a relative timestamp
-            # right after the profile name (owner 2026-12-01) - the
-            # profile page only, never the match cards
+            # right after the flag (owner 2026-12-01) - the profile
+            # page only, never the match cards
             when = int(last_match.get(pid, 0) or 0)
             account = f"{account} <t:{when}:R>" if when else account
             lines.append(f"• {account}")
@@ -282,10 +291,21 @@ async def _profile_game_blocks(  # noqa: C901 - the seat grammar's own walk
                     if board.max > board.current
                     else f"{board.current}"
                 )
-                lines.append(f"-# {indent}{ladder_label} : {span}")
+                # the rank/top rides the ELO LINE now, right after
+                # the rating (owner 2026-12-02: "si le joueur a un
+                # rank/top, mets-le après l'elo, pas sur la 2nde
+                # ligne")
+                lines.append(
+                    f"-# {indent}{ladder_label} : {span}"
+                    f"{board_rank_tail(board, locale, catalog)}"
+                )
                 sub = board_sub_line(board, locale, catalog)
+                # the sub-line shifts RIGHT under the elo line
+                # (owner 2026-12-02: "décale vers la droite, ajoute
+                # des espaces") - four braille blanks past the elo
+                # line's own indent
                 if sub:
-                    lines.append(f"-# {deep}{sub}")
+                    lines.append(f"-# {'\u2800' * 6}{sub}")
         blocks.append(discord.ui.TextDisplay(chr(10).join(lines)))
     return blocks
 

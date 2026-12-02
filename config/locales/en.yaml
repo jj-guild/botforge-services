@@ -177,9 +177,9 @@ en:
       matches_empty: 'No stored match yet for your accounts \u2014 the history refreshes a few minutes after binding.'
       add_button: Add an account
       player_menu_denied: "This menu belongs to the displayed player and the bot operators."
-      board_line: "{matches} matches · {winpct}% win · top {top}% ({rank})"
-      board_line_rank: "{matches} matches · {winpct}% win · top {rank}"
-      board_line_norank: "{matches} matches · {winpct}% win"
+      board_line: "**{winpct}% win** · {matches} matches"
+      board_elo_top: " · top {top}% ({rank})"
+      board_elo_rank: " · top {rank}"
       rename_button: Change nickname
       header_no_name: '# 👤 Your profile
 

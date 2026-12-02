@@ -142,36 +142,56 @@ def board_top_pct(board: AccountBoard) -> int:
     return max(1, min(99, round(rank * 100 / total)))
 
 
-def board_sub_line(board: AccountBoard, locale: str, catalog: Any) -> str:
-    """Render the sub-line beneath one elo type (owner 2026-12-01).
+def country_flag(code: str) -> str:
+    """Render one country's FLAG emoji from its two-letter code.
 
-    "{matches} matchs · {winpct}% win · top {top}% ({rank})" - every
-    word rides the locale; the top% rides the stored board total
-    (clamped 1-99), a missing denominator falls back to the rank
-    alone, an unknown rank drops the tail.
+    The regional indicators spell the flag ("fr" -> the French
+    flag); an unknown shape renders empty - the account line simply
+    skips the flag, never a placeholder.
+    """
+    letters = str(code or "").strip().lower()
+    if len(letters) != 2 or not ("a" <= letters[0] <= "z") or not ("a" <= letters[1] <= "z"):
+        return ""
+    return "".join(chr(0x1F1E6 + ord(c) - ord("a")) for c in letters)
+
+
+def board_rank_tail(board: AccountBoard, locale: str, catalog: Any) -> str:
+    """Render the board's rank tail, "· top N% (rank)" (owner 2026-12-02).
+
+    The rank/top rides the ELO LINE now - right after the rating,
+    never the sub-line: "1543 - 1610 · top 3% (1543)". A missing
+    denominator falls back to the bare rank, an unknown rank renders
+    nothing at all.
+    """
+    rank = int(board.rank)
+    if rank <= 0:
+        return ""
+    top = board_top_pct(board)
+    key = "replies.profile.board_elo_top" if top > 0 else "replies.profile.board_elo_rank"
+    if catalog is not None:
+        rendered = catalog.render(key, locale, top=top, rank=rank)
+        if rendered != key:
+            return str(rendered)
+    return f" · top {top}% ({rank})" if top > 0 else f" · top {rank}"
+
+
+def board_sub_line(board: AccountBoard, locale: str, catalog: Any) -> str:
+    """Render the sub-line beneath one elo type (owner 2026-12-01, re-laid 2026-12-02).
+
+    The win rate heads the line in BOLD, the volume follows - the
+    rank/top rides the elo line now (owner 2026-12-02: "place le
+    winrate en gras, puis le nombre de matchs").
     """
     matches = int(board.wins) + int(board.losses)
     if matches <= 0:
         return ""
     winpct = round(int(board.wins) * 100 / matches)
-    top = board_top_pct(board)
-    if int(board.rank) > 0 and top > 0:
-        key = "replies.profile.board_line"
-    elif int(board.rank) > 0:
-        key = "replies.profile.board_line_rank"
-    else:
-        key = "replies.profile.board_line_norank"
+    key = "replies.profile.board_line"
     if catalog is not None:
-        rendered = catalog.render(
-            key, locale, matches=matches, winpct=winpct, top=top, rank=int(board.rank)
-        )
+        rendered = catalog.render(key, locale, matches=matches, winpct=winpct)
         if rendered != key:
             return str(rendered)
-    if top > 0:
-        return f"{matches} matchs · {winpct}% win · top {top}% ({int(board.rank)})"
-    if int(board.rank) > 0:
-        return f"{matches} matchs · {winpct}% win · top {int(board.rank)}"
-    return f"{matches} matchs · {winpct}% win"
+    return f"**{winpct}% win** · {matches} matchs"
 
 
 async def account_boards_by_profile(
