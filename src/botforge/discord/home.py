@@ -743,7 +743,7 @@ async def _player_menu_bar(interaction: discord.Interaction, user_id: str) -> di
 
     row.add_item(
         SyncStatsButton(
-            await tr(interaction, "ui.sync_stats.button", "Synchroniser les stats"),
+            await tr(interaction, "ui.sync_stats.button_player", "Synchroniser les stats"),
             SyncScope("player", user_id),
         )
     )
@@ -761,8 +761,11 @@ async def _player_menu_guard(interaction: discord.Interaction, target: str) -> b
     opens the menu - a guild admin of another guild, a random member,
     nobody else. The refusal answers as an ephemeral note.
     """
-    bot_admins = getattr(getattr(interaction.client, "status_service", None), "bot_admins", None)
-    operators = set(getattr(bot_admins, "user_ids", ()) or ())
+    # status_service.bot_admins is the TUPLE of operator ids (never an
+    # object with .user_ids - the merlin 2026-12-02 refusal: the
+    # .user_ids read always returned empty and EVERY operator was
+    # denied; the guard's own test now fakes the real shape)
+    operators = set(getattr(getattr(interaction.client, "status_service", None), "bot_admins", ()) or ())
     user_id = str(interaction.user.id)
     if user_id in operators or user_id == str(target):
         return True

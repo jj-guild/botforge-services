@@ -171,3 +171,41 @@ def test_the_seam_names_the_game_and_stays_typed() -> None:
     finally:
         del os.environ["GAME_BOGUS_URI"]
     assert unknown["ok"] is False and "no stats client" in unknown["error"]
+
+
+def test_the_bot_admin_gate_reads_the_real_service_shape() -> None:
+    """The merlin 2026-12-02 refusal: ``status_service.bot_admins`` IS
+    the tuple of operator ids - a ``.user_ids`` read on it crashed to
+    empty and EVERY operator was denied the sync modal (the owner read
+    "cette synchro est réservée aux opérateurs" while being one)."""
+    from botforge.core.services.status import BotAdmins, parse_bot_admins
+    from botforge.discord.sync_stats import _bot_admin_ids
+
+    # the REAL parser's shape: a tuple of ids
+    parsed = parse_bot_admins("867534391436378123, 99")
+    assert isinstance(parsed, BotAdmins) and parsed.user_ids == ("867534391436378123", "99")
+
+    def _interaction(admins: object) -> Any:
+        return SimpleNamespace(
+            user=SimpleNamespace(id=867534391436378123),
+            client=SimpleNamespace(status_service=SimpleNamespace(bot_admins=admins)),
+        )
+
+    # the service exposes the TUPLE (status.py: bot_admins property)
+    assert _bot_admin_ids(_interaction(("867534391436378123",))) == {"867534391436378123"}
+    # no status service at all: nobody passes, nobody crashes
+    assert _bot_admin_ids(SimpleNamespace(user=SimpleNamespace(id=1), client=SimpleNamespace())) == set()
+
+
+def test_the_player_scope_button_carries_its_own_label_key() -> None:
+    """The player panel's bar speaks of the DISPLAYED player's stats
+    (owner 2026-12-02) - its own label key, never "des joueurs"."""
+    from botforge.core.services.i18n import MessageCatalog
+    from botforge.discord.sync_stats import BUTTON_LABEL_KEY, BUTTON_PLAYER_LABEL_KEY, scope_label_key
+
+    assert scope_label_key("player") == BUTTON_PLAYER_LABEL_KEY == "ui.sync_stats.button_player"
+    assert scope_label_key("guild") == scope_label_key("all") == BUTTON_LABEL_KEY
+    catalog = MessageCatalog("config")
+    for locale in ("fr", "en"):
+        for key in (BUTTON_LABEL_KEY, BUTTON_PLAYER_LABEL_KEY):
+            assert catalog.render(key, locale) != key, f"{locale}.{key} never resolves"

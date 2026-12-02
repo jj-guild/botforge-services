@@ -464,6 +464,7 @@ en:
   ui:
     sync_stats:
       button: "Sync player stats"
+      button_player: Sync stats
       modal_title: "Player stats sync"
       games_label: "Games to sync"
 

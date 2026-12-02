@@ -461,6 +461,7 @@ fr:
   ui:
     sync_stats:
       button: Synchroniser les stats des joueurs
+      button_player: Synchroniser les stats
       modal_title: "Synchro des stats joueurs"
       games_label: "Jeux à synchroniser"
 

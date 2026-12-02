@@ -41,6 +41,15 @@ _NS = "sync:stats"
 
 BUTTON_LABEL_KEY = "ui.sync_stats.button"
 
+# the PLAYER scope's own label (owner 2026-12-02): the player panel's
+# bar speaks of the DISPLAYED player's stats - never "des joueurs"
+BUTTON_PLAYER_LABEL_KEY = "ui.sync_stats.button_player"
+
+
+def scope_label_key(kind: str) -> str:
+    """Return the button label key of one scope (the player has its own)."""
+    return BUTTON_PLAYER_LABEL_KEY if kind == "player" else BUTTON_LABEL_KEY
+
 
 @dataclass(frozen=True)
 class SyncScope:
@@ -168,9 +177,14 @@ async def _scoped_profiles(
 
 
 def _bot_admin_ids(interaction: discord.Interaction) -> set[str]:
-    """Read the BOT_ADMINS user ids (the guild/all scope's gate)."""
-    bot_admins = getattr(getattr(interaction.client, "status_service", None), "bot_admins", None)
-    return {str(uid) for uid in set(getattr(bot_admins, "user_ids", ()) or ())}
+    """Read the BOT_ADMINS user ids (the guild/all scope's gate).
+
+    ``status_service.bot_admins`` is the TUPLE of operator ids - the
+    merlin 2026-12-02 refusal: a ``.user_ids`` read on it always
+    returned empty and EVERY operator was denied the sync modal.
+    """
+    admins = getattr(getattr(interaction.client, "status_service", None), "bot_admins", ())
+    return {str(uid) for uid in tuple(admins or ())}
 
 
 class SyncStatsModal(discord.ui.Modal):
@@ -288,8 +302,11 @@ class SyncStatsButton(
     ) -> SyncStatsButton:
         """Rebuild from the wire (the scope rides the custom id)."""
         del item
-        label = await tr(interaction, BUTTON_LABEL_KEY, "Sync player stats")
-        return cls(label, SyncScope.from_match(match.group("kind") or "", match.group("target") or ""))
+        kind = match.group("kind") or ""
+        label = await tr(
+            interaction, scope_label_key(kind), "Sync player stats" if kind == "player" else "Sync stats"
+        )
+        return cls(label, SyncScope.from_match(kind, match.group("target") or ""))
 
     async def callback(self, interaction: discord.Interaction) -> None:
         """Guard per scope, build the game options, open the modal."""

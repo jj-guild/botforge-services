@@ -1139,7 +1139,10 @@ def test_the_player_sync_stats_button_registers_and_the_keys_resolve() -> None:
 def test_the_player_menu_bar_gates_on_the_global_admin_or_the_player() -> None:
     """The gate (owner 2026-11-26): a GLOBAL operator (BOT_ADMINS) or
     the DISPLAYED player himself - nobody else, guild admins included
-    when they are neither."""
+    when they are neither. The fake mirrors the REAL service shape
+    (status_service.bot_admins IS the tuple of ids - the merlin
+    2026-12-02 refusal: an object-shaped fake hid that the operator
+    read crashed to empty and EVERY operator was denied)."""
     import asyncio
 
     from botforge.discord.home import _player_menu_guard
@@ -1156,9 +1159,8 @@ def test_the_player_menu_bar_gates_on_the_global_admin_or_the_player() -> None:
             user=SimpleNamespace(id=int(uid)),
             client=SimpleNamespace(
                 messages=None,
-                status_service=SimpleNamespace(
-                    bot_admins=SimpleNamespace(user_ids=admins)
-                ),
+                # the REAL shape: bot_admins is the tuple of ids
+                status_service=SimpleNamespace(bot_admins=admins),
             ),
             response=_Response(),
         )
