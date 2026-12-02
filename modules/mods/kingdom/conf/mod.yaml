@@ -114,6 +114,17 @@ channels:
     access:
       everyone_view: false
       view: [Kingdom Lord, Kingdom King, Kingdom Admin]
+  # eglise-v1 (Drasah 02/12) : l'⛪ église — le clocher de la saison.
+  # UN salon, UN pin vivant, AUCUNE cloche : la frise (Avant/Maintenant/
+  # Après) lit le calendrier lui-même et se retourne à chaque bascule.
+  - key: church
+    display_name: ⛪ église
+    description: The season's clock — the calendar's frise, one living pin (eglise-v1)
+    group: kingdom
+    position: 21
+    access:
+      everyone_view: false
+      view: [Kingdom Lord, Kingdom King, Kingdom Admin]
   - key: market
     # marche-emoji-v1 (Drasah 26/10): le nom reste « marché » — seul
     # l'emoji caddie 🛒 gênait ; 💰 le remplace. La bourse est le nom
@@ -122,7 +133,7 @@ channels:
     display_name: 💰 marché
     description: The kingdom's market — techs and actions bought with écus
     group: kingdom
-    position: 21
+    position: 22
     access:
       everyone_view: false
       view: [Kingdom Lord, Kingdom King, Kingdom Admin]
@@ -130,7 +141,7 @@ channels:
     display_name: 🌍 géopolitique
     description: Announcements, treaties and political rules
     group: kingdom
-    position: 22
+    position: 23
     # permissions-serveur-v1: the pinned age message lives here (the
     # dedicated 🏺 Âge salon is gone — its name now carries the age emoji).
     access:
@@ -142,24 +153,13 @@ channels:
     # restructuration-gaia-v1 (Drasah 24/10): moved from the retired
     # gaia group into kingdoms (Kingdom-Gaia).
     group: kingdom
-    position: 23
+    position: 24
     access:
       everyone_view: false
       view: [Kingdom Lord, Kingdom King, Kingdom Admin]
   - key: tavern
     display_name: 🍺 taverne
     description: The lords' tavern — drinks, rumors, bets and the Mercenary Chief (taverne-v1)
-    group: kingdom
-    position: 24
-    access:
-      everyone_view: false
-      view: [Kingdom Lord, Kingdom King, Kingdom Admin]
-  # eglise-v1 (Drasah 02/12) : l'⛪ église — le clocher de la saison.
-  # UN salon, UN pin vivant, AUCUNE cloche : la frise (Avant/Maintenant/
-  # Après) lit le calendrier lui-même et se retourne à chaque bascule.
-  - key: church
-    display_name: ⛪ église
-    description: The season's clock — the calendar's frise, one living pin (eglise-v1)
     group: kingdom
     position: 25
     access:
