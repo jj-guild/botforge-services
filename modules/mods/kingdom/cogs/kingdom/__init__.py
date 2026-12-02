@@ -199,6 +199,27 @@ def register(bot: Any, config: Any) -> None:
         )
     )
 
+    # eglise-v1 (Drasah 02/12): l'⛪ église — le clocher de la saison.
+    # UN pin vivant, AUCUNE cloche : la frise (Avant/Maintenant/Après)
+    # lit le calendrier de la config et se retourne à chaque bascule
+    # (live=True — geste + passe 5 min, fingerprint anti-429).
+    from .church import build_church_panel
+
+    async def _resolve_church_channel(guild_id: str) -> str:
+        return await stored_channel_id(guild_id, "mod/kingdom", "church") or ""
+
+    register_static_pin(
+        StaticPinnedView(
+            key="panel:mod:kingdom:church",
+            mark_suffix="panel:mod:kingdom:church",
+            resolve_channel=_resolve_church_channel,
+            build_layout=build_church_panel,
+            registry=getattr(bot, "message_registry", None),
+            scope="mod/kingdom",
+            live=True,
+        )
+    )
+
     # distributeur-v1 (Drasah 19/11): the 🎁 distributeur — the test
     # injector pinned in the declared distributor salon (create/remove
     # the test kingdom, hand kingdoms points/territories/civilizations).
@@ -363,6 +384,7 @@ def setup_hook(bot: Any) -> None:
         RoomUrlButton,
     )
     from .camp_beta import camp_dynamic_items
+    from .church import church_dynamic_items
     from .common import KingdomWindowCloseButton
     from .console import KingdomClockButton, KingdomRelaunchButton, KingdomResetButton
     from .decisions import decisions_dynamic_items
@@ -496,6 +518,7 @@ def setup_hook(bot: Any) -> None:
         *realm_content_dynamic_items(),
         *pantheon_dynamic_items(),
         *voliere_dynamic_items(),
+        *church_dynamic_items(),
         TavernEnterButton,
     ):
         try:

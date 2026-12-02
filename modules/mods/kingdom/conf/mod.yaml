@@ -154,6 +154,17 @@ channels:
     access:
       everyone_view: false
       view: [Kingdom Lord, Kingdom King, Kingdom Admin]
+  # eglise-v1 (Drasah 02/12) : l'⛪ église — le clocher de la saison.
+  # UN salon, UN pin vivant, AUCUNE cloche : la frise (Avant/Maintenant/
+  # Après) lit le calendrier lui-même et se retourne à chaque bascule.
+  - key: church
+    display_name: ⛪ église
+    description: The season's clock — the calendar's frise, one living pin (eglise-v1)
+    group: kingdom
+    position: 25
+    access:
+      everyone_view: false
+      view: [Kingdom Lord, Kingdom King, Kingdom Admin]
   # vitrine-v1 (Drasah 26/11, tranche 44) : le 🏛️ Panthéon — le salon
   # SOLO et PERMANENT qui vit HORS de la partie, la vitrine des
   # saisons (score en direct, palmarès, historique, chronique). Il

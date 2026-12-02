@@ -246,6 +246,15 @@ views:
     kind: surface
   panel:mod:kingdom:church:confirm:
     kind: surface
+  # eglise-v1 (Drasah 02/12) : le clocher de la saison — le pin vivant
+  # de l'⛪ église, le registre des mariages du royaume (surface) et
+  # l'aperçu « Next » (surface, BÊTA uniquement).
+  panel:mod:kingdom:church:
+    kind: surface
+  panel:mod:kingdom:church:registre:
+    kind: surface
+  panel:mod:kingdom:church:next:
+    kind: surface
   # vague2-actions-v1 (Drasah 21/11) : les nouvelles fenêtres d'action —
   # confirmation Paroisse, historiques achats/actions, choix Traquenard
   panel:mod:kingdom:lieux:paroisse-upgrade:
