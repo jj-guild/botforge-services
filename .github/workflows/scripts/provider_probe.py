@@ -111,8 +111,10 @@ async def probe_librematch(profile_id: str, timeout_s: float) -> None:
         print(f"getLeaderboard2 raw status={reply.status_code}")
         try:
             payload = reply.json()
-            print("getLeaderboard2 raw keys:", sorted(payload.keys()) if isinstance(payload, dict) else type(payload))
-            print("getLeaderboard2 raw payload (trimmed):", _json.dumps(payload)[:1500])
+            keys = sorted(payload.keys()) if isinstance(payload, dict) else type(payload)
+            print("getLeaderboard2 raw keys:", keys)
+            if isinstance(payload, dict):
+                print("getLeaderboard2 rankTotal:", _json.dumps(payload.get("rankTotal")))
         except Exception as err:
             print(f"!! getLeaderboard2 raw parse failed: {err}")
             print(reply.text[:1500])

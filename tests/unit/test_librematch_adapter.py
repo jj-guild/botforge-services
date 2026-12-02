@@ -324,24 +324,33 @@ class _CapturingTransport(httpx.AsyncBaseTransport):
 
 
 @pytest.mark.asyncio
-async def test_fetch_leaderboard_total_rides_the_api_leaderboard_route() -> None:
-    """The board total rides ``/api/leaderboard`` and its ``count``.
+async def test_fetch_leaderboard_total_rides_the_standings_route() -> None:
+    """The board total rides ``getLeaderBoard2``'s ``rankTotal``.
 
-    The merlin 2026-12-02 finding: the community leaderboard carries
-    NO GetLeaderboard route - the invented path 404'd on every refresh
-    and every top% fell back to the bare rank. The guard pins the REAL
-    route: ``/api/leaderboard?title=age2&...`` answers ``count``.
+    The merlin 2026-12-02 hunt (live probe): no other route serves a
+    ladder total - the two invented routes 404'd and every top% fell
+    back to the bare rank. The guard pins the REAL standings route:
+    ``/community/leaderboard/getLeaderBoard2`` with the NUMERIC board
+    id answers ``rankTotal`` (46205 on the live RM 1v1 ladder).
     """
-    transport = _CapturingTransport({"count": 4321, "leaderboard": []})
+    payload = {
+        "result": {"code": 0, "message": "SUCCESS"},
+        "rankTotal": 4321,
+        "leaderboardStats": [{"rank": 1, "ranktotal": 4321}],
+    }
+    transport = _CapturingTransport(payload)
     adapter = LibrematchAdapter(base_url="https://test", transport=transport)
     assert await adapter.fetch_leaderboard_total("3") == 4321
     request = transport.requests[-1]
-    assert request.url.path == "/api/leaderboard", (
-        "the total rides the api route - the community GetLeaderboard 404s"
+    assert request.url.path == "/community/leaderboard/getLeaderBoard2", (
+        "the total rides the standings route - the invented routes 404"
     )
-    assert "leaderboard_id=rm_1v1" in str(request.url), (
-        "the api route speaks the NAMED ids - the numeric board 404s"
-    )
+    assert "leaderboard_id=3" in str(request.url), "the standings route speaks the numeric ids"
+
+    # a reply carrying ONLY the row's ranktotal still serves the total
+    transport2 = _CapturingTransport({"leaderboardStats": [{"rank": 1, "ranktotal": 900}]})
+    adapter2 = LibrematchAdapter(base_url="https://test", transport=transport2)
+    assert await adapter2.fetch_leaderboard_total("4") == 900
 
     # an EMPTY board id is a no-op - never a call
     assert await adapter.fetch_leaderboard_total("") == 0

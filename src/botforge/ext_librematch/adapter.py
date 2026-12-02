@@ -41,6 +41,9 @@ LEADERBOARDS_PATH = "/api/leaderboard"
 PERSONAL_STAT_PATH = "/community/leaderboard/GetPersonalStat"
 RECENT_MATCH_PATH = "/community/leaderboard/GetRecentMatchHistory"
 MATCH_DETAILS_HISTORY_PATH = "/community/leaderboard/GetMatchHistory"
+# the standings route (the 2026-12-02 live probe): its reply carries
+# ``rankTotal`` - the ladder's ranked players total, the top% denominator
+LEADERBOARD2_PATH = "/community/leaderboard/getLeaderBoard2"
 LOBBIES_QUERY_PARAMS = {"title": "age2"}
 # The REAL World's Edge leaderboard ids (verified live 2026-11-20:
 # the GetPersonalStat probe returned JeanJack's RM 1v1 rating under
@@ -388,39 +391,42 @@ class LibrematchAdapter:
     async def fetch_leaderboard_total(self, leaderboard_id: str) -> int:
         """Fetch one board's RANKED PLAYERS TOTAL (owner 2026-12-01).
 
-        The top% denominator: ``/api/leaderboard``'s ``count`` field
-        answers the total ranked players of the board (the merlin
-        2026-12-02 finding: the community endpoint carries NO
-        GetLeaderboard route - the 404 degraded every total to 0 and
-        the sub-line fell back to the bare rank). One page of ONE
-        entry rides the query - the cheapest possible read; a
-        transport failure degrades to 0 (unknown, the rank alone
-        renders).
+        The top% denominator: ``getLeaderBoard2``'s ``rankTotal`` field
+        answers the total ranked players of the board (the 2026-12-02
+        live probe finding: the standings reply carries ``rankTotal``
+        top-level - no other route serves a total; the two invented
+        routes before it 404'd and degraded every total to 0, the
+        sub-line fell back to the bare rank). One page of ONE entry
+        rides the query - the cheapest possible read; a transport
+        failure degrades to 0 (unknown, the rank alone renders).
         """
         if not leaderboard_id:
             return 0
         if not await self._allowed():
             logger.warning("librematch call over rate budget; degrading total to 0")
             return 0
-        # /api/leaderboard speaks the NAMED ids (rm_1v1...), the
-        # GetPersonalStat numeric ids (3, 4) 404 there - the board
-        # keys translate before the query (the probe's live finding)
-        named = LEADERBOARD_KEYS.get(str(leaderboard_id), str(leaderboard_id))
         params: dict[str, str] = {
             "title": "age2",
-            "leaderboard_id": named,
+            "leaderboard_id": str(leaderboard_id),
+            "sortBy": "1",
             "start": "1",
             "count": "1",
         }
         try:
             async with self._client() as client:
                 reply = await client.get(
-                    urljoin(self._base_url + "/", LEADERBOARDS_PATH.lstrip("/")),
+                    urljoin(self._base_url + "/", LEADERBOARD2_PATH.lstrip("/")),
                     params=params,
                 )
                 reply.raise_for_status()
                 payload = reply.json()
-            return int((payload or {}).get("count", 0) or 0)
+            if not isinstance(payload, dict):
+                return 0
+            total = int(payload.get("rankTotal", 0) or 0)
+            if not total:
+                rows = payload.get("leaderboardStats") or []
+                total = int((rows[0] or {}).get("ranktotal", 0) or 0) if rows else 0
+            return total
         except Exception:
             logger.warning(
                 "leaderboard total fetch failed (board %s)", leaderboard_id, exc_info=True
