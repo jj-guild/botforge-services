@@ -364,3 +364,74 @@ async def test_fetch_leaderboard_total_degrades_to_zero_on_a_transport_failure()
     adapter = LibrematchAdapter(base_url="https://test", transport=transport)
     assert await adapter.fetch_leaderboard_total("3") == 0
     assert transport.requests, "the guard above proves the call was MADE (not skipped)"
+
+
+@pytest.mark.asyncio
+async def test_player_stats_costs_one_bare_upstream_call() -> None:
+    """The profile stats ride ONE bare call, never a per-board loop (#476).
+
+    The old path fetched leaderboard_id 0..4 (5 upstream calls per
+    profile per panel click); the bare call answers every board through
+    the statgroup join.
+    """
+    payload = {
+        "result": {"code": 0, "message": "SUCCESS"},
+        "statGroups": [
+            {
+                "id": 1,
+                "members": [
+                    {
+                        "profile_id": 12345,
+                        "personal_statgroup_id": 77,
+                        "alias": "someplayer",
+                        "country": "fr",
+                    }
+                ],
+            }
+        ],
+        "leaderboardStats": [
+            {"statgroup_id": 77, "leaderboard_id": 0, "wins": 3, "losses": 1},
+            {"statgroup_id": 77, "leaderboard_id": 1, "wins": 9, "losses": 9},
+            {"statgroup_id": 77, "leaderboard_id": 3, "rating": 1650, "wins": 30, "losses": 25},
+            {"statgroup_id": 77, "leaderboard_id": 4, "rating": 1400, "wins": 10, "losses": 8},
+        ],
+    }
+    transport = _CapturingTransport(payload)
+    adapter = LibrematchAdapter(base_url="https://test", transport=transport)
+    stats = await adapter.player_stats("12345")
+    assert stats is not None
+    assert len(transport.requests) == 1, "ONE bare call answers every board"
+    assert "leaderboard_id" not in transport.requests[0].url.params
+    names = {block.name for block in stats.blocks}
+    assert names == {"unranked", "rm_1v1", "rm_team"}, "the DM boards never serve"
+    ratings = {
+        block.name: next(e.value for e in block.entries if e.key == "rating")
+        for block in stats.blocks
+        if block.name != "unranked"
+    }
+    assert ratings == {"rm_1v1": "1650", "rm_team": "1400"}
+
+
+@pytest.mark.asyncio
+async def test_player_stats_raw_cache_replays_nothing() -> None:
+    """A fresh raw copy stands: repeated clicks cost ZERO upstream calls."""
+    transport = _CapturingTransport(WORLDEDGE_REPLY)
+    adapter = LibrematchAdapter(base_url="https://test", transport=transport)
+    first = await adapter.player_stats("123456")
+    second = await adapter.player_stats("123456")
+    assert first is not None and second is not None
+    assert first.blocks == second.blocks
+    assert len(transport.requests) == 1, "the raw TTL cache answers the replay"
+
+
+@pytest.mark.asyncio
+async def test_player_stats_raw_cache_expires() -> None:
+    """An expired raw copy refetches (TTL 0 means every read refetches)."""
+    transport = _CapturingTransport(WORLDEDGE_REPLY)
+    adapter = LibrematchAdapter(base_url="https://test", transport=transport)
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setenv("LIBREMATCH_PERSONAL_STAT_TTL_S", "0")
+    await adapter.player_stats("123456")
+    await adapter.player_stats("123456")
+    monkeypatch.undo()
+    assert len(transport.requests) == 2, "a zero TTL means every read refetches"

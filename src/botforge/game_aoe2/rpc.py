@@ -325,19 +325,33 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         request: Any,
         context: grpc.aio.ServicerContext,
     ) -> Any:
-        """Proxy the profile stats through the game's stats provider.
+        """Proxy the profile stats through the TTL cache (#404 T4, #476).
 
         The bot and the mods ask the GAME SERVICE (rule 4); the service
-        asks its provider — the caller never sees the provider.
+        asks its provider — the caller never sees the provider. The
+        answer rides the stats cache: a panel click NEVER replays the
+        provider while a fresh copy stands (the profile panel used to
+        cost 5 upstream GetPersonalStat calls per profile per click).
+        A cache miss asks the provider; a NOT_FOUND aborts BEFORE any
+        write — a missing profile is never cached as an empty answer.
         """
         if self._stats_provider is None:
             await context.abort(grpc.StatusCode.UNIMPLEMENTED, "stats provider not wired")
             raise AssertionError
-        stats = await self._stats_provider.get_player_stats(request.profile_id)
-        if stats is None:
-            await context.abort(grpc.StatusCode.NOT_FOUND, "no stats for this profile")
-            raise AssertionError
-        return player_stats_to_wire(stats)
+        from botforge.game_aoe2.stats_cache import TTL_PROFILE_STATS_S
+
+        provider = self._stats_provider
+
+        async def fetch() -> Any:
+            stats = await provider.get_player_stats(request.profile_id)
+            if stats is None:
+                await context.abort(grpc.StatusCode.NOT_FOUND, "no stats for this profile")
+                raise AssertionError
+            return player_stats_to_wire(stats)
+
+        return await self._cached(
+            "profile_stats", TTL_PROFILE_STATS_S, [request.profile_id], fetch
+        )
 
     async def GetMatchResult(
         self,
@@ -503,6 +517,7 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
             "account": game_pb2.AccountStatsReply,
             "history": game_pb2.MatchHistoryReply,
             "search": game_pb2.ProfileSearchReply,
+            "profile_stats": game_pb2.PlayerStats,
         }[prefix]
 
     async def SyncStats(
