@@ -1075,8 +1075,9 @@ async def _guild_users(bot: discord.Client, guild_id: str) -> dict[str, dict[str
     The post unit is the USER (owner 2026-11-26: one post per bot
     user - NOT one per aoe2 profile; a user may bind several
     accounts, every account's match lands in HIS post):
-    ``{user_id: {"name": the bot display name, "profiles":
-    {profile_id: alias}}}``.
+    ``{user_id: {"name": the profile pseudo (#482: the identity's
+    own — the ONE source of truth of the post's title, never a
+    linked account's alias), "profiles": {profile_id: alias}}}``.
     """
     registration = getattr(bot, "registration_service", None)
     if registration is None:
@@ -1127,9 +1128,24 @@ async def _guild_users(bot: discord.Client, guild_id: str) -> dict[str, dict[str
                 name = str((user.display_name if user is not None else "") or "")
             except Exception:
                 name = ""
-        # the bot display name rules the post's TITLE (owner
-        # 2026-11-26); the first account's alias is the floor
-        entry["name"] = name or next(iter(entry["profiles"].values()))
+        if not name:
+            # the profile pseudo is UNRESOLVED (#482): the Discord
+            # member's display name is the honest floor — NEVER a
+            # linked account's alias (the post's title is ONE source
+            # of truth, the identity's pseudo; an account name in the
+            # title is the bug this fixes)
+            member = None
+            try:
+                member = bot.get_user(int(uid))
+            except Exception:
+                member = None
+            name = str(getattr(member, "display_name", "") or getattr(member, "name", "") or "")
+            logger.warning(
+                "players forum: the profile pseudo is UNRESOLVED for %s — the Discord name floors the title, "
+                "never an account alias",
+                uid,
+            )
+        entry["name"] = name or uid
         # the DISCORD avatar rides every entry (owner 2026-11-26): the
         # post's intro view and the post's cards wear it
         entry["avatar"] = await _member_avatar(guild, uid)

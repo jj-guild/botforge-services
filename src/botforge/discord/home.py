@@ -524,6 +524,35 @@ async def _report_profile_error(
             await dm_admins(bot, admins, content)
 
 
+async def _dm_user_notice(client: Any, user_id: str, key: str, **kwargs: Any) -> None:
+    """DM ONE user the account-change notice in their own stored language.
+
+    The renamed player's notice (#482): the DM target is not the
+    clicker — it resolves by id, the stored language rules, best-effort.
+    """
+    catalog = getattr(client, "messages", None)
+    if catalog is None:
+        return
+    logs = getattr(client, "logs_service", None)
+    locale = "en"
+    if logs is not None:
+        try:
+            locale = str(await logs.get_user_locale(user_id) or "en")
+        except Exception:
+            locale = "en"
+    rendered = str(catalog.render(f"profile_dm.{key}", locale, **kwargs))
+    if rendered == f"profile_dm.{key}":
+        rendered = str(catalog.render(f"profile_dm.{key}", "en", **kwargs))
+    if rendered == f"profile_dm.{key}":
+        return
+    try:
+        user = client.get_user(int(user_id))
+        if user is not None:
+            await user.send(rendered)
+    except Exception:
+        logger.info("PROFILE DM skipped (user %s — DMs closed?)", user_id)
+
+
 async def _dm_profile_notice(interaction: discord.Interaction, key: str, **kwargs: Any) -> None:
     """DM the user the account-change notice in their own stored language.
 
@@ -761,17 +790,23 @@ async def _poke_players_forum(interaction: discord.Interaction) -> None:
 
 
 async def _player_menu_bar(interaction: discord.Interaction, user_id: str) -> discord.ui.LayoutView:
-    """Build the displayed player's ephemeral account menu (owner 2026-11-26).
+    """Build the displayed player's ephemeral admin menu (owner 2026-11-26).
 
-    The profile panel's OWN buttons, aoe2-focused: add an account,
-    remove one - NO rename (a rename floods, the retitle rides the
-    identity service's own hooks). The view id is the player's panel
-    ("panel:player:aoe2:<user id>"), the id the card carries.
+    The profile panel's OWN buttons, aoe2-focused, in the profile's
+    order: add, rename (#482 — the rename targets the DISPLAYED
+    player, the click-time gate re-checks), remove. The view id is
+    the player's ADMIN panel ("panel:player:aoe2:<user id>:admin",
+    #482) — the admin menu never speaks the card's own id.
     """
     row: discord.ui.ActionRow[discord.ui.LayoutView] = discord.ui.ActionRow()
     row.add_item(
         ProfileAddAccountButton(
             await tr(interaction, "profile.add_button", "Ajouter un compte"), target=user_id
+        )
+    )
+    row.add_item(
+        ProfileRenameButton(
+            await tr(interaction, "profile.rename_button", "Changer de pseudo"), target=user_id
         )
     )
     row.add_item(
@@ -795,7 +830,7 @@ async def _player_menu_bar(interaction: discord.Interaction, user_id: str) -> di
 
     view = discord.ui.LayoutView(timeout=None)
     view.add_item(row)
-    return add_view_footer(view, f"panel:player:aoe2:{user_id}")
+    return add_view_footer(view, f"panel:player:aoe2:{user_id}:admin")
 
 
 async def _player_menu_guard(interaction: discord.Interaction, target: str) -> bool:
@@ -2986,14 +3021,22 @@ async def _match_panel_labels_guild(guild_id: str, bot: Any) -> dict[str, Any]:
 
 class ProfileRenameButton(
     discord.ui.DynamicItem[discord.ui.Button[Any]],
-    template=r"home:profile:rename",
+    template=r"home:profile:rename(?::(?P<target>\d+))?",
 ):
-    """Open the rename modal (the user's chosen gamer name)."""
+    """Open the rename modal (the user's chosen gamer name).
 
-    def __init__(self, label: str = "Changer de pseudo") -> None:
+    On the profile panel the clicker renames HIMSELF (the bare id); on
+    the players forum's admin menu the button carries the DISPLAYED
+    player's id (#482) — the click-time gate (a global operator or the
+    displayed player himself) applies before the modal opens.
+    """
+
+    def __init__(self, label: str = "Changer de pseudo", target: str = "") -> None:
+        self.target = str(target or "")
+        custom_id = f"home:profile:rename:{self.target}" if self.target else "home:profile:rename"
         super().__init__(
             discord.ui.Button(
-                label=label, emoji="\u270f", style=discord.ButtonStyle.secondary, custom_id="home:profile:rename"
+                label=label, emoji="\u270f", style=discord.ButtonStyle.secondary, custom_id=custom_id[:100]
             )
         )
 
@@ -3006,23 +3049,30 @@ class ProfileRenameButton(
         /,
     ) -> ProfileRenameButton:
         """Rebuild the item from the wire."""
-        del interaction, item, match
-        return cls()
+        del interaction, item
+        return cls(target=match.group("target") or "")
 
     async def callback(self, interaction: discord.Interaction) -> None:
         """Open the rename modal, prefilled with the current nickname."""
         import asyncio
 
+        if self.target and not await _player_menu_guard(interaction, self.target):
+            return
+        owner = self.target or str(interaction.user.id)
         current = ""
         identity = getattr(interaction.client, "identity_service", None)
         if identity is not None:
             try:
-                user = await asyncio.wait_for(identity.get_user(f"discord:{interaction.user.id}"), timeout=2.5)
+                user = await asyncio.wait_for(identity.get_user(f"discord:{owner}"), timeout=2.5)
                 current = user.display_name if user is not None and user.display_name else ""
             except Exception:
                 current = ""
         await interaction.response.send_modal(
-            ProfileRenameModal(current, origin=EphemeralOrigin.capture(interaction))
+            ProfileRenameModal(
+                current,
+                origin=EphemeralOrigin.capture(interaction),
+                target=self.target,
+            )
         )
 
 
@@ -3091,11 +3141,17 @@ def _site_options(interaction: discord.Interaction, game_key: str) -> list[disco
 
 
 class ProfileRenameModal(discord.ui.Modal):
-    """The rename form: the user's chosen name (1-16 chars)."""
+    """The rename form: the user's chosen name (1-16 chars).
 
-    def __init__(self, current: str = "", origin: Any = None) -> None:
+    ``target`` (the players forum's admin menu, #482) renames the
+    DISPLAYED player instead of the clicker — the notice DMs the
+    renamed user, the success banner answers the clicker.
+    """
+
+    def __init__(self, current: str = "", origin: Any = None, target: str = "") -> None:
         super().__init__(title="Ton pseudo", timeout=None)
         self.origin = origin
+        self.target = str(target or "")
         self.name: discord.ui.TextInput[Any] = discord.ui.TextInput(
             label="Name (16 characters max)",
             max_length=16,
@@ -3111,25 +3167,31 @@ class ProfileRenameModal(discord.ui.Modal):
         if identity is None:
             await interaction.response.send_message(await reply(interaction, "not_configured"), ephemeral=True)
             return
-        user_id = f"discord:{interaction.user.id}"
+        # the renamed user: the clicker on the profile panel, the
+        # DISPLAYED player on the players forum's admin menu (#482)
+        renamed_uid = self.target or str(interaction.user.id)
+        user_id = f"discord:{renamed_uid}"
         # the ONLY valid ephemeral modal defer (discord.py): thinking=True —
         # the bind takes seconds, the 3s window survives it
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
             user = await identity.get_user(user_id)
-            if user is None:
+            if user is None and not self.target:
                 user = await identity.get_or_create_user(
                     platform="discord",
                     platform_user_id=str(interaction.user.id),
                     display_name=str(interaction.user.display_name or interaction.user.name),
                 )
+            if user is None:
+                await interaction.followup.send(await reply(interaction, "not_configured"), ephemeral=True)
+                return
             await identity.set_display_name(user.id, str(self.name.value))
-            # the matches-forum post rides the BOT display name (owner
-            # 2026-11-26): a rename retitles the post in EVERY guild
+            # the players-forum post rides the identity's own pseudo
+            # (#482): a rename retitles the post in EVERY guild
             try:
                 from botforge.discord.live_activity import rename_user_posts
 
-                await rename_user_posts(interaction.client, str(interaction.user.id), str(self.name.value))
+                await rename_user_posts(interaction.client, renamed_uid, str(self.name.value))
             except Exception:
                 logger.debug("the post retitle skipped - best-effort", exc_info=True)
         except ValueError:
@@ -3138,6 +3200,21 @@ class ProfileRenameModal(discord.ui.Modal):
         except Exception:
             logger.warning("PROFILE RENAME failed", exc_info=True)
             await interaction.followup.send(await reply(interaction, "profile.rename_failed"), ephemeral=True)
+            return
+        if self.target:
+            # the admin menu's rename (#482): the clicker is NOT the
+            # renamed player — the notice DMs the RENAMED player (his
+            # own stored language), the success banner answers the
+            # clicker, the profile refresh stays the player's own
+            try:
+                renamed = interaction.client.get_user(int(renamed_uid))
+                if renamed is not None:
+                    await _dm_user_notice(interaction.client, renamed_uid, "pseudo_updated", name=self.name.value)
+            except Exception:
+                logger.debug("the renamed player's notice DM skipped - best-effort", exc_info=True)
+            await interaction.followup.send(
+                await reply(interaction, "profile.rename_success", name=self.name.value), ephemeral=True
+            )
             return
         await _dm_profile_notice(interaction, "pseudo_updated", name=self.name.value)
         await _profile_followup(
