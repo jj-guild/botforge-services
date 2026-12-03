@@ -1,7 +1,17 @@
 fr:
   profile_dm:
-    account_added: ✅ Compte {account} lié — ton profil est à jour.
-    accounts_removed: '✅ Comptes retirés : {listed} — ton profil est à jour.'
+    account_added: |
+      ✅ Compte {game} ajouté :
+
+      {listed}
+    account_removed: |
+      ✅ Compte {game} supprimé :
+
+      {listed}
+    accounts_removed: |
+      ✅ Comptes {game} supprimés :
+
+      {listed}
     pseudo_updated: '✅ Pseudo mis à jour : {name}'
   common:
     greeting: Bienvenue !

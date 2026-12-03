@@ -1378,8 +1378,8 @@ async def _post_intro_view(  # noqa: C901 - the seat grammar's own walk
     )
 
 
-async def _game_catalog_url(bot: discord.Client, guild_id: str) -> str:
-    """Resolve the aoe2 game's CATALOG post into its jump URL ("" when absent).
+async def _game_catalog_url(bot: discord.Client, guild_id: str, game_key: str = "aoe2") -> str:
+    """Resolve a game's CATALOG post into its jump URL ("" when absent).
 
     The catalog forum owns the post (one per game, the install
     showcase); a dead thread, a missing forum or an unwired Mongo read
@@ -1389,7 +1389,7 @@ async def _game_catalog_url(bot: discord.Client, guild_id: str) -> str:
         from botforge.core.models.db import get_async_database
 
         document = await get_async_database()["mod_catalog_posts"].find_one(
-            {"_id": f"{guild_id}:game:aoe2"}
+            {"_id": f"{guild_id}:game:{game_key}"}
         )
         thread_id = str((document or {}).get("thread_id") or "")
         if not thread_id or not thread_id.isdigit():

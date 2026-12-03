@@ -681,12 +681,50 @@ async def _bind_error_note(interaction: discord.Interaction, exc: Exception, gam
     )
 
 
+def _profile_display_name(profile: dict[str, Any] | None, profile_id: str) -> str:
+    """One bound profile's display name: display_name, first alias, then id."""
+    profile = profile or {}
+    return str(
+        profile.get("display_name")
+        or next(iter(profile.get("aliases") or []), None)
+        or profile_id
+    )
+
+
+async def _game_catalog_link(interaction: discord.Interaction, game: str) -> str:
+    """Render the game label, linked to its catalog post when one lives.
+
+    The catalog post is per-guild (the install showcase): a DM born
+    outside a guild, or a game with no catalog post, renders the plain
+    label - a wrong link is worse than none.
+    """
+    label = _game_label(game)
+    if interaction.guild_id:
+        try:
+            from botforge.discord.live_activity import _game_catalog_url
+
+            url = await _game_catalog_url(interaction.client, str(interaction.guild_id), game)
+            if url:
+                return f"[{label}]({url})"
+        except Exception:
+            logger.debug("the game catalog link failed - best-effort", exc_info=True)
+    return label
+
+
+def _account_bullet(game: str, profile_id: str, profile: dict[str, Any] | None) -> str:
+    """One account's DM bullet: the NAME links the external profile page."""
+    url = _game_account_url(game, profile_id)
+    name = _profile_display_name(profile, profile_id)
+    return f"- [{name}]({url})" if url else f"- {name} (`{profile_id}`)"
+
+
 async def _finish_bind(
     interaction: discord.Interaction,
     game: str,
     profile_id: str,
     origin: Any,
     target: str = "",
+    profile: dict[str, Any] | None = None,
 ) -> None:
     """Confirm a successful bind: the DM notice, then the refreshed profile.
 
@@ -695,13 +733,11 @@ async def _finish_bind(
     is the success note and his post re-edits at the sweep - the
     clicker's own profile view never opens.
     """
-    bound_url = _game_account_url(game, profile_id)
+    game_link = await _game_catalog_link(interaction, game)
+    listed = _account_bullet(game, profile_id, profile)
     if target:
         await _dm_target_notice(
-            interaction,
-            target,
-            "account_added",
-            account=f"[{_game_label(game)} {profile_id}]({bound_url})" if bound_url else _game_label(game),
+            interaction, target, "account_added", game=game_link, listed=listed
         )
         await interaction.followup.send(
             await reply(interaction, "profile.add_success"), ephemeral=True
@@ -709,11 +745,7 @@ async def _finish_bind(
         await _delete_deferred_followup(interaction)
         await _poke_players_forum(interaction)
         return
-    await _dm_profile_notice(
-        interaction,
-        "account_added",
-        account=f"[{_game_label(game)} {profile_id}]({bound_url})" if bound_url else _game_label(game),
-    )
+    await _dm_profile_notice(interaction, "account_added", game=game_link, listed=listed)
     await _profile_followup(
         interaction,
         banner=await reply(interaction, "profile.add_success"),
@@ -861,12 +893,21 @@ class _AccountCandidateSelect(discord.ui.Select[Any]):
         note = await reply(interaction, "profile.add_picked")
         await interaction.response.edit_message(content=note, view=None)
         try:
-            await registration.bind_profile(self.target or str(interaction.user.id), self.game, profile_id)
+            binding = await registration.bind_profile(
+                self.target or str(interaction.user.id), self.game, profile_id
+            )
         except Exception as exc:
             failure = await _bind_error_note(interaction, exc, self.game, profile_id)
             await interaction.followup.send(failure, ephemeral=True)
             return
-        await _finish_bind(interaction, self.game, profile_id, self.origin, target=self.target)
+        await _finish_bind(
+            interaction,
+            self.game,
+            profile_id,
+            self.origin,
+            target=self.target,
+            profile=binding.get("profile"),
+        )
 
 
 class _AccountCandidateView(discord.ui.View):
@@ -943,12 +984,19 @@ class ProfileAddAccountModal(discord.ui.Modal):
             )
             return
         try:
-            await registration.bind_profile(self.target or str(interaction.user.id), str(chosen), typed)
+            binding = await registration.bind_profile(self.target or str(interaction.user.id), str(chosen), typed)
         except Exception as exc:
             note = await _bind_error_note(interaction, exc, chosen, typed)
             await interaction.followup.send(note, ephemeral=True)
             return
-        await _finish_bind(interaction, str(chosen), typed, self.origin, target=self.target)
+        await _finish_bind(
+            interaction,
+            str(chosen),
+            typed,
+            self.origin,
+            target=self.target,
+            profile=binding.get("profile"),
+        )
 
 
 async def _profile_header(interaction: discord.Interaction, user_id: str) -> str:
@@ -3231,6 +3279,7 @@ class ProfileRemoveAccountButton(
                 _remove_options(bindings),
                 origin=EphemeralOrigin.capture(interaction),
                 target=self.target,
+                bindings=bindings,
             )
         )
 
@@ -3239,10 +3288,15 @@ class ProfileRemoveAccountModal(discord.ui.Modal):
     """The remove-account form: one multi-select of the linked accounts."""
 
     def __init__(
-        self, options: list[discord.SelectOption], origin: Any = None, target: str = ""
+        self,
+        options: list[discord.SelectOption],
+        origin: Any = None,
+        target: str = "",
+        bindings: list[dict[str, Any]] | None = None,
     ) -> None:
         super().__init__(title="Retirer des comptes", timeout=None)
         self.origin = origin
+        self.bindings = bindings or []
         # the TARGET (owner 2026-11-26): the players forum's admin menu
         # unlinks the DISPLAYED player's accounts
         self.target = str(target) if str(target).isdigit() else ""
@@ -3265,7 +3319,11 @@ class ProfileRemoveAccountModal(discord.ui.Modal):
         # the ONLY valid ephemeral modal defer (discord.py): thinking=True —
         # the bind takes seconds, the 3s window survives it
         await interaction.response.defer(ephemeral=True, thinking=True)
-        removed: list[str] = []
+        profiles = {
+            (str(b.get("game_key")), str(b.get("profile_id"))): b.get("profile") or {}
+            for b in self.bindings
+        }
+        removed: list[tuple[str, str, str]] = []
         failures: list[str] = []
         for entry in chosen:
             game_key, _, profile_id = str(entry).partition("|")
@@ -3273,11 +3331,12 @@ class ProfileRemoveAccountModal(discord.ui.Modal):
                 if await registration.unlink_profile(
                     self.target or str(interaction.user.id), game_key, profile_id
                 ):
-                    url = _game_account_url(game_key, str(profile_id))
                     removed.append(
-                        f"[{_game_label(game_key)} {profile_id}]({url})"
-                        if url
-                        else f"{_game_label(game_key)} (`{profile_id}`)"
+                        (
+                            game_key,
+                            str(profile_id),
+                            _account_bullet(game_key, str(profile_id), profiles.get((game_key, str(profile_id)))),
+                        )
                     )
                 else:
                     failures.append(f"{_game_label(game_key)} `{profile_id}`")
@@ -3285,7 +3344,7 @@ class ProfileRemoveAccountModal(discord.ui.Modal):
                         interaction, "profile.remove", game_key, RuntimeError(f"binding not found: {entry}")
                     )
             except Exception as exc:
-                failures.append(f"{game_key} `{profile_id}` ({type(exc).__name__})")
+                failures.append(f"{_game_label(game_key)} `{profile_id}` ({type(exc).__name__})")
                 await _report_profile_error(interaction, "profile.remove", game_key, exc)
         # ONE surface (owner direction, the view SDK): the result rides
         # the refreshed profile view's banner — no standalone followup
@@ -3293,19 +3352,33 @@ class ProfileRemoveAccountModal(discord.ui.Modal):
         # followup's origin edit
         banner_bits: list[str] = []
         if removed:
-            listed = ", ".join(removed)
-            banner_bits.append(await reply(interaction, "profile.accounts_removed", listed=listed))
+            banner_bits.append(
+                await reply(
+                    interaction,
+                    "profile.accounts_removed",
+                    listed="\n".join(bullet for _, _, bullet in removed),
+                )
+            )
         if failures:
             banner_bits.append(
                 "Removal failed for: " + ", ".join(failures) + " — the details went to the admins."
             )
         if removed:
-            if self.target:
-                await _dm_target_notice(
-                    interaction, self.target, "accounts_removed", listed=", ".join(removed)
-                )
-            else:
-                await _dm_profile_notice(interaction, "accounts_removed", listed=", ".join(removed))
+            # ONE DM per game: the header names the game, the bullets
+            # list its removed accounts, singular/plural rides the count
+            grouped: dict[str, list[str]] = {}
+            for game_key, _, bullet in removed:
+                grouped.setdefault(game_key, []).append(bullet)
+            for game_key, bullets in grouped.items():
+                key = "account_removed" if len(bullets) == 1 else "accounts_removed"
+                kwargs = {
+                    "game": await _game_catalog_link(interaction, game_key),
+                    "listed": "\n".join(bullets),
+                }
+                if self.target:
+                    await _dm_target_notice(interaction, self.target, key, **kwargs)
+                else:
+                    await _dm_profile_notice(interaction, key, **kwargs)
         banner = "\n".join(banner_bits)
         if not removed and not failures:
             banner = await reply(interaction, "profile.no_account")

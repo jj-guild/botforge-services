@@ -1,7 +1,17 @@
 en:
   profile_dm:
-    account_added: ✅ {account} account linked — your profile is up to date.
-    accounts_removed: '✅ Accounts removed: {listed} — your profile is up to date.'
+    account_added: |
+      ✅ {game} account added:
+
+      {listed}
+    account_removed: |
+      ✅ {game} account removed:
+
+      {listed}
+    accounts_removed: |
+      ✅ {game} accounts removed:
+
+      {listed}
     pseudo_updated: '✅ Nickname updated: {name}'
   common:
     greeting: Welcome!
