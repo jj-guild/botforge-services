@@ -68,10 +68,13 @@ def build_console_wirings(client: discord.Client) -> dict[str, Any] | None:
             profile_seams={"aoe2": Aoe2ProfileValidationSeam()},
         )
         from botforge.core.services.admin_channel import AdminChannelService
+        from botforge.core.services.identity import IdentityService
         from botforge.core.services.roles import RolesService
+        from botforge.discord.identity_platform import MongoIdentityDatabase
         from botforge.discord.roles_platform import DiscordAdminChannelPlatform
 
         state = StateService(redis_uri=os.environ["REDIS_URI"])
+        identity_service = IdentityService(MongoIdentityDatabase(database), state)
         admin_channel_service = AdminChannelService(
             platform=DiscordAdminChannelPlatform(client),
             database=MongoLogsDatabase(database),
@@ -97,6 +100,7 @@ def build_console_wirings(client: discord.Client) -> dict[str, Any] | None:
             "mod_roles_service": mod_roles_service,
             "registration_service": registration_service,
             "admin_channel_service": admin_channel_service,
+            "identity_service": identity_service,
             "propagate": _propagate,
         }
     except Exception:
@@ -159,6 +163,7 @@ async def apply_install_for_guild(
         mod_roles_service=mod_roles_service,
         locale=await _provision_locale(guild, lang),
         registration_service=wirings.get("registration_service"),
+        identity_service=wirings.get("identity_service"),
     )
     provisioned = await _provision_mods(seam, guild_id, mods, lines)
     lines.append(f"{provisioned} mod(s) provisioned (roles + folder + channels).")
@@ -213,6 +218,7 @@ async def apply_ensure_tree_for_guild(
         mod_roles_service=wirings["mod_roles_service"],
         locale=locale,
         registration_service=wirings.get("registration_service"),
+        identity_service=wirings.get("identity_service"),
     )
     lines: list[str] = []
     for spec in registered_scopes():
@@ -278,6 +284,7 @@ async def converge_tree_categories_for_guild(
         mod_roles_service=wirings["mod_roles_service"],
         locale=locale,
         registration_service=wirings.get("registration_service"),
+        identity_service=wirings.get("identity_service"),
     )
     lines: list[str] = []
     for spec in registered_scopes():
@@ -342,6 +349,16 @@ async def _ensure_admin_surface(wirings: dict[str, Any], guild_id: str) -> str:
         item.strip() for item in os.environ.get("BOT_ADMINS", "").split(",") if item.strip()
     )
     try:
+        # NO dedicated channel (owner 2026-12-03): the admin surface
+        # routes onto the scope-declared ``bot/admin`` salon — the
+        # platform's admin channel IS that declared channel, never a
+        # second one at the guild root. The scope provisioning ran
+        # first; the routing is idempotent (already-routed = no-op).
+        from botforge.discord.ui.panels_provisioning import stored_channel_id
+
+        scope_admin = await stored_channel_id(guild_id, "bot", "admin")
+        if scope_admin and scope_admin.isdigit():
+            await service.set_channel(guild_id, scope_admin, admin_ids)
         channel_id = await service.resolve_channel(guild_id, admin_ids)
         if channel_id is None:
             return "admin surface: failed to resolve the admin channel."
@@ -542,6 +559,7 @@ class _ProvisioningSeam:
         mod_roles_service: Any,
         locale: str,
         registration_service: Any = None,
+        identity_service: Any = None,
     ) -> None:
         from botforge.core.services.i18n import MessageCatalog
 
@@ -549,6 +567,7 @@ class _ProvisioningSeam:
         self.registry = registry
         self.mod_roles_service = mod_roles_service
         self.registration_service = registration_service
+        self.identity_service = identity_service
         self.messages = MessageCatalog(CONFIG_DIR)
         self.logs_service = self._LocaleOnly(locale)
 

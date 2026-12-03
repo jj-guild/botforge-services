@@ -101,6 +101,11 @@ class ScopeSpec:
     scope: str
     category_key: str
     channels: tuple[ChannelDecl, ...] = field(default_factory=tuple)
+    # the CATEGORY's own access band (owner 2026-12-03): the platform
+    # scopes (bot, games, mods) are private bot-admins, the game/mod
+    # scopes are public with their long label; ``public`` = no
+    # restriction applied to the category itself.
+    category_access: str = "public"
     panels: tuple[PanelSpec, ...] = field(default_factory=tuple)
 
 

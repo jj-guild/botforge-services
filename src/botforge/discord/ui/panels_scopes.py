@@ -51,6 +51,7 @@ def scopes_from_config(config_dir: Path | str | None = None) -> dict[str, ScopeS
             scope=str(scope),
             category_key=str(raw.get("category", "") or ""),
             channels=tuple(channels),
+            category_access=str(raw.get("category_access", "public") or "public"),
         )
     return out
 

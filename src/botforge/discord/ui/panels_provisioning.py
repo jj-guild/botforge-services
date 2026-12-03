@@ -244,21 +244,47 @@ async def _ensure_scope_category(
     platform: _Platform,
     scope: str,
     name: str,
+    category_access: str = "public",
 ) -> str:
     """Resolve (or create) the scope's category by stored id, then name.
 
     The stored id wins: a label refresh (an emoji added to the label)
     renames the category in place — never a duplicate. Without a
     stored id the name resolves or creates, and the caller persists.
+    The category's ACCESS band rides along (owner 2026-12-03): the
+    platform scopes (bot, games, mods) are private bot-admins
+    (``category_access: admin`` — @everyone loses the view), the
+    game/mod scopes stay public; the channels inside carry their own
+    band whatever the category says.
     """
     stored = await stored_channel_id(str(guild.id), scope, "category")
+    resolved = ""
     if stored and stored.isdigit():
         category = guild.get_channel(int(stored))
         if isinstance(category, discord.CategoryChannel):
             if category.name != name:
                 await category.edit(name=name, reason="botforge: panels provisioning (label refresh)")
-            return stored
-    return await platform.ensure_category(name)
+            resolved = stored
+    if not resolved:
+        resolved = await platform.ensure_category(name)
+    if category_access == "admin" and resolved.isdigit():
+        category = guild.get_channel(int(resolved))
+        if isinstance(category, discord.CategoryChannel):
+            try:
+                desired = discord.PermissionOverwrite(view_channel=False)
+                if not _overwrite_matches(category.overwrites_for(guild.default_role), desired):
+                    await category.set_permissions(
+                        guild.default_role,
+                        overwrite=desired,
+                        reason="botforge: private platform category",
+                    )
+            except Exception:
+                logger.warning(
+                    "panels provisioning: category access apply failed (%s) — best-effort",
+                    scope,
+                    exc_info=True,
+                )
+    return resolved
 
 
 def _category_matches(channel: Any, category_id: str) -> bool:
@@ -359,7 +385,9 @@ async def provision_scope(
     category_id = ""
     if spec.category_key:
         category_name = translate(spec.category_key, locale)
-        category_id = await _ensure_scope_category(guild, platform, spec.scope, category_name)
+        category_id = await _ensure_scope_category(
+            guild, platform, spec.scope, category_name, spec.category_access
+        )
         resolved["category"] = category_id
     # the GROUP categories (the mods' salons-as-data structure, #216
     # tranche I): a channel declaring a group lives in the group's own

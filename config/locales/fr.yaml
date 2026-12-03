@@ -578,7 +578,7 @@ fr:
       categories:
         bot: 🤖 bot
         games: 🎮 games
-        games_aoe2: ⚔️ games/aoe2
+        games_aoe2: ⚔️ Age of Empires II
         mods: 🧩 mods
     homes:
       root_home_title: '🏰 {bot}'

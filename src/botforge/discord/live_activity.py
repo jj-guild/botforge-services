@@ -1807,6 +1807,7 @@ async def _ensure_player_posts(  # noqa: C901 - one reconcile
                 name=_thread_title(name),
                 view=intro_view,
                 auto_archive_duration=10080,
+                silent=True,
             )
             # discord.py returns a ThreadWithMessage PAIR when the
             # creation carries a first message: unpack (the pair has
