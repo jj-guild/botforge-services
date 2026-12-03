@@ -678,6 +678,9 @@ _EVENT_COLOURS: dict[str, int] = {
     # geopolitique-frontieres-v1 (Drasah 03/12) : le cartouche de
     # lancement — la frontière de saison porte son vert d'ouverture
     "start": 0x2E7D4F,
+    # faux-depart-coherence-v1 (Drasah 03/12) : l'annulation du départ —
+    # gris neutre, le salon redevient véridique
+    "false": 0x808080,
 }
 
 
@@ -827,6 +830,33 @@ async def announce_season_start(
                 )
         except Exception:  # noqa: BLE001 — le cartouche ne casse jamais le départ
             logger.warning("kingdom: the season-start cartouche failed", exc_info=True)
+
+
+async def announce_false_start(bot: Any) -> None:
+    """faux-depart-coherence-v1 (Drasah 03/12) : l'annulation du départ.
+
+    Le Géopolitique doit rester VÉRIDIQUE : un départ cartouche-posté
+    puis annulé laisse le salon mentir (« La saison commence » alors
+    que tout le monde retourne au sas). La carte grise rétablit la
+    vérité du flux, même gabarit que les autres annonces (#396-ready).
+    """
+    from .battle import _geopolitics_channel
+    from .common import strings_by_locale
+
+    for guild in list(getattr(bot, "guilds", []) or []):
+        try:
+            locale = await _guild_locale(bot, str(getattr(guild, "id", "")))
+            channel = _geopolitics_channel(guild)
+            if channel is not None:
+                strings = strings_by_locale(locale)
+                view = _event_card_view(
+                    "false",
+                    str(strings["false_start_title"]),
+                    str(strings["false_start_body"]),
+                )
+                await channel.send(view=view)
+        except Exception:  # noqa: BLE001 — la carte ne casse jamais le retour
+            logger.warning("kingdom: the false-start card failed", exc_info=True)
 
 
 async def purge_geopolitics_safe(guild: Any, *, limit: int = 200) -> int:
