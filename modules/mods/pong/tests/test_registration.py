@@ -96,10 +96,10 @@ def test_cog_registers_no_slash_commands() -> None:
 
     cogs.register(_Bot(), None)  # type: ignore[arg-type]
     assert not added
-    # The one declared action (config/mods/pong.views.yaml) is wired instead.
-    from botforge.discord.views_routing import wired_actions
-
-    assert "menu:mod:pong:register" in wired_actions()
+    # The one declared action (config/mods/pong.views.yaml) is wired
+    # instead — the wiring itself is asserted platform-side
+    # (tests/unit/test_discord/test_mod_pong_cog.py): R6 keeps every
+    # botforge.discord import out of the mod's tree outside its cogs.
 
 
 def _flatten(mapping: dict[str, Any], prefix: str = "") -> set[tuple[str, str]]:
