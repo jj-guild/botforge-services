@@ -145,6 +145,11 @@ async def apply_install_for_guild(
             ensured = await provision_mod_channels(seam, guild_id, mod_name)
             if ensured:
                 lines.append(f"{mod_name}: {ensured} channel(s) provisioned in its folder.")
+            from botforge.discord.scope_pins import ensure_mod_pins
+
+            pins = await ensure_mod_pins(seam, guild_id, mod_name)
+            if pins:
+                lines.append(f"{mod_name}: {pins} pin(s) ensured.")
             provisioned += 1
         except Exception:
             logger.warning("CONSOLE OPS provisioning failed (%s)", mod_name, exc_info=True)
@@ -191,6 +196,12 @@ async def apply_ensure_tree_for_guild(
     )
     granted_games = set(await access.enabled_games(str(guild.id)))
 
+    pin_seam = _ProvisioningSeam(
+        _client_of(guild),
+        registry=wirings["registry"],
+        mod_roles_service=wirings["mod_roles_service"],
+        locale=locale,
+    )
     lines: list[str] = []
     for spec in registered_scopes():
         if categories is not None and spec.scope not in categories:
@@ -202,10 +213,7 @@ async def apply_ensure_tree_for_guild(
                 lines.append(f"{spec.scope}: skipped (game not granted).")
                 continue
         lines.append(await _ensure_tree_scope(guild, spec, locale))
-    lines.append(
-        "Restart the bot (env-control) so the boot routing pins the "
-        "menus into the fresh channels."
-    )
+        lines.append(await _pin_scope(pin_seam, str(guild.id), spec.scope))
     return "\n".join(lines)
 
 
@@ -249,6 +257,12 @@ async def converge_tree_categories_for_guild(
     )
     granted_games = set(await access.enabled_games(str(guild.id)))
 
+    pin_seam = _ProvisioningSeam(
+        _client_of(guild),
+        registry=wirings["registry"],
+        mod_roles_service=wirings["mod_roles_service"],
+        locale=locale,
+    )
     lines: list[str] = []
     for spec in registered_scopes():
         granted = True
@@ -259,10 +273,31 @@ async def converge_tree_categories_for_guild(
                 lines.append(f"{spec.scope}: refused (game not granted — install it first).")
                 continue
             lines.append(await _ensure_tree_scope(guild, spec, locale))
+            lines.append(await _pin_scope(pin_seam, str(guild.id), spec.scope))
         elif granted:
             removed = await _deprovision_scope(guild, spec.scope)
             lines.append(f"{spec.scope}: deprovisioned ({removed} channel(s) removed).")
     return "\n".join(lines)
+
+
+async def _pin_scope(seam: _ProvisioningSeam, guild_id: str, scope: str) -> str:
+    """Pin the scope's menus into its fresh channels — live, no restart.
+
+    The install used to end on "restart the bot so the boot pins the
+    menus" (owner 2026-12-03: at 50 guilds nobody restarts the bot to
+    install the 51st). The pin machinery is the Synchroniser's own
+    (register then ensure, idempotent) and rides the provisioning seam.
+    """
+    from botforge.discord.admin_tree import _ensure_scope_pins
+    from botforge.discord.scope_pins import register_scope_pins
+
+    try:
+        register_scope_pins(seam, (scope,))
+        pins = await _ensure_scope_pins(seam, guild_id, scope)
+        return f"{scope}: {pins} pin(s) ensured."
+    except Exception:
+        logger.warning("CONSOLE OPS pin ensure failed (%s)", scope, exc_info=True)
+        return f"{scope}: pins failed (see the logs)."
 
 
 async def _ensure_tree_scope(guild: discord.Guild, spec: Any, locale: str) -> str:
