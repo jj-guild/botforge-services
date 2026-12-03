@@ -124,6 +124,30 @@ class TestConsoleOpsSession:
         assert client.started
 
 
+    @pytest.mark.asyncio
+    async def test_ensure_tree_dispatches_to_the_runner(
+        self, monkeypatch: Any, _fake_discord: _FakeClient
+    ) -> None:
+        """Regression: the ensure-tree action must exist and dispatch.
+
+        It is the reset-data inverse — the action a nuked guild needs
+        (no admin channel left, so no Synchroniser button is reachable).
+        """
+        called: list[str] = []
+
+        async def _fake_ensure_tree(guild: Any) -> str:
+            called.append(str(guild.id))
+            return "bot: 3 channel(s) ensured."
+
+        monkeypatch.setenv("DISCORD_TOKEN", "token-1")
+        monkeypatch.setattr(
+            "botforge.discord.console_ops_runner.apply_ensure_tree_for_guild", _fake_ensure_tree
+        )
+        code = await console_ops._run("ensure-tree", ["1556420786720473178"], [], [], False)
+        assert code == 0
+        assert called == ["1556420786720473178"]
+
+
 def test_the_tree_translator_renders_real_labels() -> None:
     """Regression: a stub translator named the channels after the i18n KEYS.
 
