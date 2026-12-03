@@ -38,7 +38,7 @@ constructor,&nbsp;which&nbsp;appends&nbsp;the&nbsp;items&nbsp;then&nbsp;the&nbsp
 line,&nbsp;outside&nbsp;the&nbsp;containers).&nbsp;A&nbsp;view&nbsp;built&nbsp;any&nbsp;other&nbsp;way&nbsp;ships<br>
 without&nbsp;its&nbsp;anchor:&nbsp;the&nbsp;review&nbsp;catches&nbsp;it,&nbsp;or&nbsp;worse,&nbsp;the&nbsp;user's<br>
 feedback&nbsp;names&nbsp;a&nbsp;panel&nbsp;nobody&nbsp;can&nbsp;locate.</span></dd></dl>
- <dl><dt><a name="-embed_footer"><strong>embed_footer</strong></a>(embed: 'discord.Embed', view_id: 'str') -&gt; 'discord.Embed'</dt><dd><span class="code">Set&nbsp;the&nbsp;id&nbsp;as&nbsp;an&nbsp;embed's&nbsp;footer,&nbsp;backticked.</span></dd></dl>
+ <dl><dt><a name="-embed_footer"><strong>embed_footer</strong></a>(embed: 'discord.Embed', view_id: 'str', rendered_at: 'int | None' = None) -&gt; 'discord.Embed'</dt><dd><span class="code">Set&nbsp;the&nbsp;id&nbsp;as&nbsp;an&nbsp;embed's&nbsp;footer,&nbsp;backticked,&nbsp;next&nbsp;to&nbsp;the&nbsp;render&nbsp;date&nbsp;(#467).</span></dd></dl>
  <dl><dt><a name="-require_declared_view_id"><strong>require_declared_view_id</strong></a>(view_id: 'str') -&gt; 'str'</dt><dd><span class="code">Fail&nbsp;fast&nbsp;when&nbsp;a&nbsp;panel&nbsp;renders&nbsp;an&nbsp;id&nbsp;the&nbsp;registry&nbsp;never&nbsp;declared.<br>
 &nbsp;<br>
 The&nbsp;declared&nbsp;ids&nbsp;live&nbsp;in&nbsp;config/views.yaml&nbsp;(the&nbsp;menus'&nbsp;registry);<br>
