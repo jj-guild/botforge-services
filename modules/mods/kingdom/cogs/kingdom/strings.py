@@ -840,6 +840,10 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "season_start_title": "🚩 La saison commence",
         "season_start_classic_body": "Les royaumes lèvent leurs bannières — que la meilleure terre gagne ! Les chroniques s'écrivent ici, semaine après semaine.",
         "season_start_beta_body": "La saison bêta « {name} » démarre — un format compressé pour éprouver le monde. Les royaumes reprennent leurs marques.",
+        # faux-depart-coherence-v1 (Drasah 03/12) : la carte grise
+        # d'annulation — le salon redevient véridique après un faux départ
+        "false_start_title": "🚫 Départ annulé",
+        "false_start_body": "Les royaumes retournent à la salle d'attente — la saison attend ses inscrits. Le monde reste vierge : rien n'a compté.",
         # vitrine-v1 (Drasah 26/11, tranche 44) : le 🏛️ Panthéon — le
         # salon vitrine des saisons (panel + palmarès + historique + chronique)
         "pantheon_pin_title": "🏛️ Panthéon",
@@ -1916,6 +1920,10 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "season_start_title": "🚩 The season begins",
         "season_start_classic_body": "The kingdoms raise their banners — may the finest land win! The chronicles are written here, week after week.",
         "season_start_beta_body": "The beta season « {name} » is under way — a compressed format to put the world to the test. The kingdoms take their marks.",
+        # faux-depart-coherence-v1 (Drasah 03/12): the grey
+        # cancellation card — the salon turns truthful again after a false start
+        "false_start_title": "🚫 Departure cancelled",
+        "false_start_body": "The kingdoms return to the waiting room — the season awaits its enrollees. The world stays untouched: nothing has counted.",
         # vitrine-v1 (Drasah 26/11, tranche 44): the Panthéon — the
         # seasons' showcase (panel + palmarès + historique + chronicle)
         "pantheon_pin_title": "🏛️ Pantheon",
