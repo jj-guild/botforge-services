@@ -53,6 +53,13 @@ guild's&nbsp;``preferred_locale``&nbsp;stays&nbsp;the&nbsp;runtime&nbsp;signal);
 ``categories``&nbsp;rides&nbsp;the&nbsp;declarative&nbsp;convergence&nbsp;(#474)&nbsp;after&nbsp;the<br>
 grants&nbsp;and&nbsp;the&nbsp;mod&nbsp;provision&nbsp;—&nbsp;the&nbsp;platform&nbsp;tree&nbsp;ends&nbsp;at&nbsp;exactly<br>
 the&nbsp;listed&nbsp;scopes.</span></dd></dl>
+ <dl><dt>async <a name="-apply_nuke_language_for_guild"><strong>apply_nuke_language_for_guild</strong></a>(guild: 'discord.Guild', lang: 'str | None') -&gt; 'str'</dt><dd><span class="code">Reset&nbsp;the&nbsp;guild's&nbsp;language&nbsp;with&nbsp;the&nbsp;nuke&nbsp;(owner&nbsp;2026-12-03).<br>
+&nbsp;<br>
+Deleting&nbsp;everything&nbsp;resets&nbsp;the&nbsp;language&nbsp;too:&nbsp;the&nbsp;stored&nbsp;picker<br>
+choice&nbsp;dies&nbsp;with&nbsp;the&nbsp;deleted&nbsp;world,&nbsp;and&nbsp;the&nbsp;nuke's&nbsp;``--lang``&nbsp;(or<br>
+Discord's&nbsp;native&nbsp;signal&nbsp;when&nbsp;absent)&nbsp;becomes&nbsp;the&nbsp;guild's&nbsp;locale&nbsp;—<br>
+the&nbsp;one&nbsp;the&nbsp;subsequent&nbsp;provisioning&nbsp;speaks.&nbsp;Every&nbsp;OTHER&nbsp;action<br>
+preserves&nbsp;the&nbsp;stored&nbsp;choice;&nbsp;this&nbsp;is&nbsp;the&nbsp;only&nbsp;reset&nbsp;path.</span></dd></dl>
  <dl><dt><a name="-build_console_wirings"><strong>build_console_wirings</strong></a>(client: 'discord.Client') -&gt; 'dict[str, Any] | None'</dt><dd><span class="code">Rebuild&nbsp;the&nbsp;console's&nbsp;wirings&nbsp;from&nbsp;a&nbsp;bare&nbsp;client;&nbsp;None&nbsp;unwired.</span></dd></dl>
  <dl><dt>async <a name="-converge_tree_categories_for_guild"><strong>converge_tree_categories_for_guild</strong></a>(guild: 'discord.Guild', categories: 'list[str]', lang: 'str | None' = None) -&gt; 'str'</dt><dd><span class="code">Converge&nbsp;the&nbsp;guild's&nbsp;platform&nbsp;tree&nbsp;to&nbsp;the&nbsp;DESIRED&nbsp;category&nbsp;set.<br>
 &nbsp;<br>
@@ -74,5 +81,5 @@ mid-chain.&nbsp;A&nbsp;pure&nbsp;config&nbsp;read:&nbsp;no&nbsp;Mongo,&nbsp;no&n
 <td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Data</strong></td></tr>
     
 <tr><td class="decor data-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
-<td class="singlecolumn"><strong>__all__</strong> = ['apply_ensure_tree_for_guild', 'apply_install_for_guild', 'build_console_wirings', 'converge_tree_categories_for_guild', 'known_console_names']</td></tr></table>
+<td class="singlecolumn"><strong>__all__</strong> = ['apply_ensure_tree_for_guild', 'apply_install_for_guild', 'apply_nuke_language_for_guild', 'build_console_wirings', 'converge_tree_categories_for_guild', 'known_console_names']</td></tr></table>
 </body></html>

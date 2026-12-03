@@ -23,6 +23,7 @@ logger = logging.getLogger("botforge.discord.console_ops_runner")
 __all__ = [
     "apply_ensure_tree_for_guild",
     "apply_install_for_guild",
+    "apply_nuke_language_for_guild",
     "build_console_wirings",
     "converge_tree_categories_for_guild",
     "known_console_names",
@@ -305,6 +306,39 @@ async def _provision_mods(
         except Exception:
             logger.warning("CONSOLE OPS provisioning failed (%s)", mod_name, exc_info=True)
     return provisioned
+
+
+async def apply_nuke_language_for_guild(guild: discord.Guild, lang: str | None) -> str:
+    """Reset the guild's language with the nuke (owner 2026-12-03).
+
+    Deleting everything resets the language too: the stored picker
+    choice dies with the deleted world, and the nuke's ``--lang`` (or
+    Discord's native signal when absent) becomes the guild's locale —
+    the one the subsequent provisioning speaks. Every OTHER action
+    preserves the stored choice; this is the only reset path.
+    """
+    from botforge.core.models.db import get_async_database
+    from botforge.core.services.logs import SUPPORTED_LOCALES
+
+    locale = lang or await _provision_locale(guild, None)
+    if locale not in SUPPORTED_LOCALES:
+        locale = "en"
+    guild_id = str(guild.id)
+    try:
+        await get_async_database()["guild_settings"].replace_one(
+            {"_id": guild_id},
+            {
+                "_id": guild_id,
+                "locale": locale,
+                "updated_at": int(__import__("time").time()),
+                "seeded_by": "nuke",
+            },
+            upsert=True,
+        )
+        return f"language reset to {locale}."
+    except Exception:
+        logger.warning("CONSOLE OPS nuke language reset failed", exc_info=True)
+        return "language reset failed (see the logs)."
 
 
 async def _seed_players_forum(seam: _ProvisioningSeam, guild_id: str) -> str:

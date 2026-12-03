@@ -112,6 +112,7 @@ async def _apply_action(
     from botforge.discord.console_ops_runner import (
         apply_ensure_tree_for_guild,
         apply_install_for_guild,
+        apply_nuke_language_for_guild,
     )
 
     if action == "clean-managed":
@@ -120,6 +121,7 @@ async def _apply_action(
     elif action == "nuke":
         channels, roles = await _nuke_everything_for_guild(guild)
         print(f"nuke done: {channels} channel(s), {roles} role(s) deleted")
+        print(await apply_nuke_language_for_guild(guild, lang))
     elif action == "reset-data":
         deleted = await _reset_guild_data(str(guild.id))
         for name, count in sorted(deleted.items()):
@@ -154,6 +156,7 @@ async def _apply_discord_init(
     from botforge.discord.console_ops_runner import (
         apply_ensure_tree_for_guild,
         apply_install_for_guild,
+        apply_nuke_language_for_guild,
     )
 
     steps: tuple[tuple[str, Any], ...] = (
@@ -176,6 +179,7 @@ async def _apply_discord_init(
         if name == "nuke":
             channels, roles = result
             print(f"nuke done: {channels} channel(s), {roles} role(s) deleted")
+            print(await apply_nuke_language_for_guild(guild, lang))
         elif name == "reset-data":
             for collection, count in sorted(result.items()):
                 print(f"reset-data {collection}: {count} document(s)")

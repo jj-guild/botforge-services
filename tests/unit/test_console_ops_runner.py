@@ -426,3 +426,35 @@ async def test_the_native_locale_is_the_fallback(monkeypatch: Any) -> None:
     )
     locale = await runner._provision_locale(_FakeGuild(1556, preferred_locale="fr"), None)
     assert locale == "fr"
+
+
+@pytest.mark.asyncio
+async def test_the_nuke_resets_the_language(monkeypatch: Any) -> None:
+    """Regression (owner 2026-12-03): deleting everything resets the lang.
+
+    The nuke's --lang (or the native signal when absent) becomes the
+    guild's stored locale; every other action preserves the stored
+    choice. The resolved locale provisions the categories, channels
+    and posts of everything that follows.
+    """
+    written: dict[str, Any] = {}
+
+    class _Settings:
+        async def replace_one(self, spec: dict[str, Any], doc: dict[str, Any], upsert: bool = False) -> None:
+            written.update(doc)
+
+    monkeypatch.setattr("botforge.core.models.db.get_async_database", lambda: {"guild_settings": _Settings()})
+    monkeypatch.setattr(
+        "botforge.core.models.db.get_async_database",
+        lambda: {"guild_settings": _Settings()},
+    )
+
+    # --lang forces the nuke's language
+    report = await runner.apply_nuke_language_for_guild(_FakeGuild(1, preferred_locale="en"), "fr")
+    assert report == "language reset to fr."
+    assert written["locale"] == "fr"
+    assert written["seeded_by"] == "nuke"
+
+    # no --lang: the native Discord signal answers
+    report = await runner.apply_nuke_language_for_guild(_FakeGuild(1, preferred_locale="fr"), None)
+    assert report == "language reset to fr."
