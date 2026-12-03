@@ -701,7 +701,7 @@ async def _finish_bind(
             interaction,
             target,
             "account_added",
-            account=f"[{game} {profile_id}]({bound_url})" if bound_url else game,
+            account=f"[{_game_label(game)} {profile_id}]({bound_url})" if bound_url else _game_label(game),
         )
         await interaction.followup.send(
             await reply(interaction, "profile.add_success"), ephemeral=True
@@ -712,7 +712,7 @@ async def _finish_bind(
     await _dm_profile_notice(
         interaction,
         "account_added",
-        account=f"[{game} {profile_id}]({bound_url})" if bound_url else game,
+        account=f"[{_game_label(game)} {profile_id}]({bound_url})" if bound_url else _game_label(game),
     )
     await _profile_followup(
         interaction,
@@ -736,9 +736,11 @@ async def _dm_target_notice(
             locale = str(await logs.get_user_locale(target) or "en")
         except Exception:
             locale = "en"
-    rendered = catalog.render(f"replies.{key}", locale, **kwargs)
-    if rendered == f"replies.{key}":
-        rendered = catalog.render(key, locale, **kwargs)
+    rendered = catalog.render(f"profile_dm.{key}", locale, **kwargs)
+    if rendered == f"profile_dm.{key}":
+        rendered = catalog.render(f"profile_dm.{key}", "en", **kwargs)
+    if rendered == f"profile_dm.{key}":
+        return
     try:
         user = client.get_user(int(target)) or await client.fetch_user(int(target))
         if user is not None:
@@ -3272,9 +3274,13 @@ class ProfileRemoveAccountModal(discord.ui.Modal):
                     self.target or str(interaction.user.id), game_key, profile_id
                 ):
                     url = _game_account_url(game_key, str(profile_id))
-                    removed.append(f"[{game_key} {profile_id}]({url})" if url else f"{game_key} (`{profile_id}`)")
+                    removed.append(
+                        f"[{_game_label(game_key)} {profile_id}]({url})"
+                        if url
+                        else f"{_game_label(game_key)} (`{profile_id}`)"
+                    )
                 else:
-                    failures.append(f"{game_key} `{profile_id}`")
+                    failures.append(f"{_game_label(game_key)} `{profile_id}`")
                     await _report_profile_error(
                         interaction, "profile.remove", game_key, RuntimeError(f"binding not found: {entry}")
                     )
