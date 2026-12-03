@@ -168,7 +168,6 @@ class FakeAdapter:
         self.history: dict[str, list[dict[str, Any]]] = {}
         self.stats: dict[str, dict[str, Any]] = {}
         self.details: dict[str, dict[str, Any]] = {}
-        self.board_totals: dict[str, int] = {}
         self.calls: list[tuple[str, str]] = []
         self.history_counts: list[int] = []
 
@@ -182,10 +181,6 @@ class FakeAdapter:
         self.calls.append(("history", profile_id))
         self.history_counts.append(1)
         return self.history.get(profile_id, [])
-
-    async def fetch_leaderboard_total(self, leaderboard_id: str) -> int:
-        self.calls.append(("leaderboard", leaderboard_id))
-        return int(self.board_totals.get(leaderboard_id, 0))
 
     async def fetch_personal_stat_raw(
         self, profile_id: str, leaderboard_id: str
@@ -244,6 +239,7 @@ def _stat(
     losses: int,
     board: str = "0",
     last_match: int = 0,
+    ranktotal: int = 0,
 ) -> dict[str, Any]:
     """The RAW World's Edge GetPersonalStat reply (the statgroup join)."""
     return {
@@ -259,6 +255,7 @@ def _stat(
                 "wins": wins,
                 "losses": losses,
                 "highestrating": 0,
+                "ranktotal": ranktotal,
                 "last_match": last_match,
             }
         ],
@@ -1127,25 +1124,22 @@ async def test_the_daily_pass_skips_the_account_without_a_last_match() -> None:
     assert (statuses, histories) == (1, 0), "unknown last_match - statuses only"
     assert not [c for c in adapter.calls if c[0] == "history"]
 
-async def test_the_gated_pass_refreshes_and_serves_the_board_totals() -> None:
-    """The top% denominator (owner 2026-12-01): the gated pass fetches
-    the boards' ranked totals (throttled, stored), and account_stats
-    serves them on every board - the serve path never waits."""
+async def test_the_gated_pass_harvests_and_serves_the_board_totals() -> None:
+    """The top% denominator rides the stat reply's ``ranktotal``
+    (owner 2026-12-03): the gated pass NEVER calls getLeaderBoard2 - the
+    totals harvest off the stat call every account already pays, and
+    account_stats serves them on every board (the serve path never
+    waits)."""
     db, adapter = FakeDb(), FakeAdapter()
     adapter.history["123"] = [_match("m1", "3", 100, 200, [_member("123", 1, 1, 1000, 1024)])]
-    adapter.stats["123"] = _stat("123", 1024, 55, 10, 2, board="3", last_match=1000)
-    adapter.board_totals = {"3": 50000, "4": 30000}
+    adapter.stats["123"] = _stat("123", 1024, 55, 10, 2, board="3", last_match=1000, ranktotal=50000)
     await LibrematchStore(db).upsert_bindings(["123"], ["alice"])
     syncer = _syncer(db, adapter)
 
-    assert not [c for c in adapter.calls if c[0] == "leaderboard"]
     await syncer.sync_gated(["123"])
-    fetched = [c for c in adapter.calls if c[0] == "leaderboard"]
-    assert fetched, "the gated pass refreshes the board totals"
-    # the second pass is THROTTLED - no fresh upstream read
-    count = len([c for c in adapter.calls if c[0] == "leaderboard"])
-    await syncer.sync_gated(["123"])
-    assert len([c for c in adapter.calls if c[0] == "leaderboard"]) == count
+    calls = {c[0] for c in adapter.calls}
+    assert "stat" in calls, "the gated pass refreshes the statuses"
+    assert "leaderboard" not in calls, "the standings route is retired - no call"
 
     statuses = await syncer.account_stats(["123"])
     boards = {b.leaderboard_id: b for b in statuses[0].leaderboards}

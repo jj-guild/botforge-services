@@ -35,15 +35,20 @@ from botforge.core_process.provider_endpoints import provider_url
 logger = logging.getLogger(__name__)
 
 
+def _to_int(value: Any) -> int:
+    """Coerce one upstream field to int, degrading to 0."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
 DEFAULT_BASE_URL = provider_url("librematch", "api_url")
 LOBBIES_PATH = "/community/advertisement/findAdvertisements"
 LEADERBOARDS_PATH = "/api/leaderboard"
 PERSONAL_STAT_PATH = "/community/leaderboard/GetPersonalStat"
 RECENT_MATCH_PATH = "/community/leaderboard/GetRecentMatchHistory"
 MATCH_DETAILS_HISTORY_PATH = "/community/leaderboard/GetMatchHistory"
-# the standings route (the 2026-12-02 live probe): its reply carries
-# ``rankTotal`` - the ladder's ranked players total, the top% denominator
-LEADERBOARD2_PATH = "/community/leaderboard/getLeaderBoard2"
 LOBBIES_QUERY_PARAMS = {"title": "age2"}
 # The REAL World's Edge leaderboard ids (verified live 2026-11-20:
 # the GetPersonalStat probe returned JeanJack's RM 1v1 rating under
@@ -51,6 +56,13 @@ LOBBIES_QUERY_PARAMS = {"title": "age2"}
 # 0..4 rotation this dict carried was WRONG for this backend, so the
 # RM boards were served under the DM names).
 LEADERBOARD_KEYS = {"0": "unranked", "1": "dm_1v1", "2": "dm_team", "3": "rm_1v1", "4": "rm_team"}
+# The boards the PROFILE stats serve (owner 2026-12-03): 3 and 4 are
+# the ranked boards (RM 1v1, RM team), 0 the custom/unranked games;
+# the DM boards (1, 2) never render - they are skipped, never fetched.
+PROFILE_STATS_BOARDS = {"0": "unranked", "3": "rm_1v1", "4": "rm_team"}
+# The raw personal-stat payload's provider-side TTL (the panel read
+# path): a click NEVER replays the upstream while a fresh copy stands.
+DEFAULT_PERSONAL_STAT_TTL_S = 300
 
 _SLOT_KINDS = {True: "human", False: "open"}
 
@@ -96,6 +108,8 @@ class LibrematchAdapter:
         self._transport = transport
         self._api_key = api_key
         self._rate_limiter = rate_limiter
+        # the raw personal-stat TTL cache (player_stats' read path)
+        self._personal_stat_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
     def _client(self) -> httpx.AsyncClient:
         """One identified, throttled HTTP client (custom User-Agent, #277)."""
@@ -158,42 +172,113 @@ class LibrematchAdapter:
         return list(maps.values())
 
     async def player_stats(self, profile_id: str) -> PlayerStats | None:
-        """Fetch a profile's identity and leaderboard stats.
+        """Fetch a profile's identity and leaderboard stats, RAW-CACHED.
 
-        Calls the community leaderboard endpoint — it is PUBLIC (no API
-        key; the 2026-10-16 lesson: the key gate rejected every profile
-        while the endpoint answers anyone):
-        ``/community/leaderboard/GetPersonalStat?title=age2&profile_ids=[...]``.
-        The reply carries the profile's identity (``statGroups[].members[]``
-        — alias, country, clan) plus one stats entry per requested
-        leaderboard (``leaderboardStats[]``). Transport failures degrade
-        to None — the provider never fails the serving process; the
+        ONE bare GetPersonalStat call (no ``leaderboard_id``) answers
+        the identity AND every board through the statgroup join - the
+        per-board loop this method used to run cost 5 upstream calls
+        per profile on EVERY panel click (owner 2026-12-03). The raw
+        reply is kept in a short process-local TTL cache
+        (``LIBREMATCH_PERSONAL_STAT_TTL_S``, default 300 s) so repeated
+        reads never replay the upstream; the served boards are
+        ``PROFILE_STATS_BOARDS`` only. Transport failures degrade to
+        None - the provider never fails the serving process; the
         Redis-backed rate budget is the only throttle.
         """
+        import os
+        import time
+
         if not profile_id:
             return None
-        if not await self._allowed():
-            logger.warning("librematch call over rate budget; degrading stats to None")
+        ttl_s = float(
+            os.environ.get("LIBREMATCH_PERSONAL_STAT_TTL_S", str(DEFAULT_PERSONAL_STAT_TTL_S))
+        )
+        now = time.time()
+        hit = self._personal_stat_cache.get(profile_id)
+        if hit and hit[0] > now:
+            payload = hit[1]
+        else:
+            self._personal_stat_cache.pop(profile_id, None)
+            payload = await self.fetch_personal_stat_raw(profile_id, "")
+            if payload:
+                self._personal_stat_cache[profile_id] = (now + ttl_s, payload)
+        return self._player_stats_from_stat(payload, profile_id)
+
+    def _player_stats_from_stat(
+        self, payload: dict[str, Any], profile_id: str
+    ) -> PlayerStats | None:
+        """Build the stats blocks from ONE bare GetPersonalStat reply.
+
+        The identity lives in ``statGroups[].members[]``; the per-board
+        rows in ``leaderboardStats[]``, joined by ``statgroup_id`` ==
+        the member's ``personal_statgroup_id`` (the REAL shape - some
+        replies also carry ``profile_id`` there, honored as a fallback).
+        Only ``PROFILE_STATS_BOARDS`` render; a profile known but absent
+        from every served board still answers its identity (the
+        registration validation only needs the profile to exist).
+        """
+        if not isinstance(payload, dict) or not payload:
             return None
+        member = _matching_entry(payload.get("statGroups", []) or [], profile_id, "members")
+        identity: list[StatsEntry] = []
+        if member:
+            alias = str(member.get("alias", "") or member.get("name", "") or "")
+            identity.extend(
+                [
+                    StatsEntry(key="alias", value=alias),
+                    StatsEntry(key="country", value=str(member.get("country", "") or "")),
+                    StatsEntry(key="clan", value=str(member.get("clanlist_name", "") or "")),
+                ]
+            )
+        rows = self._stat_rows_for_member(payload, member, profile_id)
         blocks: list[StatsBlock] = []
-        async with self._client() as client:
-            for board_id, board_name in LEADERBOARD_KEYS.items():
-                try:
-                    reply = await client.get(
-                        urljoin(self._base_url + "/", PERSONAL_STAT_PATH.lstrip("/")),
-                        params={"title": "age2", "profile_ids": f'["{profile_id}"]', "leaderboard_id": board_id},
-                    )
-                    reply.raise_for_status()
-                    payload = reply.json()
-                except Exception:
-                    logger.warning("leaderboard fetch failed (board %s)", board_id, exc_info=True)
-                    continue
-                entries = self._parse_leaderboard_entry(payload, profile_id)
-                if entries:
-                    blocks.append(StatsBlock(name=board_name, entries=tuple(entries)))
+        for board_id, board_name in PROFILE_STATS_BOARDS.items():
+            row = rows.get(board_id)
+            if row is None:
+                continue
+            blocks.append(StatsBlock(name=board_name, entries=tuple(identity + row)))
         if not blocks:
-            return None
+            if not member:
+                return None
+            blocks.append(StatsBlock(name="identity", entries=tuple(identity)))
         return PlayerStats(profile_id=profile_id, blocks=tuple(blocks))
+
+    def _stat_rows_for_member(
+        self, payload: dict[str, Any], member: dict[str, Any], profile_id: str
+    ) -> dict[str, list[StatsEntry]]:
+        """Extract the per-board stats rows of one bare reply.
+
+        Each row joins the member by ``statgroup_id`` (the real
+        World's Edge shape) or, when the reply carries it, by
+        ``profile_id``; empty values never yield fake entries.
+        """
+        statgroup = _to_int((member or {}).get("personal_statgroup_id"))
+        rows: dict[str, list[StatsEntry]] = {}
+        for entry in payload.get("leaderboardStats") or []:
+            if not isinstance(entry, dict):
+                continue
+            joined = False
+            if statgroup and _to_int(entry.get("statgroup_id")) == statgroup:
+                joined = True
+            if not joined and str(entry.get("profile_id", "")) == str(profile_id):
+                joined = True
+            if not joined:
+                continue
+            board_id = str(entry.get("leaderboard_id", ""))
+            if not board_id or board_id in rows:
+                continue
+            stats = [
+                StatsEntry(key="rank", value=str(entry.get("rank", ""))),
+                StatsEntry(key="rating", value=str(entry.get("rating", entry.get("elo", "")))),
+                StatsEntry(key="wins", value=str(entry.get("wins", ""))),
+                StatsEntry(key="losses", value=str(entry.get("losses", ""))),
+                StatsEntry(key="streak", value=str(entry.get("streak", ""))),
+                StatsEntry(key="games", value=str(entry.get("games", ""))),
+            ]
+            stats = [e for e in stats if e.value]
+            if stats:
+                rows[board_id] = stats
+        return rows
 
     async def search_profiles(self, alias: str, match_count: int = 3) -> list[dict[str, Any]]:
         """Search profiles by exact in-game alias (the #402 name path).
@@ -387,51 +472,6 @@ class LibrematchAdapter:
                 logger.warning("personal stat fetch failed (profile %s)", profile_id, exc_info=True)
                 return {}
         return payload if isinstance(payload, dict) else {}
-
-    async def fetch_leaderboard_total(self, leaderboard_id: str) -> int:
-        """Fetch one board's RANKED PLAYERS TOTAL (owner 2026-12-01).
-
-        The top% denominator: ``getLeaderBoard2``'s ``rankTotal`` field
-        answers the total ranked players of the board (the 2026-12-02
-        live probe finding: the standings reply carries ``rankTotal``
-        top-level - no other route serves a total; the two invented
-        routes before it 404'd and degraded every total to 0, the
-        sub-line fell back to the bare rank). One page of ONE entry
-        rides the query - the cheapest possible read; a transport
-        failure degrades to 0 (unknown, the rank alone renders).
-        """
-        if not leaderboard_id:
-            return 0
-        if not await self._allowed():
-            logger.warning("librematch call over rate budget; degrading total to 0")
-            return 0
-        params: dict[str, str] = {
-            "title": "age2",
-            "leaderboard_id": str(leaderboard_id),
-            "sortBy": "1",
-            "start": "1",
-            "count": "1",
-        }
-        try:
-            async with self._client() as client:
-                reply = await client.get(
-                    urljoin(self._base_url + "/", LEADERBOARD2_PATH.lstrip("/")),
-                    params=params,
-                )
-                reply.raise_for_status()
-                payload = reply.json()
-            if not isinstance(payload, dict):
-                return 0
-            total = int(payload.get("rankTotal", 0) or 0)
-            if not total:
-                rows = payload.get("leaderboardStats") or []
-                total = int((rows[0] or {}).get("ranktotal", 0) or 0) if rows else 0
-            return total
-        except Exception:
-            logger.warning(
-                "leaderboard total fetch failed (board %s)", leaderboard_id, exc_info=True
-            )
-            return 0
 
     async def fetch_match_details_raw(self, match_id: str) -> dict[str, Any]:
         """Fetch one stored match's detailed payload, RAW (#288, T2).

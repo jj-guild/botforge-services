@@ -452,7 +452,6 @@ class MatchHistorySyncer:
         self._store = store
         self._leaderboards = leaderboards
         self._last_seal_s = 0.0
-        self._board_totals_at = 0.0
 
     async def sync_account(self, profile_id: str) -> bool:
         """Sync one account: raw history + status, then the elo max.
@@ -581,6 +580,16 @@ class MatchHistorySyncer:
         await self._store.upsert_account(
             self._account_doc(profile_id, boards, previous, last_match_at=last_match_at)
         )
+        # The boards' RANKED PLAYERS TOTALS ride the SAME reply (owner
+        # 2026-12-03): each leaderboardStats row carries ``ranktotal`` -
+        # the getLeaderBoard2 probe this pass used to run is gone, the
+        # total harvests for free off the stat call every account
+        # already pays.
+        for board, total in self._totals_from_stat(stat, profile_id).items():
+            try:
+                await self._store.store_board_total(str(board), int(total))
+            except Exception:
+                logger.debug("the board total store failed (%s)", board, exc_info=True)
         # the timeseries wants the refresh too (owner 2026-11-25): a
         # board the matches never carried still tracks its current
         try:
@@ -605,28 +614,6 @@ class MatchHistorySyncer:
         boards_ok, _ = await self._status_pass(profile_id)
         return boards_ok
 
-    async def refresh_board_totals(self) -> None:
-        """Refresh the boards' RANKED PLAYERS TOTALS (owner 2026-12-01).
-
-        The top% denominator, throttled - once a day per process, TWO
-        light upstream reads (one page of one entry per board); the
-        serve path never waits, the stored totals are the word.
-        """
-        import os
-        import time as _time
-
-        ttl_s = float(os.environ.get("LIBREMATCH_BOARDS_TTL_S", "86400"))
-        if _time.time() - self._board_totals_at < ttl_s:
-            return
-        self._board_totals_at = _time.time()
-        for board in self._leaderboards:
-            try:
-                total = int(await self._adapter.fetch_leaderboard_total(str(board)))
-                if total > 0:
-                    await self._store.store_board_total(str(board), total)
-            except Exception:
-                logger.debug("the board total refresh failed (%s)", board, exc_info=True)
-
     async def sync_gated(self, targets: list[str]) -> tuple[int, int]:
         """Run one GATED sync pass: statuses for all, history on last_match.
 
@@ -639,7 +626,6 @@ class MatchHistorySyncer:
         """
         statuses = 0
         histories = 0
-        await self.refresh_board_totals()
         for profile_id in [str(p) for p in targets]:
             try:
                 previous = (await self._find_status(profile_id)) or {}
@@ -985,6 +971,28 @@ class MatchHistorySyncer:
             "last_match_at": max(_int(last_match_at), _int((previous or {}).get("last_match_at"))),
             "last_synced_at": _now_ms(),
         }
+
+    def _totals_from_stat(self, stat: dict[str, Any], profile_id: str) -> dict[str, int]:
+        """Extract the boards' RANKED PLAYERS TOTALS from one raw reply.
+
+        The top% denominator rides the SAME GetPersonalStat reply as
+        the boards (owner 2026-12-03): each leaderboardStats row carries
+        ``ranktotal`` - the dedicated getLeaderBoard2 call (a standings
+        route meant for the WHOLE ladder, never one player) is retired.
+        """
+        member = _matching_member(stat, profile_id)
+        if member is None:
+            return {}
+        statgroup = _int(member.get("personal_statgroup_id"))
+        totals: dict[str, int] = {}
+        for entry in stat.get("leaderboardStats") or []:
+            if not isinstance(entry, dict) or _int(entry.get("statgroup_id")) != statgroup:
+                continue
+            board_id = str(entry.get("leaderboard_id", ""))
+            total = _int(entry.get("ranktotal", entry.get("rankTotal", 0)))
+            if board_id and total > 0:
+                totals[board_id] = total
+        return totals
 
     def _boards_from_stat(self, stat: dict[str, Any], profile_id: str) -> dict[str, dict[str, int]]:
         """Extract the account's PER-BOARD statuses from one raw reply.
