@@ -822,6 +822,47 @@ def hub_layout(
     )
 
 
+async def purge_realm_season_messages(
+    guild: Any, ids: dict[str, Any], *, keep_id: str | int | None = None, limit: int = 200
+) -> int:
+    """antipollution-salons-v1 (Drasah 03/12) : la trace de la saison ne survit pas.
+
+    Les salons de discussion et le hub du royaume gardaient les
+    messages des parties précédentes (retour live du 03/12 : « j'ai
+    jusqu'au 25 ») — la trace d'une saison vit dans les ARCHIVES en
+    base, jamais dans les messages Discord. La clôture (et le
+    bouclage bêta) vide ces salons pour que la saison suivante ouvre
+    sur une page blanche. Le PIN du hub (``keep_id``) est préservé :
+    le panneau déployé est un upsert marqué, jamais un message jetable.
+    Best-effort et BORNÉ, jamais bloquant.
+    """
+    getter = getattr(guild, "get_channel", None)
+    if getter is None:
+        return 0
+    keep = int(keep_id) if keep_id else 0
+    purged = 0
+    for key in ("discussions", "hub"):
+        channel_id = str((ids or {}).get(key, "") or "")
+        if not channel_id:
+            continue
+        try:
+            channel = getter(int(channel_id))
+            if channel is None or not hasattr(channel, "purge"):
+                continue
+            check = (lambda m: m.id != keep) if (key == "hub" and keep) else None
+            deleted = await channel.purge(limit=max(1, int(limit)), bulk=True, check=check)
+            purged += int(len(deleted or []))
+        except Exception:  # noqa: BLE001 — un salon ne casse jamais la fin
+            logger.warning(
+                "kingdom realms: season messages purge failed (%s/%s)",
+                key,
+                channel_id,
+                exc_info=True,
+            )
+    if purged:
+        logger.info("kingdom realms: %d season message(s) purged from a realm salon", purged)
+    return purged
+
 async def deploy_realm_hub(
     guild: Any, realm: Any, locale: str = "fr", *, frozen: bool = False
 ) -> str | None:

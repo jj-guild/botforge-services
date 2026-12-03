@@ -37,8 +37,12 @@ def _declare_window_mode() -> None:
 
     set_window_mode(KINGDOM_WINDOW_SCOPE, EphemeralWindowMode.SINGLE)
     # Drasah 21/11: an ephemeral window is pollution if it lingers —
-    # data, not code: the TTL lives here per scope (14 minutes).
-    set_window_ttl(KINGDOM_WINDOW_SCOPE, 14 * 60.0)
+    # data, not code: the TTL lives here per scope.
+    # antipollution-ephemeres-v1 (Drasah 03/12) : 14 minutes de TTL
+    # laissaient des accusés empilés jusqu'au prochain clic — la règle
+    # du jour : l'éphémère expire SEUL en 90 secondes (la donnée vit
+    # dans les pins partagés, jamais dans la fenêtre).
+    set_window_ttl(KINGDOM_WINDOW_SCOPE, 90.0)
 
 
 _declare_window_mode()

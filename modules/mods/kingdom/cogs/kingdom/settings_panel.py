@@ -113,10 +113,10 @@ _ALL_ACTIONS = tuple(action for action, _key, _style in _SETTINGS_ACTIONS)
 async def _safe_send(interaction: discord.Interaction, content: str) -> None:
     """Answer once, whatever the dispatch path (never a 40060)."""
     try:
-        if not interaction.response.is_done():
-            await interaction.response.send_message(content, ephemeral=True)
-        else:
-            await interaction.followup.send(content, ephemeral=True)
+        # antipollution-ephemeres-v1 (Drasah 03/12) : le seam unique
+        # connaît les DEUX chemins (ack ou followup) — jamais de send
+        # brut qui contournerait la fenêtre unique.
+        await open_unique_ephemeral(interaction, content)
     except Exception:
         logger.info("kingdom: console note lost", exc_info=True)
 
@@ -130,7 +130,7 @@ async def _safe_followup(interaction: discord.Interaction, content: str) -> None
     never a traceback (same seam as the platform console's safe followup).
     """
     try:
-        await interaction.followup.send(content, ephemeral=True)
+        await open_unique_ephemeral(interaction, content)
     except discord.HTTPException as exc:
         if getattr(exc, "code", None) == 10003:
             logger.warning(
@@ -674,7 +674,7 @@ async def _start_season(interaction: discord.Interaction, strings: dict[str, str
         await interaction.response.defer(ephemeral=True)
     stack, busy = _needs_stack(strings)
     if busy:
-        await interaction.followup.send(busy, ephemeral=True)
+        await open_unique_ephemeral(interaction, busy)
         return
     # sas-v2 (Drasah 5/12) : la classique REFUSE SOUS 2 ROYAUMES dans
     # le sas (admis + en attente) — « une classique, c'est de la
@@ -777,7 +777,7 @@ async def _start_season(interaction: discord.Interaction, strings: dict[str, str
             logger.warning(
                 "kingdom: the classic departure's cartouche failed", exc_info=True
             )
-    await interaction.followup.send(note, ephemeral=True)
+    await open_unique_ephemeral(interaction, note)
 
 
 async def _false_start(interaction: discord.Interaction, strings: dict[str, str]) -> None:
@@ -795,13 +795,13 @@ async def _false_start(interaction: discord.Interaction, strings: dict[str, str]
         await interaction.response.defer(ephemeral=True)
     stack, busy = _needs_stack(strings)
     if busy:
-        await interaction.followup.send(busy, ephemeral=True)
+        await open_unique_ephemeral(interaction, busy)
         return
     released = 0
     try:
         season = await stack.kingdoms.current_season()
         if season is None:
-            await interaction.followup.send(str(strings["settings_false_start_no_season"]), ephemeral=True)
+            await open_unique_ephemeral(interaction, str(strings["settings_false_start_no_season"]))
             return
         # faux-depart-coherence-v1 (Drasah 03/12) : le verdict tombé
         # (phase ended) est IRREVERSIBLE — un faux départ ici
@@ -809,9 +809,8 @@ async def _false_start(interaction: discord.Interaction, strings: dict[str, str]
         # Panthéon (aucune cérémonie, aucun reset). Le refus est la
         # seule porte cohérente : clôturer, ou laisser vivre.
         if str(getattr(season, "phase", "")) == "ended":
-            await interaction.followup.send(
-                str(strings["settings_false_start_after_verdict"]), ephemeral=True
-            )
+            await open_unique_ephemeral(interaction, 
+                str(strings["settings_false_start_after_verdict"]))
             return
         await stack.kingdoms.set_phase("setup")
         realms_service = getattr(stack, "realms", None)
@@ -884,7 +883,7 @@ async def _false_start(interaction: discord.Interaction, strings: dict[str, str]
             )
         # live-pin-v1: the cockpit reflects the false start at once
         await refresh_live_pins_after(interaction)
-    await interaction.followup.send(note, ephemeral=True)
+    await open_unique_ephemeral(interaction, note)
 
 
 async def _drain_sas(stack: Any, bot: Any, locale: str, dm_key: str) -> int:
@@ -944,12 +943,11 @@ async def _finish_season(interaction: discord.Interaction, strings: dict[str, st
         await interaction.response.defer(ephemeral=True)
     stack, busy = _needs_stack(strings)
     if busy:
-        await interaction.followup.send(busy, ephemeral=True)
+        await open_unique_ephemeral(interaction, busy)
         return
     if not await _season_live(stack):
-        await interaction.followup.send(
-            str(strings["settings_end_season_not_running"]), ephemeral=True
-        )
+        await open_unique_ephemeral(interaction, 
+            str(strings["settings_end_season_not_running"]))
         return
     # faux-depart-coherence-v1 (Drasah 03/12) : un verdict prématuré
     # sur une saison qui n'a JAMAIS tourné (aucun cycle vécu,
@@ -964,17 +962,15 @@ async def _finish_season(interaction: discord.Interaction, strings: dict[str, st
         logger.warning("kingdom: the lived-cycles read failed", exc_info=True)
         lived = 1
     if lived < 1:
-        await interaction.followup.send(
-            str(strings["settings_finish_refused_zero_cycle"]), ephemeral=True
-        )
+        await open_unique_ephemeral(interaction, 
+            str(strings["settings_finish_refused_zero_cycle"]))
         return
     try:
         report = dict(await stack.events.end_season())
     except Exception:  # noqa: BLE001 — la cérémonie ne crash jamais la console
         logger.warning("kingdom: the premature season end failed", exc_info=True)
-        await interaction.followup.send(
-            str(strings["settings_failed"]), ephemeral=True
-        )
+        await open_unique_ephemeral(interaction, 
+            str(strings["settings_failed"]))
         return
     # l'annonce + le bouton de clôture partent dans CHAQUE Géopolitique
     try:
@@ -991,7 +987,7 @@ async def _finish_season(interaction: discord.Interaction, strings: dict[str, st
             cancelled, str(report.get("winner_name") or "?")
         )
     await refresh_live_pins_after(interaction)
-    await interaction.followup.send(note, ephemeral=True)
+    await open_unique_ephemeral(interaction, note)
 
 
 async def _end_season(interaction: discord.Interaction, strings: dict[str, str]) -> None:
@@ -1009,7 +1005,7 @@ async def _end_season(interaction: discord.Interaction, strings: dict[str, str])
         await interaction.response.defer(ephemeral=True)
     stack, busy = _needs_stack(strings)
     if busy:
-        await interaction.followup.send(busy, ephemeral=True)
+        await open_unique_ephemeral(interaction, busy)
         return
     try:
         season = await stack.kingdoms.current_season()
@@ -1023,9 +1019,8 @@ async def _end_season(interaction: discord.Interaction, strings: dict[str, str])
             "started",
             "ended",
         ):
-            await interaction.followup.send(
-                str(strings["settings_end_season_not_running"]), ephemeral=True
-            )
+            await open_unique_ephemeral(interaction, 
+                str(strings["settings_end_season_not_running"]))
             return
         from .apply_flow import _guild_locale
 
@@ -1047,6 +1042,21 @@ async def _end_season(interaction: discord.Interaction, strings: dict[str, str])
                     hub_message = await deploy_realm_hub(guild, realm, locale=locale)
                     if hub_message:
                         ids["hub_message"] = hub_message
+                    # antipollution-salons-v1 (Drasah 03/12) : les
+                    # salons du royaume repartent sur une page blanche
+                    # (discussions + hub, le pin du hub préservé) — la
+                    # trace vit dans les archives, jamais dans les
+                    # messages. Best-effort, jamais bloquant.
+                    try:
+                        from .realms import purge_realm_season_messages
+
+                        await purge_realm_season_messages(
+                            guild, ids, keep_id=str(ids.get("hub_message", "") or "")
+                        )
+                    except Exception:  # noqa: BLE001 — la purge ne casse jamais le sommeil
+                        logger.warning(
+                            "kingdom: realm salon purge failed (%s)", realm.id, exc_info=True
+                        )
                     if ids:
                         await realms_service.save_habitat(str(realm.id), ids)
                 except Exception:  # noqa: BLE001 — le sommeil d'un royaume n'arrête jamais la fin
@@ -1180,7 +1190,7 @@ async def _end_season(interaction: discord.Interaction, strings: dict[str, str])
     else:
         # live-pin-v1: le cockpit repasse à l'état vierge à l'instant
         await refresh_live_pins_after(interaction)
-    await interaction.followup.send(note, ephemeral=True)
+    await open_unique_ephemeral(interaction, note)
 
 
 def _cycle_confirm_card(strings: dict[str, str], action: str) -> discord.ui.LayoutView:
@@ -1256,7 +1266,7 @@ async def _season_mode(interaction: discord.Interaction, strings: dict[str, str]
     await interaction.response.defer(ephemeral=True)
     stack, busy = _needs_stack(strings)
     if busy:
-        await interaction.followup.send(busy, ephemeral=True)
+        await open_unique_ephemeral(interaction, busy)
         return
     try:
         season = await stack.kingdoms.current_season()
@@ -1268,7 +1278,7 @@ async def _season_mode(interaction: discord.Interaction, strings: dict[str, str]
     except Exception as exc:  # the panel reports, never raises
         logger.warning("kingdom: season-mode toggle failed", exc_info=True)
         note = service_failure_note(strings, "settings_failed", exc)
-    await interaction.followup.send(note, ephemeral=True)
+    await open_unique_ephemeral(interaction, note)
 
 
 async def _start_beta(
@@ -1289,7 +1299,7 @@ async def _start_beta(
         await interaction.response.defer(ephemeral=True)
     stack, busy = _needs_stack(strings)
     if busy:
-        await interaction.followup.send(busy, ephemeral=True)
+        await open_unique_ephemeral(interaction, busy)
         return
     try:
         season = await stack.kingdoms.current_season()
@@ -1297,10 +1307,10 @@ async def _start_beta(
         logger.warning("kingdom: the beta departure season read failed", exc_info=True)
         season = None
     if season is None:
-        await interaction.followup.send(str(strings["settings_false_start_no_season"]), ephemeral=True)
+        await open_unique_ephemeral(interaction, str(strings["settings_false_start_no_season"]))
         return
     if str(getattr(season, "phase", "")) != "setup":
-        await interaction.followup.send(str(strings["settings_start_blocked_running"]), ephemeral=True)
+        await open_unique_ephemeral(interaction, str(strings["settings_start_blocked_running"]))
         return
     # sas-v2 (Drasah 5/12) : les seuils du sas (admis + en attente) —
     # « minimum 1 en bêta » : à ZÉRO on refuse, à UN on PRÉVIENT et
@@ -1332,9 +1342,8 @@ async def _start_beta(
         await _arm_compressed_beta(stack)
     except Exception as exc:  # the panel reports, never raises
         logger.warning("kingdom: the beta departure arming failed", exc_info=True)
-        await interaction.followup.send(
-            service_failure_note(strings, "settings_launch_beta_failed", exc), ephemeral=True
-        )
+        await open_unique_ephemeral(interaction, 
+            service_failure_note(strings, "settings_launch_beta_failed", exc))
         return
     # ONE beta (Drasah 21/11): the departure raises the parcours flag —
     # a beta season runs under beta rules (the gate bends NOW)
@@ -1388,7 +1397,7 @@ async def _start_beta(
             logger.warning(
                 "kingdom: the beta departure's cartouche failed", exc_info=True
             )
-    await interaction.followup.send(note, ephemeral=True)
+    await open_unique_ephemeral(interaction, note)
 
 
 async def _parcours_is_beta(client: Any, guild_id: str) -> bool:
@@ -1454,7 +1463,7 @@ async def _announce_season(interaction: discord.Interaction, strings: dict[str, 
     await interaction.response.defer(ephemeral=True)
     stack, busy = _needs_stack(strings)
     if busy:
-        await interaction.followup.send(busy, ephemeral=True)
+        await open_unique_ephemeral(interaction, busy)
         return
     from .common import dm_user_safe
 
@@ -1462,9 +1471,8 @@ async def _announce_season(interaction: discord.Interaction, strings: dict[str, 
         realms = await stack.realms.realms()
     except Exception as exc:  # the panel reports, never raises
         logger.warning("kingdom: the herald's realm read failed", exc_info=True)
-        await interaction.followup.send(
-            service_failure_note(strings, "settings_failed", exc), ephemeral=True
-        )
+        await open_unique_ephemeral(interaction, 
+            service_failure_note(strings, "settings_failed", exc))
         return
     dm_text = str(strings["settings_announce_dm"])
     count = 0
@@ -1482,7 +1490,7 @@ async def _announce_season(interaction: discord.Interaction, strings: dict[str, 
         str(strings["settings_announce_done"]).format(count=count) if count
         else str(strings["settings_announce_empty"])
     )
-    await interaction.followup.send(note, ephemeral=True)
+    await open_unique_ephemeral(interaction, note)
 
 
 # ---------------------------------------------------------------------------
@@ -1535,9 +1543,8 @@ class SeasonCloseButton(
                 stack, _busy = _needs_stack(strings)
                 if stack is not None:
                     await relaunch_beta(interaction.client, stack)
-                    await interaction.followup.send(
-                        str(strings["settings_relaunch_beta_done"]), ephemeral=True
-                    )
+                    await open_unique_ephemeral(interaction, 
+                        str(strings["settings_relaunch_beta_done"]))
             except Exception:  # noqa: BLE001 — la boucle ne casse pas la clôture
                 logger.warning(
                     "kingdom: the beta relaunch after close failed", exc_info=True
@@ -3565,9 +3572,8 @@ class KingdomRegieResetPlayersButton(
         strings = strings_of(interaction)
         service = _realm_service_of(interaction.client)
         if service is None:
-            await interaction.followup.send(
-                str(strings["settings_failed"]), ephemeral=True
-            )
+            await open_unique_ephemeral(interaction, 
+                str(strings["settings_failed"]))
             return
         realms: list[Any] = []
         engaged = 0
@@ -3609,7 +3615,7 @@ class KingdomRegieResetPlayersButton(
             note = str(strings["settings_regie_reset_done"]).format(
                 realms=len(archived), players=freed
             )
-        await interaction.followup.send(note, ephemeral=True)
+        await open_unique_ephemeral(interaction, note)
         await refresh_live_pins_after(interaction)
 
     async def _noop(self, interaction: discord.Interaction) -> None:
@@ -3698,16 +3704,15 @@ class _AssignModal(discord.ui.Modal):
         strings = self._strings
         stack, busy = _needs_stack(strings)
         if busy:
-            await interaction.followup.send(busy, ephemeral=True)
+            await open_unique_ephemeral(interaction, busy)
             return
         from botforge.mods.kingdom.models import LordRole
 
         try:
             role = LordRole(str(self.role.value).strip().lower())
         except ValueError:
-            await interaction.followup.send(
-                str(strings["settings_assign_bad_role"]), ephemeral=True
-            )
+            await open_unique_ephemeral(interaction, 
+                str(strings["settings_assign_bad_role"]))
             return
         try:
             await stack.kingdoms.assign(
@@ -3717,7 +3722,7 @@ class _AssignModal(discord.ui.Modal):
         except Exception as exc:  # the panel reports, never raises
             logger.warning("kingdom: assign failed", exc_info=True)
             note = service_failure_note(strings, "settings_assign_failed", exc)
-        await interaction.followup.send(note, ephemeral=True)
+        await open_unique_ephemeral(interaction, note)
 
 
 class _AddKingdomModal(discord.ui.Modal):
@@ -3741,7 +3746,7 @@ class _AddKingdomModal(discord.ui.Modal):
         strings = self._strings
         stack, busy = _needs_stack(strings)
         if busy:
-            await interaction.followup.send(busy, ephemeral=True)
+            await open_unique_ephemeral(interaction, busy)
             return
         try:
             await stack.kingdoms.add_kingdom(str(self.name.value).strip())
@@ -3751,7 +3756,7 @@ class _AddKingdomModal(discord.ui.Modal):
         except Exception as exc:  # the panel reports, never raises
             logger.warning("kingdom: add_kingdom failed", exc_info=True)
             note = service_failure_note(strings, "settings_add_kingdom_failed", exc)
-        await interaction.followup.send(note, ephemeral=True)
+        await open_unique_ephemeral(interaction, note)
 
 
 class _RemoveModal(discord.ui.Modal):
@@ -3784,7 +3789,7 @@ class _RemoveModal(discord.ui.Modal):
         strings = self._strings
         stack, busy = _needs_stack(strings)
         if busy:
-            await interaction.followup.send(busy, ephemeral=True)
+            await open_unique_ephemeral(interaction, busy)
             return
         try:
             await stack.kingdoms.leave(
@@ -3796,7 +3801,7 @@ class _RemoveModal(discord.ui.Modal):
         except Exception as exc:  # the panel reports, never raises
             logger.warning("kingdom: leave failed", exc_info=True)
             note = service_failure_note(strings, "settings_remove_failed", exc)
-        await interaction.followup.send(note, ephemeral=True)
+        await open_unique_ephemeral(interaction, note)
 
 
 async def _open_launch(interaction: discord.Interaction, strings: dict[str, str]) -> None:
@@ -3825,7 +3830,7 @@ async def _open_launch(interaction: discord.Interaction, strings: dict[str, str]
     await interaction.response.defer(ephemeral=True)
     stack, busy = _needs_stack(strings)
     if busy:
-        await interaction.followup.send(busy, ephemeral=True)
+        await open_unique_ephemeral(interaction, busy)
         return
     # formats-fusion-v1 (Drasah 30/11): le LANCEMENT obéit au levier UNIQUE — si le parcours EFFECTIF est
     # bêta, le doc saison porte « beta » (la bêta garde ses propres
@@ -3844,9 +3849,8 @@ async def _open_launch(interaction: discord.Interaction, strings: dict[str, str]
         await stack.kingdoms.launch(None, format=season_format)
     except Exception as exc:  # the panel reports, never raises
         logger.warning("kingdom: launch failed", exc_info=True)
-        await interaction.followup.send(
-            service_failure_note(strings, "settings_launch_failed", exc), ephemeral=True
-        )
+        await open_unique_ephemeral(interaction, 
+            service_failure_note(strings, "settings_launch_failed", exc))
         return
     try:
         if await _lower_beta_flag(interaction):
@@ -3858,7 +3862,7 @@ async def _open_launch(interaction: discord.Interaction, strings: dict[str, str]
     recap = SEASON_FORMAT_RECAPS.get(season_format)
     if recap:
         note = f"{note}\n{recap}"
-    await interaction.followup.send(note, ephemeral=True)
+    await open_unique_ephemeral(interaction, note)
 
 
 async def _finish_launch(interaction: discord.Interaction, sas_answer: str) -> None:

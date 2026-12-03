@@ -139,6 +139,20 @@ async def _reseat_one(
             hub_message = await deploy_realm_hub(guild, fresh, )
             if hub_message:
                 ids["hub_message"] = hub_message
+            # antipollution-salons-v1 (Drasah 03/12) : le bouclage
+            # ouvre lui aussi sur une page blanche — les salons du
+            # royaume (discussions + hub, pin préservé) perdent la
+            # trace de la saison bouclée. Best-effort, jamais bloquant.
+            try:
+                from .realms import purge_realm_season_messages
+
+                await purge_realm_season_messages(
+                    guild, ids, keep_id=str(ids.get("hub_message", "") or "")
+                )
+            except Exception:  # noqa: BLE001 — le reseat ne s'arrête jamais pour une purge
+                logger.warning(
+                    "kingdom: reseat salon purge failed (%s)", fresh.id, exc_info=True
+                )
             if ids:
                 await realms_service.save_habitat(str(fresh.id), ids)
         except Exception:  # noqa: BLE001 — the loop never stops for a habitat

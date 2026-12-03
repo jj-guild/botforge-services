@@ -134,7 +134,6 @@ _CONTENT_STRINGS: dict[str, dict[str, str]] = {
         "alliances_next_kept": "✅ Gardées : {0}",
         "alliances_next_arriving": "➕ En approche : {0}",
         "alliances_next_dropping": "➖ Au bord de la chute : {0}",
-        "alliances_next_near": "🎯 Presque déverrouillée : {0}",
         "alliances_next_none": "—",
         "alliances_next_nodata": (
             "La projection vit au rythme des cycles du moteur — dès le"
@@ -246,7 +245,6 @@ _CONTENT_STRINGS: dict[str, dict[str, str]] = {
         "alliances_next_kept": "✅ Kept: {0}",
         "alliances_next_arriving": "➕ Arriving: {0}",
         "alliances_next_dropping": "➖ About to fall: {0}",
-        "alliances_next_near": "🎯 Almost unlocked: {0}",
         "alliances_next_none": "—",
         "alliances_next_nodata": (
             "The projection rides the engine's cycles — everything"
@@ -767,7 +765,11 @@ async def _alliances_view(
     # 10:12). Racine = [TextDisplay, ActionRow, MediaGallery, pied].
     buttons = [
         RealmAlliancesNextButton(strings["alliances_btn_next"]).item,
-        RealmAlliancesLockedButton(strings["alliances_btn_locked"]).item,
+        # antipollution-lisibilite-v1 (Drasah 03/12) : le bouton
+        # « Verrouillées » est retiré — les mariages vivent dans
+        # l'Église (Kingdom Gaïa), le panneau n'en parle plus (la
+        # classe DynamicItem reste enregistrée : les ANCIENS panneaux
+        # déjà déployés gardent un bouton qui répond).
         RealmAlliancesDurationsButton(strings["alliances_btn_durations"]).item,
         RealmAlliancesHistoryButton(strings["alliances_btn_history"]).item,
     ]
@@ -863,14 +865,10 @@ async def _window_next(strings: dict[str, str], kingdom: Any, stack: Any) -> str
     lines.append(strings["alliances_next_kept"].format(_names(projection["kept"])))
     lines.append(strings["alliances_next_arriving"].format(_names(projection["arriving"])))
     lines.append(strings["alliances_next_dropping"].format(_names(projection["dropping"])))
-    for near in projection.get("near_unlocks", []) or []:
-        hint = str(near.get("hint", "") or "")
-        lines.append(
-            strings["alliances_next_near"].format(
-                f"{_civ_name(stack, str(near.get('civ', '')))}"
-                + (f" ({hint})" if hint else "")
-            )
-        )
+    # antipollution-lisibilite-v1 (Drasah 03/12) : le bloc « Presque
+    # déverrouillée » est RETIRÉ — la fenêtre reste l'essentiel lisible
+    # (gardées / en approche / au bord de la chute), la promenade des
+    # presque-déverrouillées n'en faisait pas partie.
     return "\n".join(lines)
 
 
