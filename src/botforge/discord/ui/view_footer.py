@@ -24,9 +24,11 @@ def add_view_footer(view: discord.ui.LayoutView, view_id: str) -> discord.ui.Lay
     return view
 
 
-def embed_footer(embed: discord.Embed, view_id: str) -> discord.Embed:
-    """Set the id as an embed's footer, backticked."""
-    embed.set_footer(text=f"`{view_id}`")
+def embed_footer(embed: discord.Embed, view_id: str, rendered_at: int | None = None) -> discord.Embed:
+    """Set the id as an embed's footer, backticked, next to the render date (#467)."""
+    from botforge.core.ids import footer
+
+    embed.set_footer(text=footer(view_id, rendered_at=rendered_at).removeprefix("-# "))
     return embed
 
 

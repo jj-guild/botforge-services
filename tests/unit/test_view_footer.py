@@ -13,6 +13,7 @@ def test_build_view_appends_the_id_footer() -> None:
     comps = view.to_components()
     assert len(comps) == 2  # the body + the id line
     assert "panel:game:aoe2:live" in comps[-1]["content"]
+    assert "<t:" in comps[-1]["content"], "the footer carries the render date next to the id (#467)"
 
 
 def test_require_declared_view_id_rejects_unknown() -> None:
