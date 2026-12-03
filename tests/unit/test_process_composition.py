@@ -221,7 +221,6 @@ def test_every_process_boots_its_definitions_in_order() -> None:  # noqa: C901
         "game_aoe2/server.py",
         "core_process/server.py",
         "ext_liquipedia/server.py",
-        "ext_aoe2lobby/server.py",
         "ext_librematch/server.py",
         "ext_aoe2techtree/server.py",
         "discord/bot/main.py",

@@ -34,6 +34,7 @@ Usage&nbsp;(inside&nbsp;the&nbsp;env's&nbsp;botforge-core&nbsp;container,&nbsp;b
 &nbsp;&nbsp;&nbsp;&nbsp;python&nbsp;-m&nbsp;botforge.cli.console_ops&nbsp;clean-managed&nbsp;--guild&nbsp;&lt;id|all&gt;<br>
 &nbsp;&nbsp;&nbsp;&nbsp;python&nbsp;-m&nbsp;botforge.cli.console_ops&nbsp;nuke&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;--guild&nbsp;&lt;id|all&gt;<br>
 &nbsp;&nbsp;&nbsp;&nbsp;python&nbsp;-m&nbsp;botforge.cli.console_ops&nbsp;reset-data&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;--guild&nbsp;&lt;id|all&gt;<br>
+&nbsp;&nbsp;&nbsp;&nbsp;python&nbsp;-m&nbsp;botforge.cli.console_ops&nbsp;ensure-tree&nbsp;&nbsp;&nbsp;&nbsp;--guild&nbsp;&lt;id|all&gt;<br>
 &nbsp;&nbsp;&nbsp;&nbsp;python&nbsp;-m&nbsp;botforge.cli.console_ops&nbsp;install&nbsp;--guild&nbsp;&lt;id|all&gt;&nbsp;\\<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;--mods&nbsp;mod1,mod2&nbsp;--games&nbsp;game1&nbsp;[--no-propagate]</span></p>
 <p>
@@ -46,7 +47,8 @@ Usage&nbsp;(inside&nbsp;the&nbsp;env's&nbsp;botforge-core&nbsp;container,&nbsp;b
 <a href="asyncio.html">asyncio</a><br>
 </td><td class="multicolumn"><a href="logging.html">logging</a><br>
 <a href="os.html">os</a><br>
-</td><td class="multicolumn"><a href="sys.html">sys</a><br>
+</td><td class="multicolumn"><a href="re.html">re</a><br>
+<a href="sys.html">sys</a><br>
 </td><td class="multicolumn"></td></tr></table></td></tr></table><p>
 <table class="section">
 <tr class="decor functions-decor heading-text">
@@ -61,5 +63,6 @@ Usage&nbsp;(inside&nbsp;the&nbsp;env's&nbsp;botforge-core&nbsp;container,&nbsp;b
     
 <tr><td class="decor data-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
 <td class="singlecolumn"><strong>PROD_ENV_NAMES</strong> = ('prod', 'production')<br>
+<strong>TYPE_CHECKING</strong> = False<br>
 <strong>logger</strong> = &lt;Logger botforge.cli.console_ops (INFO)&gt;</td></tr></table>
 </body></html>

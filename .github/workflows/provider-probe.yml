@@ -6,7 +6,7 @@
 #   1. workflow_dispatch (manual) — when a human decides it is needed
 #      ("the provider APIs seem down": get the real payload, debug);
 #   2. on provider code changes — any PR or push touching the provider
-#      adapters (ext_librematch, ext_aoe2lobby) or their decode layer
+#      adapters (ext_librematch) or their decode layer
 #      runs the probe automatically: if the code change breaks the real
 #      calls, the run fails with the payload printed. That keeps
 #      provider code changes verified against the real services.
@@ -15,7 +15,7 @@
 # touches no database, no environment, no state — safe to auto-run.
 #
 # What runs: scripts/provider_probe.py — the REAL adapter code
-# (ext_librematch HTTP + ext_aoe2lobby WebSocket) against the REAL
+# (ext_librematch HTTP) against the REAL
 # services. It prints the raw payloads (lobby listings, decoded
 # slotinfo/options blobs, leaderboards, WebSocket events) so the debug
 # happens against the actual bytes, not against assumptions.
@@ -30,11 +30,6 @@ on:
         description: "AoE2 profile_id for the player_stats call"
         required: false
         default: "848567"
-      skip_ws:
-        description: "Skip the aoe2lobby WebSocket probe"
-        required: false
-        type: boolean
-        default: false
       skip_http:
         description: "Skip the librematch HTTP probe"
         required: false
@@ -47,7 +42,6 @@ on:
   pull_request:
     paths:
       - "src/botforge/ext_librematch/**"
-      - "src/botforge/ext_aoe2lobby/**"
       - "src/botforge/ext_liquipedia/**"
       - "src/botforge/core/games/aoe2/blobs.py"
       - ".github/workflows/scripts/provider_probe.py"
@@ -56,7 +50,6 @@ on:
     branches: [main]
     paths:
       - "src/botforge/ext_librematch/**"
-      - "src/botforge/ext_aoe2lobby/**"
       - "src/botforge/ext_liquipedia/**"
       - "src/botforge/core/games/aoe2/blobs.py"
       - ".github/workflows/scripts/provider_probe.py"
@@ -85,12 +78,10 @@ jobs:
       - name: Run the probe (real provider calls, raw payloads printed)
         env:
           PROFILE_ID: ${{ inputs.profile_id }}
-          SKIP_WS: ${{ inputs.skip_ws }}
           SKIP_HTTP: ${{ inputs.skip_http }}
           LIQUIPEDIA_PAGES: ${{ inputs.liquipedia_pages }}
         run: |
           args=(--profile-id "$PROFILE_ID")
-          [[ "$SKIP_WS" == true ]] && args+=(--skip-ws)
           [[ "$SKIP_HTTP" == true ]] && args+=(--skip-http)
           [[ -n "$LIQUIPEDIA_PAGES" ]] && args+=(--liquipedia-page "$LIQUIPEDIA_PAGES")
           python .github/workflows/scripts/provider_probe.py "${args[@]}"

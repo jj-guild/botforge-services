@@ -63,10 +63,10 @@ def _cache() -> tuple[ProviderDataCache, FakeStore]:
 
 async def test_live_match_details_round_trip() -> None:
     cache, _ = _cache()
-    decision = await cache.get_match_details("aoe2", "aoe2lobby", "m1")
+    decision = await cache.get_match_details("aoe2", "ext-live", "m1")
     assert decision.should_fetch
-    await cache.store_match_details("aoe2", "aoe2lobby", "m1", {"map": "Arabia"})
-    decision = await cache.get_match_details("aoe2", "aoe2lobby", "m1")
+    await cache.store_match_details("aoe2", "ext-live", "m1", {"map": "Arabia"})
+    decision = await cache.get_match_details("aoe2", "ext-live", "m1")
     assert not decision.should_fetch
     assert decision.value == {"map": "Arabia"}
 

@@ -136,7 +136,8 @@ def test_layout_is_components_v2() -> None:
     assert layout.to_components(), "the layout must serialize to V2 components"
     texts = _iter_texts(layout.to_components())
     joined = "\n".join(texts)
-    assert "BotForge — Deployment" in joined
+    assert "— Deployment" in joined
+    assert "BotForge" not in joined, "the project name never reaches users"
     assert "`test`" in joined
     assert not any("[" in text and "](" in text for text in texts), "no markdown links in V2 text blocks"
     assert "botforge-deploy" not in joined, "no machine footer"
@@ -389,7 +390,8 @@ def test_layout_is_localized() -> None:
     config = AnnounceConfig(locale="fr", config_dir=CONFIG_DIR)
     layout = build_announcement_layout(status, config, env="prod")
     joined = "\n".join(_iter_texts(layout.to_components()))
-    assert "BotForge — Déploiement" in joined
+    assert "— Déploiement" in joined
+    assert "BotForge" not in joined, "the project name never reaches users"
 
 
 def test_layout_falls_back_to_english_for_unknown_locale() -> None:
@@ -397,7 +399,8 @@ def test_layout_falls_back_to_english_for_unknown_locale() -> None:
     config = AnnounceConfig(locale="xx", config_dir=CONFIG_DIR)
     layout = build_announcement_layout(status, config, env="test")
     joined = "\n".join(_iter_texts(layout.to_components()))
-    assert "BotForge — Deployment" in joined
+    assert "— Deployment" in joined
+    assert "BotForge" not in joined, "the project name never reaches users"
 
 
 @pytest.mark.asyncio

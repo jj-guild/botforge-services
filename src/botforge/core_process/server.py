@@ -93,7 +93,22 @@ async def _sync_game_enrollments() -> None:
                 profile_ids.append(str(binding.get("profile_id", "")))
                 user_ids.append(str(binding.get("user_id", "")))
             profile_ids_sorted = sorted(profile_ids)
-            logger.info("GAME ENROLLMENTS cycle: %d bound profiles", len(profile_ids_sorted))
+            # INFO only when the roster MOVED (owner direction 2026-11-21):
+            # a silent cycle \u2014 same count, same ids \u2014 is the steady
+            # heartbeat, DEBUG; a size change is the news, INFO.
+            if last_ids is None:
+                logger.info(
+                    "GAME ENROLLMENTS cycle: %d bound profiles (first pass)",
+                    len(profile_ids_sorted),
+                )
+            elif len(profile_ids_sorted) != len(last_ids):
+                logger.info(
+                    "GAME ENROLLMENTS cycle: %d bound profiles (was %d)",
+                    len(profile_ids_sorted),
+                    len(last_ids),
+                )
+            else:
+                logger.debug("GAME ENROLLMENTS cycle: %d bound profiles", len(profile_ids_sorted))
             if profile_ids_sorted != last_ids and uri:
                 if client is None:
                     client = _GameDataClient(uri)
@@ -120,16 +135,27 @@ class _GameDataClient:
     async def update_enrollments(
         self, game_key: str, profile_ids: list[str], user_ids: list[str]
     ) -> bool:
-        """Push one enrollment list (profiles + owners); True when applied."""
+        """Push one enrollment list (profiles + owners); True when applied.
+
+        ``wait_for_ready`` rides the connection failure instead of failing
+        the call instantly: a daemon-level container restart brings the
+        processes back in no dependency order (``depends_on`` never gates
+        it, merlin 2026-11-23), so the peer's port can bind a few seconds
+        after core's first cycle — the call WAITS for the peer up to the
+        timeout and only then reports the genuine outage.
+        """
         from botforge.core.rpc.client import build_channel
         from botforge.rpc_generated.botforge.v1 import gamedata_pb2, gamedata_pb2_grpc
 
+        timeout_s = float(os.environ.get("GAME_ENROLLMENTS_TIMEOUT_S", "20"))
         async with build_channel(self._uri) as channel:
             stub = gamedata_pb2_grpc.GameDataStub(channel)
             reply = await stub.UpdateEnrollments(
                 gamedata_pb2.UpdateEnrollmentsRequest(
                     game_key=game_key, profile_ids=profile_ids, user_ids=user_ids
-                )
+                ),
+                wait_for_ready=True,
+                timeout=timeout_s,
             )
             return bool(reply.applied)
 

@@ -150,7 +150,7 @@ class ManagedChannelService:
         channel_id = await self._platform.create_channel(
             guild_id,
             self._name,
-            reason=f"BotForge {self._name} channel",
+            reason=f"bot {self._name} channel",
         )
         await self._persist(guild_id, channel_id)
         await self._cache_set(guild_id, channel_id)

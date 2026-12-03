@@ -11,23 +11,16 @@ from __future__ import annotations
 
 from typing import Any
 
-import discord
-
-from .cog import status_view
-
 
 def register(bot: Any, config: Any) -> None:
-    """Wire the cog onto the bot: commands, views, admin sections."""
+    """Wire the cog onto the bot: views, admin sections - never a command.
 
-    @discord.app_commands.command(
-        name="kingdom",
-        description="Kingdom — generated placeholder, replace me",
-    )
-    async def _cmd(interaction: discord.Interaction) -> None:
-        view = await status_view(str(interaction.guild_id or ""))
-        await interaction.response.send_message(view=view, ephemeral=True)
-
-    bot.tree.add_command(_cmd)
+    Only /home and /admin stay in the command list (owner 2026-12-01:
+    "on déclare uniquement /home et /admin, tout le reste est
+    accessible depuis /home ou /admin") - the mod's surfaces ride the
+    declared menus, the generated placeholder command is gone.
+    """
+    del bot, config
 
 
 def setup_hook(bot: Any) -> None:

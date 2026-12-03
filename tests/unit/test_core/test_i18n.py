@@ -17,8 +17,8 @@ CONFIG_DIR = Path(__file__).resolve().parents[3] / "config"
 
 def test_catalog_loads_the_real_locales() -> None:
     catalog = MessageCatalog(CONFIG_DIR)
-    assert catalog.render("admin.title", "en") == "BotForge — Admin"
-    assert catalog.render("admin.title", "fr") == "BotForge — Admin"
+    assert catalog.render("admin.title", "en") == "{bot} — Admin"
+    assert catalog.render("admin.title", "fr") == "{bot} — Admin"
     assert catalog.render("admin.visibility_admin_hint", "fr"), "a live fr key renders"
 
 
@@ -74,7 +74,7 @@ def test_section_resolves_one_prefix_with_english_fill() -> None:
     from the same catalog as /admin — no per-module yaml parsing."""
     catalog = MessageCatalog(CONFIG_DIR)
     announce_fr = catalog.section("announce", "fr")
-    assert announce_fr["title"] == "BotForge — Déploiement"
+    assert announce_fr["title"] == "{bot} — Déploiement"
     assert announce_fr["services_label"] == "Services"
     assert announce_fr["branch_label"] == "Branche"
 
@@ -104,3 +104,22 @@ def test_admin_visibility_options_render_per_locale() -> None:
     assert catalog.render("admin.visibility_public_hint", "fr") == "Tout le monde peut lire les logs"
     assert catalog.render("admin.channel_bot_logs", "fr") == "Logs du bot"
     assert catalog.render("admin.channel_bot_admins", "fr") == "Admins du bot"
+
+def test_no_locale_shows_the_project_name() -> None:
+    """The GitHub project name never reaches a user (owner 2026-12-01).
+
+    BotForge is the repo's name, never the bot's: every user-facing
+    string carries the bot's display name through the ``{bot}``
+    placeholder or no name at all.
+    """
+    from botforge.core.services.i18n import MessageCatalog
+
+    catalog = MessageCatalog("config")
+    for locale in ("fr", "en"):
+        catalog.section("commands", locale)  # the sections load
+        offenders = [
+            key
+            for key in catalog.section("", locale)
+            if "BotForge" in str(catalog.render(key, locale))
+        ]
+        assert not offenders, f"{locale} shows the project name: {offenders}"
