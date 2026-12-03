@@ -494,6 +494,27 @@ async def _menu_action_row(
     the declaration or the injection order, the builder sorts.
     """
     row: Any = discord.ui.ActionRow[discord.ui.LayoutView]()
+    # the GENERIC Profile button (#333): every game's home menu opens
+    # with the clicker's profile — FIRST button, no game select, the
+    # same target as the platform home. Injected by the SDK, never a
+    # copy per game (a game that declares its own — aoe2 today — keeps
+    # its declaration, no duplicate); a new game's home gets it for
+    # free, the moment its menu exists.
+    import re as _game_re
+
+    from botforge.discord.scope_pins import _tr as _profile_tr
+
+    _game_home = _game_re.match(r"^menu:games:(?P<game>[a-z0-9_-]+)$", str(decl.id))
+    if _game_home and _game_home["game"] not in ("home", "admin") and not any(
+        button.target == "panel:profile" for button in decl.buttons
+    ):
+        row.add_item(
+            ViewOpenButton(
+                "panel:profile",
+                _profile_tr(catalog, "ui.homes.btn_profile", locale, "Profile"),
+                "\U0001F464",
+            )
+        )
     for button in menu_buttons(decl, catalog, locale):
         row.add_item(button)
     # the GENERIC player-stats sync (owner 2026-12-01, rescoped
@@ -502,8 +523,6 @@ async def _menu_action_row(
     # players on the menu's own game, a DIRECT run (in a game's scope,
     # never a game picker). The component is game-agnostic (a new
     # game plugs in without touching the routing)
-    import re as _game_re
-
     _game_admin = _game_re.match(r"^menu:game:(?P<game>[a-z0-9_-]+):admin$", str(decl.id))
     from botforge.discord.scope_pins import _tr as _sync_tr
     from botforge.discord.sync_stats import SyncScope, SyncStatsButton
