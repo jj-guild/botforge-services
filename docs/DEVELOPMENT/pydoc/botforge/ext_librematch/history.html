@@ -110,12 +110,6 @@ immutable&nbsp;raw.&nbsp;Returns&nbsp;the&nbsp;number&nbsp;of&nbsp;documents&nbs
 
 <dl><dt>async <a name="MatchHistorySyncer-match_history"><strong>match_history</strong></a>(self, profile_ids: 'list[str]', limit: 'int' = 0, since_s: 'int' = 0, leaderboard_id: 'str' = '') -&gt; 'list[MatchHistoryEntry]'</dt><dd><span class="code">Serve&nbsp;the&nbsp;stored&nbsp;history&nbsp;as&nbsp;the&nbsp;exploited&nbsp;projection.</span></dd></dl>
 
-<dl><dt>async <a name="MatchHistorySyncer-refresh_board_totals"><strong>refresh_board_totals</strong></a>(self) -&gt; 'None'</dt><dd><span class="code">Refresh&nbsp;the&nbsp;boards'&nbsp;RANKED&nbsp;PLAYERS&nbsp;TOTALS&nbsp;(owner&nbsp;2026-12-01).<br>
-&nbsp;<br>
-The&nbsp;top%&nbsp;denominator,&nbsp;throttled&nbsp;-&nbsp;once&nbsp;a&nbsp;day&nbsp;per&nbsp;process,&nbsp;TWO<br>
-light&nbsp;upstream&nbsp;reads&nbsp;(one&nbsp;page&nbsp;of&nbsp;one&nbsp;entry&nbsp;per&nbsp;board);&nbsp;the<br>
-serve&nbsp;path&nbsp;never&nbsp;waits,&nbsp;the&nbsp;stored&nbsp;totals&nbsp;are&nbsp;the&nbsp;word.</span></dd></dl>
-
 <dl><dt>async <a name="MatchHistorySyncer-refresh_missing_1v1"><strong>refresh_missing_1v1</strong></a>(self, profile_ids: 'list[str]', cap: 'int' = 30) -&gt; 'list[str]'</dt><dd><span class="code">Probe&nbsp;the&nbsp;missing&nbsp;1v1&nbsp;AND&nbsp;TG&nbsp;boards&nbsp;of&nbsp;the&nbsp;MET&nbsp;players&nbsp;-&nbsp;once&nbsp;each.<br>
 &nbsp;<br>
 The&nbsp;seen&nbsp;harvest&nbsp;only&nbsp;folds&nbsp;the&nbsp;boards&nbsp;the&nbsp;matches&nbsp;carried<br>

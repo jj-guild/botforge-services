@@ -324,49 +324,6 @@ class _CapturingTransport(httpx.AsyncBaseTransport):
 
 
 @pytest.mark.asyncio
-async def test_fetch_leaderboard_total_rides_the_standings_route() -> None:
-    """The board total rides ``getLeaderBoard2``'s ``rankTotal``.
-
-    The merlin 2026-12-02 hunt (live probe): no other route serves a
-    ladder total - the two invented routes 404'd and every top% fell
-    back to the bare rank. The guard pins the REAL standings route:
-    ``/community/leaderboard/getLeaderBoard2`` with the NUMERIC board
-    id answers ``rankTotal`` (46205 on the live RM 1v1 ladder).
-    """
-    payload = {
-        "result": {"code": 0, "message": "SUCCESS"},
-        "rankTotal": 4321,
-        "leaderboardStats": [{"rank": 1, "ranktotal": 4321}],
-    }
-    transport = _CapturingTransport(payload)
-    adapter = LibrematchAdapter(base_url="https://test", transport=transport)
-    assert await adapter.fetch_leaderboard_total("3") == 4321
-    request = transport.requests[-1]
-    assert request.url.path == "/community/leaderboard/getLeaderBoard2", (
-        "the total rides the standings route - the invented routes 404"
-    )
-    assert "leaderboard_id=3" in str(request.url), "the standings route speaks the numeric ids"
-
-    # a reply carrying ONLY the row's ranktotal still serves the total
-    transport2 = _CapturingTransport({"leaderboardStats": [{"rank": 1, "ranktotal": 900}]})
-    adapter2 = LibrematchAdapter(base_url="https://test", transport=transport2)
-    assert await adapter2.fetch_leaderboard_total("4") == 900
-
-    # an EMPTY board id is a no-op - never a call
-    assert await adapter.fetch_leaderboard_total("") == 0
-
-
-@pytest.mark.asyncio
-async def test_fetch_leaderboard_total_degrades_to_zero_on_a_transport_failure() -> None:
-    """A 404 (or any transport failure) degrades to 0 - the rank alone
-    renders, never an error to the caller."""
-    transport = _CapturingTransport({"detail": "not found"}, status=404)
-    adapter = LibrematchAdapter(base_url="https://test", transport=transport)
-    assert await adapter.fetch_leaderboard_total("3") == 0
-    assert transport.requests, "the guard above proves the call was MADE (not skipped)"
-
-
-@pytest.mark.asyncio
 async def test_player_stats_costs_one_bare_upstream_call() -> None:
     """The profile stats ride ONE bare call, never a per-board loop (#476).
 
