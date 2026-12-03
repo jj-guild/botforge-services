@@ -20,7 +20,7 @@ whole&nbsp;lifecycle&nbsp;so&nbsp;a&nbsp;mod&nbsp;or&nbsp;a&nbsp;game&nbsp;never
 &nbsp;&nbsp;permissions,&nbsp;builder)&nbsp;—&nbsp;one&nbsp;dataclass,&nbsp;registered&nbsp;at&nbsp;boot;<br>
 *&nbsp;the&nbsp;provisioning&nbsp;applies&nbsp;the&nbsp;channel-tree&nbsp;rules<br>
 &nbsp;&nbsp;(docs/architecture/channel-tree.md):&nbsp;per-scope&nbsp;folders,&nbsp;canonical<br>
-&nbsp;&nbsp;order&nbsp;(général&nbsp;→&nbsp;discussions&nbsp;→&nbsp;data&nbsp;→&nbsp;admin&nbsp;→&nbsp;décisions),<br>
+&nbsp;&nbsp;order&nbsp;(général&nbsp;→&nbsp;discussions&nbsp;→&nbsp;data&nbsp;→&nbsp;décisions&nbsp;→&nbsp;admin,&nbsp;#483),<br>
 &nbsp;&nbsp;read-only&nbsp;menu&nbsp;channels,&nbsp;guild-locale&nbsp;naming;<br>
 *&nbsp;autopin&nbsp;+&nbsp;autoheal:&nbsp;the&nbsp;pin&nbsp;is&nbsp;(re)created&nbsp;on&nbsp;the&nbsp;delete&nbsp;events<br>
 &nbsp;&nbsp;and&nbsp;by&nbsp;the&nbsp;safety&nbsp;sweep;&nbsp;the&nbsp;registry&nbsp;key&nbsp;is<br>
@@ -237,8 +237,9 @@ is&nbsp;a&nbsp;read-only&nbsp;view&nbsp;of&nbsp;the&nbsp;internal&nbsp;mapping.<
 One&nbsp;scope&nbsp;folder&nbsp;(a&nbsp;game&nbsp;or&nbsp;a&nbsp;mod)&nbsp;and&nbsp;its&nbsp;panels.<br>
 &nbsp;<br>
 The&nbsp;canonical&nbsp;order&nbsp;is&nbsp;applied&nbsp;by&nbsp;the&nbsp;provisioning&nbsp;from&nbsp;the<br>
-declarations:&nbsp;général,&nbsp;discussions,&nbsp;data&nbsp;channels,&nbsp;admin,<br>
-décisions&nbsp;—&nbsp;``position``&nbsp;breaks&nbsp;ties&nbsp;inside&nbsp;a&nbsp;band.<br>&nbsp;</span></td></tr>
+declarations:&nbsp;général,&nbsp;discussions,&nbsp;data&nbsp;channels,&nbsp;décisions,<br>
+admin&nbsp;(#483)&nbsp;—&nbsp;``position``&nbsp;(the&nbsp;declaration's&nbsp;own&nbsp;order)&nbsp;breaks<br>
+ties&nbsp;inside&nbsp;a&nbsp;band.<br>&nbsp;</span></td></tr>
 <tr><td>&nbsp;</td>
 <td class="singlecolumn">Methods defined here:<br>
 <dl><dt><a name="ScopeSpec-__delattr__"><strong>__delattr__</strong></a>(self, name)</dt><dd><span class="code">Implement&nbsp;delattr(self,&nbsp;name).</span></dd></dl>

@@ -28,9 +28,27 @@ _POSITION_BANDS = {
     "general": 0,
     "discussions": 1,
     "data": 2,
-    "admin": 3,
-    "decisions": 4,
+    "decisions": 3,
+    "admin": 4,
 }
+# the declared CATEGORY order (#483): bot, games, games/<game>, mods,
+# mods/<mod> — the guild's sidebar reads platform-first, whatever the
+# registration or the creation order was
+
+
+def _category_rank(scope: str) -> tuple[int, str]:
+    """Rank one scope's category in the declared order (stable within)."""
+    if scope == "bot":
+        return (0, "")
+    if scope == "games":
+        return (1, "")
+    if scope.startswith("games/"):
+        return (2, scope)
+    if scope == "mods":
+        return (3, "")
+    if scope.startswith("mods/"):
+        return (4, scope)
+    return (5, scope)
 
 
 def _band(decl: ChannelDecl) -> int:
@@ -422,7 +440,86 @@ async def provision_scope(
             continue
         await _apply_access(guild, channel_map.get(str(channel_id)), decl)
         resolved[decl.key] = channel_id
+    # the DECLARED order lands in Discord (#483): a channel moved by
+    # hand (or recreated after a drift) returns to its declared
+    # position at the next ensure — the resolution owns the ids
+    await _land_channel_order(platform, spec, category_id, resolved)
     return resolved
+
+
+async def _land_channel_order(
+    platform: _Platform,
+    spec: ScopeSpec,
+    category_id: str,
+    resolved: dict[str, str],
+) -> None:
+    """Move the scope's channels back to their declared positions.
+
+    The declared order is the only truth (#483): when the category's
+    channels sit out of order (a hand move in Discord, a recreated
+    channel), the ensure lands them back — zero Discord calls when
+    the order already matches.
+    """
+    category = platform._category(category_id) if category_id else None
+    if category is None:
+        return
+    desired = [resolved[decl.key] for decl in _sorted_channels(spec) if resolved.get(decl.key)]
+    owned = {str(channel.id) for channel in category.channels}
+    desired_ids = [cid for cid in desired if cid in owned]
+    current = [str(channel.id) for channel in sorted(category.channels, key=lambda c: getattr(c, "position", 0))]
+    ours = [cid for cid in current if cid in set(desired_ids)]
+    if ours == desired_ids:
+        return
+    for channel in sorted(category.channels, key=lambda c: getattr(c, "position", 0)):
+        cid = str(channel.id)
+        if cid not in set(desired_ids):
+            continue
+        target = desired_ids.index(cid)
+        if getattr(channel, "position", 0) == target:
+            continue
+        try:
+            await channel.edit(position=target, reason="botforge: panels provisioning (declared order)")
+        except discord.HTTPException:
+            logger.warning(
+                "panels provisioning: repositioning %s/%s failed — best-effort",
+                spec.scope,
+                cid,
+                exc_info=True,
+            )
+
+
+async def _land_category_order(guild: discord.Guild, categories: list[tuple[str, str]]) -> None:
+    """Move the categories back to their declared order (#483).
+
+    ``categories`` carries (scope, category id) pairs in registration
+    order; the declared rank (bot, games, games/<game>, mods,
+    mods/<mod>) decides the sidebar, stable within a rank.
+    """
+    owned = {
+        category_id: scope
+        for scope, category_id in categories
+        if category_id and str(category_id).isdigit()
+    }
+    by_id = {str(channel.id): channel for channel in guild.categories}
+    ranked = sorted(owned.items(), key=lambda item: _category_rank(item[1]))
+    desired = [category_id for category_id, _scope in ranked if category_id in by_id]
+    current = [str(channel.id) for channel in sorted(guild.categories, key=lambda c: getattr(c, "position", 0))]
+    ours = [cid for cid in current if cid in set(desired)]
+    if ours == desired:
+        return
+    for category_id in desired:
+        channel = by_id[category_id]
+        target = desired.index(category_id)
+        if getattr(channel, "position", 0) == target:
+            continue
+        try:
+            await channel.edit(position=target, reason="botforge: panels provisioning (declared order)")
+        except discord.HTTPException:
+            logger.warning(
+                "panels provisioning: repositioning the category %s failed — best-effort",
+                category_id,
+                exc_info=True,
+            )
 
 
 async def provision_all(
@@ -433,10 +530,13 @@ async def provision_all(
     Every resolution is persisted under its stable key — the stored
     channel ids the syncs resolve by (never by name).
     """
+    categories: list[tuple[str, str]] = []
     for spec in registered_scopes():
         try:
             resolved = await provision_scope(guild, spec, locale, translate)
             await persist_resolutions(str(guild.id), spec.scope, resolved)
+            if resolved.get("category"):
+                categories.append((spec.scope, str(resolved["category"])))
         except Exception:
             logger.warning(
                 "panels provisioning failed (scope %s, guild %s) — best-effort",
@@ -444,6 +544,10 @@ async def provision_all(
                 guild.id,
                 exc_info=True,
             )
+    # the declared CATEGORY order (#483): bot, games, games/<game>, mods,
+    # mods/<mod> — the guild's sidebar reads platform-first, whatever
+    # the creation order was
+    await _land_category_order(guild, categories)
 
 
 async def persist_resolutions(guild_id: str, scope: str, resolved: dict[str, str]) -> None:

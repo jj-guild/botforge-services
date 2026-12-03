@@ -38,13 +38,17 @@ def scopes_from_config(config_dir: Path | str | None = None) -> dict[str, ScopeS
         if not isinstance(raw, dict):
             raise ValueError(f"views config: scope {scope!r} must be a mapping")
         channels = []
-        for decl in raw.get("channels", []) or []:
+        for index, decl in enumerate(raw.get("channels", []) or []):
+            # the declaration IS the order (#483): an explicit ``position:``
+            # wins, the declaration index is the floor — the provisioning
+            # lands the declared order, never creation-order luck
             channels.append(
                 ChannelDecl(
                     key=str(decl["key"]),
                     label_key=str(decl.get("label", "")),
                     kind=str(decl.get("kind", "text")),
                     access=str(decl.get("access", "public")),
+                    position=int(decl.get("position", index)),
                 )
             )
         out[str(scope)] = ScopeSpec(

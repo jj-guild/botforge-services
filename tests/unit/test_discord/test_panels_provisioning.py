@@ -74,12 +74,13 @@ class TestCanonicalOrder:
         assert keys.index("civs") < keys.index("admin")
 
     def test_the_bot_scope_orders_general_and_discussions_first(self) -> None:
+        # #483: décisions lands BEFORE admin (the owner amendment)
         assert [d.key for d in _sorted_channels(BOT_SCOPE)] == [
             "general",
             "discussions",
             "logs",
-            "admin",
             "decisions",
+            "admin",
         ]
 
 
@@ -146,3 +147,61 @@ class TestAdoptionSeams:
         assert channel_id == str(stray.id)
         assert stray.category is not None
         assert stray.category.name == "games"
+
+
+class TestDeclaredOrder:
+    """The tree's order is data (#483): the declaration decides, Discord obeys."""
+
+    def test_the_declaration_index_is_the_position_floor(self) -> None:
+        """The loader carries the declaration order into every channel."""
+        aoe2 = scopes_from_config(CONFIG_DIR)["games/aoe2"]
+        positions = {decl.key: decl.position for decl in aoe2.channels}
+        assert positions["general"] == 0
+        assert positions["joueurs"] == 1, "the owner amendment: joueurs leads the forums"
+        assert positions["civs"] == 2
+        assert positions["maps"] == 3
+        assert positions["map-pools"] == 4
+
+    def test_the_aoe2_forums_declared_order(self) -> None:
+        """general, the forums (joueurs, civs, maps, pools), admin."""
+        assert [d.key for d in _sorted_channels(_SCOPES["games/aoe2"])] == [
+            "general",
+            "joueurs",
+            "civs",
+            "maps",
+            "map-pools",
+            "admin",
+        ]
+
+    def test_the_category_rank_is_the_declared_default(self) -> None:
+        """bot, games, games/<game>, mods, mods/<mod> — the sidebar's order."""
+        from botforge.discord.ui.panels_provisioning import _category_rank
+
+        assert _category_rank("bot") < _category_rank("games")
+        assert _category_rank("games") < _category_rank("games/aoe2")
+        assert _category_rank("games/aoe2") < _category_rank("mods")
+        assert _category_rank("mods") < _category_rank("mods/kingdom")
+
+    @pytest.mark.asyncio
+    async def test_a_moved_channel_lands_back_at_its_declared_position(self) -> None:
+        """A hand move in Discord heals at the next ensure (#483)."""
+        from botforge.discord.ui.panels_provisioning import provision_scope as _provision
+
+        guild = MockGuild()
+        resolved = await _provision(guild, AOE2_SCOPE, "fr", _translate)
+        category = next(c for c in guild.categories if str(c.id) == resolved["category"])
+        order_before = [str(channel.id) for channel in category.channels]
+        assert order_before[0] == resolved["general"]
+        assert order_before[1] == resolved["joueurs"], "the declared order provisions in place"
+        # a hand move: the players forum dragged to the bottom
+        players = next(c for c in category.channels if str(c.id) == resolved["joueurs"])
+        players.position = 99  # dragged away from its declared place
+        await _provision(guild, AOE2_SCOPE, "fr", _translate)
+        order_after = sorted(category.channels, key=lambda c: getattr(c, "position", 0))
+        keys_after = [
+            next(k for k, cid in resolved.items() if cid == str(channel.id))
+            for channel in order_after
+            if str(channel.id) in set(resolved.values())
+        ]
+        assert keys_after[0] == "general"
+        assert keys_after[-1] == "admin", "the admin channel returns to its declared last place"
