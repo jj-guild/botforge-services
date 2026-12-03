@@ -361,23 +361,26 @@ async def relaunch_beta(
         except Exception:  # noqa: BLE001
             logger.warning("kingdom: beta loop gate pass failed", exc_info=True)
         # the salon learns it (best-effort, never blocking)
+        # geopolitique-frontieres-v1 (Drasah 03/12) : la note brute
+        # « beta_loop_restarted » devient le CARTOUCHE de lancement —
+        # même gabarit que les autres annonces (le rendu ad hoc que
+        # l'annonce #396 ne saurait reprendre est mort).
         try:
             from .battle import _geopolitics_channel
-            from .common import mod_catalog
+            from .common import strings_by_locale
             from .panel import _guild_locale
+            from .phases import season_start_layout
 
-            strings = (
-                dict(mod_catalog().section("kingdom.beta_loop", await _guild_locale(gid)))
-            )
+            strings = strings_by_locale(await _guild_locale(gid))
             channel = _geopolitics_channel(guild)
             if channel is not None:
                 await channel.send(
-                    str(strings["beta_loop_restarted"]).format(
-                        name=beta_name, count=len(played)
+                    view=season_start_layout(
+                        strings, new_season, beta_name=beta_name
                     )
                 )
         except Exception:  # noqa: BLE001 — a note never stops the loop
-            logger.warning("kingdom: beta loop notice failed", exc_info=True)
+            logger.warning("kingdom: beta loop cartouche failed", exc_info=True)
 
     summary = (
         f"beta loop relaunched from {ended_id} ({beta_name}), "
