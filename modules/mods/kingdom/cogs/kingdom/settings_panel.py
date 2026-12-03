@@ -803,6 +803,16 @@ async def _false_start(interaction: discord.Interaction, strings: dict[str, str]
         if season is None:
             await interaction.followup.send(str(strings["settings_false_start_no_season"]), ephemeral=True)
             return
+        # faux-depart-coherence-v1 (Drasah 03/12) : le verdict tombé
+        # (phase ended) est IRREVERSIBLE — un faux départ ici
+        # ressusciterait la saison en contournant l'archive et le
+        # Panthéon (aucune cérémonie, aucun reset). Le refus est la
+        # seule porte cohérente : clôturer, ou laisser vivre.
+        if str(getattr(season, "phase", "")) == "ended":
+            await interaction.followup.send(
+                str(strings["settings_false_start_after_verdict"]), ephemeral=True
+            )
+            return
         await stack.kingdoms.set_phase("setup")
         realms_service = getattr(stack, "realms", None)
         if realms_service is not None:
@@ -825,6 +835,37 @@ async def _false_start(interaction: discord.Interaction, strings: dict[str, str]
             interaction.client, str(interaction.guild_id or ""), "season_entry_open", True
         ):
             logger.warning("kingdom: the false start's sas reopen could not be stored")
+        # faux-depart-coherence-v1 (Drasah 03/12) : le tirage du départ
+        # avorté NE SURVIT PAS — le monde revient à l'état d'origine.
+        # Sans ça, le second départ sautait le tirage initial
+        # (« territories exist ») avec un peuplement qui ne collait
+        # plus aux royaumes qui redemandent leur inscription. Best-effort,
+        # jamais bloquant.
+        try:
+            territories_service = getattr(stack, "territories", None)
+            if territories_service is not None and hasattr(
+                territories_service, "wipe_territories"
+            ):
+                wiped = await territories_service.wipe_territories()
+                if wiped:
+                    logger.info(
+                        "kingdom: the false start wiped %d drawn territorie(s)", wiped
+                    )
+        except Exception:  # noqa: BLE001 — le retour ne rate jamais pour un tirage
+            logger.warning(
+                "kingdom: the false-start territory wipe failed", exc_info=True
+            )
+        # et le Géopolitique redevient véridique : la carte grise
+        # « Départ annulé » répond au cartouche de lancement (même
+        # gabarit, jamais de salon menteur).
+        try:
+            from .phases import announce_false_start
+
+            await announce_false_start(interaction.client)
+        except Exception:  # noqa: BLE001 — la carte ne casse jamais le retour
+            logger.warning(
+                "kingdom: the false-start announcement failed", exc_info=True
+            )
         # live-pin-v1: the cockpit reflects the false start at once
         await refresh_live_pins_after(interaction)
     await interaction.followup.send(note, ephemeral=True)
@@ -892,6 +933,23 @@ async def _finish_season(interaction: discord.Interaction, strings: dict[str, st
     if not await _season_live(stack):
         await interaction.followup.send(
             str(strings["settings_end_season_not_running"]), ephemeral=True
+        )
+        return
+    # faux-depart-coherence-v1 (Drasah 03/12) : un verdict prématuré
+    # sur une saison qui n'a JAMAIS tourné (aucun cycle vécu,
+    # current_cycle = le compteur de cycles COMPLÉTÉS du doc saison)
+    # laisserait un podium fantôme au Panthéon — une saison morte-née.
+    # Refus net : la main libre reste au faux départ, le seul « undo »
+    # d'un départ (données, pas codé en dur).
+    try:
+        season = await stack.kingdoms.current_season()
+        lived = int(getattr(season, "current_cycle", 0) or 0) if season is not None else 0
+    except Exception:  # noqa: BLE001 — une lecture illisible laisse la main
+        logger.warning("kingdom: the lived-cycles read failed", exc_info=True)
+        lived = 1
+    if lived < 1:
+        await interaction.followup.send(
+            str(strings["settings_finish_refused_zero_cycle"]), ephemeral=True
         )
         return
     try:
