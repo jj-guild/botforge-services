@@ -1,14 +1,15 @@
-"""External-services battery for the realtime providers (librematch, aoe2lobby).
+"""External-services battery for the realtime provider (librematch).
 
-Both are live-data upstreams: librematch through the Worlds Edge API
-(``LIBREMATCH_BASE_URL``, default the public API), aoe2lobby through
-its public WebSocket. Each check verifies real API access AND the
-response-shape mappings (a shape change upstream fails the battery).
+The live-data upstream: librematch through the Worlds Edge API
+(``LIBREMATCH_BASE_URL``, default the public API). Each check
+verifies real API access AND the response-shape mappings (a shape
+change upstream fails the battery). The lobby websocket went
+with its provider (owner 2026-12-02 - the in-house realtime layer
+is issue #461).
 """
 
 from __future__ import annotations
 
-import asyncio
 import os
 
 from botforge.core_process.external_checks import CheckResult, _run_check, register_battery
@@ -42,27 +43,4 @@ async def librematch_battery() -> list[CheckResult]:
     ]
 
 
-async def _check_aoe2lobby_ws() -> None:
-    import websockets
-
-    from botforge.ext_aoe2lobby.adapter import DEFAULT_WS_URL
-
-    url = os.environ.get("AOE2LOBBY_WS_URL", DEFAULT_WS_URL)
-    async with websockets.connect(url, open_timeout=10) as ws:
-        try:
-            message = await asyncio.wait_for(ws.recv(), timeout=10)
-        except TimeoutError:
-            return  # connected: an idle feed is a valid upstream state
-        if not isinstance(message, str) or not message:
-            raise AssertionError(f"unexpected ws frame type: {type(message)!r}")
-
-
-async def aoe2lobby_battery() -> list[CheckResult]:
-    """Run the aoe2lobby checks; all of them, whatever happens."""
-    return [
-        await _run_check("aoe2lobby", "ws-connect", _check_aoe2lobby_ws),
-    ]
-
-
 register_battery("librematch", librematch_battery)
-register_battery("aoe2lobby", aoe2lobby_battery)

@@ -8,7 +8,7 @@ data, and serves the consolidated, enriched state over
 vice versa.
 
 This process consumes:
-- ext-aoe2lobby (realtime lobby/game states, match summaries, links)
+- the realtime layer (in-house, #461 - lobby/game states, summaries)
 - ext-librematch (stats, results — the source of truth)
 
 and serves the bot's live dashboard and the generic player-events

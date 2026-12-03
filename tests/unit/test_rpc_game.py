@@ -8,6 +8,7 @@ are acceptance criterion 9.1 of the ladder reference.
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 
 import grpc
 import pytest
@@ -39,7 +40,6 @@ from botforge.core.rpc.game_client import (
     GameProviderClient,
     UnsupportedCapabilityError,
 )
-from botforge.ext_aoe2lobby import DECLARED_CAPABILITIES as AOE2LOBBY_CAPS
 from botforge.ext_librematch import DECLARED_CAPABILITIES as LIBREMATCH_CAPS
 from botforge.rpc_generated.botforge.v1 import game_pb2, game_pb2_grpc
 
@@ -76,15 +76,14 @@ def test_capabilities_wire_round_trip_zero() -> None:
 
 
 def test_provider_declarations_are_zero_safe() -> None:
-    """Both real providers declare their game key and conservative defaults."""
-    for caps in (LIBREMATCH_CAPS, AOE2LOBBY_CAPS):
-        assert caps.game_key == "aoe2"
-        assert caps.provider_id.startswith("ext-")
-        # Lobby events come from ext-aoe2lobby (push); librematch is stats/maps.
-        if caps is AOE2LOBBY_CAPS:
-            assert caps.realtime is True
-        else:
-            assert caps.realtime is False
+    """The provider declares its game key and conservative defaults.
+
+    librematch serves the stats/maps (no realtime push - the lobby
+    events went with their provider, owner 2026-12-02).
+    """
+    assert LIBREMATCH_CAPS.game_key == "aoe2"
+    assert LIBREMATCH_CAPS.provider_id.startswith("ext-")
+    assert LIBREMATCH_CAPS.realtime is False
 
 
 def _match_details(match_ref: str) -> MatchDetails:
@@ -177,7 +176,7 @@ async def test_client_round_trips_match_details_and_maps() -> None:
 async def test_servicer_streams_match_events_with_since_filter() -> None:
     """StreamMatchEvents yields wire events, honoring the since filter."""
     servicer = GameServicer(
-        lambda: AOE2LOBBY_CAPS,
+        lambda: LIBREMATCH_CAPS,
         match_events=_async_match_events,
     )
     received = []
@@ -217,12 +216,12 @@ async def test_client_degrades_match_details_and_maps() -> None:
 @pytest.mark.asyncio
 async def test_servicer_serves_declared_capabilities() -> None:
     """The Game servicer serves the provider's declaration over the wire."""
-    servicer = GameServicer(lambda: AOE2LOBBY_CAPS)
+    servicer = GameServicer(lambda: LIBREMATCH_CAPS)
     reply = await servicer.GetCapabilities(
         game_pb2.CapabilitiesRequest(),
         _ServicerContext(),  # type: ignore[arg-type]
     )
-    assert capabilities_from_wire(reply) == AOE2LOBBY_CAPS
+    assert capabilities_from_wire(reply) == LIBREMATCH_CAPS
 
 
 def _serve(
@@ -297,12 +296,10 @@ class _UnimplementedGameServicer(game_pb2_grpc.GameServicer):
 
 @pytest.mark.asyncio
 async def test_provider_entrypoints_are_importable() -> None:
-    """Both ext process entrypoints exist and expose main()."""
-    from botforge.ext_aoe2lobby.server import main as aoe2lobby_main
+    """The ext process entrypoint exists and exposes main()."""
     from botforge.ext_librematch.server import main as librematch_main
 
     assert callable(librematch_main)
-    assert callable(aoe2lobby_main)
 
 
 def test_asyncio_no_orphan_tasks() -> None:
@@ -411,3 +408,47 @@ async def test_client_degrades_player_stats_to_none() -> None:
         assert await client.get_player_stats("p1") is None
     finally:
         await server.stop(grace=None)
+
+
+@pytest.mark.asyncio
+async def test_search_profiles_wire_reaches_the_stub(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: the alias search reached the server with UNBOUND game_pb2.
+
+    The wire helper imported game_pb2 only on its EMPTY-alias early
+    return, so every real alias raised UnboundLocalError inside the
+    gRPC handler (StatusCode.UNKNOWN, the live merlin finding).
+    """
+    import botforge.core.rpc.game_client as game_client_module
+    from botforge.rpc_generated.botforge.v1 import game_pb2_grpc
+
+    class _Recorder:
+        def __init__(self, channel: object) -> None:
+            self.requests: list[object] = []
+
+        async def __call__(self, request: object, **kwargs: object) -> str:
+            self.requests.append(request)
+            return "reply"
+
+    class _StubRecorder:
+        last: _Recorder | None = None
+
+        def __init__(self, channel: object) -> None:
+            _StubRecorder.last = _Recorder(channel)
+
+        def __getattr__(self, item: str) -> _Recorder:
+            assert item == "SearchProfiles", f"unexpected RPC {item}"
+            assert _StubRecorder.last is not None
+            return _StubRecorder.last
+
+    @asynccontextmanager
+    async def _channel(uri: str):  # type: ignore[no-untyped-def]
+        yield object()
+
+    monkeypatch.setattr(game_client_module, "build_channel", _channel)
+    monkeypatch.setattr(game_pb2_grpc, "GameStub", _StubRecorder)
+    client = game_client_module.GameProviderClient("fake:1", provider_id="p", game_key="aoe2")
+
+    assert await client.search_profiles_wire("") is not None  # empty alias: no RPC
+    assert await client.search_profiles_wire("JeanJack") == "reply"
+    assert _StubRecorder.last is not None and len(_StubRecorder.last.requests) == 1
+    assert _StubRecorder.last.requests[0].alias == "JeanJack"

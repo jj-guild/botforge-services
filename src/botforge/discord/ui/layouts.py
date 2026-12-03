@@ -55,7 +55,7 @@ def build_status_layout(
         lines = "\n".join(f"**{f.get('name', '')}:** {f.get('value', '')}" for f in fields)
         blocks.append(Separator())
         blocks.append(Text(lines))
-    blocks.append(Text("-# BotForge"))
+    blocks.append(Text("-# bot"))
     return UILayout().add(Container(accent=accent).add(*blocks)).build()
 
 
@@ -72,7 +72,7 @@ def build_user_profile_layout(user: dict[str, Any]) -> discord.ui.LayoutView:
         thumbnail=Thumbnail(avatar_url or "https://cdn.discordapp.com/embed/avatars/0.png"),
     )
     return (
-        UILayout().add(Container(accent=BLURPLE).add(section).add(Separator()).add(Text("-# BotForge profile"))).build()
+        UILayout().add(Container(accent=BLURPLE).add(section).add(Separator()).add(Text("-# bot profile"))).build()
     )
 
 

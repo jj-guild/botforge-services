@@ -1,7 +1,7 @@
 """game-aoe2 process entrypoint (botforge.v1.GameData server).
 
 The single consumer of the AoE2 providers (developer direction):
-consumes their ``StreamMatchEvents`` (ext-aoe2lobby realtime,
+consumes their ``StreamMatchEvents`` (ext-librematch,
 ext-librematch source of truth), folds them into the enriched
 per-player state, and serves the GameData contract (dashboard,
 player events, enrollments) to svc-core and the bot.
@@ -69,6 +69,19 @@ async def _serve() -> None:
         FactionContentService(_database, content_state_from_env()),
     )
 
+    # The stats answers cache (#404 T4): Redis when configured, the
+    # in-memory dict otherwise — a click never costs a provider call.
+    from botforge.game_aoe2.stats_cache import StatsCache
+
+    stats_cache = None
+    redis_uri = os.environ.get("REDIS_URI", "")
+    if redis_uri:
+        import redis.asyncio as redis
+
+        stats_cache = StatsCache(redis.from_url(redis_uri, decode_responses=True))
+    else:
+        stats_cache = StatsCache()
+
     server = build_status_server(
         lambda: CoreStatus(version=__version__, process=PROCESS_LABEL),
     )
@@ -78,6 +91,7 @@ async def _serve() -> None:
             aggregator,
             enrollments=enrollments,
             stats_provider=stats_provider,
+            stats_cache=stats_cache,
             map_seeds=map_seeds,
             catalog=catalog,
         ),
@@ -121,12 +135,13 @@ class _EnrollmentPusher:
     def __init__(self, aggregator: Any) -> None:
         self._aggregator = aggregator
         self._last_ids: list[str] | None = None
-        self._client: Any = None
 
     async def apply(
         self, game_key: str, profile_ids: list[str], user_ids: list[str] | None = None
     ) -> tuple[int, bool]:
         """Record the roster, then push the subscription down."""
+        if game_key != "aoe2":
+            return 0, False
         self._aggregator.set_roster(
             [
                 {"profile_id": pid, "user_id": uid}
@@ -134,31 +149,32 @@ class _EnrollmentPusher:
             ]
             or profile_ids
         )
-        """Push one enrollment list to the realtime provider for the game."""
-        if game_key != "aoe2":
-            return 0, False
-        uri = os.environ.get("EXT_AOE2LOBBY_URI", "")
-        if not uri:
-            self._last_ids = None
-            return len(profile_ids), False
-        try:
-            from botforge.core.rpc.game_client import GameProviderClient
+        # No realtime provider rides the delivery (owner 2026-12-02:
+        # the in-house realtime layer is issue #461): the enrollments
+        # still STAND - the roster
+        # records, the stats provider subscribes; applied=True, a
+        # healthy steady state the core's retry loop must never
+        # treat as a failure
+        applied = True
+        self._last_ids = None
+        # The stats provider keeps the profile -> user mapping too
+        # (#404): the same enrollment list rides its UpdateSubscriptions,
+        # which triggers the on-demand history sync (T4).
+        stats_uri = os.environ.get("EXT_LIBREMATCH_URI", "")
+        if stats_uri:
+            try:
+                from botforge.core.rpc.game_client import GameProviderClient
 
-            if self._client is None:
-                self._client = GameProviderClient(uri, "ext-aoe2lobby", "aoe2")
-            applied = await self._client.update_subscriptions(profile_ids)
-            if applied:
-                self._last_ids = list(profile_ids)
-            return len(profile_ids), applied
-        except Exception:
-            logger.warning("enrollment push to the realtime provider failed", exc_info=True)
-            return len(profile_ids), False
+                stats_client = GameProviderClient(stats_uri, "ext-librematch", "aoe2")
+                await stats_client.update_subscriptions(profile_ids, user_ids or [])
+            except Exception:
+                logger.warning("enrollment push to the stats provider failed", exc_info=True)
+        return len(profile_ids), applied
 
 
 async def _consume_providers(aggregator: Any) -> None:
     """Fold every configured provider's event stream into the aggregator."""
     providers = [
-        ("ext-aoe2lobby", os.environ.get("EXT_AOE2LOBBY_URI", "")),
         ("ext-librematch", os.environ.get("EXT_LIBREMATCH_URI", "")),
     ]
     tasks = [

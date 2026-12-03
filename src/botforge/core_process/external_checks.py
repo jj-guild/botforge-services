@@ -1,6 +1,6 @@
 """External-services checks: one battery per provider, run together.
 
-Every external provider (aoe2techtree, aoe2lobby, librematch, …) can
+Every external provider (aoe2techtree, librematch, …) can
 drift: an upstream API change, a renamed field, a broken mapping. Unit
 tests mock those APIs; this module is the *real* battery — each check
 hits the live upstream (or the deployed ext process) and verifies both

@@ -69,9 +69,14 @@ views:
     - target: panel:profile
       label: ui.homes.btn_profile
       emoji: 👤
+    # No realtime feed rides the delivery (owner 2026-12-02: the in-house
+    # handshakes): the live button renders GRAYED - the player panel's
+    # sync button and the DM admin's sync modal take the relay, the
+    # daily last_match-gated sync stays the safety net (lag < 24h)
     - target: panel:game:aoe2:live
       label: ui.homes.btn_live
       emoji: 📡
+      disabled: true
     - target: panel:game:aoe2:players
       label: ui.homes.btn_users
       emoji: 👥
@@ -173,6 +178,17 @@ scopes:
       kind: forum
       access: readonly
       description: ui.panels.channels.civs_description
+    # the players forum (botforge-services#405): a FORUM, one post per
+    # BOT USER, the user's matches as cards (owner 2026-11-26: the
+    # match feed became the players' forum, "#matchs" renamed into
+    # "#joueurs" - a match with several known players lands in each
+    # one's post, the duplicates are assumed). Public: the feed is
+    # the point
+    - key: joueurs
+      label: ui.panels.channels.joueurs
+      kind: forum
+      access: public
+      description: ui.panels.channels.joueurs_description
     - key: maps
       label: ui.panels.channels.maps
       kind: forum
