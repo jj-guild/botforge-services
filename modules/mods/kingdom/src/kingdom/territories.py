@@ -143,6 +143,26 @@ class TerritoryService:
         season = await self._kingdoms.current_season()
         return keys | set(season.out_maps) if season is not None else keys
 
+    async def wipe_territories(self) -> int:
+        """Clear every drawn territory (faux-depart-coherence-v1, Drasah 03/12).
+
+        The false start returns the season to its ORIGIN : the aborted
+        departure's draw must NOT survive — the next departure re-draws
+        its initial slice against whatever kingdoms re-enroll (the
+        skip-guard « territories exist » would otherwise freeze a
+        stale peopling). Returns the wiped count, never raises on an
+        already-empty world.
+        """
+        territories = await self.territories()
+        for territory in territories:
+            await self._store.delete_territory(territory.id)
+        if territories:
+            logger.info(
+                "kingdom: %d drawn territories wiped (false start)",
+                len(territories),
+            )
+        return len(territories)
+
     async def draw_initial(self, *, seed: int | None = None) -> list[TerritoryModel]:
         """Draw the season's initial territories (§6.3).
 
