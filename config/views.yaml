@@ -191,11 +191,6 @@ scopes:
       kind: text
       access: readonly
       description: ui.panels.channels.general_description
-    - key: civs
-      label: ui.panels.channels.civs
-      kind: forum
-      access: readonly
-      description: ui.panels.channels.civs_description
     # the players forum (botforge-services#405): a FORUM, one post per
     # BOT USER, the user's matches as cards (owner 2026-11-26: the
     # match feed became the players' forum, "#matchs" renamed into
@@ -207,6 +202,11 @@ scopes:
       kind: forum
       access: public
       description: ui.panels.channels.joueurs_description
+    - key: civs
+      label: ui.panels.channels.civs
+      kind: forum
+      access: readonly
+      description: ui.panels.channels.civs_description
     - key: maps
       label: ui.panels.channels.maps
       kind: forum
