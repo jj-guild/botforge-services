@@ -65,6 +65,7 @@ def _fake_wirings(monkeypatch: Any) -> dict[str, Any]:
             "registry": type("RegistryStub", (), {"enabled": staticmethod(lambda: ("kingdom",))})(),
             "channel_service": channel_service,
             "mod_roles_service": type("RolesServiceStub", (), {})(),
+            "registration_service": type("RegistrationServiceStub", (), {})(),
             "propagate": lambda registry, games, all_mods, mods, game_keys: (game_keys, mods),
         },
     )
@@ -345,3 +346,37 @@ async def test_categories_refuse_unknown_scopes(monkeypatch: Any) -> None:
     report = await runner.converge_tree_categories_for_guild(_FakeGuild(1), ["bot", "nope/void"])
     assert report.startswith("Refused: unknown category(ies)")
     assert "nope/void" in report
+
+
+@pytest.mark.asyncio
+async def test_install_seeds_the_players_forum(monkeypatch: Any) -> None:
+    """Regression: an install that grants aoe2 seeds the forum itself.
+
+    The forum's posts used to wait on the LIVE bot (boot sweep, channel
+    events) — an install that had just created the forum left it empty
+    even with the player's account bound in the database (merlin
+    2026-12-03). The runner sweeps at install time.
+    """
+    swept: list[str] = []
+
+    async def _fake_instant_sweep(bot: Any, guild_id: str) -> int:
+        swept.append(guild_id)
+        assert getattr(bot, "registration_service", None) is not None
+        return 2
+
+    async def _fake_roles(bot: Any, guild_id: str, mod_name: str) -> int:
+        return 0
+
+    async def _fake_channels(bot: Any, guild_id: str, mod_name: str) -> int:
+        return 0
+
+    monkeypatch.setattr("botforge.discord.live_activity.instant_sweep", _fake_instant_sweep)
+    monkeypatch.setattr("botforge.discord.mods_forum.provision_mod_roles", _fake_roles)
+    monkeypatch.setattr("botforge.discord.mods_forum.provision_mod_channels", _fake_channels)
+
+    report = await runner.apply_install_for_guild(
+        _FakeGuild(1, preferred_locale="fr"), mods=[], games=["aoe2"]
+    )
+
+    assert swept == ["1"]  # the sweep ran headless, through the seam
+    assert "players forum: swept (2 card(s) moved; posts ensured)." in report

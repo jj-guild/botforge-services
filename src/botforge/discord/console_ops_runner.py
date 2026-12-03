@@ -47,15 +47,24 @@ def build_console_wirings(client: discord.Client) -> dict[str, Any] | None:
         from botforge.core.models.db import get_async_database
         from botforge.core.services.channel import ChannelService
         from botforge.core.services.mod_registry import ModRegistry, load_mod_definitions
+        from botforge.core.services.registration import RegistrationService
         from botforge.core.services.roles import ModRolesService
         from botforge.core.services.state import StateService
         from botforge.discord.channels_platform import DiscordChannelsPlatform
         from botforge.discord.console import _propagate
         from botforge.discord.logs_platform import MongoLogsDatabase
+        from botforge.discord.registration_platform import (
+            Aoe2ProfileValidationSeam,
+            MongoRegistrationDatabase,
+        )
         from botforge.discord.roles_platform import DiscordRolesPlatform, MongoRolesDatabase
 
         registry = ModRegistry(load_mod_definitions(CONFIG_DIR, _REPO_ROOT))
         database = get_async_database()
+        registration_service = RegistrationService(
+            MongoRegistrationDatabase(database),
+            profile_seams={"aoe2": Aoe2ProfileValidationSeam()},
+        )
         state = StateService(redis_uri=os.environ["REDIS_URI"])
         channel_service = ChannelService(
             database=MongoLogsDatabase(database),
@@ -74,6 +83,7 @@ def build_console_wirings(client: discord.Client) -> dict[str, Any] | None:
             "registry": registry,
             "channel_service": channel_service,
             "mod_roles_service": mod_roles_service,
+            "registration_service": registration_service,
             "propagate": _propagate,
         }
     except Exception:
@@ -130,30 +140,17 @@ async def apply_install_for_guild(
     # the seasonal panels) and its declared channels — never the legacy
     # ChannelService path, which created the declared channels at the guild
     # ROOT with no folder (the merlin hierarchy bug of 2026-11-19).
-    from botforge.discord.mods_forum import provision_mod_channels, provision_mod_roles
-
     seam = _ProvisioningSeam(
         _client_of(guild),
         registry=registry,
         mod_roles_service=mod_roles_service,
         locale=_provision_locale(guild, lang),
+        registration_service=wirings.get("registration_service"),
     )
-    provisioned = 0
-    for mod_name in mods:
-        try:
-            await provision_mod_roles(seam, guild_id, mod_name)
-            ensured = await provision_mod_channels(seam, guild_id, mod_name)
-            if ensured:
-                lines.append(f"{mod_name}: {ensured} channel(s) provisioned in its folder.")
-            from botforge.discord.scope_pins import ensure_mod_pins
-
-            pins = await ensure_mod_pins(seam, guild_id, mod_name)
-            if pins:
-                lines.append(f"{mod_name}: {pins} pin(s) ensured.")
-            provisioned += 1
-        except Exception:
-            logger.warning("CONSOLE OPS provisioning failed (%s)", mod_name, exc_info=True)
+    provisioned = await _provision_mods(seam, guild_id, mods, lines)
     lines.append(f"{provisioned} mod(s) provisioned (roles + folder + channels).")
+    if "aoe2" in games:
+        lines.append(await _seed_players_forum(seam, guild_id))
     if categories is not None:
         lines.append(await converge_tree_categories_for_guild(guild, categories, lang))
     return "\n".join(lines)
@@ -201,6 +198,7 @@ async def apply_ensure_tree_for_guild(
         registry=wirings["registry"],
         mod_roles_service=wirings["mod_roles_service"],
         locale=locale,
+        registration_service=wirings.get("registration_service"),
     )
     lines: list[str] = []
     for spec in registered_scopes():
@@ -214,6 +212,8 @@ async def apply_ensure_tree_for_guild(
                 continue
         lines.append(await _ensure_tree_scope(guild, spec, locale))
         lines.append(await _pin_scope(pin_seam, str(guild.id), spec.scope))
+        if spec.scope == "games/aoe2":
+            lines.append(await _seed_players_forum(pin_seam, str(guild.id)))
     return "\n".join(lines)
 
 
@@ -262,6 +262,7 @@ async def converge_tree_categories_for_guild(
         registry=wirings["registry"],
         mod_roles_service=wirings["mod_roles_service"],
         locale=locale,
+        registration_service=wirings.get("registration_service"),
     )
     lines: list[str] = []
     for spec in registered_scopes():
@@ -274,10 +275,55 @@ async def converge_tree_categories_for_guild(
                 continue
             lines.append(await _ensure_tree_scope(guild, spec, locale))
             lines.append(await _pin_scope(pin_seam, str(guild.id), spec.scope))
+            if spec.scope == "games/aoe2":
+                lines.append(await _seed_players_forum(pin_seam, str(guild.id)))
         elif granted:
             removed = await _deprovision_scope(guild, spec.scope)
             lines.append(f"{spec.scope}: deprovisioned ({removed} channel(s) removed).")
     return "\n".join(lines)
+
+
+async def _provision_mods(
+    seam: _ProvisioningSeam, guild_id: str, mods: list[str], lines: list[str]
+) -> int:
+    """Provision every installed mod (roles, folder, channels, pins)."""
+    from botforge.discord.mods_forum import provision_mod_channels, provision_mod_roles
+    from botforge.discord.scope_pins import ensure_mod_pins
+
+    provisioned = 0
+    for mod_name in mods:
+        try:
+            await provision_mod_roles(seam, guild_id, mod_name)
+            ensured = await provision_mod_channels(seam, guild_id, mod_name)
+            if ensured:
+                lines.append(f"{mod_name}: {ensured} channel(s) provisioned in its folder.")
+            pins = await ensure_mod_pins(seam, guild_id, mod_name)
+            if pins:
+                lines.append(f"{mod_name}: {pins} pin(s) ensured.")
+            provisioned += 1
+        except Exception:
+            logger.warning("CONSOLE OPS provisioning failed (%s)", mod_name, exc_info=True)
+    return provisioned
+
+
+async def _seed_players_forum(seam: _ProvisioningSeam, guild_id: str) -> str:
+    """Seed/sweep the players forum headlessly — the install's own step.
+
+    The forum's posts used to wait on the LIVE bot (boot sweep, channel
+    events, the repair button) — an install that had just created the
+    forum left it empty whenever the live pass ran before the bindings
+    read or the marker said "done" (owner 2026-12-03: the account was in
+    the database, the post never came). The runner sweeps at install
+    time: one post per bound player, same machinery as the live pokes.
+    """
+    from botforge.discord import live_activity
+
+    try:
+        moved = await live_activity.instant_sweep(seam, guild_id)  # type: ignore[arg-type]
+        return f"players forum: swept ({moved} card(s) moved; posts ensured)."
+    except Exception:
+        logger.warning("CONSOLE OPS players forum sweep failed", exc_info=True)
+        return "players forum: sweep failed (see the logs)."
 
 
 async def _pin_scope(seam: _ProvisioningSeam, guild_id: str, scope: str) -> str:
@@ -392,12 +438,14 @@ class _ProvisioningSeam:
         registry: Any,
         mod_roles_service: Any,
         locale: str,
+        registration_service: Any = None,
     ) -> None:
         from botforge.core.services.i18n import MessageCatalog
 
         self._client = client
         self.registry = registry
         self.mod_roles_service = mod_roles_service
+        self.registration_service = registration_service
         self.messages = MessageCatalog(CONFIG_DIR)
         self.logs_service = self._LocaleOnly(locale)
 
