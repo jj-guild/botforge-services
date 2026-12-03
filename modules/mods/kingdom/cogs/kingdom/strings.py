@@ -835,6 +835,11 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "ffa_start_crew_one": "Un aventurier solitaire s'embarque — la partie de **{0} minutes** commence. Bonne chance !",
         "ffa_start_crew_many": "**{1}** aventuriers s'embarquent — la partie de **{0} minutes** commence. Bonne chance !",
         "ffa_start_empty": "Personne n'a osé s'embarquer... les terres libres restent à Gaïa.",
+        # geopolitique-frontieres-v1 (Drasah 03/12) : le cartouche de
+        # lancement — la frontière de saison ouvre le salon vidé
+        "season_start_title": "🚩 La saison commence",
+        "season_start_classic_body": "Les royaumes lèvent leurs bannières — que la meilleure terre gagne ! Les chroniques s'écrivent ici, semaine après semaine.",
+        "season_start_beta_body": "La saison bêta « {name} » démarre — un format compressé pour éprouver le monde. Les royaumes reprennent leurs marques.",
         # vitrine-v1 (Drasah 26/11, tranche 44) : le 🏛️ Panthéon — le
         # salon vitrine des saisons (panel + palmarès + historique + chronique)
         "pantheon_pin_title": "🏛️ Panthéon",
@@ -1906,6 +1911,11 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "ffa_start_crew_one": "A lone adventurer sets sail — the **{0}-minute** game begins. Good luck!",
         "ffa_start_crew_many": "**{1}** adventurers set sail — the **{0}-minute** game begins. Good luck!",
         "ffa_start_empty": "Nobody dared to set sail... the free lands remain Gaïa's.",
+        # geopolitique-frontieres-v1 (Drasah 03/12): the launch
+        # cartouche — the season frontier opens the emptied salon
+        "season_start_title": "🚩 The season begins",
+        "season_start_classic_body": "The kingdoms raise their banners — may the finest land win! The chronicles are written here, week after week.",
+        "season_start_beta_body": "The beta season « {name} » is under way — a compressed format to put the world to the test. The kingdoms take their marks.",
         # vitrine-v1 (Drasah 26/11, tranche 44): the Panthéon — the
         # seasons' showcase (panel + palmarès + historique + chronicle)
         "pantheon_pin_title": "🏛️ Pantheon",
