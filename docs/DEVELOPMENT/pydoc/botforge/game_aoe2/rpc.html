@@ -84,10 +84,15 @@ and&nbsp;circuit&nbsp;breaker&nbsp;apply&nbsp;as&nbsp;one.</span></dd></dl>
 
 <dl><dt>async <a name="GameDataServicer-GetMatchResult"><strong>GetMatchResult</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;a&nbsp;finished&nbsp;match's&nbsp;outcome&nbsp;(the&nbsp;activity&nbsp;feed's&nbsp;cards).</span></dd></dl>
 
-<dl><dt>async <a name="GameDataServicer-GetProfileStats"><strong>GetProfileStats</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;the&nbsp;profile&nbsp;stats&nbsp;through&nbsp;the&nbsp;game's&nbsp;stats&nbsp;provider.<br>
+<dl><dt>async <a name="GameDataServicer-GetProfileStats"><strong>GetProfileStats</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;the&nbsp;profile&nbsp;stats&nbsp;through&nbsp;the&nbsp;TTL&nbsp;cache&nbsp;(#404&nbsp;T4,&nbsp;#476).<br>
 &nbsp;<br>
 The&nbsp;bot&nbsp;and&nbsp;the&nbsp;mods&nbsp;ask&nbsp;the&nbsp;GAME&nbsp;SERVICE&nbsp;(rule&nbsp;4);&nbsp;the&nbsp;service<br>
-asks&nbsp;its&nbsp;provider&nbsp;—&nbsp;the&nbsp;caller&nbsp;never&nbsp;sees&nbsp;the&nbsp;provider.</span></dd></dl>
+asks&nbsp;its&nbsp;provider&nbsp;—&nbsp;the&nbsp;caller&nbsp;never&nbsp;sees&nbsp;the&nbsp;provider.&nbsp;The<br>
+answer&nbsp;rides&nbsp;the&nbsp;stats&nbsp;cache:&nbsp;a&nbsp;panel&nbsp;click&nbsp;NEVER&nbsp;replays&nbsp;the<br>
+provider&nbsp;while&nbsp;a&nbsp;fresh&nbsp;copy&nbsp;stands&nbsp;(the&nbsp;profile&nbsp;panel&nbsp;used&nbsp;to<br>
+cost&nbsp;5&nbsp;upstream&nbsp;GetPersonalStat&nbsp;calls&nbsp;per&nbsp;profile&nbsp;per&nbsp;click).<br>
+A&nbsp;cache&nbsp;miss&nbsp;asks&nbsp;the&nbsp;provider;&nbsp;a&nbsp;NOT_FOUND&nbsp;aborts&nbsp;BEFORE&nbsp;any<br>
+write&nbsp;—&nbsp;a&nbsp;missing&nbsp;profile&nbsp;is&nbsp;never&nbsp;cached&nbsp;as&nbsp;an&nbsp;empty&nbsp;answer.</span></dd></dl>
 
 <dl><dt>async <a name="GameDataServicer-GetProviderCapabilities"><strong>GetProviderCapabilities</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;the&nbsp;stats&nbsp;provider's&nbsp;declared&nbsp;capabilities.</span></dd></dl>
 
