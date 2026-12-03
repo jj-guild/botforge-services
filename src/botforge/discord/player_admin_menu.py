@@ -2,15 +2,15 @@
 
 The post's card carries one \u2699\ufe0f Admin button (the entity-card
 contract, owner 2026-11-26): the click opens an EPHEMERAL menu whose
-buttons are the profile panel's own add/remove - aoe2-focused, no
-rename (a rename floods, the retitle rides the identity service's own
-hooks). The gate (owner's word): a GLOBAL bot operator (BOT_ADMINS)
-or the DISPLAYED player himself; a guild admin of the day, a random
-member, nobody else.
+buttons are the profile panel's own add/rename/remove (#482: the
+rename rides along, targeted at the DISPLAYED player, the gate
+re-checked at click time) - aoe2-focused. The gate (owner's word): a
+GLOBAL bot operator (BOT_ADMINS) or the DISPLAYED player himself; a
+guild admin of the day, a random member, nobody else.
 
-The bar's view id is the player's own panel (owner 2026-11-26:
-"le panel admin n'a pas le bon id, mets : panel:player:aoe2:1234") -
-the admin menu speaks the SAME id as the card it manages.
+The bar's view id is the player's ADMIN panel (#482:
+``panel:player:aoe2:<user id>:admin``) - the admin menu never speaks
+the public card's own id.
 """
 
 from __future__ import annotations

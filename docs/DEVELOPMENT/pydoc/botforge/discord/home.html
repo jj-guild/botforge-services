@@ -1382,9 +1382,14 @@ Data and other attributes inherited from <a href="discord.ui.view.html#BaseView"
 <td class="section-title" colspan=3>&nbsp;<br><a name="ProfileRenameButton">class <strong>ProfileRenameButton</strong></a>(<a href="discord.ui.dynamic.html#DynamicItem">discord.ui.dynamic.DynamicItem</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileRenameButton">ProfileRenameButton</a>(label:&nbsp;'str'&nbsp;=&nbsp;'Changer&nbsp;de&nbsp;pseudo')&nbsp;-&amp;gt;&nbsp;'None'<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileRenameButton">ProfileRenameButton</a>(label:&nbsp;'str'&nbsp;=&nbsp;'Changer&nbsp;de&nbsp;pseudo',&nbsp;target:&nbsp;'str'&nbsp;=&nbsp;'')&nbsp;-&amp;gt;&nbsp;'None'<br>
 &nbsp;<br>
-Open&nbsp;the&nbsp;rename&nbsp;modal&nbsp;(the&nbsp;user's&nbsp;chosen&nbsp;gamer&nbsp;name).<br>&nbsp;</span></td></tr>
+Open&nbsp;the&nbsp;rename&nbsp;modal&nbsp;(the&nbsp;user's&nbsp;chosen&nbsp;gamer&nbsp;name).<br>
+&nbsp;<br>
+On&nbsp;the&nbsp;profile&nbsp;panel&nbsp;the&nbsp;clicker&nbsp;renames&nbsp;HIMSELF&nbsp;(the&nbsp;bare&nbsp;id);&nbsp;on<br>
+the&nbsp;players&nbsp;forum's&nbsp;admin&nbsp;menu&nbsp;the&nbsp;button&nbsp;carries&nbsp;the&nbsp;DISPLAYED<br>
+player's&nbsp;id&nbsp;(#482)&nbsp;—&nbsp;the&nbsp;click-time&nbsp;gate&nbsp;(a&nbsp;global&nbsp;operator&nbsp;or&nbsp;the<br>
+displayed&nbsp;player&nbsp;himself)&nbsp;applies&nbsp;before&nbsp;the&nbsp;modal&nbsp;opens.<br>&nbsp;</span></td></tr>
 <tr><td>&nbsp;</td>
 <td class="singlecolumn"><dl><dt>Method resolution order:</dt>
 <dd><a href="botforge.discord.home.html#ProfileRenameButton">ProfileRenameButton</a></dd>
@@ -1395,7 +1400,7 @@ Open&nbsp;the&nbsp;rename&nbsp;modal&nbsp;(the&nbsp;user's&nbsp;chosen&nbsp;game
 </dl>
 <hr>
 Methods defined here:<br>
-<dl><dt><a name="ProfileRenameButton-__init__"><strong>__init__</strong></a>(self, label: 'str' = 'Changer de pseudo') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(<a href="#ProfileRenameButton-type">type</a>(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+<dl><dt><a name="ProfileRenameButton-__init__"><strong>__init__</strong></a>(self, label: 'str' = 'Changer de pseudo', target: 'str' = '') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(<a href="#ProfileRenameButton-type">type</a>(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
 <dl><dt>async <a name="ProfileRenameButton-callback"><strong>callback</strong></a>(self, interaction: 'discord.Interaction') -&gt; 'None'</dt><dd><span class="code">Open&nbsp;the&nbsp;rename&nbsp;modal,&nbsp;prefilled&nbsp;with&nbsp;the&nbsp;current&nbsp;nickname.</span></dd></dl>
 
@@ -1407,7 +1412,7 @@ Class methods defined here:<br>
 Data and other attributes defined here:<br>
 <dl><dt><strong>__annotations__</strong> = {}</dl>
 
-<dl><dt><strong>__discord_ui_compiled_template__</strong> = re.compile('home:profile:rename')</dl>
+<dl><dt><strong>__discord_ui_compiled_template__</strong> = re.compile('home:profile:rename(?::(?P&lt;target&gt;\\d+))?')</dl>
 
 <dl><dt><strong>__orig_bases__</strong> = (discord.ui.dynamic.DynamicItem[discord.ui.button.Button[typing.Any]],)</dl>
 
@@ -1522,9 +1527,13 @@ classes&nbsp;in&nbsp;the&nbsp;first&nbsp;place&nbsp;with&nbsp;`class&nbsp;Foo[T]
 <td class="section-title" colspan=3>&nbsp;<br><a name="ProfileRenameModal">class <strong>ProfileRenameModal</strong></a>(<a href="discord.ui.modal.html#Modal">discord.ui.modal.Modal</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileRenameModal">ProfileRenameModal</a>(current:&nbsp;'str'&nbsp;=&nbsp;'',&nbsp;origin:&nbsp;'Any'&nbsp;=&nbsp;None)&nbsp;-&amp;gt;&nbsp;'None'<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileRenameModal">ProfileRenameModal</a>(current:&nbsp;'str'&nbsp;=&nbsp;'',&nbsp;origin:&nbsp;'Any'&nbsp;=&nbsp;None,&nbsp;target:&nbsp;'str'&nbsp;=&nbsp;'')&nbsp;-&amp;gt;&nbsp;'None'<br>
 &nbsp;<br>
-The&nbsp;rename&nbsp;form:&nbsp;the&nbsp;user's&nbsp;chosen&nbsp;name&nbsp;(1-16&nbsp;chars).<br>&nbsp;</span></td></tr>
+The&nbsp;rename&nbsp;form:&nbsp;the&nbsp;user's&nbsp;chosen&nbsp;name&nbsp;(1-16&nbsp;chars).<br>
+&nbsp;<br>
+``target``&nbsp;(the&nbsp;players&nbsp;forum's&nbsp;admin&nbsp;menu,&nbsp;#482)&nbsp;renames&nbsp;the<br>
+DISPLAYED&nbsp;player&nbsp;instead&nbsp;of&nbsp;the&nbsp;clicker&nbsp;—&nbsp;the&nbsp;notice&nbsp;DMs&nbsp;the<br>
+renamed&nbsp;user,&nbsp;the&nbsp;success&nbsp;banner&nbsp;answers&nbsp;the&nbsp;clicker.<br>&nbsp;</span></td></tr>
 <tr><td>&nbsp;</td>
 <td class="singlecolumn"><dl><dt>Method resolution order:</dt>
 <dd><a href="botforge.discord.home.html#ProfileRenameModal">ProfileRenameModal</a></dd>
@@ -1534,7 +1543,7 @@ The&nbsp;rename&nbsp;form:&nbsp;the&nbsp;user's&nbsp;chosen&nbsp;name&nbsp;(1-16
 </dl>
 <hr>
 Methods defined here:<br>
-<dl><dt><a name="ProfileRenameModal-__init__"><strong>__init__</strong></a>(self, current: 'str' = '', origin: 'Any' = None) -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+<dl><dt><a name="ProfileRenameModal-__init__"><strong>__init__</strong></a>(self, current: 'str' = '', origin: 'Any' = None, target: 'str' = '') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
 <dl><dt>async <a name="ProfileRenameModal-on_submit"><strong>on_submit</strong></a>(self, interaction: 'discord.Interaction') -&gt; 'None'</dt><dd><span class="code">Persist&nbsp;the&nbsp;new&nbsp;name,&nbsp;confirm,&nbsp;then&nbsp;refresh&nbsp;the&nbsp;profile&nbsp;view.</span></dd></dl>
 
