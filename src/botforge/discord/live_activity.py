@@ -1179,7 +1179,9 @@ async def _player_names(bot: discord.Client, guild_id: str) -> dict[str, str]:
 
 # the intro card's BUILD: the mention/catalog-link/admin-menu cut
 # re-edits every existing post once (owner 2026-11-26 review)
-_INTRO_TEMPLATE_V = 9  # 9: ONE space before the colon, the sub-line
+_INTRO_TEMPLATE_V = 10  # 10: the current elo and the winrate's
+# NUMBER bold, the sub-line indents three blanks, a breath past the
+# flag; 9: ONE space before the colon, the sub-line
 # indents two blanks, the country flag resolves for the bindings that
 # predate the stored code; 8: the rank/top rides the elo line, the
 # winrate heads the sub-line in bold, the country flag rides the
@@ -1315,8 +1317,11 @@ async def _post_intro_view(  # noqa: C901 - the seat grammar's own walk
         flag = country_flag(countries.get(pid, ""))
         if flag:
             header = f"{header} {flag}"
+        # a BREATH past the flag before the date (owner 2026-12-02:
+        # "mets des espaces après l'emoji, c'est trop collé à la
+        # date du dernier match")
         if latest.get(pid, 0):
-            header = f"{header} <t:{int(latest[pid])}:R>"
+            header = f"{header}  <t:{int(latest[pid])}:R>" if flag else f"{header} <t:{int(latest[pid])}:R>"
         lines = [header]
         mine = boards.get(pid) or {}
         for key, ladder_label in (
@@ -1328,10 +1333,12 @@ async def _post_intro_view(  # noqa: C901 - the seat grammar's own walk
             board = mine.get(key)
             if board is None or not board.current:
                 continue
+            # the CURRENT elo bolds - the text stays plain (owner
+            # 2026-12-02)
             span = (
-                f"{board.current} - {board.max}"
+                f"**{board.current}** - {board.max}"
                 if board.max > board.current
-                else f"{board.current}"
+                else f"**{board.current}**"
             )
             # the rank/top rides the ELO LINE now, right after
             # the rating (owner 2026-12-02: "si le joueur a un
@@ -1347,10 +1354,10 @@ async def _post_intro_view(  # noqa: C901 - the seat grammar's own walk
             except Exception:
                 sub = ""
             # the sub-line shifts RIGHT under the elo line
-            # (owner 2026-12-02) - TWO braille blanks past the elo
-            # line's own indent
+            # (owner 2026-12-02: one MORE space) - three braille
+            # blanks past the elo line's own indent
             if sub:
-                lines.append(f"-# {indent}\u2800\u2800{sub}")
+                lines.append(f"-# {indent}\u2800\u2800\u2800{sub}")
         paragraphs.append("\n".join(lines))
     # the game's line LINKS its catalog post when it lives (owner
     # 2026-11-26: "a la place du nom du jeu, mets un lien vers la page

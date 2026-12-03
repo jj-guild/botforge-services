@@ -193,9 +193,10 @@ denominator&nbsp;falls&nbsp;back&nbsp;to&nbsp;the&nbsp;bare&nbsp;rank,&nbsp;an&n
 nothing&nbsp;at&nbsp;all.</span></dd></dl>
  <dl><dt><a name="-board_sub_line"><strong>board_sub_line</strong></a>(board: 'AccountBoard', locale: 'str', catalog: 'Any') -&gt; 'str'</dt><dd><span class="code">Render&nbsp;the&nbsp;sub-line&nbsp;beneath&nbsp;one&nbsp;elo&nbsp;type&nbsp;(owner&nbsp;2026-12-01,&nbsp;re-laid&nbsp;2026-12-02).<br>
 &nbsp;<br>
-The&nbsp;win&nbsp;rate&nbsp;heads&nbsp;the&nbsp;line&nbsp;in&nbsp;BOLD,&nbsp;the&nbsp;volume&nbsp;follows&nbsp;-&nbsp;the<br>
-rank/top&nbsp;rides&nbsp;the&nbsp;elo&nbsp;line&nbsp;now&nbsp;(owner&nbsp;2026-12-02:&nbsp;"place&nbsp;le<br>
-winrate&nbsp;en&nbsp;gras,&nbsp;puis&nbsp;le&nbsp;nombre&nbsp;de&nbsp;matchs").</span></dd></dl>
+The&nbsp;win&nbsp;rate's&nbsp;NUMBER&nbsp;heads&nbsp;the&nbsp;line&nbsp;in&nbsp;bold&nbsp;-&nbsp;the&nbsp;percent<br>
+sign&nbsp;and&nbsp;the&nbsp;words&nbsp;stay&nbsp;plain&nbsp;(owner&nbsp;2026-12-02:&nbsp;"uniquement&nbsp;le<br>
+67%&nbsp;en&nbsp;gras...&nbsp;pas&nbsp;les&nbsp;textes")&nbsp;-&nbsp;the&nbsp;volume&nbsp;follows,&nbsp;the<br>
+rank/top&nbsp;rides&nbsp;the&nbsp;elo&nbsp;line.</span></dd></dl>
  <dl><dt><a name="-board_top_pct"><strong>board_top_pct</strong></a>(board: 'AccountBoard') -&gt; 'int'</dt><dd><span class="code">Compute&nbsp;the&nbsp;board's&nbsp;top&nbsp;PERCENT&nbsp;(owner&nbsp;2026-12-01):&nbsp;rank&nbsp;over&nbsp;the&nbsp;total.<br>
 &nbsp;<br>
 Clamped&nbsp;between&nbsp;1%&nbsp;and&nbsp;99%&nbsp;-&nbsp;a&nbsp;top&nbsp;player&nbsp;never&nbsp;reads&nbsp;"top&nbsp;0%",<br>

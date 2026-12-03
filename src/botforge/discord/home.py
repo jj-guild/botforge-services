@@ -286,10 +286,12 @@ async def _profile_game_blocks(  # noqa: C901 - the seat grammar's own walk
             if flag:
                 account = f"{account} {flag}"
             # the account's LAST MATCH rides as a relative timestamp
-            # right after the flag (owner 2026-12-01) - the profile
-            # page only, never the match cards
+            # right after the flag (owner 2026-12-01) - with a
+            # BREATH past the flag (owner 2026-12-02: "mets des
+            # espaces après l'emoji, c'est trop collé à la date")
             when = int(last_match.get(pid, 0) or 0)
-            account = f"{account} <t:{when}:R>" if when else account
+            if when:
+                account = f"{account}  <t:{when}:R>" if flag else f"{account} <t:{when}:R>"
             lines.append(f"• {account}")
             # the ladder lines beneath, the seat grammar (owner
             # 2026-12-01): current - max (the max falls back to the
@@ -305,10 +307,13 @@ async def _profile_game_blocks(  # noqa: C901 - the seat grammar's own walk
                 board = mine.get(key)
                 if board is None or not board.current:
                     continue
+                # the CURRENT elo bolds - the text stays plain
+                # (owner 2026-12-02: "l'elo courant en gras, pas les
+                # textes")
                 span = (
-                    f"{board.current} - {board.max}"
+                    f"**{board.current}** - {board.max}"
                     if board.max > board.current
-                    else f"{board.current}"
+                    else f"**{board.current}**"
                 )
                 # the rank/top rides the ELO LINE now, right after
                 # the rating (owner 2026-12-02: "si le joueur a un
@@ -320,10 +325,10 @@ async def _profile_game_blocks(  # noqa: C901 - the seat grammar's own walk
                 )
                 sub = board_sub_line(board, locale, catalog)
                 # the sub-line shifts RIGHT under the elo line
-                # (owner 2026-12-02) - TWO braille blanks past the
-                # elo line's own indent
+                # (owner 2026-12-02: one MORE space) - three braille
+                # blanks past the elo line's own indent
                 if sub:
-                    lines.append(f"-# {'\u2800' * 4}{sub}")
+                    lines.append(f"-# {'\u2800' * 5}{sub}")
         blocks.append(discord.ui.TextDisplay(chr(10).join(lines)))
     return blocks
 

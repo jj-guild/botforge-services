@@ -178,9 +178,10 @@ def board_rank_tail(board: AccountBoard, locale: str, catalog: Any) -> str:
 def board_sub_line(board: AccountBoard, locale: str, catalog: Any) -> str:
     """Render the sub-line beneath one elo type (owner 2026-12-01, re-laid 2026-12-02).
 
-    The win rate heads the line in BOLD, the volume follows - the
-    rank/top rides the elo line now (owner 2026-12-02: "place le
-    winrate en gras, puis le nombre de matchs").
+    The win rate's NUMBER heads the line in bold - the percent
+    sign and the words stay plain (owner 2026-12-02: "uniquement le
+    67% en gras... pas les textes") - the volume follows, the
+    rank/top rides the elo line.
     """
     matches = int(board.wins) + int(board.losses)
     if matches <= 0:
@@ -191,7 +192,7 @@ def board_sub_line(board: AccountBoard, locale: str, catalog: Any) -> str:
         rendered = catalog.render(key, locale, matches=matches, winpct=winpct)
         if rendered != key:
             return str(rendered)
-    return f"**{winpct}% win** · {matches} matchs"
+    return f"**{winpct}**% win · {matches} matchs"
 
 
 async def account_boards_by_profile(

@@ -405,9 +405,9 @@ def test_board_sub_line_heads_the_winrate_in_bold_then_the_volume() -> None:
 
     catalog = MessageCatalog("config")
     line = board_sub_line(AccountBoard(1185, 1210, 10, 5, 1543), "fr", catalog)
-    assert line == "**67% win** · 15 matchs", line
+    assert line == "**67**% win · 15 matchs", line
     english = board_sub_line(AccountBoard(1185, 1210, 10, 5, 1543), "en", catalog)
-    assert english == "**67% win** · 15 matches", english
+    assert english == "**67**% win · 15 matches", english
     assert board_sub_line(AccountBoard(1185, 1210, 0, 0, 0), "fr", catalog) == ""
 
 
@@ -487,7 +487,7 @@ def test_board_top_pct_clamps_between_one_and_ninety_nine() -> None:
     catalog = MessageCatalog("config")
     # the sub-line never carries the rank (it rides the elo line now)
     line = board_sub_line(AccountBoard(1185, 1210, 10, 5, 1543, 50000), "fr", catalog)
-    assert line == "**67% win** · 15 matchs", line
+    assert line == "**67**% win · 15 matchs", line
 
 
 async def test_the_country_resolver_reads_the_identity_blocks() -> None:

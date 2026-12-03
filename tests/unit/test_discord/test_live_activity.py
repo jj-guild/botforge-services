@@ -928,11 +928,10 @@ def test_the_post_intro_signature_tracks_the_name_the_accounts_and_the_avatar() 
         "Merlin", {"profiles": {"848567": "Merlin"}}, "https://a/1.png"
     )
     assert json.loads(base) == {
-        # v9 (owner 2026-12-02): one space before the colon, the
-        # sub-line indents two blanks, the country resolves for the
-        # old bindings - the seed rebuilds v8 (the v8 cards predate
-        # the TG fix)
-        "v": 9,
+        # v10 (owner 2026-12-02): the current elo and the winrate's
+        # number bold, the sub-line indents three blanks, a breath
+        # past the flag - the seed rebuilds v9
+        "v": 10,
         "name": "Merlin",
         "avatar": "https://a/1.png",
         "profiles": {"848567": "Merlin"},
@@ -1028,13 +1027,13 @@ def test_the_post_intro_is_the_entity_card_of_the_displayed_player() -> None:
     assert "**[Merlin](https://www.aoe2insights.com/user/relic/848567/)** <t:100:R>" in text, (
         "the last match rides as a relative timestamp after the profile name"
     )
-    assert "1v1 : 1039 - 1120" in text, "the 1v1 elo with its max"
-    assert "TG : 1300 - 1421" in text, (
+    assert "1v1 : **1039** - 1120" in text, "the 1v1 elo with its max - current BOLD"
+    assert "TG : **1300** - 1421" in text, (
         "the TG elo with its max - ONE space between TG and the colon"
     )
     # the sub-line beneath each elo type (owner 2026-12-01): the
     # volume, the win rate, the rank - catalog None rides the fallback
-    assert "15 matchs" in text and "67% win" in text and "top 1543" in text
+    assert "15 matchs" in text and "**67**% win" in text and "top 1543" in text
     assert "3 matchs" in text, "the account without a rank drops the tail"
     # the ladder lines indent LESS than a match seat (owner
     # 2026-11-26: no slot badge rides the account lines)

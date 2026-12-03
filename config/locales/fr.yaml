@@ -173,7 +173,7 @@ fr:
       matches_empty: 'Aucun match stock\u00e9 pour tes comptes \u2014 l\u2019historique se rafra\u00eechit quelques minutes apr\u00e8s la liaison.'
       add_button: Ajouter un compte
       player_menu_denied: "Ce menu est réservé au joueur affiché et aux opérateurs du bot."
-      board_line: "**{winpct}% win** · {matches} matchs"
+      board_line: "**{winpct}**% win · {matches} matchs"
       board_elo_top: " · top {top}% ({rank})"
       board_elo_rank: " · top {rank}"
       rename_button: Changer de pseudo
