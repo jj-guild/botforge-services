@@ -371,8 +371,13 @@ async def _pin_scope(seam: _ProvisioningSeam, guild_id: str, scope: str) -> str:
     """
     from botforge.discord.admin_tree import _ensure_scope_pins
     from botforge.discord.scope_pins import register_scope_pins
+    from botforge.discord.views_declared import declare_platform_views
 
     try:
+        # the headless process never ran the boot: the declared views
+        # (views.yaml, the mod's views.yaml) load HERE — without them
+        # every pin answers "undeclared view" and the menus never land.
+        declare_platform_views(CONFIG_DIR)
         register_scope_pins(seam, (scope,))
         pins = await _ensure_scope_pins(seam, guild_id, scope)
         return f"{scope}: {pins} pin(s) ensured."
