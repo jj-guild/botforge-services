@@ -675,6 +675,9 @@ _EVENT_COLOURS: dict[str, int] = {
     "mercenary": 0x7B4B94,
     "ffa": 0x3F6FA8,
     "end": 0x8B1A1A,
+    # geopolitique-frontieres-v1 (Drasah 03/12) : le cartouche de
+    # lancement — la frontière de saison porte son vert d'ouverture
+    "start": 0x2E7D4F,
 }
 
 
@@ -782,6 +785,71 @@ async def announce_season_end(bot: Any, report: dict[str, Any], *, cause: str) -
                 )
         except Exception:  # noqa: BLE001 — l'annonce ne casse jamais la fin
             logger.warning("kingdom: season-end announcement failed", exc_info=True)
+
+
+def season_start_layout(
+    strings: dict[str, str], season: Any, *, beta_name: str | None = None
+) -> discord.ui.LayoutView:
+    """geopolitique-frontieres-v1 (Drasah 03/12) : le cartouche de lancement.
+
+    La frontière de saison : chaque lancement (classique, bêta, bouclage)
+    ancre le Géopolitique sur une carte du MÊME gabarit que les autres
+    annonces — jamais de note ad hoc que l'annonce #396 ne saurait
+    reprendre. Le format du corps suit le doc saison (beta_name), avec
+    override pour les lancements qui portent le nom eux-mêmes.
+    """
+    beta = str(
+        beta_name
+        if beta_name is not None
+        else getattr(season, "beta_name", "") or ""
+    )
+    body_key = "season_start_beta_body" if beta else "season_start_classic_body"
+    body = str(strings[body_key]).format(name=beta)
+    return _event_card_view("start", str(strings["season_start_title"]), body)
+
+
+async def announce_season_start(
+    bot: Any, season: Any, *, beta_name: str | None = None
+) -> None:
+    """Post the launch cartouche in EVERY served guild's Géopolitique."""
+    from .battle import _geopolitics_channel
+    from .common import strings_by_locale
+
+    for guild in list(getattr(bot, "guilds", []) or []):
+        try:
+            locale = await _guild_locale(bot, str(getattr(guild, "id", "")))
+            channel = _geopolitics_channel(guild)
+            if channel is not None:
+                await channel.send(
+                    view=season_start_layout(
+                        strings_by_locale(locale), season, beta_name=beta_name
+                    )
+                )
+        except Exception:  # noqa: BLE001 — le cartouche ne casse jamais le départ
+            logger.warning("kingdom: the season-start cartouche failed", exc_info=True)
+
+
+async def purge_geopolitics_safe(guild: Any, *, limit: int = 200) -> int:
+    """geopolitique-frontieres-v1 : la clôture vide le Géopolitique.
+
+    La trace d'une saison vit dans les ARCHIVES en base (écrites à la
+    clôture), jamais dans les messages Discord — le salon se vide pour
+    que la saison suivante ouvre sur une page blanche (son cartouche de
+    lancement l'ancre). Best-effort et BORNÉ : purge() absorbe
+    lui-même les rate-limits et retombe en suppression unitaire quand
+    le bulk n'est plus permis (messages de plus de 14 jours).
+    """
+    from .battle import _geopolitics_channel
+
+    channel = _geopolitics_channel(guild)
+    if channel is None or not hasattr(channel, "purge"):
+        return 0
+    try:
+        deleted = await channel.purge(limit=max(1, int(limit)), bulk=True)
+        return int(len(deleted or []))
+    except Exception:  # noqa: BLE001 — la purge ne casse jamais la fin
+        logger.warning("kingdom: the geopolitique purge failed", exc_info=True)
+        return 0
 
 
 def _event_report_card(
