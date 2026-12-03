@@ -131,6 +131,7 @@ async def _run(action: str, guilds: list[str], mods: list[str], games: list[str]
 
     @client.event
     async def on_ready() -> None:
+        """Signal the gateway session is up (the console's readiness gate)."""
         ready.set()
 
     async with client:

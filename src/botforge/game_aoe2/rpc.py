@@ -537,6 +537,7 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         provider = self._stats_provider
 
         async def fetch() -> Any:
+            """Fetch the wire through this call's paced provider read."""
             return await provider.get_match_history_wire(request)
 
         if request.refresh:
@@ -566,6 +567,7 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         provider = self._stats_provider
 
         async def fetch() -> Any:
+            """Fetch the wire through this call's paced provider read."""
             return await provider.get_account_stats_wire(request)
 
         # the AS-OF read never caches (owner 2026-11-25): the elo
@@ -592,6 +594,7 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         provider = self._stats_provider
 
         async def fetch() -> Any:
+            """Fetch the wire through this call's paced provider read."""
             return await provider.get_user_stats_wire(request)
 
         return await self._cached(
@@ -616,6 +619,7 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         provider = self._stats_provider
 
         async def fetch() -> Any:
+            """Fetch the wire through this call's paced provider read."""
             return await provider.search_profiles_wire(request.alias)
 
         return await self._cached("search", TTL_PROFILE_SEARCH_S, [request.alias], fetch)

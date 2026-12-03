@@ -28,9 +28,13 @@ TTL_PROFILE_SEARCH_S = 300
 class _RedisLike(Protocol):
     """The narrow Redis seam (redis.asyncio client or a test double)."""
 
-    async def get(self, key: str) -> Any: ...
+    async def get(self, key: str) -> Any:
+        """Read one raw key from the store."""
+        ...
 
-    async def set(self, key: str, value: str, ex: int = 0) -> Any: ...
+    async def set(self, key: str, value: str, ex: int = 0) -> Any:
+        """Write one raw key, optionally with an expiry (seconds)."""
+        ...
 
 
 class StatsCache:
