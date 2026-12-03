@@ -338,7 +338,7 @@ fr:
       settings_end_season_confirm_hint: "La saison s'achève : les données moteur sont ARCHIVÉES puis remises à zéro, chaque royaume engagé repart en sommeil (salons rendormis, hub basculé). La console revient à l'état vierge, prête à relancer une préparation."
       settings_end_season_confirm_button: "🏁 Oui, terminer"
       settings_end_season_not_running: "⛔ Aucune saison LANÇÉE à terminer — le geste ne vit que sur une saison en cours."
-      settings_end_season_done: "✅ Saison terminée — données archivées et remises à zéro, {released} royaume(s) repartant en sommeil. Prêt à relancer une préparation."
+      settings_end_season_done: "🏁 **La saison est terminée.** Gaïa reprend ses terres, les royaumes sombrent dans le sommeil — les chroniques rejoignent le Panthéon."
       # fin-de-saison-unifiee-v1 (Drasah 27/11) : un seul déroulé de fin —
       # le verdict tombe (temps ou bouton rouge), le monde se fige,
       # l'annonce porte le bouton admin de clôture, le panthéon suit.

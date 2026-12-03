@@ -665,6 +665,32 @@ async def _meeting_salon_heal_safe(bot: Any, stack: Any, guild: Any, strings: di
 _SEASON_END_VIEW = "panel:mod:kingdom:season:end"
 
 
+# geopolitique-cartes-v1 (Drasah 03/12) : UNE carte d'annonce — un
+# gabarit, trois paramètres (le type porte la couleur, le titre, le
+# corps). Toute annonce Géopolitique l'emprunte ; le jour du seam
+# annonces #396, le gabarit migre tel quel avec ses paramètres.
+_EVENT_COLOURS: dict[str, int] = {
+    "age": 0xC9A227,
+    "cycle": 0x4E7C59,
+    "mercenary": 0x7B4B94,
+    "ffa": 0x3F6FA8,
+    "end": 0x8B1A1A,
+}
+
+
+def _event_card_view(kind: str, title: str, body: str) -> discord.ui.LayoutView:
+    """The ONE announcement card — accent colour by kind, title, body."""
+    container = discord.ui.Container(
+        discord.ui.TextDisplay(f"## {title}"),
+        discord.ui.Separator(),
+        discord.ui.TextDisplay(body),
+        accent_colour=discord.Colour(_EVENT_COLOURS.get(kind, 0xC9A227)),
+    )
+    view = discord.ui.LayoutView()
+    view.add_item(container)
+    return view
+
+
 def _end_strings(locale: str) -> dict[str, str]:
     """Merge the attack strings with the settings catalog (one dict).
 
@@ -697,21 +723,28 @@ async def season_end_layout(
     label_key = (
         "season_close_beta_button" if beta else "season_close_classic_button"
     )
-    text = await _event_report_text(strings, report)
+    body = _end_body(strings, report)
     if cause == "admin":
-        text = str(strings["season_end_admin_note"]) + "\n\n" + text
+        body = str(strings["season_end_admin_note"]) + "\n\n" + body
     row: Any = discord.ui.ActionRow()
     row.add_item(
         SeasonCloseButton(str(strings.get(label_key) or "🔒"), kind).item
     )
-    container: discord.ui.Container[discord.ui.LayoutView] = discord.ui.Container(
-        discord.ui.TextDisplay(text),
+    # geopolitique-cartes-v1 : l'annonce publique est une CARTE, pas
+    # une surface éphémère — le footer d'id de vue (#381, Merlin
+    # 17/11) est l'ancre des FENÊTRES éphémères, il n'a rien à faire
+    # dans le flux d'un salon (la clé brute ne fuit plus).
+    container = discord.ui.Container(
+        discord.ui.TextDisplay(f"## {strings['event_end_title']}"),
+        discord.ui.Separator(),
+        discord.ui.TextDisplay(body),
         discord.ui.Separator(),
         row,
+        accent_colour=discord.Colour(0x8B1A1A),
     )
-    from .common import surface
-
-    return surface(_SEASON_END_VIEW, container)
+    view = discord.ui.LayoutView()
+    view.add_item(container)
+    return view
 
 
 async def announce_season_end(bot: Any, report: dict[str, Any], *, cause: str) -> None:
@@ -751,29 +784,59 @@ async def announce_season_end(bot: Any, report: dict[str, Any], *, cause: str) -
             logger.warning("kingdom: season-end announcement failed", exc_info=True)
 
 
-async def _event_report_text(strings: dict[str, str], report: dict[str, Any]) -> str:
-    """Render one due report as a salon announcement (best effort)."""
+def _event_report_card(
+    strings: dict[str, str], report: dict[str, Any]
+) -> tuple[str, str, str]:
+    """Render one due report as a Géopolitique card (kind, title, body).
+
+    geopolitique-cartes-v1 : les pluriels se conjuguent (le « (s) »
+    bizarre est mort) et un compte à ZÉRO ne s'affiche jamais — un
+    zéro ne raconte rien, la phrase d'ambiance le remplace.
+    """
     kind = str(report.get("kind", "cycle"))
     if kind == "age":
-        return str(strings["event_age"]).format(
-            age=str(report.get("display_name", report.get("age", "?"))),
-            tech=report.get("tech_points", 0),
-            marriages=report.get("extra_marriages", 0),
-        )
-    if kind == "end":
-        if report.get("showmatch") and not report.get("winner_name"):
-            # A classic tie: the season is closed ex aequo, the ShowMatch
-            # outside the season will decide (fin-saison-v2, Affaire 42).
-            text = str(strings["event_end_showmatch"])
-        else:
-            text = str(strings["event_end"]).format(
-                winner=str(report.get("winner_name") or "?")
+        tech = int(report.get("tech_points", 0) or 0)
+        marriages = int(report.get("extra_marriages", 0) or 0)
+        age = str(report.get("display_name", report.get("age", "?")))
+        body = "\n".join(
+            (
+                str(
+                    strings[
+                        "event_age_tech_one" if tech == 1 else "event_age_tech_many"
+                    ]
+                ).format(tech),
+                str(
+                    strings[
+                        "event_age_marriages_one"
+                        if marriages == 1
+                        else "event_age_marriages_many"
+                    ]
+                ).format(marriages),
             )
-        return text + "\n\n" + _podium_text(strings, report)
-    return str(strings["event_cycle"]).format(
-        cycle=report.get("cycle", "?"),
-        maps=len(report.get("gaia_new_maps", []) or []),
-    )
+        )
+        return "age", str(strings["event_age_title"]).format(age), body
+    if kind == "end":
+        return "end", str(strings["event_end_title"]), _end_body(strings, report)
+    cycle = str(report.get("cycle", "?"))
+    maps = len(report.get("gaia_new_maps", []) or [])
+    body = str(strings["event_cycle_body"])
+    if maps == 1:
+        body += "\n" + str(strings["event_cycle_maps_one"]).format(maps)
+    elif maps > 1:
+        body += "\n" + str(strings["event_cycle_maps_many"]).format(maps)
+    return "cycle", str(strings["event_cycle_title"]).format(cycle), body
+
+
+def _end_body(strings: dict[str, str], report: dict[str, Any]) -> str:
+    """The season-end card's body — verdict, then podium (best effort)."""
+    if report.get("winner_name"):
+        text = str(strings["event_end_body"]).format(str(report.get("winner_name")))
+    elif report.get("showmatch"):
+        text = str(strings["event_end_showmatch_body"])
+    else:
+        text = str(strings["event_end_pending_body"])
+    podium = _podium_text(strings, report)
+    return text + ("\n\n" + podium if podium else "")
 
 
 def _podium_text(strings: dict[str, str], report: dict[str, Any]) -> str:
@@ -1103,7 +1166,8 @@ async def run_event_slots_safe(bot: Any) -> None:
                         )
                     )
                 else:
-                    await channel.send(await _event_report_text(strings, report))
+                    kind, title, body = _event_report_card(strings, report)
+                    await channel.send(view=_event_card_view(kind, title, body))
             except Exception:
                 logger.warning("kingdom: one event report announcement failed", exc_info=True)
     # alliances-evenementiel-v1 (Drasah 23/11) : un changement de
@@ -1186,9 +1250,28 @@ async def run_mercenary_tick_safe(bot: Any) -> None:
             if channel is None:
                 continue
             if opened:
-                await channel.send(str(strings["mercenary_open_note"]))
+                await channel.send(
+                    view=_event_card_view(
+                        "mercenary",
+                        str(strings["mercenary_open_title"]),
+                        str(strings["mercenary_open_body"]),
+                    )
+                )
             if awards:
-                await channel.send(str(strings["mercenary_close_note"]).format(len(awards)))
+                lots = len(awards)
+                await channel.send(
+                    view=_event_card_view(
+                        "mercenary",
+                        str(strings["mercenary_close_title"]),
+                        str(
+                            strings[
+                                "mercenary_close_lots_one"
+                                if lots == 1
+                                else "mercenary_close_lots_many"
+                            ]
+                        ).format(lots),
+                    )
+                )
         except Exception:  # noqa: BLE001
             logger.warning("kingdom: one mercenary announcement failed — best-effort", exc_info=True)
     # alliances-evenementiel-v1 (Drasah 29/11) : une attribution
@@ -1306,21 +1389,33 @@ async def run_ffa_tick_safe(bot: Any) -> None:
         for guild in list(getattr(bot, "guilds", []) or []):
             locale = await _guild_locale(bot, str(guild.id))
             strings = strings_by_locale(locale)
-            start_text = str(strings["ffa_start"]).format(
-                len(started.participants),
-                int(getattr(events_settings, "ffa_game_minutes", 75)),
-            )
+            crew = len(getattr(started, "participants", []) or [])
+            game_minutes = int(getattr(events_settings, "ffa_game_minutes", 75))
+            if crew == 0:
+                ffa_body = str(strings["ffa_start_empty"])
+            elif crew == 1:
+                ffa_body = str(strings["ffa_start_crew_one"]).format(game_minutes)
+            else:
+                ffa_body = str(strings["ffa_start_crew_many"]).format(game_minutes, crew)
             try:
                 channel = _geopolitics_channel(guild)
                 if channel is None:
                     continue
-                await channel.send(start_text)
+                await channel.send(
+                    view=_event_card_view(
+                        "ffa", str(strings["ffa_start_title"]), ffa_body
+                    )
+                )
             except Exception:  # noqa: BLE001
                 logger.warning("kingdom: FFA start announcement failed", exc_info=True)
             salon = _ffa_salon(guild, started)
             if salon is not None:
                 try:
-                    await salon.send(start_text)
+                    await salon.send(
+                        view=_event_card_view(
+                            "ffa", str(strings["ffa_start_title"]), ffa_body
+                        )
+                    )
                 except Exception:  # noqa: BLE001
                     logger.warning("kingdom: FFA salon start message failed", exc_info=True)
 

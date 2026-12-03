@@ -324,7 +324,7 @@ en:
       settings_end_season_confirm_hint: "The season closes: the engine data is ARCHIVED then wiped, every engaged realm goes back to sleep (salons masked, hub flipped). The console returns to a clean state, ready to open a new preparation."
       settings_end_season_confirm_button: "🏁 Yes, end it"
       settings_end_season_not_running: "⛔ No LAUNCHED season to end — the gesture only lives on a running season."
-      settings_end_season_done: "✅ Season ended — data archived and wiped, {released} realm(s) back to sleep. Ready to open a new preparation."
+      settings_end_season_done: "🏁 **The season is over.** Gaïa takes back her lands, the kingdoms drift into slumber — the chronicles join the Panthéon."
       # fin-de-saison-unifiee-v1 (Drasah 27/11): one single end flow —
       # the verdict lands (time or the red button), the world freezes,
       # the announcement carries the admin close button, the pantheon follows.
