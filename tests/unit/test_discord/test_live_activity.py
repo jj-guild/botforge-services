@@ -928,10 +928,11 @@ def test_the_post_intro_signature_tracks_the_name_the_accounts_and_the_avatar() 
         "Merlin", {"profiles": {"848567": "Merlin"}}, "https://a/1.png"
     )
     assert json.loads(base) == {
-        # v8 (owner 2026-12-02): the rank/top rides the elo line, the
-        # winrate heads the sub-line in bold, the country flag rides
-        # the name - the seed rebuilds v7
-        "v": 8,
+        # v9 (owner 2026-12-02): one space before the colon, the
+        # sub-line indents two blanks, the country resolves for the
+        # old bindings - the seed rebuilds v8 (the v8 cards predate
+        # the TG fix)
+        "v": 9,
         "name": "Merlin",
         "avatar": "https://a/1.png",
         "profiles": {"848567": "Merlin"},

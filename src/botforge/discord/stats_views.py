@@ -238,6 +238,39 @@ async def account_boards_by_profile(
     return boards
 
 
+async def account_countries_by_profile(bot: Any, profile_ids: list[str]) -> dict[str, str]:
+    """Serve each account's two-letter COUNTRY code (owner 2026-12-02).
+
+    The flag renders after the account's name - the STORED binding
+    carries the code when it was validated after the seam learned it;
+    the bindings that predate it resolve through the provider's own
+    identity (its stats blocks), one read per render, degraded to
+    nothing when the provider answers nothing.
+    """
+    del bot
+    wanted = {str(p) for p in profile_ids if str(p)}
+    if not wanted:
+        return {}
+    client = stats_client()
+    if client is None:
+        return {}
+    out: dict[str, str] = {}
+    for pid in sorted(wanted):
+        try:
+            stats = await client.get_player_stats(pid)
+        except Exception:
+            logger.debug("STATS VIEWS: the country read failed (%s)", pid, exc_info=True)
+            continue
+        for block in getattr(stats, "blocks", ()) or ():
+            for entry in getattr(block, "entries", ()) or ():
+                if str(getattr(entry, "key", "")) == "country" and str(getattr(entry, "value", "")):
+                    out[pid] = str(entry.value).strip().lower()
+                    break
+            if pid in out:
+                break
+    return out
+
+
 async def account_last_match_by_profile(bot: Any, profile_ids: list[str]) -> dict[str, int]:
     """Serve the last match's epoch per account (owner 2026-12-01).
 

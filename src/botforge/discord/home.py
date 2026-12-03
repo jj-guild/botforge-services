@@ -245,6 +245,25 @@ async def _profile_game_blocks(  # noqa: C901 - the seat grammar's own walk
     locale = interaction_locale(interaction)
     catalog = getattr(interaction.client, "messages", None)
     indent = "⠀" * 2
+    # the accounts' COUNTRIES (owner 2026-12-02: the flag rides the
+    # name): the stored binding carries the code when the seam
+    # learned it - the bindings that predate it resolve through the
+    # provider's own identity, one read per render
+    from botforge.discord.stats_views import account_countries_by_profile
+
+    country_by_pid: dict[str, str] = {}
+    for entry in bindings:
+        code = str((entry.get("profile") or {}).get("country") or "").strip().lower()
+        if code:
+            country_by_pid[str(entry.get("profile_id", ""))] = code
+    missing_countries = [pid for pid in pids if pid not in country_by_pid]
+    if missing_countries:
+        try:
+            country_by_pid.update(
+                await account_countries_by_profile(interaction.client, missing_countries)
+            )
+        except Exception:
+            logger.warning("HOME: the country read failed", exc_info=True)
     for game, entries in sorted(by_game.items()):
         lines = [f"## {_game_label(game)}"]
         for entry in entries:
@@ -263,7 +282,7 @@ async def _profile_game_blocks(  # noqa: C901 - the seat grammar's own walk
             # affiche-le après son nom, avant la date du dernier
             # match") - the validated profile carries the code, an
             # unknown country renders nothing at all
-            flag = country_flag(str((entry.get("profile") or {}).get("country") or ""))
+            flag = country_flag(country_by_pid.get(pid, ""))
             if flag:
                 account = f"{account} {flag}"
             # the account's LAST MATCH rides as a relative timestamp
@@ -301,11 +320,10 @@ async def _profile_game_blocks(  # noqa: C901 - the seat grammar's own walk
                 )
                 sub = board_sub_line(board, locale, catalog)
                 # the sub-line shifts RIGHT under the elo line
-                # (owner 2026-12-02: "décale vers la droite, ajoute
-                # des espaces") - four braille blanks past the elo
-                # line's own indent
+                # (owner 2026-12-02) - TWO braille blanks past the
+                # elo line's own indent
                 if sub:
-                    lines.append(f"-# {'\u2800' * 6}{sub}")
+                    lines.append(f"-# {'\u2800' * 4}{sub}")
         blocks.append(discord.ui.TextDisplay(chr(10).join(lines)))
     return blocks
 

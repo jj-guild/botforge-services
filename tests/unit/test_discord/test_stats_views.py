@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from botforge.core.models.game import AccountEloStatus, LeaderboardElo, UserEloStats
 from botforge.core.services.enrollment import CriterionResult
 from botforge.discord.stats_views import (
@@ -486,3 +488,35 @@ def test_board_top_pct_clamps_between_one_and_ninety_nine() -> None:
     # the sub-line never carries the rank (it rides the elo line now)
     line = board_sub_line(AccountBoard(1185, 1210, 10, 5, 1543, 50000), "fr", catalog)
     assert line == "**67% win** · 15 matchs", line
+
+
+async def test_the_country_resolver_reads_the_identity_blocks() -> None:
+    """The flag's code (owner 2026-12-02: "si tu as l'emoji de son
+    pays, affiche-le après son nom") resolves for the bindings that
+    predate the stored code - the provider's own identity blocks
+    answer, one read per render, degraded to nothing."""
+    from types import SimpleNamespace
+
+    class _StatsClient:
+        async def get_player_stats(self, profile_id: str) -> Any:
+            if profile_id == "123":
+                block = SimpleNamespace(
+                    entries=(
+                        SimpleNamespace(key="alias", value="JeanJack"),
+                        SimpleNamespace(key="country", value=" FR "),
+                    )
+                )
+                return SimpleNamespace(blocks=(block,))
+            return SimpleNamespace(blocks=())
+
+    import botforge.discord.stats_views as views
+
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(views, "stats_client", lambda: _StatsClient())
+    try:
+        from botforge.discord.stats_views import account_countries_by_profile
+
+        codes = await account_countries_by_profile(None, ["123", "456"])
+    finally:
+        monkey.undo()
+    assert codes == {"123": "fr"}, "the code normalizes lowercase - a blockless profile resolves nothing"

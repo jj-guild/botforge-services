@@ -223,9 +223,13 @@ class Aoe2ProfileValidationSeam:
             aliases = [e.value for e in entries][:5]
         # the profile name rides the binding (owner direction): the stored
         # name of each profile id, so every link renders it without a
-        # provider round-trip
+        # provider round-trip; the COUNTRY rides it too (owner
+        # 2026-12-02: the flag renders after the name) - the members'
+        # own two-letter code
+        country = next((e.value for e in entries if e.key == "country" and str(e.value)), "")
         return {
             "profile_id": str(profile_id),
             "profile_name": aliases[0] if aliases else "",
             "aliases": aliases[:5],
+            "country": str(country).strip().lower(),
         }

@@ -1179,7 +1179,9 @@ async def _player_names(bot: discord.Client, guild_id: str) -> dict[str, str]:
 
 # the intro card's BUILD: the mention/catalog-link/admin-menu cut
 # re-edits every existing post once (owner 2026-11-26 review)
-_INTRO_TEMPLATE_V = 8  # 8: the rank/top rides the elo line, the
+_INTRO_TEMPLATE_V = 9  # 9: ONE space before the colon, the sub-line
+# indents two blanks, the country flag resolves for the bindings that
+# predate the stored code; 8: the rank/top rides the elo line, the
 # winrate heads the sub-line in bold, the country flag rides the
 # name; 7: the boards' top% rides the ranked total
 # and the ladders' colons line up (TG padded to 1v1); 6: the last match
@@ -1243,8 +1245,21 @@ async def _post_intro_view(  # noqa: C901 - the seat grammar's own walk
     # the accounts' COUNTRIES (owner 2026-12-02: the flag rides the
     # name) - the roster fold carries the code per profile
     countries = {
-        str(k): str(v) for k, v in (profile.get("countries") or {}).items()
+        str(k): str(v).strip().lower()
+        for k, v in (profile.get("countries") or {}).items()
+        if str(v).strip()
     }
+    # the bindings that predate the stored country code resolve
+    # through the provider's own identity (owner 2026-12-02: the
+    # flag rides the name for EVERY account, whatever its age)
+    from botforge.discord.stats_views import account_countries_by_profile
+
+    try:
+        missing = [pid for pid in profiles if pid not in countries]
+        if missing:
+            countries.update(await account_countries_by_profile(bot, missing))
+    except Exception:
+        logger.debug("the intro countries failed - best-effort", exc_info=True)
     from botforge.discord.stats_views import AccountBoard as _Board
 
     boards: dict[str, dict[str, _Board]] = {}
@@ -1332,11 +1347,10 @@ async def _post_intro_view(  # noqa: C901 - the seat grammar's own walk
             except Exception:
                 sub = ""
             # the sub-line shifts RIGHT under the elo line
-            # (owner 2026-12-02: "décale vers la droite, ajoute des
-            # espaces") - four braille blanks past the elo line's
-            # own indent
+            # (owner 2026-12-02) - TWO braille blanks past the elo
+            # line's own indent
             if sub:
-                lines.append(f"-# {indent}\u2800\u2800\u2800\u2800{sub}")
+                lines.append(f"-# {indent}\u2800\u2800{sub}")
         paragraphs.append("\n".join(lines))
     # the game's line LINKS its catalog post when it lives (owner
     # 2026-11-26: "a la place du nom du jeu, mets un lien vers la page

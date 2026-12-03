@@ -166,6 +166,13 @@ TG&nbsp;elo,&nbsp;current&nbsp;and&nbsp;max)&nbsp;-&nbsp;the&nbsp;same&nbsp;stat
 missing&nbsp;(owner&nbsp;2026-12-01:&nbsp;"si&nbsp;tu&nbsp;ne&nbsp;l'as&nbsp;pas,&nbsp;utilise&nbsp;l'elo<br>
 courant")&nbsp;-&nbsp;an&nbsp;absent&nbsp;peak&nbsp;falls&nbsp;back&nbsp;to&nbsp;the&nbsp;current&nbsp;rating,&nbsp;and<br>
 each&nbsp;board&nbsp;carries&nbsp;its&nbsp;wins/losses/rank&nbsp;for&nbsp;the&nbsp;sub-line.</span></dd></dl>
+ <dl><dt>async <a name="-account_countries_by_profile"><strong>account_countries_by_profile</strong></a>(bot: 'Any', profile_ids: 'list[str]') -&gt; 'dict[str, str]'</dt><dd><span class="code">Serve&nbsp;each&nbsp;account's&nbsp;two-letter&nbsp;COUNTRY&nbsp;code&nbsp;(owner&nbsp;2026-12-02).<br>
+&nbsp;<br>
+The&nbsp;flag&nbsp;renders&nbsp;after&nbsp;the&nbsp;account's&nbsp;name&nbsp;-&nbsp;the&nbsp;STORED&nbsp;binding<br>
+carries&nbsp;the&nbsp;code&nbsp;when&nbsp;it&nbsp;was&nbsp;validated&nbsp;after&nbsp;the&nbsp;seam&nbsp;learned&nbsp;it;<br>
+the&nbsp;bindings&nbsp;that&nbsp;predate&nbsp;it&nbsp;resolve&nbsp;through&nbsp;the&nbsp;provider's&nbsp;own<br>
+identity&nbsp;(its&nbsp;stats&nbsp;blocks),&nbsp;one&nbsp;read&nbsp;per&nbsp;render,&nbsp;degraded&nbsp;to<br>
+nothing&nbsp;when&nbsp;the&nbsp;provider&nbsp;answers&nbsp;nothing.</span></dd></dl>
  <dl><dt>async <a name="-account_elo_by_profile"><strong>account_elo_by_profile</strong></a>(bot: 'Any', profile_ids: 'list[str]', translate: 'Any' = None) -&gt; 'dict[str, str]'</dt><dd><span class="code">Render&nbsp;the&nbsp;per-account&nbsp;1v1&nbsp;elo&nbsp;lines,&nbsp;keyed&nbsp;by&nbsp;profile&nbsp;id.<br>
 &nbsp;<br>
 ``"1185&nbsp;Elo&nbsp;1v1&nbsp;(max&nbsp;1210)"``&nbsp;per&nbsp;account&nbsp;—&nbsp;the&nbsp;1v1&nbsp;RM&nbsp;rating&nbsp;the<br>
