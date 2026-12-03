@@ -1,17 +1,8 @@
 en:
   profile_dm:
-    account_added: |
-      ✅ {game} account added:
-
-      {listed}
-    account_removed: |
-      ✅ {game} account removed:
-
-      {listed}
-    accounts_removed: |
-      ✅ {game} accounts removed:
-
-      {listed}
+    account_added: "✅ {game} account added:\n{listed}"
+    account_removed: "✅ {game} account removed:\n{listed}"
+    accounts_removed: "✅ {game} accounts removed:\n{listed}"
     pseudo_updated: '✅ Nickname updated: {name}'
   common:
     greeting: Welcome!
