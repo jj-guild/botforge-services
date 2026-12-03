@@ -213,8 +213,10 @@ class BotforgeBot(discord.Client):
         )
         from botforge.discord.sync_stats import register_sync_stats_items
         from botforge.discord.ui.persistent import register_persistent_items
+        from botforge.discord.ui.wizard import register_wizard_items
 
         register_persistent_items(self)
+        register_wizard_items(self)
         register_admin_persistent_items(self)
         register_admin_panel_bot(self)
         self.add_dynamic_items(HomeButton)
@@ -828,6 +830,12 @@ class BotforgeBot(discord.Client):
             )
         except Exception:
             logger.debug("action log failed — best-effort", exc_info=True)
+        # the DEAD-LETTER catch-all (#433): a component click nobody
+        # answers inside the grace window is answered and logged — the
+        # unknown-custom_id fall-through never dies in silence
+        from botforge.discord.dead_letter import schedule_dead_letter_check
+
+        schedule_dead_letter_check(self, interaction)
         if self.logs_service is None:
             return
         from botforge.discord.locales import normalize

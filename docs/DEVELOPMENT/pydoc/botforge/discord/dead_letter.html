@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Python: botforge.discord.dead_letter</title>
+</head><body>
+
+<table class="heading">
+<tr class="heading-text decor">
+<td class="title">&nbsp;<br><strong class="title"><a href="botforge.html" class="white">botforge</a>.<a href="botforge.discord.html" class="white">discord</a>.dead_letter</strong></td>
+<td class="extra"><a href=".">index</a><br><a href="file:SOURCE_ROOT/discord/dead_letter.py">SOURCE_ROOT/discord/dead_letter.py</a></td></tr></table>
+    <p><span class="code">The&nbsp;dead-letter&nbsp;answer:&nbsp;no&nbsp;component&nbsp;click&nbsp;dies&nbsp;in&nbsp;silence&nbsp;(#433).<br>
+&nbsp;<br>
+The&nbsp;silent-failure&nbsp;signature&nbsp;our&nbsp;skill&nbsp;documents:&nbsp;a&nbsp;click&nbsp;that<br>
+matches&nbsp;no&nbsp;registered&nbsp;dynamic&nbsp;item&nbsp;and&nbsp;no&nbsp;in-memory&nbsp;view&nbsp;produces&nbsp;NO<br>
+callback,&nbsp;NO&nbsp;log&nbsp;—&nbsp;the&nbsp;interaction&nbsp;just&nbsp;expires&nbsp;and&nbsp;the&nbsp;user&nbsp;stares<br>
+at&nbsp;a&nbsp;dead&nbsp;button.&nbsp;This&nbsp;module&nbsp;is&nbsp;the&nbsp;catch-all:&nbsp;every&nbsp;component<br>
+interaction&nbsp;is&nbsp;watched;&nbsp;when&nbsp;nobody&nbsp;answers&nbsp;within&nbsp;the&nbsp;grace&nbsp;window<br>
+(a&nbsp;compliant&nbsp;handler&nbsp;defers&nbsp;FIRST&nbsp;—&nbsp;the&nbsp;3-second&nbsp;rule&nbsp;—&nbsp;so&nbsp;an<br>
+unanswered&nbsp;interaction&nbsp;after&nbsp;the&nbsp;window&nbsp;is&nbsp;a&nbsp;dead&nbsp;letter),&nbsp;the&nbsp;bot<br>
+answers&nbsp;the&nbsp;expiry&nbsp;note&nbsp;and&nbsp;LOGS&nbsp;the&nbsp;orphan&nbsp;custom_id&nbsp;—&nbsp;a&nbsp;readable<br>
+dead-letter,&nbsp;never&nbsp;silence.</span></p>
+<p>
+<table class="section">
+<tr class="decor pkg-content-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Modules</strong></td></tr>
+    
+<tr><td class="decor pkg-content-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><table><tr><td class="multicolumn"><a href="asyncio.html">asyncio</a><br>
+</td><td class="multicolumn"><a href="discord.html">discord</a><br>
+</td><td class="multicolumn"><a href="logging.html">logging</a><br>
+</td><td class="multicolumn"></td></tr></table></td></tr></table><p>
+<table class="section">
+<tr class="decor functions-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Functions</strong></td></tr>
+    
+<tr><td class="decor functions-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><dl><dt><a name="-schedule_dead_letter_check"><strong>schedule_dead_letter_check</strong></a>(bot: 'Any', interaction: 'discord.Interaction') -&gt; 'None'</dt><dd><span class="code">Watch&nbsp;one&nbsp;component&nbsp;interaction;&nbsp;answer&nbsp;the&nbsp;orphan,&nbsp;log&nbsp;it.</span></dd></dl>
+</td></tr></table><p>
+<table class="section">
+<tr class="decor data-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Data</strong></td></tr>
+    
+<tr><td class="decor data-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><strong>GRACE_S</strong> = 2.0<br>
+<strong>__annotations__</strong> = {'_BACKGROUND': 'set[asyncio.Task[None]]'}<br>
+<strong>logger</strong> = &lt;Logger botforge.discord.dead_letter (INFO)&gt;</td></tr></table>
+</body></html>
