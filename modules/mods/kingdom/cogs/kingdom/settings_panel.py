@@ -763,6 +763,20 @@ async def _start_season(interaction: discord.Interaction, strings: dict[str, str
             logger.info("kingdom: season departure fed %d realm salons", touched)
         except Exception:  # noqa: BLE001
             logger.warning("kingdom: season departure content pass failed", exc_info=True)
+        # geopolitique-frontieres-v1 (Drasah 03/12) : le cartouche de
+        # lancement — la frontière de saison ouvre le Géopolitique
+        # (classique ici, bêta au départ bêta). Best-effort, jamais
+        # bloquant ; le doc saison porte le format.
+        try:
+            from .phases import announce_season_start
+
+            season = await stack.kingdoms.current_season()
+            if season is not None:
+                await announce_season_start(interaction.client, season)
+        except Exception:  # noqa: BLE001 — le cartouche ne casse pas le départ
+            logger.warning(
+                "kingdom: the classic departure's cartouche failed", exc_info=True
+            )
     await interaction.followup.send(note, ephemeral=True)
 
 
@@ -1001,6 +1015,25 @@ async def _end_season(interaction: discord.Interaction, strings: dict[str, str])
         if fed:
             logger.info(
                 "kingdom: the end of season reset %d realm sheet(s) to standby", fed
+            )
+        # geopolitique-frontieres-v1 (Drasah 03/12) : la clôture vide le
+        # Géopolitique — la trace de la saison vit dans les ARCHIVES en
+        # base (écrites au rembobinage), jamais dans les messages
+        # Discord ; la saison suivante ouvre sur une page blanche (son
+        # cartouche de lancement l'ancre). Best-effort, borné, jamais
+        # bloquant — la purge APRÈS le reset (le verdict et le bouton
+        # restent lisibles jusqu'au bout).
+        try:
+            from .phases import purge_geopolitics_safe
+
+            purged = await purge_geopolitics_safe(guild)
+            if purged:
+                logger.info(
+                    "kingdom: the close emptied %d geopolitique message(s)", purged
+                )
+        except Exception:  # noqa: BLE001 — la purge ne casse jamais la fin
+            logger.warning(
+                "kingdom: the end-of-season geopolitique purge failed", exc_info=True
             )
         note = str(strings["settings_end_season_done"]).format(released=released)
         # depart-fourche-v1 : une saison qui finit baisse le drapeau
@@ -1268,6 +1301,19 @@ async def _start_beta(
             await run_conscription_gate_pass(interaction.client, str(interaction.guild_id or ""))
         except Exception:  # noqa: BLE001 — the gate heals on the next pass
             logger.warning("kingdom: the beta departure gate pass failed", exc_info=True)
+        # geopolitique-frontieres-v1 (Drasah 03/12) : le cartouche de
+        # lancement bêta — même gabarit que la classique (le doc
+        # saison porte le format, jamais deux rendus).
+        try:
+            from .phases import announce_season_start
+
+            season = await stack.kingdoms.current_season()
+            if season is not None:
+                await announce_season_start(interaction.client, season)
+        except Exception:  # noqa: BLE001 — le cartouche ne casse pas le départ
+            logger.warning(
+                "kingdom: the beta departure's cartouche failed", exc_info=True
+            )
     await interaction.followup.send(note, ephemeral=True)
 
 
