@@ -33,13 +33,40 @@ container,&nbsp;where&nbsp;the&nbsp;code&nbsp;and&nbsp;the&nbsp;Mongo&nbsp;netwo
 <td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Functions</strong></td></tr>
     
 <tr><td class="decor functions-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
-<td class="singlecolumn"><dl><dt>async <a name="-apply_install_for_guild"><strong>apply_install_for_guild</strong></a>(guild: 'discord.Guild', mods: 'list[str]', games: 'list[str]', propagate: 'bool' = True) -&gt; 'str'</dt><dd><span class="code">Apply&nbsp;the&nbsp;install&nbsp;selection&nbsp;to&nbsp;one&nbsp;guild&nbsp;(grants&nbsp;+&nbsp;clean&nbsp;+&nbsp;provision).</span></dd></dl>
+<td class="singlecolumn"><dl><dt>async <a name="-apply_ensure_tree_for_guild"><strong>apply_ensure_tree_for_guild</strong></a>(guild: 'discord.Guild', lang: 'str | None' = None, categories: 'list[str] | None' = None) -&gt; 'str'</dt><dd><span class="code">Re-provision&nbsp;the&nbsp;guild's&nbsp;declared&nbsp;platform&nbsp;tree,&nbsp;headless.<br>
+&nbsp;<br>
+The&nbsp;inverse&nbsp;of&nbsp;reset-data&nbsp;(which&nbsp;wipes&nbsp;the&nbsp;stored&nbsp;channel<br>
+resolutions):&nbsp;a&nbsp;nuked&nbsp;guild&nbsp;has&nbsp;no&nbsp;admin&nbsp;channel&nbsp;left,&nbsp;so&nbsp;no<br>
+Synchroniser&nbsp;button&nbsp;is&nbsp;reachable&nbsp;—&nbsp;the&nbsp;boot&nbsp;deliberately&nbsp;never<br>
+creates&nbsp;(a&nbsp;member&nbsp;deleting&nbsp;a&nbsp;salon&nbsp;owns&nbsp;the&nbsp;decision),&nbsp;and<br>
+install&nbsp;provisions&nbsp;mod&nbsp;channels&nbsp;only.&nbsp;This&nbsp;action&nbsp;rebuilds&nbsp;the<br>
+PLATFORM&nbsp;scopes&nbsp;(bot,&nbsp;games,&nbsp;mods,&nbsp;and&nbsp;every&nbsp;granted&nbsp;game's&nbsp;scope)<br>
+through&nbsp;the&nbsp;same&nbsp;provision&nbsp;+&nbsp;persist&nbsp;seam&nbsp;the&nbsp;Synchroniser&nbsp;uses,<br>
+behind&nbsp;the&nbsp;console's&nbsp;own&nbsp;gates.&nbsp;``lang``&nbsp;overrides&nbsp;the&nbsp;provisioning<br>
+language&nbsp;(the&nbsp;guild's&nbsp;``preferred_locale``&nbsp;stays&nbsp;the&nbsp;runtime<br>
+signal);&nbsp;``categories``&nbsp;restricts&nbsp;the&nbsp;run&nbsp;to&nbsp;the&nbsp;listed&nbsp;scopes&nbsp;—<br>
+the&nbsp;others&nbsp;are&nbsp;left&nbsp;untouched&nbsp;(convergence&nbsp;belongs&nbsp;to&nbsp;install).</span></dd></dl>
+ <dl><dt>async <a name="-apply_install_for_guild"><strong>apply_install_for_guild</strong></a>(guild: 'discord.Guild', mods: 'list[str]', games: 'list[str]', propagate: 'bool' = True, lang: 'str | None' = None, categories: 'list[str] | None' = None) -&gt; 'str'</dt><dd><span class="code">Apply&nbsp;the&nbsp;install&nbsp;selection&nbsp;to&nbsp;one&nbsp;guild&nbsp;(grants&nbsp;+&nbsp;clean&nbsp;+&nbsp;provision).<br>
+&nbsp;<br>
+``lang``&nbsp;overrides&nbsp;the&nbsp;provisioning&nbsp;language&nbsp;of&nbsp;the&nbsp;run&nbsp;(the<br>
+guild's&nbsp;``preferred_locale``&nbsp;stays&nbsp;the&nbsp;runtime&nbsp;signal);&nbsp;a&nbsp;non-empty<br>
+``categories``&nbsp;rides&nbsp;the&nbsp;declarative&nbsp;convergence&nbsp;(#474)&nbsp;after&nbsp;the<br>
+grants&nbsp;and&nbsp;the&nbsp;mod&nbsp;provision&nbsp;—&nbsp;the&nbsp;platform&nbsp;tree&nbsp;ends&nbsp;at&nbsp;exactly<br>
+the&nbsp;listed&nbsp;scopes.</span></dd></dl>
  <dl><dt><a name="-build_console_wirings"><strong>build_console_wirings</strong></a>(client: 'discord.Client') -&gt; 'dict[str, Any] | None'</dt><dd><span class="code">Rebuild&nbsp;the&nbsp;console's&nbsp;wirings&nbsp;from&nbsp;a&nbsp;bare&nbsp;client;&nbsp;None&nbsp;unwired.</span></dd></dl>
+ <dl><dt>async <a name="-converge_tree_categories_for_guild"><strong>converge_tree_categories_for_guild</strong></a>(guild: 'discord.Guild', categories: 'list[str]', lang: 'str | None' = None) -&gt; 'str'</dt><dd><span class="code">Converge&nbsp;the&nbsp;guild's&nbsp;platform&nbsp;tree&nbsp;to&nbsp;the&nbsp;DESIRED&nbsp;category&nbsp;set.<br>
+&nbsp;<br>
+The&nbsp;declarative&nbsp;install&nbsp;(#474):&nbsp;the&nbsp;operator&nbsp;names&nbsp;the&nbsp;scopes&nbsp;the<br>
+server&nbsp;must&nbsp;show;&nbsp;the&nbsp;runner&nbsp;diffs&nbsp;that&nbsp;against&nbsp;the&nbsp;current&nbsp;tree&nbsp;—<br>
+a&nbsp;listed&nbsp;scope&nbsp;is&nbsp;ensured&nbsp;(idempotent),&nbsp;a&nbsp;granted-but-unlisted<br>
+platform&nbsp;scope&nbsp;is&nbsp;deprovisioned&nbsp;(its&nbsp;stored&nbsp;channels&nbsp;and&nbsp;folders<br>
+deleted&nbsp;by&nbsp;their&nbsp;persisted&nbsp;ids,&nbsp;the&nbsp;resolutions&nbsp;dropped).&nbsp;No&nbsp;nuke,<br>
+no&nbsp;reset:&nbsp;the&nbsp;same&nbsp;command&nbsp;replayed&nbsp;converges&nbsp;to&nbsp;zero&nbsp;change.</span></dd></dl>
 </td></tr></table><p>
 <table class="section">
 <tr class="decor data-decor heading-text">
 <td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Data</strong></td></tr>
     
 <tr><td class="decor data-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
-<td class="singlecolumn"><strong>__all__</strong> = ['apply_install_for_guild', 'build_console_wirings']</td></tr></table>
+<td class="singlecolumn"><strong>__all__</strong> = ['apply_ensure_tree_for_guild', 'apply_install_for_guild', 'build_console_wirings', 'converge_tree_categories_for_guild']</td></tr></table>
 </body></html>

@@ -268,17 +268,49 @@ jobs:
               gh workflow run env-logs.yml "${ARGS[@]}"
               ;;
             console)
-              # /console <env> <action> <guild|all> [--confirm NUKE] [--games ..] [--mods ..]
+              # /console <env> <action> <guild|all> [--confirm NUKE] [--games ..] [--mods <one>] [--lang ..] [--categories ..]
               # env-console.yml runs botforge.cli.console_ops in the env's
               # botforge-bot container. nuke requires the explicit --confirm
-              # NUKE token (the Actions-side triple-click).
+              # NUKE token (the Actions-side triple-click). Install carries
+              # the operator language (--lang, default English) and the
+              # desired category set (--categories, the closed allowlist).
               CONSOLE_ACTION="$(echo "$COMMENT_BODY" | awk '{print $3}')"
               CONSOLE_GUILD="$(echo "$COMMENT_BODY" | awk '{print $4}')"
               [[ -n "$CONSOLE_ACTION" && -n "$CONSOLE_GUILD" ]] \
-                || { echo "::error::usage: /console <env> <clean-managed|nuke|reset-data|install|ensure-tree> <guild_id|all> [--confirm NUKE] [--games g1,g2] [--mods m1,m2]" >&2; exit 1; }
+                || { echo "::error::usage: /console <env> <clean-managed|nuke|reset-data|install|ensure-tree> <guild_id|all> [--confirm NUKE] [--games g1,g2] [--mods <one>] [--lang fr] [--categories games/aoe2,bot]" >&2; exit 1; }
               CONSOLE_GAMES="$(echo "$COMMENT_BODY" | grep -oE -- '--games [A-Za-z0-9_,-]+' | awk '{print $2}')"
               CONSOLE_MODS="$(echo "$COMMENT_BODY" | grep -oE -- '--mods [A-Za-z0-9_,-]+' | awk '{print $2}')"
-              ARGS=(--repo jj-guild/botforge-infra --ref "deploy/$ENVIRONMENT" -f environment="$ENVIRONMENT" -f action="$CONSOLE_ACTION" -f guild="$CONSOLE_GUILD" -f mods="$CONSOLE_MODS" -f games="$CONSOLE_GAMES")
+              CONSOLE_LANG="$(echo "$COMMENT_BODY" | grep -oE -- '--lang [a-z]{2,5}' | awk '{print $2}')"
+              CONSOLE_CATEGORIES="$(echo "$COMMENT_BODY" | grep -oE -- '--categories [A-Za-z0-9_/,-]+' | awk '{print $2}')"
+              # 0 or 1 mod, never several (owner direction 2026-12-03) —
+              # the CLI re-checks; refusing here keeps the error in the
+              # operator's comment thread.
+              if [[ "$CONSOLE_ACTION" == "install" ]] && [[ -n "$CONSOLE_MODS" ]] \
+                && [[ "$(echo "$CONSOLE_MODS" | tr -cd ',' | wc -c)" -gt 0 ]]; then
+                echo "::error::a server runs 0 or 1 mod, never several (got: $CONSOLE_MODS) — pass one mod id or none" >&2
+                exit 1
+              fi
+              # The private-mod gate (#474): a declaration with private: true
+              # installs only for a maintainer/ops (the global-bot-admin
+              # equivalent) or the roster owner of the mod. Computed here
+              # from authenticated sources (the roster + the declaration on
+              # main) — never a spoofable input.
+              if [[ "$CONSOLE_ACTION" == "install" ]] && [[ -n "$CONSOLE_MODS" ]]; then
+                ROSTER="$(gh api /repos/jj-guild/botforge/contents/CONTRIBUTORS.md --jq .content | base64 -d)"
+                ROSTER_LINE="$(echo "$ROSTER" | grep -F "| @${REQUESTOR} |" | head -1)"
+                for MOD_ID in $(echo "$CONSOLE_MODS" | tr ',' ' '); do
+                  DECL="$(gh api "/repos/jj-guild/botforge-services/contents/modules/mods/${MOD_ID}/conf/mod.yaml" --jq .content 2>/dev/null | base64 -d \
+                    || gh api "/repos/jj-guild/botforge-services/contents/config/mods/${MOD_ID}.yaml" --jq .content 2>/dev/null | base64 -d || true)"
+                  if echo "$DECL" | grep -qE '^private:[[:space:]]*true'; then
+                    if ! echo "$ROSTER_LINE" | grep -qE 'maintainers|ops' \
+                      && ! echo "$ROSTER_LINE" | grep -qF "$MOD_ID"; then
+                      echo "::error::the mod '$MOD_ID' is private — only its roster owner or a maintainer/ops may install it" >&2
+                      exit 1
+                    fi
+                  fi
+                done
+              fi
+              ARGS=(--repo jj-guild/botforge-infra --ref "deploy/$ENVIRONMENT" -f environment="$ENVIRONMENT" -f action="$CONSOLE_ACTION" -f guild="$CONSOLE_GUILD" -f mods="$CONSOLE_MODS" -f games="$CONSOLE_GAMES" -f lang="$CONSOLE_LANG" -f categories="$CONSOLE_CATEGORIES")
               if echo "$COMMENT_BODY" | grep -q -- '--confirm NUKE'; then
                 ARGS+=(-f confirm=NUKE)
               fi

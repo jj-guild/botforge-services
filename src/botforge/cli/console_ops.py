@@ -34,6 +34,7 @@ import argparse
 import asyncio
 import logging
 import os
+import re
 import sys
 from typing import TYPE_CHECKING
 
@@ -91,14 +92,25 @@ def _parse_list(raw: str | None) -> list[str]:
     return [item.strip() for item in (raw or "").split(",") if item.strip()]
 
 
-async def _apply_action(guild: discord.Guild, action: str, mods: list[str], games: list[str], propagate: bool) -> None:
+async def _apply_action(
+    guild: discord.Guild,
+    action: str,
+    mods: list[str],
+    games: list[str],
+    propagate: bool,
+    lang: str | None = None,
+    categories: list[str] | None = None,
+) -> None:
     """Run one console action against one guild (the client is already ready)."""
     from botforge.discord.console import (
         _delete_managed_for_guild,
         _nuke_everything_for_guild,
         _reset_guild_data,
     )
-    from botforge.discord.console_ops_runner import apply_ensure_tree_for_guild, apply_install_for_guild
+    from botforge.discord.console_ops_runner import (
+        apply_ensure_tree_for_guild,
+        apply_install_for_guild,
+    )
 
     if action == "clean-managed":
         channels, roles = await _delete_managed_for_guild(guild)
@@ -111,12 +123,20 @@ async def _apply_action(guild: discord.Guild, action: str, mods: list[str], game
         for name, count in sorted(deleted.items()):
             print(f"reset-data {name}: {count} document(s)")
     elif action == "install":
-        print(await apply_install_for_guild(guild, mods, games, propagate))
+        print(await apply_install_for_guild(guild, mods, games, propagate, lang, categories))
     elif action == "ensure-tree":
-        print(await apply_ensure_tree_for_guild(guild))
+        print(await apply_ensure_tree_for_guild(guild, lang, categories))
 
 
-async def _run(action: str, guilds: list[str], mods: list[str], games: list[str], propagate: bool) -> int:
+async def _run(
+    action: str,
+    guilds: list[str],
+    mods: list[str],
+    games: list[str],
+    propagate: bool,
+    lang: str | None = None,
+    categories: list[str] | None = None,
+) -> int:
     """Run one action against each target guild through a real Discord client."""
     import discord
 
@@ -158,7 +178,7 @@ async def _run(action: str, guilds: list[str], mods: list[str], games: list[str]
                 continue
             print(f"=== console {action} on guild {guild_id} ({guild.name}) ===")
             try:
-                await _apply_action(guild, action, mods, games, propagate)
+                await _apply_action(guild, action, mods, games, propagate, lang, categories)
             except Exception:
                 logger.exception("console %s failed on guild %s", action, guild_id)
                 exit_code = 1
@@ -195,6 +215,16 @@ def main(argv: list[str] | None = None) -> int:
             action="store_true",
             help="skip the mod→game / game→mod propagation rules (install only)",
         )
+        action_parser.add_argument(
+            "--lang",
+            default="",
+            help="force the provisioning language (e.g. fr); default: the server's own",
+        )
+        action_parser.add_argument(
+            "--categories",
+            default="",
+            help="desired platform scopes (comma-separated, e.g. games/aoe2,bot) — install converges to them",
+        )
     args = parser.parse_args(argv if argv is not None else sys.argv[1:])
 
     guilds = _resolve_targets(args.guild)
@@ -208,7 +238,22 @@ def main(argv: list[str] | None = None) -> int:
             f"{','.join(mods)}) — pass one mod id or none"
         )
         return 1
-    return asyncio.run(_run(args.action, guilds, mods, games, not getattr(args, "no_propagate", False)))
+    lang = (getattr(args, "lang", "") or "").strip().lower()
+    if lang and not re.fullmatch(r"[a-z]{2,5}", lang):
+        print(f"::error::--lang wants a language code (e.g. fr), not {lang!r}")
+        return 1
+    categories = _parse_list(getattr(args, "categories", "")) or None
+    return asyncio.run(
+        _run(
+            args.action,
+            guilds,
+            mods,
+            games,
+            not getattr(args, "no_propagate", False),
+            lang=lang or None,
+            categories=categories,
+        )
+    )
 
 
 if __name__ == "__main__":

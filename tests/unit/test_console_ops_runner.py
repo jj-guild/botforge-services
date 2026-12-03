@@ -204,3 +204,144 @@ async def test_ensure_tree_skips_ungranted_game_scopes(monkeypatch: Any) -> None
 
     assert provisioned == ["bot"]  # games/aoe2 is not granted — skipped
     assert "games/aoe2: skipped (game not granted)." in report
+
+
+class _FakeChannel:
+    def __init__(self, channel_id: str) -> None:
+        self.id = int(channel_id)
+        self.deleted = False
+
+    async def delete(self, reason: str = "") -> None:
+        self.deleted = True
+
+
+class _FakeGuildWithChannels(_FakeGuild):
+    """A guild carrying live channels the deprovision may delete."""
+
+    def __init__(self, guild_id: int) -> None:
+        super().__init__(guild_id, preferred_locale="en")
+        self.channels: dict[str, _FakeChannel] = {}
+
+    def get_channel(self, channel_id: int) -> _FakeChannel | None:
+        return next((c for c in self.channels.values() if c.id == channel_id), None)
+
+
+class _FakeChannelsCollection:
+    """The `channels` collection stand-in: tree:<scope> resolution docs."""
+
+    def __init__(self) -> None:
+        self.documents: list[dict[str, Any]] = []
+
+    def find(self, query: dict[str, Any]) -> Any:
+        import re as _re
+
+        regex = _re.compile(query["category"]["$regex"])
+        matches = [
+            doc
+            for doc in self.documents
+            if doc["guild_id"] == query["guild_id"] and regex.match(doc["category"])
+        ]
+
+        class _Cursor:
+            def __init__(self, rows: list[dict[str, Any]]) -> None:
+                self._rows = rows
+
+            async def to_list(self, length: int) -> list[dict[str, Any]]:
+                return self._rows
+
+        return _Cursor(matches)
+
+    async def delete_one(self, spec: dict[str, Any]) -> None:
+        self.documents = [doc for doc in self.documents if doc["_id"] != spec["_id"]]
+
+
+@pytest.mark.asyncio
+async def test_install_lang_forces_the_provisioning_language(monkeypatch: Any) -> None:
+    """--lang=fr renders the run's channels in French on any-locale guild."""
+    seam_locales: list[str] = []
+
+    async def _fake_channels(bot: Any, guild_id: str, mod_name: str) -> int:
+        seam_locales.append(await bot.logs_service.get_locale(guild_id))
+        return 1
+
+    async def _fake_roles(bot: Any, guild_id: str, mod_name: str) -> int:
+        return 0
+
+    monkeypatch.setattr("botforge.discord.mods_forum.provision_mod_roles", _fake_roles)
+    monkeypatch.setattr("botforge.discord.mods_forum.provision_mod_channels", _fake_channels)
+
+    await runner.apply_install_for_guild(
+        _FakeGuild(1, preferred_locale="en"), mods=["kingdom"], games=["aoe2"], lang="fr"
+    )
+    assert seam_locales == ["fr"]  # --lang wins over the guild's own locale
+
+
+@pytest.mark.asyncio
+async def test_categories_converge_ensure_and_deprovision(monkeypatch: Any) -> None:
+    """The desired-state diff: listed scopes ensured, surplus removed."""
+
+    class _Spec:
+        def __init__(self, scope: str) -> None:
+            self.scope = scope
+
+    monkeypatch.setattr(
+        "botforge.discord.ui.panels_scopes.register_platform_scopes", lambda: None
+    )
+    monkeypatch.setattr(
+        "botforge.discord.ui.panels.registered_scopes",
+        lambda: (_Spec("bot"), _Spec("games"), _Spec("mods")),
+    )
+
+    ensured: list[str] = []
+
+    async def _fake_provision_scope(
+        guild: Any, spec: Any, locale: str, translate: Any
+    ) -> dict[str, str]:
+        ensured.append(spec.scope)
+        return {"general": "1"}
+
+    monkeypatch.setattr(
+        "botforge.discord.ui.panels_provisioning.provision_scope", _fake_provision_scope
+    )
+
+    async def _fake_persist(guild_id: str, scope: str, resolved: dict[str, str]) -> None:
+        del guild_id, scope, resolved
+
+    monkeypatch.setattr(
+        "botforge.discord.ui.panels_provisioning.persist_resolutions", _fake_persist
+    )
+
+    collection = _FakeChannelsCollection()
+    collection.documents = [
+        {"_id": "1:tree:mods:category", "guild_id": "1", "category": "tree:mods:category", "channel_id": "77"},
+    ]
+    monkeypatch.setattr("botforge.core.models.db.get_async_database", lambda: {"channels": collection})
+
+    guild = _FakeGuildWithChannels(1)
+    guild.channels["77"] = _FakeChannel("77")
+
+    report = await runner.converge_tree_categories_for_guild(guild, ["bot", "games"])
+
+    assert ensured == ["bot", "games"]  # the listed scopes are ensured
+    assert guild.channels["77"].deleted  # the surplus mods scope goes
+    assert collection.documents == []  # and its resolutions with it
+    assert "mods: deprovisioned (1 channel(s) removed)." in report
+
+
+@pytest.mark.asyncio
+async def test_categories_refuse_unknown_scopes(monkeypatch: Any) -> None:
+    """A closed allowlist: an unknown scope name is refused upfront."""
+
+    class _Spec:
+        scope = "bot"
+
+    monkeypatch.setattr(
+        "botforge.discord.ui.panels_scopes.register_platform_scopes", lambda: None
+    )
+    monkeypatch.setattr(
+        "botforge.discord.ui.panels.registered_scopes", lambda: (_Spec(),)
+    )
+
+    report = await runner.converge_tree_categories_for_guild(_FakeGuild(1), ["bot", "nope/void"])
+    assert report.startswith("Refused: unknown category(ies)")
+    assert "nope/void" in report

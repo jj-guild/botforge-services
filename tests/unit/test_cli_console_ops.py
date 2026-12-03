@@ -135,7 +135,8 @@ class TestConsoleOpsSession:
         """
         called: list[str] = []
 
-        async def _fake_ensure_tree(guild: Any) -> str:
+        async def _fake_ensure_tree(guild: Any, lang: str | None = None, categories: list[str] | None = None) -> str:
+            del lang, categories
             called.append(str(guild.id))
             return "bot: 3 channel(s) ensured."
 

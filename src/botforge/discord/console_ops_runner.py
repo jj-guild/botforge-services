@@ -21,8 +21,10 @@ import discord
 logger = logging.getLogger("botforge.discord.console_ops_runner")
 
 __all__ = [
+    "apply_ensure_tree_for_guild",
     "apply_install_for_guild",
     "build_console_wirings",
+    "converge_tree_categories_for_guild",
 ]
 
 # The repo layout (the image copies both at the workdir root): the runner
@@ -84,8 +86,17 @@ async def apply_install_for_guild(
     mods: list[str],
     games: list[str],
     propagate: bool = True,
+    lang: str | None = None,
+    categories: list[str] | None = None,
 ) -> str:
-    """Apply the install selection to one guild (grants + clean + provision)."""
+    """Apply the install selection to one guild (grants + clean + provision).
+
+    ``lang`` overrides the provisioning language of the run (the
+    guild's ``preferred_locale`` stays the runtime signal); a non-empty
+    ``categories`` rides the declarative convergence (#474) after the
+    grants and the mod provision — the platform tree ends at exactly
+    the listed scopes.
+    """
     from botforge.core.models.db import get_async_database
     from botforge.core.services.guild_access import GuildAccessService
     from botforge.core.services.guild_access_mongo import MongoGuildAccessDatabase
@@ -119,14 +130,13 @@ async def apply_install_for_guild(
     # the seasonal panels) and its declared channels — never the legacy
     # ChannelService path, which created the declared channels at the guild
     # ROOT with no folder (the merlin hierarchy bug of 2026-11-19).
-    from botforge.discord.locales import guild_locale
     from botforge.discord.mods_forum import provision_mod_channels, provision_mod_roles
 
     seam = _ProvisioningSeam(
         _client_of(guild),
         registry=registry,
         mod_roles_service=mod_roles_service,
-        locale=guild_locale(guild),
+        locale=_provision_locale(guild, lang),
     )
     provisioned = 0
     for mod_name in mods:
@@ -139,10 +149,14 @@ async def apply_install_for_guild(
         except Exception:
             logger.warning("CONSOLE OPS provisioning failed (%s)", mod_name, exc_info=True)
     lines.append(f"{provisioned} mod(s) provisioned (roles + folder + channels).")
+    if categories is not None:
+        lines.append(await converge_tree_categories_for_guild(guild, categories, lang))
     return "\n".join(lines)
 
 
-async def apply_ensure_tree_for_guild(guild: discord.Guild) -> str:
+async def apply_ensure_tree_for_guild(
+    guild: discord.Guild, lang: str | None = None, categories: list[str] | None = None
+) -> str:
     """Re-provision the guild's declared platform tree, headless.
 
     The inverse of reset-data (which wipes the stored channel
@@ -152,13 +166,15 @@ async def apply_ensure_tree_for_guild(guild: discord.Guild) -> str:
     install provisions mod channels only. This action rebuilds the
     PLATFORM scopes (bot, games, mods, and every granted game's scope)
     through the same provision + persist seam the Synchroniser uses,
-    behind the console's own gates.
+    behind the console's own gates. ``lang`` overrides the provisioning
+    language (the guild's ``preferred_locale`` stays the runtime
+    signal); ``categories`` restricts the run to the listed scopes —
+    the others are left untouched (convergence belongs to install).
     """
     from botforge.core.models.db import get_async_database
     from botforge.core.services.guild_access import GuildAccessService
     from botforge.core.services.guild_access_mongo import MongoGuildAccessDatabase
     from botforge.discord.ui.panels import registered_scopes
-    from botforge.discord.ui.panels_provisioning import persist_resolutions, provision_scope
     from botforge.discord.ui.panels_scopes import register_platform_scopes
 
     wirings = build_console_wirings(_client_of(guild))
@@ -166,9 +182,7 @@ async def apply_ensure_tree_for_guild(guild: discord.Guild) -> str:
         return "Wiring unavailable (MONGO_URI/REDIS_URI) — the tree cannot be provisioned."
     register_platform_scopes()
 
-    from botforge.discord.locales import guild_locale
-
-    locale = guild_locale(guild)  # Discord's own signal: the server's language
+    locale = _provision_locale(guild, lang)
 
     access = GuildAccessService(
         MongoGuildAccessDatabase(get_async_database()),
@@ -179,23 +193,132 @@ async def apply_ensure_tree_for_guild(guild: discord.Guild) -> str:
 
     lines: list[str] = []
     for spec in registered_scopes():
+        if categories is not None and spec.scope not in categories:
+            lines.append(f"{spec.scope}: out of the requested categories — untouched.")
+            continue
         if spec.scope.startswith("games/"):
             game_key = spec.scope.split("/", 1)[1]
             if game_key not in granted_games:
                 lines.append(f"{spec.scope}: skipped (game not granted).")
                 continue
-        try:
-            resolved = await provision_scope(guild, spec, locale, _tree_translate)
-            await persist_resolutions(str(guild.id), spec.scope, resolved)
-            lines.append(f"{spec.scope}: {len(resolved)} channel(s) ensured.")
-        except Exception:
-            logger.warning("CONSOLE OPS tree ensure failed (%s)", spec.scope, exc_info=True)
-            lines.append(f"{spec.scope}: failed (see the logs).")
+        lines.append(await _ensure_tree_scope(guild, spec, locale))
     lines.append(
         "Restart the bot (env-control) so the boot routing pins the "
         "menus into the fresh channels."
     )
     return "\n".join(lines)
+
+
+async def converge_tree_categories_for_guild(
+    guild: discord.Guild, categories: list[str], lang: str | None = None
+) -> str:
+    """Converge the guild's platform tree to the DESIRED category set.
+
+    The declarative install (#474): the operator names the scopes the
+    server must show; the runner diffs that against the current tree —
+    a listed scope is ensured (idempotent), a granted-but-unlisted
+    platform scope is deprovisioned (its stored channels and folders
+    deleted by their persisted ids, the resolutions dropped). No nuke,
+    no reset: the same command replayed converges to zero change.
+    """
+    from botforge.core.models.db import get_async_database
+    from botforge.core.services.guild_access import GuildAccessService
+    from botforge.core.services.guild_access_mongo import MongoGuildAccessDatabase
+    from botforge.discord.ui.panels import registered_scopes
+    from botforge.discord.ui.panels_scopes import register_platform_scopes
+
+    wirings = build_console_wirings(_client_of(guild))
+    if wirings is None:
+        return "Wiring unavailable (MONGO_URI/REDIS_URI) — the tree cannot converge."
+    register_platform_scopes()
+
+    known = {spec.scope for spec in registered_scopes()}
+    unknown = [scope for scope in categories if scope not in known]
+    if unknown:
+        return (
+            f"Refused: unknown category(ies) {unknown} — the closed allowlist is "
+            f"{sorted(known)}."
+        )
+
+    locale = _provision_locale(guild, lang)
+
+    access = GuildAccessService(
+        MongoGuildAccessDatabase(get_async_database()),
+        games=_all_games(),
+        mods=_all_mods(wirings["registry"]),
+    )
+    granted_games = set(await access.enabled_games(str(guild.id)))
+
+    lines: list[str] = []
+    for spec in registered_scopes():
+        granted = True
+        if spec.scope.startswith("games/"):
+            granted = spec.scope.split("/", 1)[1] in granted_games
+        if spec.scope in categories:
+            if not granted:
+                lines.append(f"{spec.scope}: refused (game not granted — install it first).")
+                continue
+            lines.append(await _ensure_tree_scope(guild, spec, locale))
+        elif granted:
+            removed = await _deprovision_scope(guild, spec.scope)
+            lines.append(f"{spec.scope}: deprovisioned ({removed} channel(s) removed).")
+    return "\n".join(lines)
+
+
+async def _ensure_tree_scope(guild: discord.Guild, spec: Any, locale: str) -> str:
+    """Ensure one platform scope; one report line (idempotent)."""
+    from botforge.discord.ui.panels_provisioning import persist_resolutions, provision_scope
+
+    try:
+        resolved = await provision_scope(guild, spec, locale, _tree_translate)
+        await persist_resolutions(str(guild.id), spec.scope, resolved)
+        return f"{spec.scope}: {len(resolved)} channel(s) ensured."
+    except Exception:
+        logger.warning("CONSOLE OPS tree ensure failed (%s)", spec.scope, exc_info=True)
+        return f"{spec.scope}: failed (see the logs)."
+
+
+async def _deprovision_scope(guild: discord.Guild, scope: str) -> int:
+    """Remove one scope's provisioned channels/folders by their stored ids.
+
+    The persisted resolutions (``tree:<scope>:<key>`` documents, the
+    category included) name every channel the provisioning created —
+    deletion rides those ids (never a name), then the documents go.
+    Idempotent: a scope with no stored resolution is a no-op.
+    """
+    import re as _re
+
+    from botforge.core.models.db import get_async_database
+
+    guild_id = str(guild.id)
+    collection = get_async_database()["channels"]
+    documents = await collection.find(
+        {"guild_id": guild_id, "category": {"$regex": f"^tree:{_re.escape(scope)}:"}}
+    ).to_list(length=200)
+    removed = 0
+    for document in documents:
+        channel = guild.get_channel(int(str(document["channel_id"])))
+        if channel is not None:
+            try:
+                await channel.delete(reason=f"botforge console ops: deprovision {scope}")
+                removed += 1
+            except Exception:
+                logger.warning(
+                    "CONSOLE OPS deprovision channel failed (%s)",
+                    document["category"],
+                    exc_info=True,
+                )
+        await collection.delete_one({"_id": document["_id"]})
+    return removed
+
+
+def _provision_locale(guild: discord.Guild, lang: str | None) -> str:
+    """Return the provisioning language: the explicit --lang, else the guild's own."""
+    if lang:
+        return lang
+    from botforge.discord.locales import guild_locale
+
+    return guild_locale(guild)  # Discord's own signal: the server's language
 
 
 def _tree_translate(key: str, locale: str) -> str:
