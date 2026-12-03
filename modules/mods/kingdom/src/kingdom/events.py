@@ -309,6 +309,20 @@ class EventService:
         automatically. Returns the cycle report for the announcement.
         """
         season = await self._require_season()
+        # faux-depart-coherence-v2 (Drasah 03/12) : un switch de cycle ne
+        # vit QUE sur une saison started — jamais en préparation (un
+        # résidu de tirage Gaïa en setup empoisonnait le tirage initial
+        # du prochain départ via la garde « territories exist »), ni
+        # après le verdict.
+        if str(getattr(season, "phase", "started")) != "started":
+            logger.info(
+                "kingdom: cycle switch refused — the season is %s, not started",
+                getattr(season, "phase", ""),
+            )
+            return {
+                "cycle": int(getattr(season, "current_cycle", 0) or 0),
+                "skipped_not_started": True,
+            }
         recharged = await self._attacks.recharge_weekly_budgets()
         season.current_cycle += 1
         await self._store.upsert_season(season.to_mongo())
@@ -365,6 +379,19 @@ class EventService:
         the epoch's extra marriages (D53). The last age is a no-op.
         """
         season = await self._require_season()
+        # faux-depart-coherence-v2 : même garde que le switch de cycle —
+        # un âge n'avance jamais hors d'une saison started.
+        if str(getattr(season, "phase", "started")) != "started":
+            logger.info(
+                "kingdom: age switch refused — the season is %s, not started",
+                getattr(season, "phase", ""),
+            )
+            return {
+                "age": str(getattr(season, "current_age_key", "")),
+                "tech_points": 0,
+                "extra_marriages": 0,
+                "skipped_not_started": True,
+            }
         keys = [age.key for age in self._config.ages]
         if season.current_age_key not in keys:
             raise ValueError(f"unknown age key in season: {season.current_age_key}")
@@ -490,6 +517,16 @@ class EventService:
         closes the season ex aequo on the two leaders to rehearse
         the ShowMatch scenario (test workbench, Affaire 42).
         """
+        season = await self._require_season()
+        # faux-depart-coherence-v2 : le verdict ne tombe jamais hors
+        # d'une saison started (une saison en préparation n'a rien à
+        # juger, le panel a ses propres gardes pour l'admin).
+        if str(getattr(season, "phase", "started")) != "started":
+            logger.info(
+                "kingdom: season end refused — the season is %s, not started",
+                getattr(season, "phase", ""),
+            )
+            return {"skipped_not_started": True}
         return dict(await self._apply_season_end(force_tie=force_tie))
 
     # ------------------------------------------------------------------

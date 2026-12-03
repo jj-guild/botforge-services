@@ -555,6 +555,7 @@ en:
       next_age_button: "🕰️ Next age"
       end_button: "🏁 Season end"
       switch_cycle_done: "✅ Cycle switch applied (budgets, marriage points, Gaia maps)."
+      switch_refused_not_started: "⛔ Refused — the season is not started (switches only live on a started season)."
       switch_age_done: "✅ Age switch applied (epoch bonuses granted)."
       end_done: "✅ Season-end verdict applied — the season is over."
       prev_cycle_button: "⏮️ Previous cycle"

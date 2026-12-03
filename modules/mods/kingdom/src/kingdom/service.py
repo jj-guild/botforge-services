@@ -313,6 +313,69 @@ class KingdomService:
         logger.info("kingdom: season %s phase set to %s", season.id, phase)
         return season
 
+    async def reset_season_run(self) -> dict[str, int]:
+        """Return the season's LIVED state to its origin (faux-depart-coherence-v2, Drasah 03/12).
+
+        A false start returns the season to its ORIGIN — the aborted
+        run's effects must never survive into the fresh departure: the
+        cycle counter, the age key, the game-clock offset, the ejected
+        maps, the forced Lord's Day window, the drafted hands, the
+        marriage points and the spent weekly budgets all reset (the
+        reference's own ``launch`` values). The phase, the engagements
+        and the territories stay with their own seams. Returns a small
+        report, never raises on an already-pristine season.
+        """
+        season = await self._require_season()
+        report = {
+            "cycles": int(getattr(season, "current_cycle", 1) or 1),
+            "clock_offset": int(getattr(season, "clock_offset", 0) or 0),
+            "out_maps": len(season.out_maps or []),
+        }
+        season.current_cycle = 1
+        if self._config.ages:
+            season.current_age_key = self._config.ages[0].key
+        season.clock_offset = 0
+        season.out_maps = []
+        season.lords_day_forced_start = None
+        season.lords_day_forced_end = None
+        await self._store.upsert_season(season.to_mongo())
+        from .game_clock import set_game_offset
+
+        set_game_offset(0)
+        drafts = 0
+        points = 0
+        for kingdom in await self.kingdoms():
+            if getattr(kingdom, "is_gaia", False):
+                continue
+            changed = False
+            if kingdom.civilizations or kingdom.secured_civilizations:
+                kingdom.civilizations = []
+                kingdom.secured_civilizations = []
+                drafts += 1
+                changed = True
+            if int(getattr(kingdom, "marriage_points", 1) or 0) != 1:
+                kingdom.marriage_points = 1
+                points += 1
+                changed = True
+            if changed:
+                await self._store.upsert_kingdom(kingdom.to_mongo())
+        budgets = 0
+        for lord in await self.lords():
+            if lord.attack_used or lord.defense_used:
+                lord.attack_used = 0
+                lord.defense_used = 0
+                await self._store.upsert_lord(lord.to_mongo())
+                budgets += 1
+        report.update(
+            {
+                "drafts_wiped": drafts,
+                "marriage_points_reset": points,
+                "budgets_reset": budgets,
+            }
+        )
+        logger.info("kingdom: season %s lived state reset to origin (%s)", season.id, report)
+        return report
+
     async def set_clock_offset(self, seconds: int) -> SeasonState:
         """Move the game clock forward (machine-temps-v2, console-only).
 

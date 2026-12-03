@@ -171,13 +171,33 @@ class TerritoryService:
         Fails atomically with an admin-actionable error when the catalog
         is too small (§7) — nothing is persisted then. ``seed`` exists for
         deterministic tests only.
+
+        faux-depart-coherence-v2 (Drasah 03/12) : the draw is a TOP-UP,
+        not an all-or-nothing slice. A stray territory (Gaïa's Lord's
+        Day residue from an aborted run, a mid-draw crash) must never
+        freeze the whole peopling through the old « territories exist »
+        skip — each kingdom missing its slice gets exactly the missing
+        count; complete kingdoms are never touched (idempotent, a
+        second call never duplicates).
         """
         season = await self._require_season()
         kingdoms = await self._kingdoms.kingdoms()
         player_kingdoms = [kingdom for kingdom in kingdoms if not kingdom.is_gaia]
         gaia = next((kingdom for kingdom in kingdoms if kingdom.is_gaia), None)
-        wanted = len(player_kingdoms) * self._config.territories_per_kingdom
-        wanted += self._config.gaia_territories if gaia is not None else 0
+        existing = await self.territories()
+        owned: dict[Any, int] = {}
+        for territory in existing:
+            owned[territory.owner_kingdom_id] = owned.get(territory.owner_kingdom_id, 0) + 1
+        needs: list[tuple[Any, int]] = [
+            (kingdom, self._config.territories_per_kingdom - owned.get(kingdom.id, 0))
+            for kingdom in player_kingdoms
+        ]
+        if gaia is not None:
+            needs.append((gaia, self._config.gaia_territories - owned.get(gaia.id, 0)))
+        needs = [(kingdom, missing) for kingdom, missing in needs if missing > 0]
+        if not needs:
+            return existing
+        wanted = sum(missing for _, missing in needs)
         catalog = [entry.key for entry in self._config.maps]
         already = await self.drawn_map_keys()
         pool = [key for key in catalog if key not in already]
@@ -190,17 +210,17 @@ class TerritoryService:
         rng.shuffle(pool)
         cursor = 0
         created: list[TerritoryModel] = []
-        for kingdom in player_kingdoms:
-            for _ in range(self._config.territories_per_kingdom):
+        for kingdom, missing in needs:
+            for _ in range(missing):
                 created.append(self._new_territory(season, pool[cursor], kingdom.id))
-                cursor += 1
-        if gaia is not None:
-            for _ in range(self._config.gaia_territories):
-                created.append(self._new_territory(season, pool[cursor], gaia.id))
                 cursor += 1
         for territory in created:
             await self._store.upsert_territory(territory.to_mongo())
-        logger.info("kingdom: initial draw — %s territories over %s kingdoms", cursor, len(player_kingdoms) + 1)
+        logger.info(
+            "kingdom: initial draw — %s missing territories over %s kingdom(s)",
+            cursor,
+            len(needs),
+        )
         return created
 
     async def draw_map_for(self, owner_kingdom_id: str, map_key: str) -> TerritoryModel:

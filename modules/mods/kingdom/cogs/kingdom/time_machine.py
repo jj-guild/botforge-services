@@ -329,14 +329,26 @@ async def _run(interaction: discord.Interaction, action: str) -> None:
             elif action.startswith("switch:"):
                 what = action.split(":", 1)[1]
                 if what == "cycle":
-                    await stack.events.run_cycle_switch()
-                    note = str(strings["switch_cycle_done"])
+                    report = dict(await stack.events.run_cycle_switch())
+                    note = (
+                        str(strings["switch_refused_not_started"])
+                        if report.get("skipped_not_started")
+                        else str(strings["switch_cycle_done"])
+                    )
                 elif what == "age":
-                    await stack.events.run_age_switch()
-                    note = str(strings["switch_age_done"])
+                    report = dict(await stack.events.run_age_switch())
+                    note = (
+                        str(strings["switch_refused_not_started"])
+                        if report.get("skipped_not_started")
+                        else str(strings["switch_age_done"])
+                    )
                 else:
-                    await stack.events.end_season()
-                    note = str(strings["end_done"])
+                    report = dict(await stack.events.end_season())
+                    note = (
+                        str(strings["switch_refused_not_started"])
+                        if report.get("skipped_not_started")
+                        else str(strings["end_done"])
+                    )
             elif action.startswith("rollback:"):
                 what = action.split(":", 1)[1]
                 if what == "age":

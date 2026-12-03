@@ -1657,8 +1657,8 @@ async def draw_initial_territories_safe(bot: Any) -> bool:
 
     The reference's own guards, unchanged: nothing is drawn while the
     season waits in ``setup`` (Drasah's phase rule — the reveal is the
-    admin's departure), and an existing territory means the season
-    already drew its slice.
+    admin's departure). The engine's draw is an idempotent TOP-UP: a
+    stray territory never blocks the missing kingdoms' slices.
     """
     stack = wiring()
     territories_service = getattr(stack, "territories", None)
@@ -1668,12 +1668,16 @@ async def draw_initial_territories_safe(bot: Any) -> bool:
         logger.info("kingdom: territory draw deferred — the season is not started")
         return False
     try:
-        if await territories_service.territories():
-            logger.info("kingdom: initial territory draw skipped — territories exist")
-            return False
-        await territories_service.draw_initial()
-        logger.info("kingdom: initial territory draw ran at the season reveal")
-        return True
+        # faux-depart-coherence-v2 (Drasah 03/12) : le tirage initial
+        # est un RATTRAPAGE idempotent côté moteur (chaque royaume sans
+        # sa part reçoit exactement le manquant) — plus de garde « une
+        # carte existante bloque tout » : un résidu isolé (Gaïa en
+        # Lord's Day) ne prive plus les royaumes de leur slice.
+        created = await territories_service.draw_initial()
+        if created:
+            logger.info("kingdom: initial territory draw topped up %d slice(s)", len(created))
+            return True
+        return False
     except Exception:  # noqa: BLE001 — the dashboard reports, never raises
         logger.warning("kingdom: initial territory draw failed", exc_info=True)
         return False

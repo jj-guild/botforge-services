@@ -855,6 +855,22 @@ async def _false_start(interaction: discord.Interaction, strings: dict[str, str]
             logger.warning(
                 "kingdom: the false-start territory wipe failed", exc_info=True
             )
+        # faux-depart-coherence-v2 (Drasah 03/12) : l'ÉTAT VÉCU du run
+        # avorté ne survit pas non plus — compteur de cycles, âge,
+        # horloge, cartes éjectées, fenêtre Lord's Day forcée, mains
+        # draftées, points de mariage, budgets dépensés : tout revient
+        # à l'ORIGIN via le seam moteur (jamais de compteur ad hoc, la
+        # garde anti-verdict lit enfin un compteur propre). Best-effort,
+        # jamais bloquant.
+        try:
+            kingdoms_service = stack.kingdoms
+            if hasattr(kingdoms_service, "reset_season_run"):
+                report = await kingdoms_service.reset_season_run()
+                logger.info("kingdom: the false start reset the lived state (%s)", report)
+        except Exception:  # noqa: BLE001 — le retour ne rate jamais pour un reset
+            logger.warning(
+                "kingdom: the false-start lived-state reset failed", exc_info=True
+            )
         # et le Géopolitique redevient véridique : la carte grise
         # « Départ annulé » répond au cartouche de lancement (même
         # gabarit, jamais de salon menteur).

@@ -572,6 +572,7 @@ fr:
       next_age_button: "🕰️ Prochain âge"
       end_button: "🏁 Fin de saison"
       switch_cycle_done: "✅ Bascule de cycle appliquée (budgets, points de mariage, cartes Gaïa)."
+      switch_refused_not_started: "⛔ Refusé — la saison n'est pas démarrée (les bascules ne vivent que sur une saison démarrée)."
       switch_age_done: "✅ Bascule d'âge appliquée (bonus d'époque distribués)."
       end_done: "✅ Verdict de fin de saison appliqué — la saison est terminée."
       prev_cycle_button: "⏮️ Cycle précédent"
