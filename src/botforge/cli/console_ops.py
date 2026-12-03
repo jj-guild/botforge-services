@@ -24,6 +24,8 @@ Usage (inside the env's botforge-core container, by env-console.yml):
     python -m botforge.cli.console_ops nuke            --guild <id|all>
     python -m botforge.cli.console_ops reset-data      --guild <id|all>
     python -m botforge.cli.console_ops ensure-tree    --guild <id|all>
+    python -m botforge.cli.console_ops discord-init  --guild <id|all> \
+        --confirm REINIT [--mods mod1] [--games game1] [--lang fr] [--categories a,b]
     python -m botforge.cli.console_ops install --guild <id|all> \\
         --mods mod1,mod2 --games game1 [--no-propagate]
 """
@@ -126,6 +128,60 @@ async def _apply_action(
         print(await apply_install_for_guild(guild, mods, games, propagate, lang, categories))
     elif action == "ensure-tree":
         print(await apply_ensure_tree_for_guild(guild, lang, categories))
+    elif action == "discord-init":
+        await _apply_discord_init(guild, mods, games, propagate, lang, categories)
+
+
+async def _apply_discord_init(
+    guild: discord.Guild,
+    mods: list[str],
+    games: list[str],
+    propagate: bool,
+    lang: str | None = None,
+    categories: list[str] | None = None,
+) -> None:
+    """Run the whole reinitialization as ONE narrative (#421, phase 1).
+
+    nuke → reset-data → install → ensure-tree, each step logged in the
+    same run, the pins and the players forum landing live (no restart —
+    owner 2026-12-03: nobody restarts a 50-guild bot). A failure stops
+    the chain AT its step; every step is idempotent, so re-running the
+    same command resumes (the completed steps converge to zero change).
+    """
+    from typing import Any
+
+    from botforge.discord.console import _nuke_everything_for_guild, _reset_guild_data
+    from botforge.discord.console_ops_runner import (
+        apply_ensure_tree_for_guild,
+        apply_install_for_guild,
+    )
+
+    steps: tuple[tuple[str, Any], ...] = (
+        ("nuke", lambda: _nuke_everything_for_guild(guild)),
+        ("reset-data", lambda: _reset_guild_data(str(guild.id))),
+        ("install", lambda: apply_install_for_guild(guild, mods, games, propagate, lang, categories)),
+        ("ensure-tree", lambda: apply_ensure_tree_for_guild(guild, lang, categories)),
+    )
+    total = len(steps)
+    for index, (name, run_step) in enumerate(steps, start=1):
+        print(f"--- discord-init step {index}/{total}: {name}")
+        try:
+            result = await run_step()
+        except Exception:
+            print(
+                f"::error::discord-init FAILED at step {index}/{total} ({name}) — re-run the same "
+                "command to resume (every step is idempotent)"
+            )
+            raise
+        if name == "nuke":
+            channels, roles = result
+            print(f"nuke done: {channels} channel(s), {roles} role(s) deleted")
+        elif name == "reset-data":
+            for collection, count in sorted(result.items()):
+                print(f"reset-data {collection}: {count} document(s)")
+        else:
+            print(result)
+    print("discord-init complete — the tree, the pins and the players forum are live.")
 
 
 async def _run(
@@ -200,6 +256,10 @@ def main(argv: list[str] | None = None) -> int:
         ("reset-data", "wipe the target guild(s) persisted data — isolated, nothing global"),
         ("install", "set the mods/games grants, clean uninstalled, provision installed"),
         ("ensure-tree", "re-provision the guild's declared platform tree (the reset-data inverse)"),
+        (
+            "discord-init",
+            "ONE run: nuke + reset-data + install + ensure-tree (needs --confirm REINIT; idempotent, resumable)",
+        ),
     ]:
         action_parser = sub.add_parser(name, help=help_text)
         action_parser.add_argument(
@@ -225,6 +285,11 @@ def main(argv: list[str] | None = None) -> int:
             default="",
             help="desired platform scopes (comma-separated, e.g. games/aoe2,bot) — install converges to them",
         )
+        action_parser.add_argument(
+            "--confirm",
+            default="",
+            help="the destructive gate: REINIT for discord-init, NUKE for nuke",
+        )
     args = parser.parse_args(argv if argv is not None else sys.argv[1:])
 
     guilds = _resolve_targets(args.guild)
@@ -232,12 +297,27 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     mods = _parse_list(getattr(args, "mods", ""))
     games = _parse_list(getattr(args, "games", ""))
-    if args.action == "install" and len(mods) > 1:
+    if args.action in ("install", "discord-init") and len(mods) > 1:
         print(
             f"::error::a server runs 0 or 1 mod, never several (got {len(mods)}: "
             f"{','.join(mods)}) — pass one mod id or none"
         )
         return 1
+    if args.action == "discord-init":
+        confirm = (getattr(args, "confirm", "") or "").strip()
+        if confirm != "REINIT":
+            print("::error::discord-init is destructive (nuke + reset-data) — it needs --confirm REINIT")
+            return 1
+        from botforge.discord.console_ops_runner import known_console_names
+
+        known_games, known_mods = known_console_names()
+        unknown = [g for g in games if g not in known_games] + [m for m in mods if m not in known_mods]
+        if unknown:
+            print(
+                f"::error::unknown game/mod {unknown} — the closed allowlist is "
+                f"games={list(known_games)}, mods={list(known_mods)}; refused BEFORE any destructive step"
+            )
+            return 1
     lang = (getattr(args, "lang", "") or "").strip().lower()
     if lang and not re.fullmatch(r"[a-z]{2,5}", lang):
         print(f"::error::--lang wants a language code (e.g. fr), not {lang!r}")

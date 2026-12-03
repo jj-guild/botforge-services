@@ -297,6 +297,17 @@ async def _reset_guild_data(guild_id: str) -> dict[str, int]:
 
     database = get_async_database()
     deleted: dict[str, int] = {}
+    # The server's OWN configuration survives the reset: the locale is
+    # the owners' picker choice (guild_settings.locale), not game data —
+    # a reinit must not leave the guild speaking the wrong language
+    # (merlin 2026-12-03: the reset wiped the French choice and the
+    # reprovisioned channels came out English).
+    stored_locale = ""
+    try:
+        settings = await database["guild_settings"].find_one({"_id": guild_id})
+        stored_locale = str((settings or {}).get("locale", "") or "")
+    except Exception:
+        logger.debug("the reset's locale read failed", exc_info=True)
     guild_scoped: dict[str, Any] = {
         "channels": {"guild_id": guild_id},
         "role_mappings": {"guild_id": guild_id},
@@ -316,6 +327,20 @@ async def _reset_guild_data(guild_id: str) -> dict[str, int]:
         except Exception:
             logger.warning("CONSOLE reset failed (%s)", collection, exc_info=True)
             deleted[collection] = -1
+    if stored_locale:
+        try:
+            await database["guild_settings"].replace_one(
+                {"_id": guild_id},
+                {
+                    "_id": guild_id,
+                    "locale": stored_locale,
+                    "updated_at": int(__import__("time").time()),
+                    "seeded_by": "reset-preserved",
+                },
+                upsert=True,
+            )
+        except Exception:
+            logger.warning("the reset's locale restore failed", exc_info=True)
     return deleted
 
 

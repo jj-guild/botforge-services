@@ -177,3 +177,97 @@ def test_the_tree_translator_renders_real_labels() -> None:
     rendered = _tree_translate("ui.panels.channels.general", "en")
     assert rendered != "ui.panels.channels.general"
     assert rendered
+
+
+class TestDiscordInit:
+    """The one-command reinit (#421): chain order and refusal paths."""
+
+    @pytest.mark.asyncio
+    async def test_the_chain_runs_in_order_one_narrative(self, monkeypatch: Any) -> None:
+        calls: list[str] = []
+
+        async def _fake_nuke(guild: Any) -> tuple[int, int]:
+            calls.append("nuke")
+            return (48, 7)
+
+        async def _fake_reset(guild_id: str) -> dict[str, int]:
+            calls.append("reset-data")
+            return {"channels": 3}
+
+        async def _fake_install(guild: Any, *a: Any, **k: Any) -> str:
+            calls.append("install")
+            return "installed."
+
+        async def _fake_ensure(guild: Any, *a: Any, **k: Any) -> str:
+            calls.append("ensure-tree")
+            return "ensured."
+
+        monkeypatch.setattr("botforge.discord.console._nuke_everything_for_guild", _fake_nuke)
+        monkeypatch.setattr("botforge.discord.console._reset_guild_data", _fake_reset)
+        monkeypatch.setattr(
+            "botforge.discord.console_ops_runner.apply_install_for_guild", _fake_install
+        )
+        monkeypatch.setattr(
+            "botforge.discord.console_ops_runner.apply_ensure_tree_for_guild", _fake_ensure
+        )
+
+        guild = _FakeGuild(1556420786720473178)
+        await console_ops._apply_discord_init(guild, [], ["aoe2"], True)
+
+        assert calls == ["nuke", "reset-data", "install", "ensure-tree"]  # the ONE narrative, in order
+
+    @pytest.mark.asyncio
+    async def test_a_failed_step_stops_the_chain(self, monkeypatch: Any) -> None:
+        calls: list[str] = []
+
+        async def _fake_nuke(guild: Any) -> tuple[int, int]:
+            calls.append("nuke")
+            return (1, 0)
+
+        async def _boom(guild_id: str) -> dict[str, int]:
+            raise RuntimeError("the reset failed")
+
+        monkeypatch.setattr("botforge.discord.console._nuke_everything_for_guild", _fake_nuke)
+        monkeypatch.setattr("botforge.discord.console._reset_guild_data", _boom)
+
+        with pytest.raises(RuntimeError):
+            await console_ops._apply_discord_init(_FakeGuild(1), [], [], True)
+        assert calls == ["nuke"]  # the chain STOPS at the failed step
+
+    def test_refused_without_the_reinit_token(self, monkeypatch: Any) -> None:
+        monkeypatch.setenv("BOTFORGE_DEPLOY_ENV", "merlin")
+        monkeypatch.setenv("BOTFORGE_TEST_GUILD_IDS", "1556420786720473178")
+        code = console_ops.main(["discord-init", "--guild", "1556420786720473178"])
+        assert code == 1  # no --confirm REINIT — refused before the gateway
+
+    def test_refused_on_an_unknown_name(self, monkeypatch: Any) -> None:
+        monkeypatch.setenv("BOTFORGE_DEPLOY_ENV", "merlin")
+        monkeypatch.setenv("BOTFORGE_TEST_GUILD_IDS", "1556420786720473178")
+        code = console_ops.main(
+            [
+                "discord-init",
+                "--guild",
+                "1556420786720473178",
+                "--confirm",
+                "REINIT",
+                "--games",
+                "nope",
+            ]
+        )
+        assert code == 1  # unknown game — refused BEFORE any destructive step
+
+    def test_refused_on_several_mods(self, monkeypatch: Any) -> None:
+        monkeypatch.setenv("BOTFORGE_DEPLOY_ENV", "merlin")
+        monkeypatch.setenv("BOTFORGE_TEST_GUILD_IDS", "1556420786720473178")
+        code = console_ops.main(
+            [
+                "discord-init",
+                "--guild",
+                "1556420786720473178",
+                "--confirm",
+                "REINIT",
+                "--mods",
+                "kingdom,pong",
+            ]
+        )
+        assert code == 1  # 0 or 1 mod, never several

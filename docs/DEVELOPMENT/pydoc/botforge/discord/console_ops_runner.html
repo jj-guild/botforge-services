@@ -62,11 +62,17 @@ a&nbsp;listed&nbsp;scope&nbsp;is&nbsp;ensured&nbsp;(idempotent),&nbsp;a&nbsp;gra
 platform&nbsp;scope&nbsp;is&nbsp;deprovisioned&nbsp;(its&nbsp;stored&nbsp;channels&nbsp;and&nbsp;folders<br>
 deleted&nbsp;by&nbsp;their&nbsp;persisted&nbsp;ids,&nbsp;the&nbsp;resolutions&nbsp;dropped).&nbsp;No&nbsp;nuke,<br>
 no&nbsp;reset:&nbsp;the&nbsp;same&nbsp;command&nbsp;replayed&nbsp;converges&nbsp;to&nbsp;zero&nbsp;change.</span></dd></dl>
+ <dl><dt><a name="-known_console_names"><strong>known_console_names</strong></a>() -&gt; 'tuple[tuple[str, ...], tuple[str, ...]]'</dt><dd><span class="code">Return&nbsp;the&nbsp;platform's&nbsp;known&nbsp;game&nbsp;keys&nbsp;and&nbsp;mod&nbsp;ids&nbsp;(config&nbsp;only).<br>
+&nbsp;<br>
+The&nbsp;closed&nbsp;allowlist&nbsp;of&nbsp;the&nbsp;console's&nbsp;install&nbsp;family:&nbsp;a&nbsp;discord-init<br>
+validates&nbsp;its&nbsp;--games/--mods&nbsp;against&nbsp;this&nbsp;BEFORE&nbsp;the&nbsp;first<br>
+destructive&nbsp;step&nbsp;runs&nbsp;—&nbsp;an&nbsp;unknown&nbsp;name&nbsp;is&nbsp;refused&nbsp;upfront,&nbsp;never<br>
+mid-chain.&nbsp;A&nbsp;pure&nbsp;config&nbsp;read:&nbsp;no&nbsp;Mongo,&nbsp;no&nbsp;Redis.</span></dd></dl>
 </td></tr></table><p>
 <table class="section">
 <tr class="decor data-decor heading-text">
 <td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Data</strong></td></tr>
     
 <tr><td class="decor data-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
-<td class="singlecolumn"><strong>__all__</strong> = ['apply_ensure_tree_for_guild', 'apply_install_for_guild', 'build_console_wirings', 'converge_tree_categories_for_guild']</td></tr></table>
+<td class="singlecolumn"><strong>__all__</strong> = ['apply_ensure_tree_for_guild', 'apply_install_for_guild', 'build_console_wirings', 'converge_tree_categories_for_guild', 'known_console_names']</td></tr></table>
 </body></html>

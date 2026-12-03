@@ -25,6 +25,7 @@ __all__ = [
     "apply_install_for_guild",
     "build_console_wirings",
     "converge_tree_categories_for_guild",
+    "known_console_names",
 ]
 
 # The repo layout (the image copies both at the workdir root): the runner
@@ -144,7 +145,7 @@ async def apply_install_for_guild(
         _client_of(guild),
         registry=registry,
         mod_roles_service=mod_roles_service,
-        locale=_provision_locale(guild, lang),
+        locale=await _provision_locale(guild, lang),
         registration_service=wirings.get("registration_service"),
     )
     provisioned = await _provision_mods(seam, guild_id, mods, lines)
@@ -184,7 +185,7 @@ async def apply_ensure_tree_for_guild(
         return "Wiring unavailable (MONGO_URI/REDIS_URI) — the tree cannot be provisioned."
     register_platform_scopes()
 
-    locale = _provision_locale(guild, lang)
+    locale = await _provision_locale(guild, lang)
 
     access = GuildAccessService(
         MongoGuildAccessDatabase(get_async_database()),
@@ -248,7 +249,7 @@ async def converge_tree_categories_for_guild(
             f"{sorted(known)}."
         )
 
-    locale = _provision_locale(guild, lang)
+    locale = await _provision_locale(guild, lang)
 
     access = GuildAccessService(
         MongoGuildAccessDatabase(get_async_database()),
@@ -393,13 +394,33 @@ async def _deprovision_scope(guild: discord.Guild, scope: str) -> int:
     return removed
 
 
-def _provision_locale(guild: discord.Guild, lang: str | None) -> str:
-    """Return the provisioning language: the explicit --lang, else the guild's own."""
+async def _provision_locale(guild: discord.Guild, lang: str | None) -> str:
+    """Resolve the provisioning language the way the LIVE bot renders.
+
+    The live surfaces read the guild's STORED locale first (the locale
+    picker's explicit choice — ``guild_settings.locale``, seeding never
+    overwrites it), Discord's native ``preferred_locale`` only as the
+    default. The runner used to read the native signal alone, so a
+    guild whose picker chose French provisioned ENGLISH channels
+    whenever Discord's own field said en-US (merlin 2026-12-03). The
+    explicit ``--lang`` still forces everything (it wins over both).
+    """
     if lang:
         return lang
+    guild_id = str(guild.id)
+    try:
+        from botforge.core.models.db import get_async_database
+        from botforge.core.services.logs import SUPPORTED_LOCALES
+
+        settings = await get_async_database()["guild_settings"].find_one({"_id": guild_id})
+        stored = str((settings or {}).get("locale", "") or "")
+        if stored in SUPPORTED_LOCALES:
+            return stored  # the picker's explicit choice — the same source the live bot renders
+    except Exception:
+        logger.debug("CONSOLE OPS stored locale read failed (guild %s)", guild_id, exc_info=True)
     from botforge.discord.locales import guild_locale
 
-    return guild_locale(guild)  # Discord's own signal: the server's language
+    return guild_locale(guild)  # Discord's own signal: the server's default
 
 
 def _tree_translate(key: str, locale: str) -> str:
@@ -461,6 +482,20 @@ class _ProvisioningSeam:
 
     def __getattr__(self, item: str) -> Any:
         return getattr(self._client, item)
+
+
+def known_console_names() -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Return the platform's known game keys and mod ids (config only).
+
+    The closed allowlist of the console's install family: a discord-init
+    validates its --games/--mods against this BEFORE the first
+    destructive step runs — an unknown name is refused upfront, never
+    mid-chain. A pure config read: no Mongo, no Redis.
+    """
+    from botforge.core.services.mod_registry import ModRegistry, load_mod_definitions
+
+    registry = ModRegistry(load_mod_definitions(CONFIG_DIR, _REPO_ROOT))
+    return _all_games(), _all_mods(registry)
 
 
 def _all_games() -> tuple[str, ...]:

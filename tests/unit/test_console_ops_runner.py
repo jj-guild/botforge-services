@@ -380,3 +380,49 @@ async def test_install_seeds_the_players_forum(monkeypatch: Any) -> None:
 
     assert swept == ["1"]  # the sweep ran headless, through the seam
     assert "players forum: swept (2 card(s) moved; posts ensured)." in report
+
+
+class _FakeSettingsCollection:
+    """The guild_settings collection stand-in (one stored locale)."""
+
+    def __init__(self, stored: str) -> None:
+        self._stored = stored
+
+    async def find_one(self, query: dict[str, Any]) -> dict[str, Any] | None:
+        if query.get("_id") == "1556":
+            return {"_id": "1556", "locale": self._stored}
+        return None
+
+
+@pytest.mark.asyncio
+async def test_the_stored_locale_wins_over_the_native_one(monkeypatch: Any) -> None:
+    """Regression: the picker's stored choice is the provisioning language.
+
+    The runner used to read Discord's native ``preferred_locale`` alone
+    — a guild whose picker chose French provisioned English channels
+    whenever Discord's own field said en (merlin 2026-12-03). The
+    stored ``guild_settings.locale`` (the same source the live bot
+    renders) wins; the native signal is only the fallback.
+    """
+    monkeypatch.setattr(
+        "botforge.core.models.db.get_async_database",
+        lambda: {"guild_settings": _FakeSettingsCollection("fr")},
+    )
+
+    locale = await runner._provision_locale(_FakeGuild(1556, preferred_locale="en"), None)
+    assert locale == "fr"  # the stored picker choice wins
+
+    # the explicit --lang still forces everything
+    assert await runner._provision_locale(_FakeGuild(1556, preferred_locale="en"), "fr") == "fr"
+    assert await runner._provision_locale(_FakeGuild(1556, preferred_locale="en"), "en") == "en"
+
+
+@pytest.mark.asyncio
+async def test_the_native_locale_is_the_fallback(monkeypatch: Any) -> None:
+    """No stored setting (a fresh reset): Discord's own signal answers."""
+    monkeypatch.setattr(
+        "botforge.core.models.db.get_async_database",
+        lambda: {"guild_settings": _FakeSettingsCollection("")},
+    )
+    locale = await runner._provision_locale(_FakeGuild(1556, preferred_locale="fr"), None)
+    assert locale == "fr"
