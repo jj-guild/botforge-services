@@ -52,6 +52,8 @@ A&nbsp;TTL&nbsp;cache&nbsp;over&nbsp;the&nbsp;provider's&nbsp;stats&nbsp;answers
 <td class="singlecolumn">Methods defined here:<br>
 <dl><dt><a name="StatsCache-__init__"><strong>__init__</strong></a>(self, redis_client: '_RedisLike | None' = None) -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
+<dl><dt>async <a name="StatsCache-delete"><strong>delete</strong></a>(self, key: 'str') -&gt; 'None'</dt><dd><span class="code">Drop&nbsp;one&nbsp;cached&nbsp;entry&nbsp;(the&nbsp;explicit&nbsp;sync's&nbsp;invalidation,&nbsp;#481).</span></dd></dl>
+
 <dl><dt>async <a name="StatsCache-get_json"><strong>get_json</strong></a>(self, key: 'str') -&gt; 'Any | None'</dt><dd><span class="code">Return&nbsp;the&nbsp;cached&nbsp;JSON&nbsp;value;&nbsp;None&nbsp;when&nbsp;absent&nbsp;or&nbsp;expired.</span></dd></dl>
 
 <dl><dt>async <a name="StatsCache-set_json"><strong>set_json</strong></a>(self, key: 'str', value: 'Any', ttl_s: 'int') -&gt; 'None'</dt><dd><span class="code">Cache&nbsp;one&nbsp;JSON&nbsp;value&nbsp;for&nbsp;``ttl_s``&nbsp;seconds&nbsp;(best-effort).</span></dd></dl>
@@ -73,6 +75,7 @@ Data descriptors defined here:<br>
 <td class="singlecolumn"><strong>TTL_ACCOUNT_STATS_S</strong> = 600<br>
 <strong>TTL_MATCH_HISTORY_S</strong> = 300<br>
 <strong>TTL_PROFILE_SEARCH_S</strong> = 300<br>
+<strong>TTL_PROFILE_STATS_S</strong> = 600<br>
 <strong>TTL_USER_STATS_S</strong> = 600<br>
 <strong>logger</strong> = &lt;Logger botforge.game_aoe2.stats_cache (INFO)&gt;</td></tr></table>
 </body></html>

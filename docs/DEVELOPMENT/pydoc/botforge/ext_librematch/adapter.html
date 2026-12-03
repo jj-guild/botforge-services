@@ -25,9 +25,10 @@ serves&nbsp;what&nbsp;it&nbsp;has&nbsp;and&nbsp;degrades&nbsp;—&nbsp;never&nbs
 <td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Modules</strong></td></tr>
     
 <tr><td class="decor pkg-content-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
-<td class="singlecolumn"><table><tr><td class="multicolumn"><a href="httpx.html">httpx</a><br>
+<td class="singlecolumn"><table><tr><td class="multicolumn"><a href="asyncio.html">asyncio</a><br>
+</td><td class="multicolumn"><a href="httpx.html">httpx</a><br>
 </td><td class="multicolumn"><a href="logging.html">logging</a><br>
-</td><td class="multicolumn"></td><td class="multicolumn"></td></tr></table></td></tr></table><p>
+</td><td class="multicolumn"></td></tr></table></td></tr></table><p>
 <table class="section">
 <tr class="decor index-decor heading-text">
 <td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Classes</strong></td></tr>
@@ -104,15 +105,22 @@ maps&nbsp;of&nbsp;the&nbsp;live&nbsp;lobbies&nbsp;are&nbsp;the&nbsp;best&nbsp;av
 Cross-checks&nbsp;the&nbsp;advertisement&nbsp;list&nbsp;for&nbsp;the&nbsp;referenced&nbsp;lobby;<br>
 returns&nbsp;None&nbsp;when&nbsp;the&nbsp;lobby&nbsp;is&nbsp;not&nbsp;visible&nbsp;(expired&nbsp;or&nbsp;unknown).</span></dd></dl>
 
-<dl><dt>async <a name="LibrematchAdapter-player_stats"><strong>player_stats</strong></a>(self, profile_id: 'str') -&gt; 'PlayerStats | None'</dt><dd><span class="code">Fetch&nbsp;a&nbsp;profile's&nbsp;identity&nbsp;and&nbsp;leaderboard&nbsp;stats.<br>
+<dl><dt>async <a name="LibrematchAdapter-player_stats"><strong>player_stats</strong></a>(self, profile_id: 'str') -&gt; 'PlayerStats | None'</dt><dd><span class="code">Fetch&nbsp;a&nbsp;profile's&nbsp;identity&nbsp;and&nbsp;leaderboard&nbsp;stats&nbsp;—&nbsp;ONE&nbsp;call.<br>
 &nbsp;<br>
 Calls&nbsp;the&nbsp;community&nbsp;leaderboard&nbsp;endpoint&nbsp;—&nbsp;it&nbsp;is&nbsp;PUBLIC&nbsp;(no&nbsp;API<br>
 key;&nbsp;the&nbsp;2026-10-16&nbsp;lesson:&nbsp;the&nbsp;key&nbsp;gate&nbsp;rejected&nbsp;every&nbsp;profile<br>
 while&nbsp;the&nbsp;endpoint&nbsp;answers&nbsp;anyone):<br>
-``/community/leaderboard/GetPersonalStat?title=age2&amp;profile_ids=[...]``.<br>
-The&nbsp;reply&nbsp;carries&nbsp;the&nbsp;profile's&nbsp;identity&nbsp;(``statGroups[].members[]``<br>
-—&nbsp;alias,&nbsp;country,&nbsp;clan)&nbsp;plus&nbsp;one&nbsp;stats&nbsp;entry&nbsp;per&nbsp;requested<br>
-leaderboard&nbsp;(``leaderboardStats[]``).&nbsp;Transport&nbsp;failures&nbsp;degrade<br>
+``/community/leaderboard/GetPersonalStat?title=age2&amp;profile_ids=[...]``<br>
+WITHOUT&nbsp;a&nbsp;``leaderboard_id``&nbsp;—&nbsp;one&nbsp;bare&nbsp;reply&nbsp;answers&nbsp;EVERY<br>
+board&nbsp;(the&nbsp;verified&nbsp;statgroup&nbsp;join,&nbsp;the&nbsp;same&nbsp;one&nbsp;the&nbsp;syncer<br>
+rides):&nbsp;the&nbsp;identity&nbsp;in&nbsp;``statGroups[].members[]``,&nbsp;one&nbsp;row&nbsp;per<br>
+board&nbsp;in&nbsp;``leaderboardStats[]``.&nbsp;The&nbsp;OLD&nbsp;shape&nbsp;—&nbsp;one&nbsp;upstream<br>
+GET&nbsp;per&nbsp;board&nbsp;—&nbsp;tripled&nbsp;the&nbsp;upstream&nbsp;calls&nbsp;for&nbsp;one&nbsp;profile&nbsp;in<br>
+one&nbsp;second&nbsp;(#481);&nbsp;ONE&nbsp;call&nbsp;is&nbsp;the&nbsp;collapse's&nbsp;floor,&nbsp;and&nbsp;the<br>
+single-flight&nbsp;+&nbsp;memo&nbsp;above&nbsp;it&nbsp;makes&nbsp;every&nbsp;concurrent&nbsp;caller<br>
+share&nbsp;it:&nbsp;one&nbsp;upstream&nbsp;read&nbsp;per&nbsp;profile&nbsp;per&nbsp;window,&nbsp;whoever<br>
+asks&nbsp;(the&nbsp;game&nbsp;service's&nbsp;TTL&nbsp;cache&nbsp;owns&nbsp;the&nbsp;longer&nbsp;window,&nbsp;the<br>
+explicit&nbsp;sync&nbsp;forces&nbsp;the&nbsp;refresh).&nbsp;Transport&nbsp;failures&nbsp;degrade<br>
 to&nbsp;None&nbsp;—&nbsp;the&nbsp;provider&nbsp;never&nbsp;fails&nbsp;the&nbsp;serving&nbsp;process;&nbsp;the<br>
 Redis-backed&nbsp;rate&nbsp;budget&nbsp;is&nbsp;the&nbsp;only&nbsp;throttle.</span></dd></dl>
 

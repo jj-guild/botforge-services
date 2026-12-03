@@ -84,10 +84,15 @@ and&nbsp;circuit&nbsp;breaker&nbsp;apply&nbsp;as&nbsp;one.</span></dd></dl>
 
 <dl><dt>async <a name="GameDataServicer-GetMatchResult"><strong>GetMatchResult</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;a&nbsp;finished&nbsp;match's&nbsp;outcome&nbsp;(the&nbsp;activity&nbsp;feed's&nbsp;cards).</span></dd></dl>
 
-<dl><dt>async <a name="GameDataServicer-GetProfileStats"><strong>GetProfileStats</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;the&nbsp;profile&nbsp;stats&nbsp;through&nbsp;the&nbsp;game's&nbsp;stats&nbsp;provider.<br>
+<dl><dt>async <a name="GameDataServicer-GetProfileStats"><strong>GetProfileStats</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;the&nbsp;profile&nbsp;stats&nbsp;through&nbsp;the&nbsp;game's&nbsp;stats&nbsp;provider&nbsp;—&nbsp;cached.<br>
 &nbsp;<br>
 The&nbsp;bot&nbsp;and&nbsp;the&nbsp;mods&nbsp;ask&nbsp;the&nbsp;GAME&nbsp;SERVICE&nbsp;(rule&nbsp;4);&nbsp;the&nbsp;service<br>
-asks&nbsp;its&nbsp;provider&nbsp;—&nbsp;the&nbsp;caller&nbsp;never&nbsp;sees&nbsp;the&nbsp;provider.</span></dd></dl>
+asks&nbsp;its&nbsp;provider&nbsp;—&nbsp;the&nbsp;caller&nbsp;never&nbsp;sees&nbsp;the&nbsp;provider.&nbsp;The<br>
+answer&nbsp;rides&nbsp;the&nbsp;TTL&nbsp;cache&nbsp;with&nbsp;single-flight&nbsp;(#481):&nbsp;the<br>
+boot's&nbsp;concurrent&nbsp;sweeps&nbsp;of&nbsp;the&nbsp;same&nbsp;profile&nbsp;collapse&nbsp;into&nbsp;ONE<br>
+upstream&nbsp;GetPersonalStat&nbsp;per&nbsp;window;&nbsp;the&nbsp;explicit&nbsp;sync<br>
+(SyncStats)&nbsp;invalidates&nbsp;the&nbsp;entry,&nbsp;so&nbsp;the&nbsp;button&nbsp;stays&nbsp;the<br>
+refresh.</span></dd></dl>
 
 <dl><dt>async <a name="GameDataServicer-GetProviderCapabilities"><strong>GetProviderCapabilities</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;the&nbsp;stats&nbsp;provider's&nbsp;declared&nbsp;capabilities.</span></dd></dl>
 

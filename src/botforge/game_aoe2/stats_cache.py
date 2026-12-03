@@ -19,6 +19,10 @@ logger = logging.getLogger("botforge.game_aoe2.stats_cache")
 TTL_USER_STATS_S = 600
 TTL_ACCOUNT_STATS_S = 600
 TTL_MATCH_HISTORY_S = 300
+# The profile stats read (GetProfileStats → one upstream GetPersonalStat,
+# #481): one answer per profile per window — the explicit sync
+# (SyncStats) invalidates the entry, so the button stays the refresh.
+TTL_PROFILE_STATS_S = 600
 # The alias search: a binding flow reads it a handful of times while
 # the player picks their account — short, the homonym previews must
 # not go stale across a session.
@@ -66,6 +70,16 @@ class StatsCache:
                 logger.warning("stats cache write failed (key %s)", key, exc_info=True)
                 return
         self._memory[key] = (time.time() + ttl_s, raw)
+
+    async def delete(self, key: str) -> None:
+        """Drop one cached entry (the explicit sync's invalidation, #481)."""
+        if self._redis is not None:
+            try:
+                await self._redis.set(key, "", ex=1)
+            except Exception:
+                logger.warning("stats cache delete failed (key %s)", key, exc_info=True)
+                return
+        self._memory.pop(key, None)
 
 
 def _key(prefix: str, parts: list[str]) -> str:

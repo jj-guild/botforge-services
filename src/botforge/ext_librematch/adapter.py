@@ -12,6 +12,7 @@ serves what it has and degrades — never fails the provider process.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 from urllib.parse import urljoin
@@ -75,6 +76,22 @@ def _matching_entry(
     return {}
 
 
+def _int_member_id(node: Any) -> int:
+    """Read one statgroup join id (a member's or a row's), int or 0.
+
+    The join key is ``personal_statgroup_id`` on a statGroups member
+    and ``statgroup_id`` on a leaderboardStats row — one getter serves
+    both sides of the join (#481's single-reply parse).
+    """
+    if not isinstance(node, dict):
+        return 0
+    raw = node.get("statgroup_id") if "statgroup_id" in node else node.get("personal_statgroup_id")
+    try:
+        return int(str(raw or 0))
+    except (ValueError, TypeError):
+        return 0
+
+
 class LibrematchAdapter:
     """HTTP client for the Worlds Edge Link Community API (lobbies).
 
@@ -96,6 +113,12 @@ class LibrematchAdapter:
         self._transport = transport
         self._api_key = api_key
         self._rate_limiter = rate_limiter
+        # the single-flight + memo of the personal-stat read (#481):
+        # concurrent callers share ONE in-flight upstream call, and a
+        # fresh answer serves the in-process window — the game service
+        # TTL and the explicit sync own the rest of the refresh policy
+        self._stat_memo: dict[str, tuple[float, PlayerStats | None]] = {}
+        self._stat_inflight: dict[str, asyncio.Task[PlayerStats | None]] = {}
 
     def _client(self) -> httpx.AsyncClient:
         """One identified, throttled HTTP client (custom User-Agent, #277)."""
@@ -158,39 +181,126 @@ class LibrematchAdapter:
         return list(maps.values())
 
     async def player_stats(self, profile_id: str) -> PlayerStats | None:
-        """Fetch a profile's identity and leaderboard stats.
+        """Fetch a profile's identity and leaderboard stats — ONE call.
 
         Calls the community leaderboard endpoint — it is PUBLIC (no API
         key; the 2026-10-16 lesson: the key gate rejected every profile
         while the endpoint answers anyone):
-        ``/community/leaderboard/GetPersonalStat?title=age2&profile_ids=[...]``.
-        The reply carries the profile's identity (``statGroups[].members[]``
-        — alias, country, clan) plus one stats entry per requested
-        leaderboard (``leaderboardStats[]``). Transport failures degrade
+        ``/community/leaderboard/GetPersonalStat?title=age2&profile_ids=[...]``
+        WITHOUT a ``leaderboard_id`` — one bare reply answers EVERY
+        board (the verified statgroup join, the same one the syncer
+        rides): the identity in ``statGroups[].members[]``, one row per
+        board in ``leaderboardStats[]``. The OLD shape — one upstream
+        GET per board — tripled the upstream calls for one profile in
+        one second (#481); ONE call is the collapse's floor, and the
+        single-flight + memo above it makes every concurrent caller
+        share it: one upstream read per profile per window, whoever
+        asks (the game service's TTL cache owns the longer window, the
+        explicit sync forces the refresh). Transport failures degrade
         to None — the provider never fails the serving process; the
         Redis-backed rate budget is the only throttle.
         """
         if not profile_id:
             return None
+        memo = self._stat_memo.get(profile_id)
+        if memo is not None and memo[0] > asyncio.get_running_loop().time():
+            return memo[1]
+        inflight = self._stat_inflight.get(profile_id)
+        if inflight is not None and not inflight.done():
+            return await asyncio.shield(inflight)
+        task = asyncio.get_running_loop().create_task(self._player_stats_upstream(profile_id))
+        self._stat_inflight[profile_id] = task
+        try:
+            return await asyncio.shield(task)
+        finally:
+            self._stat_inflight.pop(profile_id, None)
+
+    @staticmethod
+    def _row_joins(entry: dict[str, Any], profile_id: str, statgroup: int) -> bool:
+        """Tell whether one leaderboardStats row belongs to the profile.
+
+        The primary join is the statgroup id; a reply whose rows carry
+        the profile's id instead joins on it (the per-board shape).
+        """
+        if statgroup and _int_member_id(entry) == statgroup:
+            return True
+        return not statgroup and str(entry.get("profile_id", "")) == str(profile_id)
+
+    async def _player_stats_upstream(self, profile_id: str) -> PlayerStats | None:
+        """Run the ONE upstream read, shared by every concurrent caller."""
         if not await self._allowed():
             logger.warning("librematch call over rate budget; degrading stats to None")
             return None
+        import os
+
+        memo_s = float(os.environ.get("LIBREMATCH_STAT_MEMO_S", "30"))
+        try:
+            async with self._client() as client:
+                reply = await client.get(
+                    urljoin(self._base_url + "/", PERSONAL_STAT_PATH.lstrip("/")),
+                    params={"title": "age2", "profile_ids": f'["{profile_id}"]'},
+                )
+                reply.raise_for_status()
+                payload = reply.json()
+        except Exception:
+            logger.warning("personal stat fetch failed (profile %s)", profile_id, exc_info=True)
+            return None
+        stats = self._stats_from_reply(payload, profile_id)
+        loop = asyncio.get_running_loop()
+        self._stat_memo[profile_id] = (loop.time() + memo_s, stats)
+        return stats
+
+    def _stats_from_reply(self, payload: dict[str, Any], profile_id: str) -> PlayerStats | None:
+        """Build the per-board blocks from ONE bare GetPersonalStat reply.
+
+        The verified join (2026-11-20, the same one the syncer's
+        ``_boards_from_stat`` rides): the identity in
+        ``statGroups[].members[]`` (the member whose ``profile_id``
+        matches), the per-board rows in ``leaderboardStats[]`` joined
+        by ``statgroup_id`` == the member's
+        ``personal_statgroup_id``. Some replies carry the
+        ``profile_id`` on the rows instead (the shape the per-board
+        calls served) — both joins read, whichever the upstream
+        answers. The identity entries ride EVERY block (the shape the
+        per-board replies used to serve, the registration validation
+        reads them from any block).
+        """
+        member = _matching_entry(payload.get("statGroups", []) or [], profile_id, "members")
+        identity: list[StatsEntry] = []
+        if member:
+            alias = str(member.get("alias", "") or member.get("name", "") or "")
+            identity.extend(
+                [
+                    StatsEntry(key="alias", value=alias),
+                    StatsEntry(key="country", value=str(member.get("country", "") or "")),
+                    StatsEntry(key="clan", value=str(member.get("clanlist_name", "") or "")),
+                ]
+            )
+        statgroup = _int_member_id(member) if member else 0
+        rows: dict[str, list[StatsEntry]] = {}
+        for entry in payload.get("leaderboardStats", []) or []:
+            if not isinstance(entry, dict) or not self._row_joins(entry, profile_id, statgroup):
+                continue
+            board_id = str(entry.get("leaderboard_id", "") or "")
+            board_name = LEADERBOARD_KEYS.get(board_id)
+            if board_name is None:
+                continue
+            rows.setdefault(board_name, []).extend(
+                [
+                    StatsEntry(key="rank", value=str(entry.get("rank", ""))),
+                    StatsEntry(key="rating", value=str(entry.get("rating", entry.get("elo", "")))),
+                    StatsEntry(key="wins", value=str(entry.get("wins", ""))),
+                    StatsEntry(key="losses", value=str(entry.get("losses", ""))),
+                    StatsEntry(key="streak", value=str(entry.get("streak", ""))),
+                    StatsEntry(key="games", value=str(entry.get("games", ""))),
+                ]
+            )
         blocks: list[StatsBlock] = []
-        async with self._client() as client:
-            for board_id, board_name in LEADERBOARD_KEYS.items():
-                try:
-                    reply = await client.get(
-                        urljoin(self._base_url + "/", PERSONAL_STAT_PATH.lstrip("/")),
-                        params={"title": "age2", "profile_ids": f'["{profile_id}"]', "leaderboard_id": board_id},
-                    )
-                    reply.raise_for_status()
-                    payload = reply.json()
-                except Exception:
-                    logger.warning("leaderboard fetch failed (board %s)", board_id, exc_info=True)
-                    continue
-                entries = self._parse_leaderboard_entry(payload, profile_id)
-                if entries:
-                    blocks.append(StatsBlock(name=board_name, entries=tuple(entries)))
+        for board_name in LEADERBOARD_KEYS.values():
+            entries = [e for e in identity if e.value]
+            entries.extend(e for e in rows.get(board_name, []) if e.value)
+            if entries:
+                blocks.append(StatsBlock(name=board_name, entries=tuple(entries)))
         if not blocks:
             return None
         return PlayerStats(profile_id=profile_id, blocks=tuple(blocks))

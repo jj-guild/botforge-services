@@ -201,6 +201,10 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         self._map_seeds = map_seeds
         self._catalog = catalog
         self._stats_cache = stats_cache
+        # the single-flight of the cached stats reads (#481): concurrent
+        # misses on the same key share ONE provider fetch — the boot's
+        # three sweeps of the same profile cost one upstream call
+        self._inflight: dict[str, Any] = {}
 
     async def GetCoverage(
         self,
@@ -325,19 +329,37 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         request: Any,
         context: grpc.aio.ServicerContext,
     ) -> Any:
-        """Proxy the profile stats through the game's stats provider.
+        """Proxy the profile stats through the game's stats provider — cached.
 
         The bot and the mods ask the GAME SERVICE (rule 4); the service
-        asks its provider — the caller never sees the provider.
+        asks its provider — the caller never sees the provider. The
+        answer rides the TTL cache with single-flight (#481): the
+        boot's concurrent sweeps of the same profile collapse into ONE
+        upstream GetPersonalStat per window; the explicit sync
+        (SyncStats) invalidates the entry, so the button stays the
+        refresh.
         """
         if self._stats_provider is None:
             await context.abort(grpc.StatusCode.UNIMPLEMENTED, "stats provider not wired")
             raise AssertionError
-        stats = await self._stats_provider.get_player_stats(request.profile_id)
-        if stats is None:
+        from botforge.game_aoe2.stats_cache import TTL_PROFILE_STATS_S
+
+        provider = self._stats_provider
+
+        async def fetch() -> Any:
+            """Fetch the wire through this call's paced provider read."""
+            stats = await provider.get_player_stats(request.profile_id)
+            if stats is None:
+                raise LookupError(f"no stats for this profile: {request.profile_id}")
+            return player_stats_to_wire(stats)
+
+        try:
+            return await self._cached(
+                "profile", TTL_PROFILE_STATS_S, [request.profile_id], fetch
+            )
+        except LookupError as exc:
             await context.abort(grpc.StatusCode.NOT_FOUND, "no stats for this profile")
-            raise AssertionError
-        return player_stats_to_wire(stats)
+            raise AssertionError from exc
 
     async def GetMatchResult(
         self,
@@ -469,10 +491,14 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         """Serve one stats answer through the TTL cache (#404 T4).
 
         A cache miss asks the stats provider; a hit answers at once —
-        a click never costs a provider call. Provider failures abort
-        (the caller degrades to manual review), the cache never serves
-        a stale error.
+        a click never costs a provider call. Concurrent misses share
+        ONE in-flight fetch (#481): the boot's three callers of the
+        same profile collapse into one upstream call, whoever arrives
+        first. Provider failures abort (the caller degrades to manual
+        review), the cache never serves a stale error.
         """
+        import asyncio
+
         from botforge.game_aoe2.stats_cache import _key
 
         cache = self._stats_cache
@@ -483,7 +509,15 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
                 from google.protobuf.json_format import ParseDict
 
                 return ParseDict(cached, self._stats_reply_prototype(prefix)())
-        reply = await fetch()
+        inflight: asyncio.Task[Any] | None = self._inflight.get(key)
+        if inflight is not None and not inflight.done():
+            return await asyncio.shield(inflight)
+        task: asyncio.Task[Any] = asyncio.get_running_loop().create_task(fetch())
+        self._inflight[key] = task
+        try:
+            reply = await asyncio.shield(task)
+        finally:
+            self._inflight.pop(key, None)
         if cache is not None:
             from google.protobuf.json_format import MessageToDict
 
@@ -503,6 +537,7 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
             "account": game_pb2.AccountStatsReply,
             "history": game_pb2.MatchHistoryReply,
             "search": game_pb2.ProfileSearchReply,
+            "profile": game_pb2.PlayerStats,
         }[prefix]
 
     async def SyncStats(
@@ -519,6 +554,20 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         ok, synced, error, histories = await self._stats_provider.sync_stats(
             list(request.profile_ids), bool(request.wait)
         )
+        # the explicit sync IS the refresh (#481): the synced profiles'
+        # cached answers go stale on purpose — the next read forces ONE
+        # fresh upstream call, never a stale TTL hit after a sync
+        if ok and self._stats_cache is not None:
+            from botforge.game_aoe2.stats_cache import _key
+
+            for profile_id in request.profile_ids:
+                for prefix in ("profile", "account"):
+                    try:
+                        await self._stats_cache.delete(_key(prefix, [str(profile_id)]))
+                    except Exception:
+                        logger.warning(
+                            "stats cache invalidation failed (%s %s)", prefix, profile_id, exc_info=True
+                        )
         return game_pb2.SyncStatsReply(
             ok=ok, synced=synced, error=error, histories=histories
         )

@@ -201,7 +201,9 @@ async def test_player_stats_serves_identity_and_leaderboard_blocks() -> None:
     assert stats is not None
     assert stats.profile_id == "12345"
     assert stats.blocks, "at least one leaderboard block"
-    block = stats.blocks[0]
+    # ONE bare call answers every board (#481): the identity rides every
+    # block, the row lands on ITS board (rm_1v1, leaderboard_id 3)
+    block = next(b for b in stats.blocks if b.name == "rm_1v1")
     entries = {e.key: e.value for e in block.entries}
     assert entries["alias"] == "qmaxquique"
     assert entries["country"] == "ar"
