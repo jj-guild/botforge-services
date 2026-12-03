@@ -316,9 +316,12 @@ en:
       settings_cycle_cancel_button: "❌ Cancel"
       settings_false_start_button: "🛑 False start"
       settings_false_start_confirm_title: "🛑 False start — back to preparation?"
-      settings_false_start_confirm_hint: "The season returns to PREPARATION, the sas opens, and every engaged realm is released (dormant): they must ASK AGAIN. The engine data stays, nothing is wiped."
+      settings_false_start_confirm_hint: "The season returns to PREPARATION, the sas opens, and every engaged realm is released (dormant): they must ASK AGAIN. The engine kingdoms stay in place; the aborted departure's territory draw is WIPED (the next departure draws clean)."
       settings_false_start_confirm_button: "🛑 Yes, false start"
       settings_false_start_done: "✅ False start — season back to preparation, sas re-opened, {released} realm(s) released (to re-enlist)."
+      # faux-depart-coherence-v1 (Drasah 03/12): a landed verdict is
+      # irreversible — a false start no longer resurrects a finished season
+      settings_false_start_after_verdict: "⛔ The verdict has landed — a false start is impossible: close the season (or let it run to its end)."
       settings_end_season_button: "🏁 End the season"
       settings_end_season_confirm_title: "🏁 End the season?"
       settings_end_season_confirm_hint: "The season closes: the engine data is ARCHIVED then wiped, every engaged realm goes back to sleep (salons masked, hub flipped). The console returns to a clean state, ready to open a new preparation."
@@ -330,6 +333,9 @@ en:
       # the announcement carries the admin close button, the pantheon follows.
       settings_finish_done: "✅ The verdict has landed — the season is over, the world is frozen. The end announcement awaits your close (🔒 Close the season, or 🔁 Loop in beta)."
       settings_finish_showmatch: "✅ The verdict landed in a TIE — the outside-season ShowMatch is open, the world is frozen. The end announcement awaits your close."
+      # faux-depart-coherence-v1 (Drasah 03/12): no phantom podium —
+      # the premature verdict demands at least one lived cycle
+      settings_finish_refused_zero_cycle: "⛔ No cycle lived — the premature verdict refuses: a stillborn season leaves no podium in the Panthéon. False-start if you mean to cancel the take-off."
       settings_close_confirm_title: "🔒 Close the season?"
       settings_close_confirm_hint: "The frozen season closes for good: the engine data is ARCHIVED then wiped, every engaged realm goes back to sleep, the pantheon records the standings. In beta, a NEW beta season restarts right away."
       settings_close_confirm_button: "🔒 Yes, close it"
