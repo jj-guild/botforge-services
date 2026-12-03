@@ -458,6 +458,8 @@ fr:
     name_required: Le nom est obligatoire.
     selection_invalid: Sélection invalide.
   ui:
+    wizard:
+      expired: "Cette session a expiré — relance le flux."
     sync_stats:
       button: Synchroniser les stats des joueurs
       button_player: Synchroniser les stats

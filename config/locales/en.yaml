@@ -461,6 +461,8 @@ en:
     name_required: The name is required.
     selection_invalid: Invalid selection.
   ui:
+    wizard:
+      expired: "This session expired — restart the flow."
     sync_stats:
       button: "Sync player stats"
       button_player: Sync stats
