@@ -148,6 +148,21 @@ class TestConsoleOpsSession:
         assert called == ["1556420786720473178"]
 
 
+def test_install_refuses_more_than_one_mod(monkeypatch: Any) -> None:
+    """Owner direction: a server runs 0 or 1 mod, never several.
+
+    The refusal is fail-closed before the gateway even starts — the
+    multi-mod selection is refused upfront, with an actionable message.
+    """
+    monkeypatch.setenv("BOTFORGE_DEPLOY_ENV", "merlin")
+    monkeypatch.setenv("BOTFORGE_TEST_GUILD_IDS", "1556420786720473178")
+    monkeypatch.setenv("DISCORD_TOKEN", "")
+    code = console_ops.main(
+        ["install", "--guild", "1556420786720473178", "--mods", "kingdom,pong", "--games", "aoe2"]
+    )
+    assert code == 1
+
+
 def test_the_tree_translator_renders_real_labels() -> None:
     """Regression: a stub translator named the channels after the i18n KEYS.
 

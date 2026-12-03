@@ -202,6 +202,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     mods = _parse_list(getattr(args, "mods", ""))
     games = _parse_list(getattr(args, "games", ""))
+    if args.action == "install" and len(mods) > 1:
+        print(
+            f"::error::a server runs 0 or 1 mod, never several (got {len(mods)}: "
+            f"{','.join(mods)}) — pass one mod id or none"
+        )
+        return 1
     return asyncio.run(_run(args.action, guilds, mods, games, not getattr(args, "no_propagate", False)))
 
 
