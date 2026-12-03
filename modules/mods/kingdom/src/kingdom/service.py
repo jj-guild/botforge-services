@@ -606,6 +606,43 @@ class KingdomService:
         logger.info("kingdom: kingdom %s deleted by an admin", kingdom.name)
         return kingdom
 
+    async def dissolve_departure_kingdoms(self) -> dict[str, int]:
+        """Dissolve the aborted departure's kingdoms (faux-depart-orphan-kingdoms-v1, Drasah 03/12).
+
+        The false start returns the world to its ORIGIN — the engine
+        kingdoms created by the aborted departure are ORPHANS: a realm
+        that asks again collides on its name ("a kingdom with this
+        name already exists") and stays ashore while the others
+        depart. Every PLAYER kingdom of the season dissolves through
+        ``delete_kingdom`` (the full seam: lords, territories,
+        technologies, attacks — no ad hoc wipe), Gaia and the Nilrem
+        test kingdom are eternal. The Discord habitat is NEVER
+        touched here: the shell's salons survive a false start by
+        design. Per-kingdom best-effort, never raises.
+        """
+        dissolved = 0
+        failed = 0
+        for kingdom in list(await self.kingdoms()):
+            if getattr(kingdom, "is_gaia", False) or str(kingdom.id) == TEST_KINGDOM_ID:
+                continue
+            try:
+                await self.delete_kingdom(str(kingdom.id))
+                dissolved += 1
+            except Exception:  # noqa: BLE001 — one orphan never blocks the reset
+                failed += 1
+                logger.warning(
+                    "kingdom: the false-start dissolution failed (%s)",
+                    kingdom.id,
+                    exc_info=True,
+                )
+        if dissolved or failed:
+            logger.info(
+                "kingdom: the aborted departure dissolved %d kingdom(s) (%d failed)",
+                dissolved,
+                failed,
+            )
+        return {"dissolved": dissolved, "failed": failed}
+
     async def redistribute_territories(self, kingdom_id: str) -> dict[str, int]:
         """Scatter one kingdom's territories over the season (ejection).
 

@@ -854,6 +854,28 @@ async def _false_start(interaction: discord.Interaction, strings: dict[str, str]
             logger.warning(
                 "kingdom: the false-start territory wipe failed", exc_info=True
             )
+        # faux-depart-orphan-kingdoms-v1 (Drasah 03/12) : les FICHES
+        # KINGDOM du départ avorté sont des ORPHELINS — au re-départ,
+        # le royaume qui redemande collisionnait sur son nom (« a
+        # kingdom with this name already exists ») et restait à quai
+        # pendant que les autres partaient. Le monde revient à
+        # l'ORIGINE : chaque kingdom joueur se DISSOUT (le seam
+        # complet : seigneurs, territoires, technos, attaques), Gaïa
+        # et Nilrem sont éternels. L'habitat Discord n'est JAMAIS
+        # touché — les salons du royaume survivent au faux départ.
+        # Best-effort, jamais bloquant.
+        try:
+            kingdoms_service = stack.kingdoms
+            if hasattr(kingdoms_service, "dissolve_departure_kingdoms"):
+                report = await kingdoms_service.dissolve_departure_kingdoms()
+                logger.info(
+                    "kingdom: the false start dissolved the aborted departure (%s)",
+                    report,
+                )
+        except Exception:  # noqa: BLE001 — le retour ne rate jamais pour une dissolution
+            logger.warning(
+                "kingdom: the false-start kingdom dissolution failed", exc_info=True
+            )
         # faux-depart-coherence-v2 (Drasah 03/12) : l'ÉTAT VÉCU du run
         # avorté ne survit pas non plus — compteur de cycles, âge,
         # horloge, cartes éjectées, fenêtre Lord's Day forcée, mains
@@ -1625,6 +1647,18 @@ async def _consume_sas(
 
     consumed = 0
     locale = str(locale_of(interaction))[:2]
+    # faux-depart-orphan-kingdoms-v1 (Drasah 03/12) : le moteur
+    # d'entrée lit SA section de catalogue (kingdom.validation —
+    # realm_accepted_note, realm_entry_error) — le départ passait les
+    # strings SETTINGS : la note d'échec keyerror-ait en silence et
+    # l'embarquement raté restait INVISIBLE pour l'admin.
+    vstrings: dict[str, str] = dict(strings)
+    try:
+        from .common import mod_catalog
+
+        vstrings = dict(mod_catalog().section("kingdom.validation", locale))
+    except Exception:  # noqa: BLE001 — l'échec de lecture garde les strings reçues
+        logger.warning("kingdom: the sas consume validation strings fell back", exc_info=True)
     for realm in realms:
         if not getattr(realm, "join_request", None):
             continue
@@ -1632,7 +1666,7 @@ async def _consume_sas(
             continue
         try:
             note = await _accept_season_entry(
-                interaction, stack, service, realm, strings, locale
+                interaction, stack, service, realm, vstrings, locale
             )
             if note:
                 consumed += 1

@@ -117,6 +117,16 @@ _REALM_STRINGS: dict[str, _Strings] = {
         "season_join_withdraw_denied": "👑 Seul le Roi du royaume peut retirer la demande.",
         "season_join_pending": "📬 Une demande d'entrée en saison est déjà en attente.",
         "season_join_error": "❌ La demande a échoué : seul le Roi peut l'envoyer.",
+        # inscription-receipt-v1 (Drasah 03/12) : le reçu d'inscription
+        # et son bouton rouge — les règles d'état vivent dans le code,
+        # les mots sont des DONNÉES (fr/en parité).
+        "season_join_cancel_button": "🗑️ Annuler la demande d'inscription",
+        "season_join_already_validated": (
+            "✅ Ta demande a déjà été validée — l'annulation n'est plus possible."
+        ),
+        "season_join_cancel_closed": (
+            "⛔ L'annulation n'est plus possible ici — la demande est déjà partie."
+        ),
         "season_engaged_line": "🏆 Le royaume joue la saison **{season}** — royaume moteur : **{kingdom}**. Les salons sont ouverts.",
         "palmares_button": "🏆 Palmarès",
         "palmares_title": "🏆 Palmarès — {0}",
@@ -222,6 +232,14 @@ _REALM_STRINGS: dict[str, _Strings] = {
         "season_join_withdraw_denied": "👑 Only the realm's King can withdraw the request.",
         "season_join_pending": "📬 A season entry request is already pending.",
         "season_join_error": "❌ The request failed: only the King may send it.",
+        # inscription-receipt-v1 (Drasah 03/12) — fr/en parity.
+        "season_join_cancel_button": "🗑️ Cancel the sign-up request",
+        "season_join_already_validated": (
+            "✅ Your request has already been validated — cancellation is no longer possible."
+        ),
+        "season_join_cancel_closed": (
+            "⛔ Cancellation is no longer possible here — the request has already flown."
+        ),
         "season_engaged_line": "🏆 The realm plays season **{season}** — engine kingdom: **{kingdom}**. The halls are open.",
         "palmares_button": "🏆 Records",
         "palmares_title": "🏆 Records — {0}",

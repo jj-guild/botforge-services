@@ -1482,6 +1482,53 @@ class RealmPresentationModal(discord.ui.Modal):
         )
 
 
+def _join_receipt_view(strings: dict[str, str], realm: Any, *, beta: bool) -> discord.ui.View:
+    """The join request's RECEIPT view (inscription-receipt-v1, Drasah 03/12).
+
+    The ephemeral window carries the red cancel button while the
+    request LIVES — a shared pin can never show a per-player toggle,
+    so the receipt IS the surface. Beta seasons never carry it: the
+    request's life is too short and the reseat's crew picture does
+    not handle a transient withdraw (Drasah's rule).
+    """
+    view = discord.ui.View()
+    if not beta:
+        view.add_item(
+            RealmJoinCancelButton(
+                str(strings["season_join_cancel_button"]), str(realm.slug)
+            ).item
+        )
+    return view
+
+
+async def _after_join_withdraw(interaction: discord.Interaction, realm: Any) -> None:
+    """Refresh the ADMIN mirrors after a self-withdraw (inscription-receipt-v1).
+
+    Drasah 03/12 : l'annulation rafraîchit le côté admin — le
+    compteur sas du pin console bascule NOW (live-pin-v1 : le geste
+    qui flippe un état rafraîchit ses miroirs) et l'état-major
+    l'apprend par la notice paramétrable (jamais un send ad hoc ;
+    la liste d'admission relit la donnée à l'ouverture). Best-effort
+    TOTAL : un miroir raté ne casse jamais le retrait.
+    """
+    try:
+        from .settings_panel import refresh_live_pins_after
+
+        await refresh_live_pins_after(interaction)
+    except Exception:  # noqa: BLE001 — un miroir raté ne casse jamais le retrait
+        logger.warning("kingdom realms: withdraw pin refresh failed", exc_info=True)
+    try:
+        from .notices import announce_season_entry_withdraw
+        from .panel import _guild_locale
+
+        guild_id = str(interaction.guild_id or "")
+        await announce_season_entry_withdraw(
+            interaction.client, guild_id, realm, await _guild_locale(guild_id)
+        )
+    except Exception:  # noqa: BLE001 — la notice est une courtoisie
+        logger.warning("kingdom realms: withdraw notice failed", exc_info=True)
+
+
 class RealmJoinButton(
     discord.ui.DynamicItem[discord.ui.Button[Any]], template=rf"{_NS}:join:(?P<slug>[a-z0-9-]+)$"
 ):
@@ -1546,7 +1593,16 @@ class RealmJoinButton(
                 logger.warning("kingdom realms: waitlist request refused (%s)", exc)
                 await interaction.followup.send(strings["season_join_error"], ephemeral=True)
                 return
-            await interaction.followup.send(strings["season_join_waitlist"], ephemeral=True)
+            # inscription-receipt-v1 (Drasah 03/12) : l'accusé devient un
+            # REÇU — le bouton rouge d'annulation vit DANS le reçu
+            # (jamais sur le pin partagé : un pin ne peut pas afficher
+            # un bouton différent par joueur). Salle d'attente sans
+            # saison : pas de bêta armée, le reçu porte l'annulation.
+            await open_unique_ephemeral(
+                interaction,
+                content=strings["season_join_waitlist"],
+                view=_join_receipt_view(strings, realm, beta=False),
+            )
             from .notices import announce_season_entry_request
             from .panel import _guild_locale
 
@@ -1563,7 +1619,19 @@ class RealmJoinButton(
             logger.warning("kingdom realms: join request refused (%s)", exc)
             await interaction.followup.send(strings["season_join_error"], ephemeral=True)
             return
-        await interaction.followup.send(strings["season_join_requested"], ephemeral=True)
+        # inscription-receipt-v1 (Drasah 03/12) : l'accusé devient un
+        # REÇU avec le bouton rouge « Annuler la demande
+        # d'inscription » tant que la demande VIT. CONTRAINTE
+        # Discord : le toggle vit dans le reçu éphémère, jamais sur le
+        # pin partagé. JAMAIS en bêta (Drasah) : la fenêtre de vie y
+        # est trop courte et la photo d'équipage du bouclage ne gère
+        # pas un retrait transitoire — le reçu bêta reste muet.
+        beta = bool(getattr(season, "beta_name", None))
+        await open_unique_ephemeral(
+            interaction,
+            content=strings["season_join_requested"],
+            view=_join_receipt_view(strings, realm, beta=beta),
+        )
         # demande-inscription-saison (Drasah 21/11) : le Roi demande, le
         # staff apprend dans la seconde — un ping 📬 demandes porté par la
         # notice paramétrable (annonce-ready, jamais un send ad hoc).
@@ -1629,7 +1697,88 @@ class RealmJoinWithdrawButton(
             logger.warning("kingdom realms: withdraw failed", exc_info=True)
             await interaction.followup.send(strings["season_join_error"], ephemeral=True)
             return
-        await interaction.followup.send(strings["season_join_withdrawn"], ephemeral=True)
+        await open_unique_ephemeral(interaction, content=strings["season_join_withdrawn"])
+        # inscription-receipt-v1 (Drasah 03/12) : le retrait aussi
+        # rafraîchit les miroirs admin (pin sas + notice d'état-major).
+        await _after_join_withdraw(interaction, realm)
+
+
+class RealmJoinCancelButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]],
+    template=rf"{_NS}:join-cancel:(?P<slug>[a-z0-9-]+)$",
+):
+    """« Annuler la demande d'inscription » — the RECEIPT's red button.
+
+    inscription-receipt-v1 (Drasah 03/12) : le reçu de demande porte
+    son propre bouton d'annulation — l'annulation gagne PAR L'ÉTAT,
+    jamais par la montre : (a) demande EN ATTENTE → annulation
+    libre ; (b) VALIDÉE (engagement posé, saison pas partie) → le
+    bouton MEURT (« déjà validée ») ; (c) royaume ENGAGÉ parti →
+    l'auto-service est fermé, la sortie est une ÉJECTION admin.
+    JAMAIS en bêta (le reçu n'y porte pas le bouton ; un vieux
+    rendu cliqué se voit refuser — défense en profondeur).
+    Restart-proof : le slug voyage dans l'id, le clic relit la
+    coquille et vérifie le Roi (un vieux rendu n'annule jamais la
+    demande d'un autre).
+    """
+
+    def __init__(self, label: str, slug: str) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=label[:80],
+                custom_id=f"{_NS}:join-cancel:{slug}"[:100],
+                style=discord.ButtonStyle.danger,
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match, /):  # type: ignore[no-untyped-def]
+        return cls(realm_strings(interaction)["season_join_cancel_button"], match["slug"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        strings = realm_strings(interaction)
+        slug = str(getattr(self, "custom_id", "")).rsplit(":", 1)[-1]
+        await interaction.response.defer(ephemeral=True)
+        stack = wiring()
+        service = _realm_service(stack)
+        realm = await _realm_of(interaction, slug) if service else None
+        if realm is None or stack is None or not getattr(realm, "join_request", None):
+            # le bouton meurt : la demande n'existe plus (annulée, consommée…)
+            await open_unique_ephemeral(interaction, content=strings["realm_gone_note"])
+            return
+        if str(getattr(realm, "king_id", "")) != str(interaction.user.id):
+            # un rendu périmé n'annule JAMAIS la demande d'un autre
+            await open_unique_ephemeral(
+                interaction, content=strings["season_join_withdraw_denied"]
+            )
+            return
+        if getattr(realm, "engagement", None):
+            # (b) la validation est TOMBÉE : le bouton meurt — l'état
+            # gagne, jamais la montre (pas d'annulation rétroactive).
+            await open_unique_ephemeral(
+                interaction, content=strings["season_join_already_validated"]
+            )
+            return
+        season = None
+        try:
+            season = await stack.kingdoms.current_season()
+        except Exception:  # noqa: BLE001 — an unreadable season stays neutral
+            season = None
+        if season is not None and bool(getattr(season, "beta_name", None)):
+            # JAMAIS en bêta : le reçu y est muet, un clic périmé se
+            # voit refuser (défense en profondeur, jamais affiché).
+            await open_unique_ephemeral(
+                interaction, content=strings["season_join_cancel_closed"]
+            )
+            return
+        try:
+            await service.clear_join_request(str(realm.id))
+        except Exception:  # noqa: BLE001 — reports, never raises
+            logger.warning("kingdom realms: receipt cancel failed", exc_info=True)
+            await open_unique_ephemeral(interaction, content=strings["season_join_error"])
+            return
+        await open_unique_ephemeral(interaction, content=strings["season_join_withdrawn"])
+        await _after_join_withdraw(interaction, realm)
 
 
 class RealmQuitButton(
@@ -1715,6 +1864,7 @@ def realm_dynamic_items() -> tuple:
         RealmPresentationEditButton,
         RealmJoinButton,
         RealmJoinWithdrawButton,
+        RealmJoinCancelButton,
         RealmQuitButton,
         RealmCrownSelect,
         *realm_report_dynamic_items(),

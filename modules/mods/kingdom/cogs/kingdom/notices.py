@@ -31,6 +31,9 @@ SCOPE = "mod/kingdom"
 # (conf/mod.yaml) ; role: the declared role key to ping (None = no ping).
 NOTICES: dict[str, dict[str, str | None]] = {
     "season_entry_request": {"channel": "admin_log", "role": "kingdom_admin"},
+    # inscription-receipt-v1 (Drasah 03/12) : le retrait du Roi prévient
+    # aussi l'état-major — même salon, même ping, un kind de plus.
+    "season_entry_withdraw": {"channel": "admin_log", "role": "kingdom_admin"},
 }
 
 # the catalog section that renders every notice's text (fr/en, .format params)
@@ -131,4 +134,34 @@ async def announce_season_entry_request(
     )
 
 
-__all__ = ["NOTICES", "announce_season_entry_request", "post_notice"]
+async def announce_season_entry_withdraw(
+    bot: Any, guild_id: str, realm: Any, locale: str = "fr"
+) -> bool:
+    """« un royaume se retire » — the staff notice of a self-withdraw.
+
+    inscription-receipt-v1 (Drasah 03/12) : l'annulation par le Roi
+    rafraîchit le côté ADMIN — la salle d'attente change, l'état-major
+    l'apprend dans la seconde (le compteur du pin vit déjà, la notice
+    PRÉVIENT — un compteur ne se prévient jamais lui-même).
+    """
+    from .common import fmt_paris
+
+    return await post_notice(
+        bot,
+        guild_id,
+        "season_entry_withdraw",
+        {
+            "realm": str(getattr(realm, "name", "?")),
+            "king": str(getattr(realm, "king_name", getattr(realm, "king_id", "?"))),
+            "when": fmt_paris(time.time()),
+        },
+        locale,
+    )
+
+
+__all__ = [
+    "NOTICES",
+    "announce_season_entry_request",
+    "announce_season_entry_withdraw",
+    "post_notice",
+]
