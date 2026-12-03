@@ -328,9 +328,12 @@ fr:
       # le faux départ — le dernier recours de l'organisateur
       settings_false_start_button: "🛑 Faux départ"
       settings_false_start_confirm_title: "🛑 Faux départ — rebasculer en préparation ?"
-      settings_false_start_confirm_hint: "La saison revient en PRÉPARATION, le sas s'ouvre, et chaque royaume engagé est libéré (dormant) : ils devront REDEMANDER leur inscription. Les données moteur restent en place, rien n'est effacé."
+      settings_false_start_confirm_hint: "La saison revient en PRÉPARATION, le sas s'ouvre, et chaque royaume engagé est libéré (dormant) : ils devront REDEMANDER leur inscription. Les royaumes moteur restent en place ; le tirage de territoires du départ avorté est EFFACÉ (le prochain départ tire proprement)."
       settings_false_start_confirm_button: "🛑 Oui, faux départ"
       settings_false_start_done: "✅ Faux départ — saison en préparation, sas ré-ouvert, {released} royaume(s) libéré(s) (à ré-inscrire)."
+      # faux-depart-coherence-v1 (Drasah 03/12) : le verdict tombé est
+      # irréversible — le faux départ ne ressuscite plus une saison finie
+      settings_false_start_after_verdict: "⛔ Le verdict est tombé — un faux départ est impossible : clôture la saison (ou laisse-la vivre jusqu'à sa fin)."
       # fin-saison-v1 (Drasah 21/11) : « Terminer la saison » — la boucle
       # de test se referme proprement (archivage moteur + royaumes dormants)
       settings_end_season_button: "🏁 Terminer la saison"
@@ -344,6 +347,9 @@ fr:
       # l'annonce porte le bouton admin de clôture, le panthéon suit.
       settings_finish_done: "✅ Le verdict est tombé — la saison est terminée, le monde est figé. L'annonce de fin attend ta clôture (🔒 Clôturer la saison, ou 🔁 Boucler en bêta)."
       settings_finish_showmatch: "✅ Le verdict est tombé en ÉGALITÉ — le ShowMatch hors saison est ouvert, le monde est figé. L'annonce de fin attend ta clôture."
+      # faux-depart-coherence-v1 (Drasah 03/12) : pas de podium fantôme —
+      # le verdict prématuré exige au moins un cycle vécu
+      settings_finish_refused_zero_cycle: "⛔ Aucun cycle vécu — le verdict prématuré refuse : une saison morte-née ne laisse pas de podium au Panthéon. Faux départ si tu veux annuler le décollage."
       settings_close_confirm_title: "🔒 Clôturer la saison ?"
       settings_close_confirm_hint: "La saison figée se referme pour de bon : les données moteur sont ARCHIVÉES puis remises à zéro, chaque royaume engagé repart en sommeil, le panthéon enregistre le palmarès. En bêta, une NOUVELLE saison bêta repart aussitôt."
       settings_close_confirm_button: "🔒 Oui, clôturer"
