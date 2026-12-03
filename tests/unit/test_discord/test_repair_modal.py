@@ -367,3 +367,44 @@ def test_the_live_dashboard_is_grayed_and_its_command_never_registers() -> None:
     register_live_command(tree, games=("aoe2",), enabled=live_dashboard_enabled())  # type: ignore[arg-type]
     assert live_dashboard_enabled() is False, "the declared flag is off (no realtime feed)"
     assert tree.commands == [], "the /live command never registers while the provider is off"
+
+
+def test_the_channels_only_repair_still_syncs_the_scope_mirrors() -> None:
+    """A channels-only repair creates the catalog posts (the merlin
+    finding: the games catalog forum stayed EMPTY with aoe2 installed -
+    the scope's own catalog channel is never in the forums' select, so
+    the mirror syncs must ride the channels pass itself)."""
+    calls: dict[str, Any] = {}
+
+    async def _fake_syncs(guild_id: str, bot: Any, scope: str) -> int:
+        calls["syncs"] = scope
+        return 2
+
+    def _say(key: str, **values: Any) -> str:
+        return f"[{key}]"
+
+    def _translate(key: str, locale: str) -> str:
+        return f"[{key}]"
+
+    _say.translate = _translate  # type: ignore[attr-defined]
+
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(tree, "_ensure_scope_pins", _fake_ensure(0))
+    monkey.setattr(tree, "_ensure_scope_roles", _fake_ensure(0))
+    monkey.setattr(tree, "_scope_specs_of", lambda scope: [])
+    monkey.setattr("botforge.discord.scope_surfaces.run_scope_syncs", _fake_syncs)
+    try:
+        _answer, report = asyncio.run(
+            tree.run_scope_repair(
+                _Bot(),
+                "42",
+                "games",
+                {"channels": ["games"]},
+                say=_say,
+            )
+        )
+    finally:
+        monkey.undo()
+    assert calls.get("syncs") == "games", "the mirror syncs ride the channels pass"
+    displays = [getattr(step, "display", step) for step in report.steps]
+    assert any("repair_forums" in str(d) for d in displays), "the posts' count speaks"

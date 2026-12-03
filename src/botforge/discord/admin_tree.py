@@ -416,23 +416,24 @@ async def run_scope_repair(  # noqa: C901 - one orchestration, no branch soup
                 "ADMIN TREE: ensure failed (scope %s, guild %s)", spec.scope, guild_id, exc_info=True
             )
             return "Channel provisioning failed — see the bot logs.", tree_repair
-    # 4. the forums (the games): the entity forums' posts, the players'
-    # posts, the heavy matchs pass
+    # 3b. the scope's mirror syncs: the channels exist NOW, their posts
+    # follow in the same pass (the register_catalog_syncs contract —
+    # the boot alone cannot: on a virgin guild the catalog forums did
+    # not exist at boot, so a channels-only repair must create the
+    # posts or the games/mods catalogs stay empty forever)
+    from botforge.discord.scope_surfaces import run_scope_syncs
+
+    posts = await run_scope_syncs(guild_id, bot, scope)
+    if posts:
+        tree_repair.step(
+            "the forums synced",
+            display=say("repair_forums", posts=posts),
+            posts=posts,
+        )
+    # 4. the players' posts and the heavy matchs pass (the mirror syncs
+    # ran above — the forums' select decides the players' history only)
     forum_values = list(chosen.get("forums") or [])
     if forum_values:
-        entity_values = [
-            value for value in forum_values if not value.startswith("__") and value != "joueurs"
-        ]
-        posts = 0
-        if entity_values:
-            from botforge.discord.scope_surfaces import run_scope_syncs
-
-            posts = await run_scope_syncs(guild_id, bot, scope)
-            tree_repair.step(
-                "the forums synced",
-                display=say("repair_forums", posts=posts),
-                posts=posts,
-            )
         if "joueurs" in forum_values or "__matchs__" in forum_values:
             from botforge.discord.live_activity import repair_players_forum
 
