@@ -458,3 +458,49 @@ async def test_the_nuke_resets_the_language(monkeypatch: Any) -> None:
     # no --lang: the native Discord signal answers
     report = await runner.apply_nuke_language_for_guild(_FakeGuild(1, preferred_locale="fr"), None)
     assert report == "language reset to fr."
+
+
+@pytest.mark.asyncio
+async def test_the_install_ends_with_the_admin_surface_operational(
+    monkeypatch: Any, _fake_wirings: dict[str, Any]
+) -> None:
+    """Regression (merlin 2026-12-03): the nuke deletes the bot-admins role.
+
+    An install must end in an OPERATIONAL state: the 🛡-bot-admins
+    channel resolved, the role provisioned, the env's BOT_ADMINS synced
+    into it — the operator keeps his admin surface after a reinit.
+    """
+    resolved: list[tuple[str, tuple[str, ...]]] = []
+
+    class _FakeAdminChannelService:
+        async def resolve_channel(self, guild_id: str, admin_ids: tuple[str, ...]) -> str:
+            resolved.append((guild_id, admin_ids))
+            return "999"
+
+    monkeypatch.setattr(
+        runner,
+        "build_console_wirings",
+        lambda client: {
+            "registry": type("RegistryStub", (), {"enabled": staticmethod(lambda: ())})(),
+            "channel_service": type("ChannelServiceStub", (), {})(),
+            "mod_roles_service": type("RolesServiceStub", (), {})(),
+            "registration_service": type("RegistrationServiceStub", (), {})(),
+            "admin_channel_service": _FakeAdminChannelService(),
+            "propagate": lambda registry, games, all_mods, mods, game_keys: (game_keys, mods),
+        },
+    )
+    monkeypatch.setenv("BOT_ADMINS", "867534391436378123")
+
+    async def _fake_roles(bot: Any, guild_id: str, mod_name: str) -> int:
+        return 0
+
+    async def _fake_channels(bot: Any, guild_id: str, mod_name: str) -> int:
+        return 0
+
+    monkeypatch.setattr("botforge.discord.mods_forum.provision_mod_roles", _fake_roles)
+    monkeypatch.setattr("botforge.discord.mods_forum.provision_mod_channels", _fake_channels)
+
+    report = await runner.apply_install_for_guild(_FakeGuild(1556), mods=[], games=[])
+
+    assert resolved == [("1556", ("867534391436378123",))]  # the transparency sync rode the install
+    assert "admin surface: channel <#999> ensured, 1 BOT_ADMIN(s) synced." in report

@@ -67,7 +67,17 @@ def build_console_wirings(client: discord.Client) -> dict[str, Any] | None:
             MongoRegistrationDatabase(database),
             profile_seams={"aoe2": Aoe2ProfileValidationSeam()},
         )
+        from botforge.core.services.admin_channel import AdminChannelService
+        from botforge.core.services.roles import RolesService
+        from botforge.discord.roles_platform import DiscordAdminChannelPlatform
+
         state = StateService(redis_uri=os.environ["REDIS_URI"])
+        admin_channel_service = AdminChannelService(
+            platform=DiscordAdminChannelPlatform(client),
+            database=MongoLogsDatabase(database),
+            roles_service=RolesService(platform=DiscordRolesPlatform(client), cache=state),
+            state=state,
+        )
         channel_service = ChannelService(
             database=MongoLogsDatabase(database),
             platform=DiscordChannelsPlatform(client),
@@ -86,6 +96,7 @@ def build_console_wirings(client: discord.Client) -> dict[str, Any] | None:
             "channel_service": channel_service,
             "mod_roles_service": mod_roles_service,
             "registration_service": registration_service,
+            "admin_channel_service": admin_channel_service,
             "propagate": _propagate,
         }
     except Exception:
@@ -155,6 +166,7 @@ async def apply_install_for_guild(
         lines.append(await _seed_players_forum(seam, guild_id))
     if categories is not None:
         lines.append(await converge_tree_categories_for_guild(guild, categories, lang))
+    lines.append(await _ensure_admin_surface(wirings, guild_id))
     return "\n".join(lines)
 
 
@@ -216,6 +228,7 @@ async def apply_ensure_tree_for_guild(
         lines.append(await _pin_scope(pin_seam, str(guild.id), spec.scope))
         if spec.scope == "games/aoe2":
             lines.append(await _seed_players_forum(pin_seam, str(guild.id)))
+    lines.append(await _ensure_admin_surface(wirings, str(guild.id)))
     return "\n".join(lines)
 
 
@@ -282,6 +295,7 @@ async def converge_tree_categories_for_guild(
         elif granted:
             removed = await _deprovision_scope(guild, spec.scope)
             lines.append(f"{spec.scope}: deprovisioned ({removed} channel(s) removed).")
+    lines.append(await _ensure_admin_surface(wirings, str(guild.id)))
     return "\n".join(lines)
 
 
@@ -306,6 +320,35 @@ async def _provision_mods(
         except Exception:
             logger.warning("CONSOLE OPS provisioning failed (%s)", mod_name, exc_info=True)
     return provisioned
+
+
+async def _ensure_admin_surface(wirings: dict[str, Any], guild_id: str) -> str:
+    """End every install family run in an OPERATIONAL state.
+
+    The nuke deletes the guild's roles — including bot-admins: an
+    install that leaves the operator without the admin surface (the
+    🛡-bot-admins channel, the role, the BOT_ADMINS transparency sync)
+    is not an install (merlin 2026-12-03). The AdminChannelService's
+    resolution is the single seam: it provisions or adopts the channel,
+    provisions the role, syncs the env's BOT_ADMINS into it and applies
+    the channel policy.
+    """
+    import os
+
+    service = wirings.get("admin_channel_service")
+    if service is None:
+        return "admin surface: unavailable (wiring) — see the logs."
+    admin_ids = tuple(
+        item.strip() for item in os.environ.get("BOT_ADMINS", "").split(",") if item.strip()
+    )
+    try:
+        channel_id = await service.resolve_channel(guild_id, admin_ids)
+        if channel_id is None:
+            return "admin surface: failed to resolve the admin channel."
+        return f"admin surface: channel <#{channel_id}> ensured, {len(admin_ids)} BOT_ADMIN(s) synced."
+    except Exception:
+        logger.warning("CONSOLE OPS admin surface ensure failed", exc_info=True)
+        return "admin surface: failed (see the logs)."
 
 
 async def apply_nuke_language_for_guild(guild: discord.Guild, lang: str | None) -> str:
