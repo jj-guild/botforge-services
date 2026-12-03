@@ -387,8 +387,7 @@ jobs:
                 --repo jj-guild/botforge-infra \
                 --ref "deploy/$ENVIRONMENT" \
                 -f environment="$ENVIRONMENT" \
-                -f mode="$MODE" \
-                -f requestor="$REQUESTOR"
+                -f mode="$MODE"
               ;;
           esac
       - name: Record the dispatched workflow for the reporter
