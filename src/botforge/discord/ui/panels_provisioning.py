@@ -78,11 +78,25 @@ class _Platform:
         category = discord.utils.get(self._guild.categories, name=name)
         if category is not None:
             return str(category.id)
-        created = await self._guild.create_category(
-            name,
-            overwrites=overwrites,
-            reason="botforge: panels provisioning",
-        )
+        try:
+            created = await self._guild.create_category(
+                name,
+                overwrites=overwrites,
+                reason="botforge: panels provisioning",
+            )
+        except discord.Forbidden:
+            if overwrites is None:
+                raise
+            logger.warning(
+                "panels provisioning: category %s refused its creation overwrites"
+                " — created plain, the private band applies right after",
+                name,
+                exc_info=True,
+            )
+            created = await self._guild.create_category(
+                name,
+                reason="botforge: panels provisioning",
+            )
         return str(created.id)
 
     async def ensure_channel(self, name: str, category_id: str) -> str:
@@ -293,23 +307,18 @@ async def _ensure_scope_category(
 def _private_category_overwrites(guild: discord.Guild) -> dict[Any, Any]:
     """Return the private category's creation overwrites: the bot in, everyone out.
 
-    The allow is MASKED to the bot's own guild permissions: the API
-    answers 50013 when an overwrite grants a permission the requester
-    does not hold (owner 2026-12-04).
+    The bot's allow is VIEW only: the API refuses (50013) a self-grant
+    of management permissions (manage_channels/roles/threads) without
+    Administrator — the merlin evidence 2026-12-04: the fresh admin
+    channel accepted view/send/manage_messages self-overwrites while
+    the creation call carrying manage_channels/roles was refused. The
+    view allow is what keeps the bot inside; channel management rides
+    the bot's guild-wide manage_channels.
     """
-    wanted = (
-        "view_channel",
-        "manage_channels",
-        "manage_roles",
-        "manage_messages",
-        "manage_threads",
-    )
     overwrites: dict[Any, Any] = {guild.default_role: discord.PermissionOverwrite(view_channel=False)}
     me = guild.me
     if me is not None:
-        granted = {perm: True for perm in wanted if getattr(me.guild_permissions, perm, False)}
-        if granted:
-            overwrites[me] = discord.PermissionOverwrite(**granted)
+        overwrites[me] = discord.PermissionOverwrite(view_channel=True)
     return overwrites
 
 

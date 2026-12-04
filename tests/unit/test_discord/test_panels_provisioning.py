@@ -68,21 +68,15 @@ def _translate(key: str, locale: str) -> str:
 
 
 class TestPrivateCategoryOverwrites:
-    def test_the_creation_allow_is_masked_to_the_bots_own_permissions(self) -> None:
-        """The API answers 50013 when an overwrite grants what the requester lacks."""
+    def test_the_creation_allow_is_view_only(self) -> None:
+        """The API refuses a self-grant of management perms (50013, merlin 2026-12-04)."""
         guild = MockGuild()
-        guild.me = type(  # type: ignore[assignment]
-            "_LimitedBot",
-            (),
-            {"guild_permissions": type("_Perms", (), {"view_channel": True, "manage_channels": True})()},
-        )()
         overwrites = _private_category_overwrites(guild)
         allow = overwrites[guild.me]
         assert allow.view_channel is True
-        assert allow.manage_channels is True
-        assert allow.manage_roles is None  # not asked (50013 refused it live)
+        assert allow.manage_channels is None
+        assert allow.manage_roles is None
         assert allow.manage_threads is None
-        assert allow.manage_messages is None
         assert overwrites[guild.default_role].view_channel is False
 
 
@@ -109,6 +103,22 @@ class TestRootScope:
         assert len(guild.categories) == 0
 
 
+class _RefusedCategoryGuild(MockGuild):
+    """A guild whose API refuses creation overwrites (the merlin 50013)."""
+
+    async def create_category(self, name: str, **kwargs: Any) -> Any:
+        import discord
+
+        if kwargs.get("overwrites") is not None:
+            raise discord.Forbidden(_FakeHTTPResponse(), {"code": 50013, "message": "Missing Permissions"})
+        return await super().create_category(name)
+
+
+class _FakeHTTPResponse:
+    status = 403
+    reason = "Forbidden"
+
+
 class TestProvisioning:
     @pytest.mark.asyncio
     async def test_a_scope_provisions_category_and_channels(self) -> None:
@@ -121,6 +131,17 @@ class TestProvisioning:
         logs = next(c for c in guild.text_channels if c.name == "📜 logs")
         assert logs.category is not None
         assert logs.category.name == "🤖 bot"
+
+    @pytest.mark.asyncio
+    async def test_a_refused_creation_falls_back_plain_then_the_band_heals(self) -> None:
+        guild = _RefusedCategoryGuild()
+        resolved = await provision_scope(guild, BOT_SCOPE, "fr", _translate)
+        assert resolved["category"]
+        category = guild.get_channel(int(resolved["category"]))
+        assert category is not None
+        me_overwrite = category.overwrites_for(guild.me)
+        assert me_overwrite.view_channel is True
+        assert category.overwrites_for(guild.default_role).view_channel is False
 
     @pytest.mark.asyncio
     async def test_provisioning_is_idempotent(self) -> None:
