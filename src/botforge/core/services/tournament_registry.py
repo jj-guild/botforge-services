@@ -176,7 +176,7 @@ class RosterEntryExistsError(ValueError):
 
 
 def tournament_seed(rating: dict[str, Any]) -> int:
-    """The seeding formula: ``(2×tournament_elo + tournament_elo_max) // 3``.
+    """The seeding formula: ``(2 * tournament_elo + tournament_elo_max) // 3``.
 
     D-PONG-007 generalized (D-PONG-051): the live elo's place is taken
     by the hidden tournament elo, the all-time max by the tournament
@@ -208,7 +208,7 @@ class TournamentRatings:
         rule), the peak starts at the profile's all-time max. Later
         touches ratchet: a live elo higher than the tournament elo
         catches it up in ONE step (the Marcel case — a live elo only
-        hovers ±100 around the real level, it never collapses, so
+        hovers around the real level (within roughly 100 points), it never collapses, so
         ``max`` is the correct merge); a lower live elo changes nothing.
         """
         rating = await self._db.find_rating(discord_id)
