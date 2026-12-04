@@ -121,6 +121,23 @@ class RoleDef:
 
 
 @dataclass(frozen=True, slots=True)
+class ScopeOverrideDef:
+    """One platform-scope override declared by a mod (owner 2026-12-04).
+
+    The ACTIVE mod may re-shape the CORE views.yaml scopes: their
+    sidebar position and their access subjects (the same one vocabulary
+    — STABLE role keys, never display names). The override applies to
+    the REGISTERED platform scope; an unknown scope is a loud drift.
+    """
+
+    scope: str
+    position: int | None = None
+    read: tuple[str, ...] = ()
+    write: tuple[str, ...] = ()
+    deny: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class ModDefinition:
     """A mod's complete declaration: the core provisions from this only."""
 
@@ -137,6 +154,9 @@ class ModDefinition:
     owner_ids: tuple[str, ...] = field(default_factory=tuple)
     default_active: bool = False
     emoji: str = ""
+    # the ACTIVE mod overrides the platform scopes' placement: the
+    # positions and the access subjects of the CORE views.yaml scopes
+    scope_overrides: tuple[ScopeOverrideDef, ...] = field(default_factory=tuple)
     # the mod's HOME folder is CORE LAW, never mod-declared (owner
     # 2026-12-04): every mod's home (« mod/<name> ») is the machine
     # room — position 90 (the sidebar's tail), read [bot-admins,

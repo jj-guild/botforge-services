@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -20,6 +21,7 @@ from botforge.core.services.mod_definition import (
     ChannelCategoryDef,
     ModDefinition,
     RoleDef,
+    ScopeOverrideDef,
 )
 
 logger = logging.getLogger(__name__)
@@ -71,6 +73,38 @@ def _group_contract(
                 position = 90
             return read, write, deny, position
     return ("all",), (), (), None
+
+
+
+def _parse_scope_overrides(declared: object, source: Path) -> list[ScopeOverrideDef]:
+    """Parse the mod's platform-scope overrides (owner 2026-12-04).
+
+    The ACTIVE mod re-shapes the CORE views.yaml scopes: position +
+    access subjects (the one vocabulary — STABLE role keys). An entry
+    without a scope, or a non-mapping access, fails loudly.
+    """
+    entries: Any = declared if isinstance(declared, list) else []
+    out: list[ScopeOverrideDef] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError(f"{source}: each scope_override must be a mapping")
+        scope = str(entry.get("scope", "") or "")
+        if not scope:
+            raise ValueError(f"{source}: a scope_override needs its 'scope'")
+        access = entry.get("access") or {}
+        if not isinstance(access, dict):
+            raise ValueError(f"{source}: the scope_override {scope!r} access must be a mapping")
+        raw_position = entry.get("position")
+        out.append(
+            ScopeOverrideDef(
+                scope=scope,
+                position=int(raw_position) if isinstance(raw_position, (int, float)) else None,
+                read=tuple(str(x) for x in access.get("read", ()) or ()),
+                write=tuple(str(x) for x in access.get("write", ()) or ()),
+                deny=tuple(str(x) for x in access.get("deny", ()) or ()),
+            )
+        )
+    return out
 
 
 
@@ -184,6 +218,7 @@ def _parse_mod_yaml(data: dict[str, object], source: Path) -> ModDefinition:
     )
 
     workflows = _parse_str_list(data.get("workflows", []), "workflows", source)
+    scope_overrides = _parse_scope_overrides(data.get("scope_overrides", []), source)
     commands = _parse_str_list(data.get("commands", []), "commands", source)
     dependencies = _parse_str_list(data.get("dependencies", []), "dependencies", source)
     required_games = _parse_str_list(data.get("required_games", []), "required_games", source)
@@ -221,6 +256,7 @@ def _parse_mod_yaml(data: dict[str, object], source: Path) -> ModDefinition:
         owner_ids=owner_ids,
         default_active=default_active,
         emoji=emoji,
+        scope_overrides=tuple(scope_overrides),
         channel_categories=tuple(categories),
         roles=tuple(roles),
         workflows=tuple(workflows),

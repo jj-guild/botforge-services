@@ -179,3 +179,62 @@ async def test_the_categories_land_by_declared_position() -> None:
         (301, 0),
         (901, 1),
     ]
+
+
+@pytest.mark.asyncio
+async def test_the_active_mod_overrides_the_platform_scopes() -> None:
+    """The installed mod re-shapes a CORE scope: position + subjects."""
+    from botforge.core.services.mod_definition import ModDefinition, ScopeOverrideDef
+    from botforge.discord import mods_forum
+
+    class _Roles:
+        async def resolve_role_id(self, guild_id: str, mod: str, key: str) -> str:
+            return f"id-{key}"
+
+    class _Bot:
+        mod_roles_service = _Roles()
+
+        def get_guild(self, gid: int) -> None:
+            return None
+
+    from botforge.core.services.mod_definition import RoleDef
+
+    register_scope(ScopeSpec(scope="games/aoe2", category_key="X", position=30, category_read=("all",)))
+    definition = ModDefinition(
+        name="kingdom",
+        enabled=True,
+        seasonal=True,
+        roles=(RoleDef(key="kingdom_admin", display_name="Kingdom Admin"),),
+        scope_overrides=(
+            ScopeOverrideDef(
+                scope="games/aoe2",
+                position=90,
+                read=("bot-admins", "kingdom_admin"),
+                write=("bot-admins",),
+            ),
+        ),
+    )
+    applied = await mods_forum.apply_mod_scope_overrides(_Bot(), "1", definition)
+    assert applied == 1
+    spec = _REGISTRY["games/aoe2"]
+    assert spec.position == 90
+    assert spec.category_read == ("bot-admins", "kingdom_admin")
+    assert spec.category_admin_only is True
+    assert spec.category_bottom is True
+    # the subjects resolved to ids for the machinery
+    assert "id-kingdom_admin" in spec.category_view_role_ids
+
+
+def test_the_kingdom_declaration_carries_the_scope_overrides() -> None:
+    """The real mod.yaml parses: the aoe2 machine-room override."""
+    from botforge.core.services.mod_registry import _load_declaration
+
+    declaration = _load_declaration(
+        Path(__file__).resolve().parents[3] / "modules/mods/kingdom/conf/mod.yaml"
+    )
+    overrides = declaration.scope_overrides
+    assert len(overrides) == 1
+    assert overrides[0].scope == "games/aoe2"
+    assert overrides[0].position == 90
+    assert "bot-admins" in overrides[0].read
+    assert "kingdom_admin" in overrides[0].read

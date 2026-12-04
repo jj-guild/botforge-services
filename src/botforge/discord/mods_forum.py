@@ -574,6 +574,61 @@ def _declared_mod_channels(bot: Any, guild_id: str, mod_name: str) -> tuple[Any,
     return guild, definition, _seasonal_standard_channels(definition)
 
 
+
+async def resolve_access_subjects(
+    bot: Any,
+    guild_id: str,
+    mod_name: str,
+    roles_service: Any,
+    declared_role_keys: tuple[str, ...],
+    subjects: Any,
+    label: str = "access",
+) -> tuple[str, ...]:
+    """Resolve the access contract's subjects (keys and globs, NEVER display names).
+
+    The STABLE role key is the only config currency (a display name is
+    renamable); the globs expand over the declared keys; the SDK's
+    standard trio (candidate/member/admin) always resolves; the
+    platform's band resolves its provisioned role against the live
+    guild.
+    """
+    if roles_service is None:
+        return ()
+    ids: list[str] = []
+    for subject in subjects or ():
+        name = str(subject)
+        if name in ("all", "bot"):
+            continue
+        if name == "bot-admins":
+            from botforge.core.services.roles import ADMIN_ROLE_NAME
+
+            guild = getattr(bot, "get_guild", lambda *_: None)(int(guild_id)) if str(
+                guild_id
+            ).isdigit() else None
+            role = discord.utils.get(getattr(guild, "roles", None) or (), name=ADMIN_ROLE_NAME)
+            if role is not None:
+                ids.append(str(role.id))
+            continue
+        standard = name in ("candidate", "member", "admin")
+        keys = (
+            [name]
+            if standard or name in declared_role_keys
+            else [key for key in declared_role_keys if fnmatch.fnmatch(key, name)]
+        )
+        if not keys:
+            logger.warning(
+                "catalog: the %s subject %r matches no declared role key — skipped",
+                label,
+                name,
+            )
+            continue
+        for role_key in keys:
+            role_id = await roles_service.resolve_role_id(guild_id, mod_name, role_key)
+            if role_id:
+                ids.append(str(role_id))
+    return tuple(dict.fromkeys(ids))
+
+
 async def _build_mod_scope_spec(
     bot: Any,
     guild_id: str,
@@ -584,55 +639,21 @@ async def _build_mod_scope_spec(
     """Build the mod's ScopeSpec + its locale + catalog (the view roles resolved)."""
     from botforge.discord.ui.panels import ChannelDecl, ScopeSpec
 
-    # the access contract's subjects resolve to IDS through the
-    # persisted mapping: the STABLE role key is the only config
-    # currency (a display name is renamable, NEVER a key), the globs
-    # expand over the declared keys, and the platform's band resolves
-    # its provisioned role
     roles_service = getattr(bot, "mod_roles_service", None)
     declared_role_keys = tuple(
         str(getattr(role, "key", "")) for role in (getattr(definition, "roles", ()) or ())
     )
 
     async def _resolve_subject_ids(subjects: Any, label: str = "access") -> tuple[str, ...]:
-        """Resolve the contract's subjects: keys and globs, never display names."""
-        if roles_service is None:
-            return ()
-        ids: list[str] = []
-        for subject in subjects or ():
-            name = str(subject)
-            if name in ("all", "bot"):
-                continue
-            if name == "bot-admins":
-                from botforge.core.services.roles import ADMIN_ROLE_NAME
-
-                guild = getattr(bot, "get_guild", lambda *_: None)(int(guild_id)) if str(
-                    guild_id
-                ).isdigit() else None
-                role = discord.utils.get(getattr(guild, "roles", None) or (), name=ADMIN_ROLE_NAME)
-                if role is not None:
-                    ids.append(str(role.id))
-                continue
-            # the SDK's standard trio (candidate/member/admin) rides
-            # every registry-loaded mod — its keys always resolve
-            standard = name in ("candidate", "member", "admin")
-            keys = (
-                [name]
-                if standard or name in declared_role_keys
-                else [key for key in declared_role_keys if fnmatch.fnmatch(key, name)]
-            )
-            if not keys:
-                logger.warning(
-                    "catalog: the %s subject %r matches no declared role key — skipped",
-                    label,
-                    name,
-                )
-                continue
-            for role_key in keys:
-                role_id = await roles_service.resolve_role_id(guild_id, mod_name, role_key)
-                if role_id:
-                    ids.append(str(role_id))
-        return tuple(dict.fromkeys(ids))
+        return await resolve_access_subjects(
+            bot,
+            guild_id,
+            mod_name,
+            roles_service,
+            declared_role_keys,
+            subjects,
+            label=label,
+        )
 
     from botforge.discord.scope_pins import _catalog, _locale_of
     from botforge.discord.scope_pins import _tr as _tr_key
@@ -690,6 +711,78 @@ async def _build_mod_scope_spec(
     return spec, locale, catalog
 
 
+async def apply_mod_scope_overrides(bot: Any, guild_id: str, definition: Any) -> int:
+    """Apply the ACTIVE mod's platform-scope overrides (owner 2026-12-04).
+
+    The installed mod may re-shape the CORE views.yaml scopes: their
+    sidebar position and their access subjects (the one vocabulary).
+    The subjects resolve through the SAME resolver as the mod's own
+    folders (keys and globs via the persisted mapping, the platform's
+    band against the live guild) and the registered platform scope is
+    REPLACED — the provisioning machinery converges on the next pass.
+    Returns how many overrides applied; an unknown scope is a loud
+    drift, never a crash.
+    """
+    from botforge.discord.ui.panels import register_scope, registered_scopes
+
+    overrides = getattr(definition, "scope_overrides", ()) or ()
+    if not overrides:
+        return 0
+    by_scope = {spec.scope: spec for spec in registered_scopes()}
+    applied = 0
+    for override in overrides:
+        spec = by_scope.get(str(override.scope))
+        if spec is None:
+            logger.warning(
+                "catalog: the %s override targets the unknown scope %r — skipped",
+                getattr(definition, "name", "?"),
+                override.scope,
+            )
+            continue
+        read = tuple(override.read) or spec.category_read
+        write = tuple(override.write) or spec.category_write
+        deny = tuple(override.deny) or spec.category_deny
+        position = override.position if override.position is not None else spec.position
+        # the subjects resolve NOW — the mod context owns the mapping;
+        # the spec keeps the resolved ids for the machinery (an empty
+        # resolution on a fresh guild converges on the next pass, when
+        # the mod's roles are provisioned and the override re-applies)
+        mod_name = str(getattr(definition, "name", ""))
+        roles_service = getattr(bot, "mod_roles_service", None)
+        declared_role_keys = tuple(
+            str(getattr(role, "key", "")) for role in (getattr(definition, "roles", ()) or ())
+        )
+        from dataclasses import replace
+
+        spec2 = replace(
+            spec,
+            position=int(position),
+            category_read=read,
+            category_write=write,
+            category_deny=deny,
+            category_admin_only="all" not in read,
+            category_bottom=int(position) >= 90,
+            category_view_role_ids=await resolve_access_subjects(
+                bot, guild_id, mod_name, roles_service, declared_role_keys, read,
+                label="override read",
+            )
+            or spec.category_view_role_ids,
+            category_write_role_ids=await resolve_access_subjects(
+                bot, guild_id, mod_name, roles_service, declared_role_keys, write,
+                label="override write",
+            )
+            or spec.category_write_role_ids,
+            category_deny_role_ids=await resolve_access_subjects(
+                bot, guild_id, mod_name, roles_service, declared_role_keys, deny,
+                label="override deny",
+            )
+            or spec.category_deny_role_ids,
+        )
+        register_scope(spec2)
+        applied += 1
+    return applied
+
+
 async def provision_mod_channels(bot: Any, guild_id: str, mod_name: str) -> int:
     """Provision one mod's declared channels under its own folder (mod/<name>).
 
@@ -703,6 +796,16 @@ async def provision_mod_channels(bot: Any, guild_id: str, mod_name: str) -> int:
     guild, _definition, declared = _declared_mod_channels(bot, guild_id, mod_name)
     if guild is None or not declared:
         return 0
+    # the ACTIVE mod's platform-scope overrides apply BEFORE the pass —
+    # the provisioning converges on the re-shaped scopes in the same run
+    try:
+        await apply_mod_scope_overrides(bot, guild_id, _definition)
+    except Exception:
+        logger.warning(
+            "catalog: applying the %s scope overrides failed — best-effort",
+            mod_name,
+            exc_info=True,
+        )
     spec, locale, catalog = await _build_mod_scope_spec(bot, guild_id, mod_name, _definition, declared)
 
     def _translate(key: str, _locale: str) -> str:

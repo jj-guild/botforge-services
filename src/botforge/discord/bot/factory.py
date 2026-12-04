@@ -1557,6 +1557,25 @@ async def _boot_gate_platform_categories(bot: Any) -> None:
             continue
         if not mods:
             continue
+        # the ACTIVE mod's platform-scope overrides apply at boot too —
+        # the placement and the access subjects of the CORE views.yaml
+        # scopes follow the installed mod (owner 2026-12-04)
+        registry = getattr(bot, "registry", None)
+        definitions = registry.enabled() if registry is not None and hasattr(registry, "enabled") else {}
+        from botforge.discord.mods_forum import apply_mod_scope_overrides
+
+        for name, definition in (definitions or {}).items():
+            if name not in set(mods):
+                continue
+            try:
+                await apply_mod_scope_overrides(bot, str(guild.id), definition)
+            except Exception:
+                logger.warning(
+                    "boot: the %s scope overrides failed (guild %s) — best-effort",
+                    name,
+                    guild.id,
+                    exc_info=True,
+                )
         try:
             await set_platform_categories_private(guild, True)
         except Exception:

@@ -296,6 +296,16 @@ roles:
   - key: member
     display_name: "👥 Kingdom Joueur"
     color: 0x2ECC71
+# the ACTIVE mod re-shapes the CORE views.yaml scopes (owner
+# 2026-12-04): the aoe2 data folder is machine-room plumbing while the
+# kingdom season runs — staff-only at the front door, sunk to the
+# sidebar's tail with the mod home (the same contract vocabulary)
+scope_overrides:
+  - scope: games/aoe2
+    position: 90
+    access:
+      read: [bot-admins, kingdom_king, kingdom_lord, kingdom_admin]
+      write: [bot-admins]
 workflows: []
 # kingdom is an AoE2 territory-conquest mod: installing it installs aoe2
 # along, and uninstalling aoe2 is refused while kingdom is active
