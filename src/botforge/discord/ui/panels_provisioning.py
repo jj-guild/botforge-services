@@ -78,11 +78,12 @@ class _Platform:
         category = discord.utils.get(self._guild.categories, name=name)
         if category is not None:
             return str(category.id)
+        creation_overwrites = {"overwrites": overwrites} if overwrites else {}
         try:
             created = await self._guild.create_category(
                 name,
-                overwrites=overwrites,
                 reason="botforge: panels provisioning",
+                **creation_overwrites,
             )
         except discord.Forbidden:
             if overwrites is None:

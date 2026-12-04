@@ -670,6 +670,9 @@ class MockGuild(discord.Guild):
         return channel
 
     async def create_category(self, name: str, **kwargs: Any) -> MockCategoryChannel:
+        overwrites = kwargs.get("overwrites")
+        if overwrites is not None and not isinstance(overwrites, dict):
+            raise TypeError("overwrites parameter expects a dict.")
         channel = MockCategoryChannel(name=name, guild=self, **kwargs)
         self._channels[channel.id] = channel
         return channel
