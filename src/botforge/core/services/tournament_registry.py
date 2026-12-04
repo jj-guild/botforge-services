@@ -46,6 +46,8 @@ from botforge.core.ids import roster_entry_id, tournament_id, tournament_scope
 
 logger = logging.getLogger("botforge.core.tournaments")
 
+# The lifecycle states a tournament document may hold; every move
+# between them rides TRANSITIONS below (never a direct write).
 TOURNAMENT_STATE_DRAFT = "draft"
 TOURNAMENT_STATE_OPEN = "open"
 TOURNAMENT_STATE_ENROLLING = "enrolling"
