@@ -343,6 +343,7 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         provider = self._stats_provider
 
         async def fetch() -> Any:
+            """Read the profile's stats (TTL-cached upstream)."""
             stats = await provider.get_player_stats(request.profile_id)
             if stats is None:
                 await context.abort(grpc.StatusCode.NOT_FOUND, "no stats for this profile")
@@ -552,6 +553,7 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         provider = self._stats_provider
 
         async def fetch() -> Any:
+            """Read the match history (TTL-cached upstream)."""
             return await provider.get_match_history_wire(request)
 
         if request.refresh:
@@ -581,6 +583,7 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         provider = self._stats_provider
 
         async def fetch() -> Any:
+            """Read the account stats (TTL-cached upstream)."""
             return await provider.get_account_stats_wire(request)
 
         # the AS-OF read never caches (owner 2026-11-25): the elo
@@ -607,6 +610,7 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         provider = self._stats_provider
 
         async def fetch() -> Any:
+            """Read the user's stats window (TTL-cached upstream)."""
             return await provider.get_user_stats_wire(request)
 
         return await self._cached(
@@ -631,6 +635,7 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         provider = self._stats_provider
 
         async def fetch() -> Any:
+            """Search the profiles by alias (TTL-cached upstream)."""
             return await provider.search_profiles_wire(request.alias)
 
         return await self._cached("search", TTL_PROFILE_SEARCH_S, [request.alias], fetch)

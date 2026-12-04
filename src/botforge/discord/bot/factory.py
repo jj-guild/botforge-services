@@ -1274,6 +1274,7 @@ class _BindingPokes:
         self.bot: Any = None
 
     async def emit(self, intent: str, payload: dict[str, Any]) -> None:
+        """Relay a profile lifecycle intent to the bot's surfaces."""
         bot = self.bot
         if bot is None or intent not in ("profile.bound", "profile.unbound"):
             return

@@ -1325,6 +1325,7 @@ _MAP_SIZE_COUNTS = {120: 2, 144: 3, 168: 4, 200: 6, 220: 8}
 def _order_settings_pairs(pairs: list[tuple[str, str]]) -> list[tuple[str, str]]:
     """Sort the settings pairs in the GAME'S OWN order (owner 2026-11-25)."""
     def rank(pair: tuple[str, str]) -> tuple[int, str]:
+        """Return the pair's sort key (the game's own order first)."""
         label = str(pair[0]).strip()
         for index, known in enumerate(_SETTINGS_ORDER):
             if label.lower() == known.lower():

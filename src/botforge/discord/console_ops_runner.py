@@ -678,6 +678,7 @@ class _ProvisioningSeam:
             self._locale = locale
 
         async def get_locale(self, guild_id: str) -> str:
+            """Answer the locale resolved at the seam's construction."""
             del guild_id  # resolved at the seam's construction — fail-safe
             return self._locale
 

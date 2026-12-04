@@ -214,6 +214,7 @@ async def _run(
 
     @client.event
     async def on_ready() -> None:
+        """Signal the gateway's readiness to the runner's waiter."""
         ready.set()
 
     async with client:
