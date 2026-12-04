@@ -690,14 +690,15 @@ def build_tournament_registry(
 
 
 __all__ = [
-    "MongoTournamentDatabase",
-    "ProfileRefresh",
-    "RosterEntryExistsError",
     "ROSTER_STATE_CANDIDATE",
     "ROSTER_STATE_DEPARTED",
     "ROSTER_STATE_ENROLLED",
     "ROSTER_STATE_REPLACING",
     "ROSTER_STATE_WAITLIST",
+    "TRANSITIONS",
+    "MongoTournamentDatabase",
+    "ProfileRefresh",
+    "RosterEntryExistsError",
     "TournamentAudit",
     "TournamentDatabase",
     "TournamentEvents",
@@ -707,5 +708,4 @@ __all__ = [
     "TournamentStateError",
     "build_tournament_registry",
     "tournament_seed",
-    "TRANSITIONS",
 ]
