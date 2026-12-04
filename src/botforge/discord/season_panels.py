@@ -899,6 +899,13 @@ async def _refresh_season_pin(bot: Any, guild_id: str, mod: str, pin_key: str) -
         message = await channel.fetch_message(int(message_id))
         layout = await spec.build_layout(guild_id)
         await message.edit(view=layout)
+    except discord.NotFound:
+        # a stale persisted id (the message is gone): the ensure path recreates
+        # the pin and re-registers the fresh id — the refresh stays convergent
+        try:
+            await ensure_static_pin(bot, spec, guild_id)
+        except Exception:
+            logger.warning("SEASON: the %s post recreation failed — best-effort", pin_key, exc_info=True)
     except Exception:
         logger.warning("SEASON: the %s post update failed — best-effort", pin_key, exc_info=True)
 
@@ -910,7 +917,7 @@ async def _refresh_seasons_pin(bot: Any, guild_id: str, mod: str) -> None:
     directly: no fingerprint gate, no ephemeral note, nothing else.
     The post is the single source of truth; the user sees it change.
     """
-    from botforge.discord.static_pins import registered_static_pins
+    from botforge.discord.static_pins import ensure_static_pin, registered_static_pins
 
     key = f"view:mod:{mod}:seasons"
     spec = next((s for s in registered_static_pins() if s.key == key), None)
@@ -928,6 +935,13 @@ async def _refresh_seasons_pin(bot: Any, guild_id: str, mod: str) -> None:
         message = await channel.fetch_message(int(message_id))
         layout = await spec.build_layout(guild_id)
         await message.edit(view=layout)
+    except discord.NotFound:
+        # a stale persisted id (the message is gone): the ensure path recreates
+        # the pin and re-registers the fresh id — the refresh stays convergent
+        try:
+            await ensure_static_pin(bot, spec, guild_id)
+        except Exception:
+            logger.warning("SEASON: the post recreation failed — best-effort", exc_info=True)
     except Exception:
         logger.warning("SEASON: the post update failed — best-effort", exc_info=True)
 
