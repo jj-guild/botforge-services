@@ -29,7 +29,7 @@ class MemoryCursor:
     def sort(self, key: Any, direction: int = 1) -> "MemoryCursor":
         specs = key if isinstance(key, list) else [(key, direction)]
         for field, sort_dir in reversed(specs):
-            self._items.sort(key=lambda doc: doc.get(field), reverse=sort_dir == -1)
+            self._items.sort(key=lambda doc, field=field: doc.get(field), reverse=sort_dir == -1)
         return self
 
     def __aiter__(self) -> "MemoryCursor":
