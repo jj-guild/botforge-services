@@ -8,8 +8,11 @@ from botforge.core.ids import (
     map_entry_id,
     mod_scope,
     pool_entry_id,
+    roster_entry_id,
     season_id,
     territory_id,
+    tournament_id,
+    tournament_scope,
     view_key,
 )
 
@@ -53,3 +56,17 @@ def test_view_key_is_scope_then_slug() -> None:
     assert view_key("aoe2", "live")[0] == "view:aoe2:live"
     assert view_key("bot", "admin")[0] == "view:bot:admin"
     assert view_key("ladder", "news")[0] == "view:ladder:news"
+
+
+def test_tournament_scope_embeds_the_guild() -> None:
+    assert tournament_scope("123") == "tournament:123"
+
+
+def test_tournament_id_index_is_incremental_per_type() -> None:
+    assert tournament_id("123", "pong", 1) == "tournament:123:pong:1"
+    assert tournament_id("123", "pong", 2) == "tournament:123:pong:2"
+    assert tournament_id("123", "bracket", 1) == "tournament:123:bracket:1"
+
+
+def test_roster_entry_id_is_tournament_and_player() -> None:
+    assert roster_entry_id("tournament:123:pong:1", "u1") == "tournament:123:pong:1:u1"
