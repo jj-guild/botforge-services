@@ -238,5 +238,5 @@ scopes:
     - key: catalog
       label: ui.panels.channels.catalog
       kind: forum
-      access: readonly
+      access: admin
       description: ui.panels.channels.mods_catalog_description

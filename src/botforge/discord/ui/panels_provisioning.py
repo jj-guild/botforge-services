@@ -153,7 +153,9 @@ class _Platform:
         return str(created.id)
 
 
-async def _apply_access(guild: discord.Guild, channel: Any, decl: ChannelDecl) -> None:  # noqa: C901 - the band
+async def _apply_access(  # noqa: C901 - the band
+    guild: discord.Guild, channel: Any, decl: ChannelDecl, category_access: str = "public"
+) -> None:
     """Apply the channel's access band - a PUT only on a REAL diff.
 
     The bot's own member always carries an explicit allow (view, send,
@@ -223,7 +225,17 @@ async def _apply_access(guild: discord.Guild, channel: Any, decl: ChannelDecl) -
                         reason="botforge: the declared policy grants the view role",
                     )
         elif decl.access == "readonly":
-            desired = discord.PermissionOverwrite(send_messages=False, add_reactions=True)
+            # a readonly channel inside a PRIVATE category keeps the
+            # view deny: an @everyone overwrite without view_channel=False
+            # detaches the channel from its category's deny — a "menu"
+            # channel would open to everyone (owner 2026-12-04: the
+            # games/mods symmetry — private category, private channels).
+            if category_access == "admin":
+                desired = discord.PermissionOverwrite(
+                    view_channel=False, send_messages=False, add_reactions=True
+                )
+            else:
+                desired = discord.PermissionOverwrite(send_messages=False, add_reactions=True)
             if not _overwrite_matches(channel.overwrites_for(guild.default_role), desired):
                 await channel.set_permissions(
                     guild.default_role, overwrite=desired, reason="botforge: readonly menu channel"
@@ -491,7 +503,7 @@ async def provision_scope(
                         await channel.edit(
                             name=name, reason="botforge: panels provisioning (label refresh)"
                         )
-                    await _apply_access(guild, channel, decl)
+                    await _apply_access(guild, channel, decl, spec.category_access)
                     resolved[decl.key] = stored
                     continue
                 # a stored channel of the WRONG kind (a corrupted

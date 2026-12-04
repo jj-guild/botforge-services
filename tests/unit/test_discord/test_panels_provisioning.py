@@ -193,3 +193,13 @@ class TestAdoptionSeams:
         assert channel_id == str(stray.id)
         assert stray.category is not None
         assert stray.category.name == "games"
+
+    @pytest.mark.asyncio
+    async def test_a_readonly_channel_in_a_private_category_stays_private(self) -> None:
+        """An @everyone overwrite without the view deny detaches the channel from its private category."""
+        guild = MockGuild()
+        resolved = await provision_scope(guild, MODS_SCOPE, "fr", _translate)
+        resolved = await provision_scope(guild, MODS_SCOPE, "fr", _translate)  # the access lands on the ensure pass
+        catalog = guild.get_channel(int(resolved["catalog"]))
+        assert catalog is not None
+        assert catalog.overwrites_for(guild.default_role).view_channel is False

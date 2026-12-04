@@ -393,8 +393,29 @@ class MockForumChannel(discord.ForumChannel):
         self.guild = guild or MockGuild()
         self._category = category
         self._threads: list[Any] = []
+        self._overwrites: dict[Any, Any] = dict(kwargs.pop("overwrites", None) or {})
         for key, value in kwargs.items():
             setattr(self, key, value)
+
+    def overwrites_for(self, target: Any) -> Any:
+        """The mock's overwrite read (mirrors the category mock)."""
+        for key, overwrite in self._overwrites.items():
+            if getattr(key, "id", None) == getattr(target, "id", None):
+                return overwrite
+        return discord.PermissionOverwrite()
+
+    async def set_permissions(
+        self,
+        target: Any,
+        overwrite: Any = None,
+        *,
+        reason: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        if overwrite is None:
+            self._overwrites.pop(target, None)
+        else:
+            self._overwrites[target] = overwrite
 
     @property
     def type(self) -> discord.ChannelType:
@@ -426,16 +447,6 @@ class MockForumChannel(discord.ForumChannel):
             self._category = new_category
         for key, value in kwargs.items():
             setattr(self, key, value)
-
-    async def set_permissions(
-        self,
-        target: Any,
-        overwrite: discord.PermissionOverwrite | None = None,
-        *,
-        reason: str | None = None,
-        **kwargs: Any,
-    ) -> None:
-        del target, overwrite, reason, kwargs
 
     def __repr__(self) -> str:
         return f"<MockForumChannel id={self.id} name={self.name!r}>"
