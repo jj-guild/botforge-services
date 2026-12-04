@@ -111,7 +111,11 @@ both&nbsp;(the&nbsp;bot&nbsp;never&nbsp;touches&nbsp;a&nbsp;provider,&nbsp;it&nb
 A&nbsp;provider&nbsp;failure&nbsp;comes&nbsp;back&nbsp;as&nbsp;a&nbsp;FUNCTIONAL&nbsp;error&nbsp;the&nbsp;UI&nbsp;shows<br>
 as-is;&nbsp;it&nbsp;never&nbsp;crashes&nbsp;the&nbsp;servicer.</span></dd></dl>
 
-<dl><dt>async <a name="GameDataServicer-SyncStats"><strong>SyncStats</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;the&nbsp;on-demand&nbsp;history&nbsp;sync&nbsp;to&nbsp;the&nbsp;stats&nbsp;provider&nbsp;(T4).</span></dd></dl>
+<dl><dt>async <a name="GameDataServicer-SyncStats"><strong>SyncStats</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;the&nbsp;on-demand&nbsp;history&nbsp;sync&nbsp;to&nbsp;the&nbsp;stats&nbsp;provider&nbsp;(T4).<br>
+&nbsp;<br>
+The&nbsp;explicit&nbsp;sync&nbsp;IS&nbsp;the&nbsp;refresh&nbsp;(#481):&nbsp;the&nbsp;synced&nbsp;profiles'<br>
+cached&nbsp;answers&nbsp;go&nbsp;stale&nbsp;on&nbsp;purpose&nbsp;—&nbsp;the&nbsp;next&nbsp;read&nbsp;forces&nbsp;ONE<br>
+fresh&nbsp;upstream&nbsp;call,&nbsp;never&nbsp;a&nbsp;stale&nbsp;TTL&nbsp;hit&nbsp;after&nbsp;a&nbsp;sync.</span></dd></dl>
 
 <dl><dt>async <a name="GameDataServicer-UpdateEnrollments"><strong>UpdateEnrollments</strong></a>(self, request: 'gamedata_pb2.UpdateEnrollmentsRequest', context: 'grpc.aio.ServicerContext') -&gt; 'gamedata_pb2.UpdateEnrollmentsResponse'</dt><dd><span class="code">Forward&nbsp;the&nbsp;platform's&nbsp;enrollments&nbsp;to&nbsp;the&nbsp;realtime&nbsp;provider.</span></dd></dl>
 

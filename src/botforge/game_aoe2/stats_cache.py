@@ -39,6 +39,10 @@ class _RedisLike(Protocol):
         """Store the value with the TTL in seconds (ex)."""
         ...
 
+    async def delete(self, key: str) -> Any:
+        """Drop the key (the sync's owned refresh)."""
+        ...
+
 
 class StatsCache:
     """A TTL cache over the provider's stats answers."""
@@ -73,6 +77,16 @@ class StatsCache:
                 logger.warning("stats cache write failed (key %s)", key, exc_info=True)
                 return
         self._memory[key] = (time.time() + ttl_s, raw)
+
+    async def delete(self, key: str) -> None:
+        """Drop one cached entry (best-effort, the sync's refresh)."""
+        if self._redis is not None:
+            try:
+                await self._redis.delete(key)
+            except Exception:
+                logger.warning("stats cache delete failed (key %s)", key, exc_info=True)
+                return
+        self._memory.pop(key, None)
 
 
 def _key(prefix: str, parts: list[str]) -> str:

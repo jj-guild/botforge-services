@@ -79,3 +79,24 @@ async def test_profile_stats_no_cache_still_serves() -> None:
     await servicer.GetProfileStats(request, _FakeContext())
     assert first is not None
     assert provider.calls == 2
+
+
+@pytest.mark.asyncio
+async def test_the_explicit_sync_forces_exactly_one_refresh() -> None:
+    """SyncStats drops the cached profile answer — the button is the refresh (#481)."""
+    provider = _CountingProvider(STATS)
+
+    async def _sync(profile_ids: list[str], wait: bool) -> Any:
+        return True, len(profile_ids), "", len(profile_ids)
+
+    provider.sync_stats = _sync  # type: ignore[method-assign]
+    servicer = GameDataServicer(_FakeAggregator(), stats_provider=provider, stats_cache=StatsCache())
+    request = game_pb2.GetPlayerStatsRequest(profile_id="123")
+    await servicer.GetProfileStats(request, _FakeContext())
+    await servicer.GetProfileStats(request, _FakeContext())
+    assert provider.calls == 1, "the hot cache answers the second read"
+    sync_request = game_pb2.SyncStatsRequest(profile_ids=["123"])
+    reply = await servicer.SyncStats(sync_request, _FakeContext())
+    assert reply.ok
+    await servicer.GetProfileStats(request, _FakeContext())
+    assert provider.calls == 2, "the sync invalidated the entry — one fresh upstream read"

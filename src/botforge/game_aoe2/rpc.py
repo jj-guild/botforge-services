@@ -526,7 +526,12 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         request: Any,
         context: grpc.aio.ServicerContext,
     ) -> Any:
-        """Proxy the on-demand history sync to the stats provider (T4)."""
+        """Proxy the on-demand history sync to the stats provider (T4).
+
+        The explicit sync IS the refresh (#481): the synced profiles'
+        cached answers go stale on purpose — the next read forces ONE
+        fresh upstream call, never a stale TTL hit after a sync.
+        """
         if self._stats_provider is None:
             await context.abort(grpc.StatusCode.UNIMPLEMENTED, "stats provider not wired")
             raise AssertionError
@@ -535,6 +540,17 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
         ok, synced, error, histories = await self._stats_provider.sync_stats(
             list(request.profile_ids), bool(request.wait)
         )
+        if ok and self._stats_cache is not None:
+            from botforge.game_aoe2.stats_cache import _key
+
+            for profile_id in request.profile_ids:
+                for prefix in ("profile_stats", "account"):
+                    try:
+                        await self._stats_cache.delete(_key(prefix, [str(profile_id)]))
+                    except Exception:
+                        logger.warning(
+                            "stats cache invalidation failed (%s %s)", prefix, profile_id, exc_info=True
+                        )
         return game_pb2.SyncStatsReply(
             ok=ok, synced=synced, error=error, histories=histories
         )
