@@ -34,12 +34,20 @@ def test_territory_id_embeds_season_and_map_key() -> None:
 
 
 def test_footer_renders_small_text_ids() -> None:
-    assert footer("a-1", "b-2") == "-# `a-1` · `b-2`"
+    assert footer("a-1", "b-2", rendered_at=1732452000) == "-# `a-1` · `b-2` — <t:1732452000:F>"
 
 
 def test_footer_drops_empty_ids_and_is_empty_without_any() -> None:
-    assert footer("a-1", "") == "-# `a-1`"
+    assert footer("a-1", rendered_at=1732452000) == "-# `a-1` — <t:1732452000:F>"
     assert footer() == ""
+
+
+def test_footer_stamp_refreshes_at_every_render() -> None:
+    """The render date rides the stamping seam — a re-render refreshes it."""
+    first = footer("a-1", rendered_at=1732452000)
+    second = footer("a-1", rendered_at=1732455600)
+    assert first == "-# `a-1` — <t:1732452000:F>"
+    assert second == "-# `a-1` — <t:1732455600:F>"
 
 
 def test_map_entry_id_embeds_game_and_scope() -> None:
@@ -56,8 +64,6 @@ def test_view_key_is_scope_then_slug() -> None:
     assert view_key("aoe2", "live")[0] == "view:aoe2:live"
     assert view_key("bot", "admin")[0] == "view:bot:admin"
     assert view_key("ladder", "news")[0] == "view:ladder:news"
-
-
 def test_tournament_scope_embeds_the_guild() -> None:
     assert tournament_scope("123") == "tournament:123"
 

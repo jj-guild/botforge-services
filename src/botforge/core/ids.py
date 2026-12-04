@@ -22,6 +22,7 @@ commands. Mods must build ids and footers through this module only.
 from __future__ import annotations
 
 import re
+import time
 
 LADDER_PREFIX = "ladder"
 TERRITORY_PREFIX = "territory"
@@ -57,39 +58,20 @@ def territory_id(season_id: str, map_key: str) -> str:
     return f"{TERRITORY_PREFIX}:{season_id}:{map_key}"
 
 
-def tournament_scope(guild_id: str) -> str:
-    """Build a guild's tournament namespace: ``tournament:<guild id>``.
+def footer(*ids: str, rendered_at: int | None = None) -> str:
+    """Render the ids footer line for a panel (empty ids are dropped).
 
-    One scope one namespace (R8): the tournaments, the rosters, the
-    rounds and the hidden ratings all live under it, so the wipe stays
-    surgical.
+    The line carries the render's date next to the ids (#467): the
+    timestamp rides the id-stamping seam itself, so every render
+    (initial, staleness refresh, heal, panel edit) refreshes it with
+    zero caller changes. It is a Discord ``<t:…:F>`` timestamp —
+    localized per viewer by the client, never a formatted string.
     """
-    return f"{TOURNAMENT_PREFIX}:{guild_id}"
-
-
-def tournament_id(guild_id: str, tournament_type: str, index: int) -> str:
-    """Build the visible tournament id: ``tournament:<guild id>:<type>:<index>``.
-
-    The index is incremental from 1, **per type** — the pong #1 and the
-    bracket #1 coexist on one guild; uniqueness is the embedded
-    (guild, type, index) key, never the name.
-    """
-    return f"{tournament_scope(guild_id)}:{tournament_type}:{index}"
-
-
-def roster_entry_id(tournament_id: str, discord_id: str) -> str:
-    """Build a roster entry's id: ``<tournament id>:<discord id>``.
-
-    The embedded pair IS the uniqueness: one player holds at most one
-    entry per tournament (a departure reopens the same entry).
-    """
-    return f"{tournament_id}:{discord_id}"
-
-
-def footer(*ids: str) -> str:
-    """Render the ids footer line for a panel (empty ids are dropped)."""
     parts = [part for part in ids if part]
-    return "-# " + " · ".join(f"`{part}`" for part in parts) if parts else ""
+    if not parts:
+        return ""
+    epoch = rendered_at if rendered_at is not None else int(time.time())
+    return "-# " + " · ".join(f"`{part}`" for part in parts) + f" — <t:{epoch}:F>"
 
 
 _NON_ALPHA_RE = re.compile(r"[^a-z0-9]+")
@@ -155,3 +137,30 @@ def slug_id(name: str) -> str:
     store and the Discord footers.
     """
     return _NON_ALPHA_RE.sub("_", name.strip().lower()).strip("_") or "_"
+def tournament_scope(guild_id: str) -> str:
+    """Build a guild's tournament namespace: ``tournament:<guild id>``.
+
+    One scope one namespace (R8): the tournaments, the rosters, the
+    rounds and the hidden ratings all live under it, so the wipe stays
+    surgical.
+    """
+    return f"{TOURNAMENT_PREFIX}:{guild_id}"
+
+
+def tournament_id(guild_id: str, tournament_type: str, index: int) -> str:
+    """Build the visible tournament id: ``tournament:<guild id>:<type>:<index>``.
+
+    The index is incremental from 1, **per type** — the pong #1 and the
+    bracket #1 coexist on one guild; uniqueness is the embedded
+    (guild, type, index) key, never the name.
+    """
+    return f"{tournament_scope(guild_id)}:{tournament_type}:{index}"
+
+
+def roster_entry_id(tournament_id: str, discord_id: str) -> str:
+    """Build a roster entry's id: ``<tournament id>:<discord id>``.
+
+    The embedded pair IS the uniqueness: one player holds at most one
+    entry per tournament (a departure reopens the same entry).
+    """
+    return f"{tournament_id}:{discord_id}"

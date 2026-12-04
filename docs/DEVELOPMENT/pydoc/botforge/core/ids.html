@@ -35,13 +35,20 @@ commands.&nbsp;Mods&nbsp;must&nbsp;build&nbsp;ids&nbsp;and&nbsp;footers&nbsp;thr
     
 <tr><td class="decor pkg-content-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
 <td class="singlecolumn"><table><tr><td class="multicolumn"><a href="re.html">re</a><br>
-</td><td class="multicolumn"></td><td class="multicolumn"></td><td class="multicolumn"></td></tr></table></td></tr></table><p>
+</td><td class="multicolumn"><a href="time.html">time</a><br>
+</td><td class="multicolumn"></td><td class="multicolumn"></td></tr></table></td></tr></table><p>
 <table class="section">
 <tr class="decor functions-decor heading-text">
 <td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Functions</strong></td></tr>
     
 <tr><td class="decor functions-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
-<td class="singlecolumn"><dl><dt><a name="-footer"><strong>footer</strong></a>(*ids: 'str') -&gt; 'str'</dt><dd><span class="code">Render&nbsp;the&nbsp;ids&nbsp;footer&nbsp;line&nbsp;for&nbsp;a&nbsp;panel&nbsp;(empty&nbsp;ids&nbsp;are&nbsp;dropped).</span></dd></dl>
+<td class="singlecolumn"><dl><dt><a name="-footer"><strong>footer</strong></a>(*ids: 'str', rendered_at: 'int | None' = None) -&gt; 'str'</dt><dd><span class="code">Render&nbsp;the&nbsp;ids&nbsp;footer&nbsp;line&nbsp;for&nbsp;a&nbsp;panel&nbsp;(empty&nbsp;ids&nbsp;are&nbsp;dropped).<br>
+&nbsp;<br>
+The&nbsp;line&nbsp;carries&nbsp;the&nbsp;render's&nbsp;date&nbsp;next&nbsp;to&nbsp;the&nbsp;ids&nbsp;(#467):&nbsp;the<br>
+timestamp&nbsp;rides&nbsp;the&nbsp;id-stamping&nbsp;seam&nbsp;itself,&nbsp;so&nbsp;every&nbsp;render<br>
+(initial,&nbsp;staleness&nbsp;refresh,&nbsp;heal,&nbsp;panel&nbsp;edit)&nbsp;refreshes&nbsp;it&nbsp;with<br>
+zero&nbsp;caller&nbsp;changes.&nbsp;It&nbsp;is&nbsp;a&nbsp;Discord&nbsp;``&lt;t:…:F&gt;``&nbsp;timestamp&nbsp;—<br>
+localized&nbsp;per&nbsp;viewer&nbsp;by&nbsp;the&nbsp;client,&nbsp;never&nbsp;a&nbsp;formatted&nbsp;string.</span></dd></dl>
  <dl><dt><a name="-ladder_id"><strong>ladder_id</strong></a>(game_key: 'str', guild_id: 'str') -&gt; 'str'</dt><dd><span class="code">Build&nbsp;the&nbsp;visible&nbsp;ladder&nbsp;id:&nbsp;``ladder:&lt;guild&nbsp;id&gt;:&lt;game&nbsp;key&gt;``.<br>
 &nbsp;<br>
 ``ladder``&nbsp;is&nbsp;the&nbsp;mod's&nbsp;name&nbsp;—&nbsp;the&nbsp;prefix&nbsp;of&nbsp;every&nbsp;core&nbsp;key&nbsp;is&nbsp;the<br>
