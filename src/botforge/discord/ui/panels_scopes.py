@@ -56,6 +56,17 @@ def scopes_from_config(config_dir: Path | str | None = None) -> dict[str, ScopeS
             category_key=str(raw.get("category", "") or ""),
             channels=tuple(channels),
             category_access=str(raw.get("category_access", "public") or "public"),
+            # the machine-room rule (Drasah 18/11): a scope may declare
+            # its category staff-only — the folder's front door hides
+            # from @everyone, the channels keep their own bands. The
+            # platform's ``category_access: admin`` (the owner's
+            # 2026-12-03 declaration shape) and the mod-era ``admin_only``
+            # flag are ONE rule — either spelling gates the folder.
+            category_admin_only=bool(raw.get("admin_only", False))
+            or str(raw.get("category_access", "public") or "public") == "admin",
+            # category-bottom (Drasah 20/11): the folder sinks to the
+            # sidebar's very end (the plumbing folders)
+            category_bottom=bool(raw.get("bottom", False)),
         )
     return out
 
