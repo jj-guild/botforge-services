@@ -504,3 +504,20 @@ async def test_the_install_ends_with_the_admin_surface_operational(
 
     assert resolved == [("1556", ("867534391436378123",))]  # the transparency sync rode the install
     assert "admin surface: channel <#999> ensured, 1 BOT_ADMIN(s) synced." in report
+
+
+class TestGuildAccessPlatformWiring:
+    def test_the_headless_wiring_populates_the_platform(self) -> None:
+        """The catalogs sync over the platform globals (owner 2026-12-04: empty)."""
+        from botforge.discord import wiring
+
+        definition = type("Def", (), {"required_games": ("aoe2",), "default_active": True})()
+        registry = type("Registry", (), {"enabled": lambda self: {"kingdom": definition}})()
+
+        runner._wire_guild_access_platform(registry)  # type: ignore[arg-type]
+        games, mods = wiring.guild_access_platform()
+        try:
+            assert "aoe2" in games
+            assert mods == ("kingdom",)
+        finally:
+            wiring.set_guild_access_platform((), (), (), default_games=(), default_mods=())

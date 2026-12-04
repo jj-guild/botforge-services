@@ -38,6 +38,42 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 CONFIG_DIR = _REPO_ROOT / "config"
 
 
+def _wire_guild_access_platform(registry: Any) -> None:
+    """Populate the guild-access platform globals (the factory's wiring).
+
+    The bot build calls ``set_guild_access_platform`` (factory); the
+    headless runner never ran it, so the catalog syncs iterated an
+    EMPTY platform and the games/mods catalogs provisioned zero post
+    (owner 2026-12-04: "les catalogues sont vides"). Same inputs, same
+    semantics: the games directory, the enabled mods, each mod's
+    required_games, the default-active sets.
+    """
+    import yaml
+
+    from botforge.discord.wiring import set_guild_access_platform
+
+    games_dir = CONFIG_DIR / "games"
+    games = tuple(sorted(e.name for e in games_dir.iterdir() if e.is_dir())) if games_dir.is_dir() else ()
+    default_games: list[str] = []
+    for game_key in games:
+        game_decl = games_dir / game_key / "game.yaml"
+        if not game_decl.is_file():
+            default_games.append(game_key)
+            continue
+        with open(game_decl, encoding="utf-8") as fh:
+            data = yaml.safe_load(fh) or {}
+        if bool(data.get("default_active", True)):
+            default_games.append(game_key)
+    enabled = registry.enabled()
+    set_guild_access_platform(
+        games,
+        tuple(enabled),
+        tuple((name, definition.required_games) for name, definition in enabled.items()),
+        default_games=tuple(default_games),
+        default_mods=tuple(name for name, definition in enabled.items() if definition.default_active),
+    )
+
+
 def build_console_wirings(client: discord.Client) -> dict[str, Any] | None:
     """Rebuild the console's wirings from a bare client; None unwired."""
     import os
@@ -94,6 +130,7 @@ def build_console_wirings(client: discord.Client) -> dict[str, Any] | None:
             members=DiscordRolesPlatform(client),
             cache=state,
         )
+        _wire_guild_access_platform(registry)
         return {
             "registry": registry,
             "channel_service": channel_service,
