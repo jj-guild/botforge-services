@@ -9,6 +9,12 @@
 # data here, never code in the mod.
 id: kingdom
 enabled: true
+# private (owner direction 2026-12-03): only a global bot admin or the
+# owner may install this mod - the Discord button and the PR-comment
+# console both enforce it against this declaration.
+private: true
+owner_discord_ids:
+  - "242421489536729100"
 # the visual identity is data (#334)
 emoji: "👑"
 seasonal: true

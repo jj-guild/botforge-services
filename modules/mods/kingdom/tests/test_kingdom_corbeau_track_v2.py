@@ -182,7 +182,15 @@ def test_the_tracked_warning_screen_is_declared_and_informative() -> None:
     assert "kingdom:corbeau:tracked:continue" in ids, "the Continuer rides the screen"
     body = "".join(str(getattr(item, "content", "") or "") for item in items)
     assert "corbeau" in body.lower()
-    assert "<t:" not in body, "the tracked lord NEVER sees the window's end"
+    # the view id footer carries the platform's last-render date (#467) -
+    # the NO-timestamp rule covers the screen's own content, never the
+    # footer item (a "-#" line)
+    content_only = "".join(
+        str(getattr(item, "content", "") or "")
+        for item in items
+        if not str(getattr(item, "content", "") or "").lstrip().startswith("-#")
+    )
+    assert "<t:" not in content_only, "the tracked lord NEVER sees the window's end"
 
 
 def test_the_track_v2_strings_exist_in_both_locales() -> None:
