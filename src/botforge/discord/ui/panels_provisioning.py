@@ -291,18 +291,25 @@ async def _ensure_scope_category(
 
 
 def _private_category_overwrites(guild: discord.Guild) -> dict[Any, Any]:
-    """Return the private category's creation overwrites: the bot in, everyone out."""
-    me_allow = discord.PermissionOverwrite(
-        view_channel=True,
-        manage_channels=True,
-        manage_roles=True,
-        manage_messages=True,
-        manage_threads=True,
+    """Return the private category's creation overwrites: the bot in, everyone out.
+
+    The allow is MASKED to the bot's own guild permissions: the API
+    answers 50013 when an overwrite grants a permission the requester
+    does not hold (owner 2026-12-04).
+    """
+    wanted = (
+        "view_channel",
+        "manage_channels",
+        "manage_roles",
+        "manage_messages",
+        "manage_threads",
     )
     overwrites: dict[Any, Any] = {guild.default_role: discord.PermissionOverwrite(view_channel=False)}
     me = guild.me
     if me is not None:
-        overwrites[me] = me_allow
+        granted = {perm: True for perm in wanted if getattr(me.guild_permissions, perm, False)}
+        if granted:
+            overwrites[me] = discord.PermissionOverwrite(**granted)
     return overwrites
 
 

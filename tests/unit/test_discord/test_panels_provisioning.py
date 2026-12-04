@@ -17,6 +17,7 @@ import pytest
 from botforge.core.services.i18n import MessageCatalog
 from botforge.discord.ui.panels_provisioning import (
     _Platform,
+    _private_category_overwrites,
     _sorted_channels,
     provision_scope,
 )
@@ -64,6 +65,25 @@ def _translate(key: str, locale: str) -> str:
     catalog = MessageCatalog(CONFIG_DIR)
     rendered = catalog.render(key, locale)
     return rendered if rendered != key else catalog.render(key, "en")
+
+
+class TestPrivateCategoryOverwrites:
+    def test_the_creation_allow_is_masked_to_the_bots_own_permissions(self) -> None:
+        """The API answers 50013 when an overwrite grants what the requester lacks."""
+        guild = MockGuild()
+        guild.me = type(  # type: ignore[assignment]
+            "_LimitedBot",
+            (),
+            {"guild_permissions": type("_Perms", (), {"view_channel": True, "manage_channels": True})()},
+        )()
+        overwrites = _private_category_overwrites(guild)
+        allow = overwrites[guild.me]
+        assert allow.view_channel is True
+        assert allow.manage_channels is True
+        assert allow.manage_roles is None  # not asked (50013 refused it live)
+        assert allow.manage_threads is None
+        assert allow.manage_messages is None
+        assert overwrites[guild.default_role].view_channel is False
 
 
 class TestCanonicalOrder:
