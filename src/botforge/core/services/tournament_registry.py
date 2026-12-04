@@ -10,23 +10,23 @@ audited — the wizard and the panels never flip a state by hand.
 
 Machine (one tournament)::
 
-    draft → open → enrolling → running → closing → closed → purged
+    draft -> open -> enrolling -> running -> closing -> closed -> purged
 
-- ``publish`` (draft → open): the tournament becomes visible; the
+- ``publish`` (draft -> open): the tournament becomes visible; the
   template provisioning rides the transition in part B.
-- ``open_enrollment`` (open → enrolling): the scoped enrollment opens
+- ``open_enrollment`` (open -> enrolling): the scoped enrollment opens
   (D-PONG-042 — the panel pinned in the tournament's registrations
   channel, never a guild-level forum).
-- ``start`` (enrolling → running): the roster freezes — every enrolled
+- ``start`` (enrolling -> running): the roster freezes — every enrolled
   profile is refreshed at the SAME moment (the owner's rule: one
   ranking snapshot for all the players), the hidden tournament ratings
   ratchet (D-PONG-051), and each entry lands its seed (never
   player-facing, D-PONG-027).
-- ``close`` (running → closing): the results are in; part F mints the
+- ``close`` (running -> closing): the results are in; part F mints the
   hall-of-fame summary on this transition.
-- ``finalize`` (closing → closed): the retention countdown starts
+- ``finalize`` (closing -> closed): the retention countdown starts
   (D-PONG-049 — 14 days, 7 when the guild runs out of headroom).
-- ``purge`` (closed → purged): the roster and the rounds drop, the
+- ``purge`` (closed -> purged): the roster and the rounds drop, the
   tournament document stays as a tombstone (D-PONG-048 — no
   resurrection, a minted summary never pops back).
 
@@ -62,7 +62,7 @@ ROSTER_STATE_WAITLIST = "waitlist"
 ROSTER_STATE_REPLACING = "replacing"
 ROSTER_STATE_DEPARTED = "departed"
 
-#: The one-way machine: (action → (from-state, to-state)). Actions
+#: The one-way machine: (action -> (from-state, to-state)). Actions
 #: outside this map do not exist; a move whose from-state does not
 #: match the document is a bug, never an admin's "oops".
 TRANSITIONS: dict[str, tuple[str, str]] = {
@@ -178,7 +178,7 @@ class RosterEntryExistsError(ValueError):
 
 
 def tournament_seed(rating: dict[str, Any]) -> int:
-    """The seeding formula: ``(2 * tournament_elo + tournament_elo_max) // 3``.
+    """Compute the seed: ``(2 * tournament_elo + tournament_elo_max) // 3``.
 
     D-PONG-007 generalized (D-PONG-051): the live elo's place is taken
     by the hidden tournament elo, the all-time max by the tournament
@@ -251,7 +251,7 @@ class TournamentRatings:
         return rating
 
     async def override(self, discord_id: str, tournament_elo: int, now: int, actor: str = "") -> dict[str, Any]:
-        """Admin edit of the tournament elo (audited, the peak still tracks).
+        """Override the tournament elo (admin edit, audited; the peak still tracks).
 
         D-PONG-051: the ratings are admin-visible AND admin-editable —
         an admin who knows better straightens a player's tournament elo
@@ -435,7 +435,7 @@ class TournamentRegistry:
         await self._audit_record("tournament.delete", {"tournament_id": tournament_id})
         return document
 
-    # ── roster ──────────────────────────────────────────────────────────
+    # --- roster --------------------------------------------------------------
 
     async def add_candidate(
         self,
@@ -498,7 +498,7 @@ class TournamentRegistry:
         """List one tournament's roster entries (optionally by state)."""
         return await self._db.list_roster(tournament_id, state=state)
 
-    # ── helpers ──────────────────────────────────────────────────────────
+    # --- helpers -------------------------------------------------------------
 
     async def _freeze_roster(self, document: dict[str, Any], now: int) -> None:
         """Refresh every enrolled profile at the SAME moment, then seed.

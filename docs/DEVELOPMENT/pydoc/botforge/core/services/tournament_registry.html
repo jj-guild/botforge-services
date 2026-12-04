@@ -21,23 +21,23 @@ audited&nbsp;—&nbsp;the&nbsp;wizard&nbsp;and&nbsp;the&nbsp;panels&nbsp;never&n
 &nbsp;<br>
 Machine&nbsp;(one&nbsp;tournament)::<br>
 &nbsp;<br>
-&nbsp;&nbsp;&nbsp;&nbsp;draft&nbsp;→&nbsp;open&nbsp;→&nbsp;enrolling&nbsp;→&nbsp;running&nbsp;→&nbsp;closing&nbsp;→&nbsp;closed&nbsp;→&nbsp;purged<br>
+&nbsp;&nbsp;&nbsp;&nbsp;draft&nbsp;-&gt;&nbsp;open&nbsp;-&gt;&nbsp;enrolling&nbsp;-&gt;&nbsp;running&nbsp;-&gt;&nbsp;closing&nbsp;-&gt;&nbsp;closed&nbsp;-&gt;&nbsp;purged<br>
 &nbsp;<br>
--&nbsp;``publish``&nbsp;(draft&nbsp;→&nbsp;open):&nbsp;the&nbsp;tournament&nbsp;becomes&nbsp;visible;&nbsp;the<br>
+-&nbsp;``publish``&nbsp;(draft&nbsp;-&gt;&nbsp;open):&nbsp;the&nbsp;tournament&nbsp;becomes&nbsp;visible;&nbsp;the<br>
 &nbsp;&nbsp;template&nbsp;provisioning&nbsp;rides&nbsp;the&nbsp;transition&nbsp;in&nbsp;part&nbsp;B.<br>
--&nbsp;``open_enrollment``&nbsp;(open&nbsp;→&nbsp;enrolling):&nbsp;the&nbsp;scoped&nbsp;enrollment&nbsp;opens<br>
+-&nbsp;``open_enrollment``&nbsp;(open&nbsp;-&gt;&nbsp;enrolling):&nbsp;the&nbsp;scoped&nbsp;enrollment&nbsp;opens<br>
 &nbsp;&nbsp;(D-PONG-042&nbsp;—&nbsp;the&nbsp;panel&nbsp;pinned&nbsp;in&nbsp;the&nbsp;tournament's&nbsp;registrations<br>
 &nbsp;&nbsp;channel,&nbsp;never&nbsp;a&nbsp;guild-level&nbsp;forum).<br>
--&nbsp;``start``&nbsp;(enrolling&nbsp;→&nbsp;running):&nbsp;the&nbsp;roster&nbsp;freezes&nbsp;—&nbsp;every&nbsp;enrolled<br>
+-&nbsp;``start``&nbsp;(enrolling&nbsp;-&gt;&nbsp;running):&nbsp;the&nbsp;roster&nbsp;freezes&nbsp;—&nbsp;every&nbsp;enrolled<br>
 &nbsp;&nbsp;profile&nbsp;is&nbsp;refreshed&nbsp;at&nbsp;the&nbsp;SAME&nbsp;moment&nbsp;(the&nbsp;owner's&nbsp;rule:&nbsp;one<br>
 &nbsp;&nbsp;ranking&nbsp;snapshot&nbsp;for&nbsp;all&nbsp;the&nbsp;players),&nbsp;the&nbsp;hidden&nbsp;tournament&nbsp;ratings<br>
 &nbsp;&nbsp;ratchet&nbsp;(D-PONG-051),&nbsp;and&nbsp;each&nbsp;entry&nbsp;lands&nbsp;its&nbsp;seed&nbsp;(never<br>
 &nbsp;&nbsp;player-facing,&nbsp;D-PONG-027).<br>
--&nbsp;``close``&nbsp;(running&nbsp;→&nbsp;closing):&nbsp;the&nbsp;results&nbsp;are&nbsp;in;&nbsp;part&nbsp;F&nbsp;mints&nbsp;the<br>
+-&nbsp;``close``&nbsp;(running&nbsp;-&gt;&nbsp;closing):&nbsp;the&nbsp;results&nbsp;are&nbsp;in;&nbsp;part&nbsp;F&nbsp;mints&nbsp;the<br>
 &nbsp;&nbsp;hall-of-fame&nbsp;summary&nbsp;on&nbsp;this&nbsp;transition.<br>
--&nbsp;``finalize``&nbsp;(closing&nbsp;→&nbsp;closed):&nbsp;the&nbsp;retention&nbsp;countdown&nbsp;starts<br>
+-&nbsp;``finalize``&nbsp;(closing&nbsp;-&gt;&nbsp;closed):&nbsp;the&nbsp;retention&nbsp;countdown&nbsp;starts<br>
 &nbsp;&nbsp;(D-PONG-049&nbsp;—&nbsp;14&nbsp;days,&nbsp;7&nbsp;when&nbsp;the&nbsp;guild&nbsp;runs&nbsp;out&nbsp;of&nbsp;headroom).<br>
--&nbsp;``purge``&nbsp;(closed&nbsp;→&nbsp;purged):&nbsp;the&nbsp;roster&nbsp;and&nbsp;the&nbsp;rounds&nbsp;drop,&nbsp;the<br>
+-&nbsp;``purge``&nbsp;(closed&nbsp;-&gt;&nbsp;purged):&nbsp;the&nbsp;roster&nbsp;and&nbsp;the&nbsp;rounds&nbsp;drop,&nbsp;the<br>
 &nbsp;&nbsp;tournament&nbsp;document&nbsp;stays&nbsp;as&nbsp;a&nbsp;tombstone&nbsp;(D-PONG-048&nbsp;—&nbsp;no<br>
 &nbsp;&nbsp;resurrection,&nbsp;a&nbsp;minted&nbsp;summary&nbsp;never&nbsp;pops&nbsp;back).<br>
 &nbsp;<br>
@@ -535,7 +535,7 @@ surfaces&nbsp;enforce&nbsp;D-PONG-013/027's&nbsp;privacy,&nbsp;the&nbsp;data&nbs
 
 <dl><dt>async <a name="TournamentRatings-get"><strong>get</strong></a>(self, discord_id: 'str') -&gt; 'dict[str, Any]'</dt><dd><span class="code">Return&nbsp;one&nbsp;player's&nbsp;rating;&nbsp;unknown&nbsp;ids&nbsp;fail&nbsp;loudly.</span></dd></dl>
 
-<dl><dt>async <a name="TournamentRatings-override"><strong>override</strong></a>(self, discord_id: 'str', tournament_elo: 'int', now: 'int', actor: 'str' = '') -&gt; 'dict[str, Any]'</dt><dd><span class="code">Admin&nbsp;edit&nbsp;of&nbsp;the&nbsp;tournament&nbsp;elo&nbsp;(audited,&nbsp;the&nbsp;peak&nbsp;still&nbsp;tracks).<br>
+<dl><dt>async <a name="TournamentRatings-override"><strong>override</strong></a>(self, discord_id: 'str', tournament_elo: 'int', now: 'int', actor: 'str' = '') -&gt; 'dict[str, Any]'</dt><dd><span class="code">Override&nbsp;the&nbsp;tournament&nbsp;elo&nbsp;(admin&nbsp;edit,&nbsp;audited;&nbsp;the&nbsp;peak&nbsp;still&nbsp;tracks).<br>
 &nbsp;<br>
 D-PONG-051:&nbsp;the&nbsp;ratings&nbsp;are&nbsp;admin-visible&nbsp;AND&nbsp;admin-editable&nbsp;—<br>
 an&nbsp;admin&nbsp;who&nbsp;knows&nbsp;better&nbsp;straightens&nbsp;a&nbsp;player's&nbsp;tournament&nbsp;elo<br>
@@ -705,7 +705,7 @@ Data descriptors inherited from <a href="builtins.html#BaseException">builtins.B
 &nbsp;<br>
 ``database``&nbsp;is&nbsp;the&nbsp;raw&nbsp;async&nbsp;Mongo&nbsp;database;&nbsp;the&nbsp;adapter&nbsp;owns&nbsp;the<br>
 namespaced&nbsp;collections&nbsp;(R8)&nbsp;and&nbsp;the&nbsp;ratings&nbsp;share&nbsp;the&nbsp;seam.</span></dd></dl>
- <dl><dt><a name="-tournament_seed"><strong>tournament_seed</strong></a>(rating: 'dict[str, Any]') -&gt; 'int'</dt><dd><span class="code">The&nbsp;seeding&nbsp;formula:&nbsp;``(2&nbsp;*&nbsp;tournament_elo&nbsp;+&nbsp;tournament_elo_max)&nbsp;//&nbsp;3``.<br>
+ <dl><dt><a name="-tournament_seed"><strong>tournament_seed</strong></a>(rating: 'dict[str, Any]') -&gt; 'int'</dt><dd><span class="code">Compute&nbsp;the&nbsp;seed:&nbsp;``(2&nbsp;*&nbsp;tournament_elo&nbsp;+&nbsp;tournament_elo_max)&nbsp;//&nbsp;3``.<br>
 &nbsp;<br>
 D-PONG-007&nbsp;generalized&nbsp;(D-PONG-051):&nbsp;the&nbsp;live&nbsp;elo's&nbsp;place&nbsp;is&nbsp;taken<br>
 by&nbsp;the&nbsp;hidden&nbsp;tournament&nbsp;elo,&nbsp;the&nbsp;all-time&nbsp;max&nbsp;by&nbsp;the&nbsp;tournament<br>

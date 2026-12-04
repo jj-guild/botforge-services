@@ -149,7 +149,7 @@ async def add_player(registry: Any, tournament_id: str, discord_id: str, elo: in
     )
 
 
-# ── ids and storage scope ────────────────────────────────────────────────
+# --- ids and storage scope --------------------------------------------------
 
 
 async def test_storage_namespaced_under_the_scope() -> None:
@@ -160,7 +160,7 @@ async def test_storage_namespaced_under_the_scope() -> None:
     assert tournament["_id"] in database.collections["tournament:123:tournaments"].docs
 
 
-# ── machine ─────────────────────────────────────────────────────────────
+# --- machine ----------------------------------------------------------------
 
 
 async def test_create_tournament_builds_the_visible_id() -> None:
@@ -250,7 +250,7 @@ async def test_delete_tournament_only_in_draft() -> None:
         await registry.delete_tournament(tournament["_id"])
 
 
-# ── roster ───────────────────────────────────────────────────────────────
+# --- roster -----------------------------------------------------------------
 
 
 async def test_add_candidate_needs_an_open_enrollment() -> None:
@@ -311,7 +311,7 @@ async def test_roster_lists_by_state() -> None:
     assert [entry["discord_id"] for entry in candidates] == ["u2"]
 
 
-# ── start: the same-moment freeze ────────────────────────────────────────
+# --- start: the same-moment freeze ------------------------------------------
 
 
 async def test_start_refreshes_every_enrolled_profile_at_the_same_moment_and_seeds() -> None:
@@ -352,7 +352,7 @@ async def test_start_without_a_refresh_seam_seeds_the_enrollment_profile() -> No
     assert entry["seed"] == (2 * 1200 + 1250) // 3
 
 
-# ── hidden ratings (D-PONG-051) ──────────────────────────────────────────
+# --- hidden ratings (D-PONG-051) --------------------------------------------
 
 
 async def test_ratings_first_touch_is_the_live_elo() -> None:
@@ -408,7 +408,7 @@ async def test_get_rating_on_an_unknown_player_fails_loudly() -> None:
         await registry._ratings.get("ghost")
 
 
-# ── purge ────────────────────────────────────────────────────────────────
+# --- purge ------------------------------------------------------------------
 
 
 async def test_purge_drops_the_roster_and_the_rounds_keeps_the_tombstone() -> None:
