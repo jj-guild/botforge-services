@@ -1796,6 +1796,7 @@ class _SettingsRefreshButton(discord.ui.Button[Any]):
         self._labels = labels
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        """Ack, re-read the live snapshot, then answer in the popup."""
         # THINKING (owner 2026-11-30): the live re-read can outlive the
         # 3-second window - the click ACKS first, the popup re-edits via
         # the deferred followup
