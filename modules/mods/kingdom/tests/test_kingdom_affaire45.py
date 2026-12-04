@@ -169,7 +169,7 @@ def test_mod_yaml_declares_the_pantheon_manual_and_ungrouped() -> None:
     block = content.split("- key: pantheon", 1)[1].split("- key:", 1)[0]
     assert "manual: true" in block, "the salon never rides the provisioning"
     assert "group:" not in block, "no group: it is born OUTSIDE any category"
-    assert "view: [Kingdom Lord, Kingdom King, Kingdom Admin]" in block, (
+    assert "view: [kingdom_lord, kingdom_king, kingdom_admin]" in block, (
         "the access policy stays declared data"
     )
 

@@ -50,14 +50,18 @@ def _fake_category(cid: int, guild: Any) -> discord.CategoryChannel:
 
 
 def _definition(home_bottom: bool, group_bottom: bool) -> Any:
-    """A mod definition shell carrying the new flags as parsed data."""
+    """A mod definition shell (the home is core law — always in the tail).
+
+    ``home_bottom`` is accepted and IGNORED: the mod's home folder is
+    core law (position 90), never mod-declared.
+    """
+    del home_bottom
     from botforge.core.services.mod_definition import ChannelCategoryDef, ModDefinition
 
     return ModDefinition(
         name="kingdom",
         enabled=True,
         seasonal=True,
-        home_bottom=home_bottom,
         channel_categories=(
             ChannelCategoryDef(key="console", display_name="⚙️", group="⚙️ ᴀᴅᴍɪɴ", group_bottom=group_bottom),
             ChannelCategoryDef(key="general", display_name="Général", group=""),
@@ -169,11 +173,15 @@ async def test_platform_and_mod_bottoms_share_the_convergence(_stored: None) -> 
 
 
 def test_the_kingdom_declaration_carries_the_new_flags_as_data() -> None:
-    """The real mod.yaml parses: home_bottom + the admin group's bottom."""
+    """The real mod.yaml parses: the admin group's tail contract.
+
+    The home's bottom key is GONE (owner 2026-12-04): the home is core
+    law — position 90, always in the tail, never mod-declared.
+    """
     from botforge.core.services.mod_registry import _load_declaration
 
     declaration = _load_declaration(Path(__file__).resolve().parents[3] / "modules/mods/kingdom/conf/mod.yaml")
-    assert declaration.home_bottom is True
+    assert not hasattr(declaration, "home_bottom")
     admin_group_channels = [
         c for c in declaration.channel_categories if getattr(c, "group", "").endswith("ᴀᴅᴍɪɴ")
     ]

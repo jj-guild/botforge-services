@@ -15,10 +15,15 @@ from typing import Any
 
 @dataclass(frozen=True, slots=True)
 class ChannelAccessPolicy:
-    """A category's declared audience (botforge-services#57).
+    """A channel's declared audience (botforge-services#57).
 
     The declaration is the source of truth; the platform overwrites are
     the runtime state, compared by the ChannelAuditService (drift).
+    The ``view``/``post``/``deny_view`` lists carry STABLE role KEYS
+    (``kingdom_admin`` — the one access vocabulary, see the panels
+    module docstring): a display name is renamable and is NEVER a
+    config key; the keys resolve to ids through the persisted role
+    mapping at provisioning time.
     """
 
     view: tuple[str, ...] = ()
@@ -76,12 +81,18 @@ class ChannelCategoryDef:
     # from the declaration's channel_groups (the salons-as-data
     # structure, #216 tranche I); empty = the mod's root folder
     group: str = ""
-    # the GROUP is admin-only (the declaration's channel_groups flag):
-    # the group's category carries the gate, not only the channels
+    # the GROUP's declared ACCESS CONTRACT (the one vocabulary — see
+    # the panels module docstring): read/write/deny subjects by STABLE
+    # role key, never display names; the derived flags ride the
+    # provisioning machinery
+    group_read: tuple[str, ...] = ("all",)
+    group_write: tuple[str, ...] = ()
+    group_deny: tuple[str, ...] = ()
+    group_position: int | None = None
+    # the DERIVED machinery flags (computed by the registry parser from
+    # the group's access contract — the group gates its category when
+    # the read band is not ``all``, sinks at position >= 90)
     group_admin_only: bool = False
-    # the GROUP's category sinks to the sidebar's very end (the
-    # declaration's channel_groups `bottom` flag — the machine-room
-    # plumbing folders, category-bottom)
     group_bottom: bool = False
     # the channel is admin-only (the declaration's flag): @everyone is
     # gated, the mod's admin role carries the grant
@@ -126,18 +137,13 @@ class ModDefinition:
     owner_ids: tuple[str, ...] = field(default_factory=tuple)
     default_active: bool = False
     emoji: str = ""
-    # the mod's HOME folder (the auto-provisioned « mod/<name> » scope
-    # category) is STAFF-ONLY (the machine-room rule, Drasah 18/11): the
-    # home's plumbing surfaces stay functional (the bot keeps operating
-    # them) but @never visible to players — the players' surfaces are the
-    # declared channel groups, never the home folder. The view roles are
-    # the staff allowed through the gate (display names, resolved to ids
-    # by the persisted role mapping at provisioning time).
-    home_admin_only: bool = False
-    home_view_roles: tuple[str, ...] = field(default_factory=tuple)
-    # home_bottom (Drasah 20/11): the mod's home folder sinks to the
-    # sidebar's very end — the machine-room plumbing stays out of sight
-    home_bottom: bool = False
+    # the mod's HOME folder is CORE LAW, never mod-declared (owner
+    # 2026-12-04): every mod's home (« mod/<name> ») is the machine
+    # room — position 90 (the sidebar's tail), read [bot-admins,
+    # <mod>_*] (the platform's admin band + the mod's namespaced role
+    # KEYS, resolved through the persisted mapping), write
+    # [bot-admins]. The declaration carries NO gate keys for it (see
+    # the panels module docstring: the one access vocabulary).
 
     def is_private(self) -> bool:
         """Whether the mod is reserved (bot admins + declared owners)."""

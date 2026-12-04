@@ -23,6 +23,7 @@ in the guild's locale.
 
 from __future__ import annotations
 
+import fnmatch
 import logging
 import re
 from typing import Any
@@ -583,30 +584,55 @@ async def _build_mod_scope_spec(
     """Build the mod's ScopeSpec + its locale + catalog (the view roles resolved)."""
     from botforge.discord.ui.panels import ChannelDecl, ScopeSpec
 
-    # the declared view roles resolve to IDS through the persisted
-    # mapping (the display name is renamable — the stored id is the
-    # resolver, exactly like the channels): name -> the declared role's
-    # key -> resolve_role_id
+    # the access contract's subjects resolve to IDS through the
+    # persisted mapping: the STABLE role key is the only config
+    # currency (a display name is renamable, NEVER a key), the globs
+    # expand over the declared keys, and the platform's band resolves
+    # its provisioned role
     roles_service = getattr(bot, "mod_roles_service", None)
-    role_keys_by_name = {
-        str(getattr(role, "display_name", "")): str(getattr(role, "key", ""))
-        for role in (getattr(definition, "roles", ()) or ())
-    }
+    declared_role_keys = tuple(
+        str(getattr(role, "key", "")) for role in (getattr(definition, "roles", ()) or ())
+    )
 
-    async def _resolve_role_ids(names: Any, label: str = "view") -> tuple[str, ...]:
-        """Resolve declared role NAMES to ids through the persisted mapping."""
+    async def _resolve_subject_ids(subjects: Any, label: str = "access") -> tuple[str, ...]:
+        """Resolve the contract's subjects: keys and globs, never display names."""
         if roles_service is None:
             return ()
         ids: list[str] = []
-        for name in names or ():
-            role_key = role_keys_by_name.get(str(name), "")
-            if not role_key:
-                logger.warning("catalog: the %s role %r is not a declared role — skipped", label, name)
+        for subject in subjects or ():
+            name = str(subject)
+            if name in ("all", "bot"):
                 continue
-            role_id = await roles_service.resolve_role_id(guild_id, mod_name, role_key)
-            if role_id:
-                ids.append(str(role_id))
-        return tuple(ids)
+            if name == "bot-admins":
+                from botforge.core.services.roles import ADMIN_ROLE_NAME
+
+                guild = getattr(bot, "get_guild", lambda *_: None)(int(guild_id)) if str(
+                    guild_id
+                ).isdigit() else None
+                role = discord.utils.get(getattr(guild, "roles", None) or (), name=ADMIN_ROLE_NAME)
+                if role is not None:
+                    ids.append(str(role.id))
+                continue
+            # the SDK's standard trio (candidate/member/admin) rides
+            # every registry-loaded mod — its keys always resolve
+            standard = name in ("candidate", "member", "admin")
+            keys = (
+                [name]
+                if standard or name in declared_role_keys
+                else [key for key in declared_role_keys if fnmatch.fnmatch(key, name)]
+            )
+            if not keys:
+                logger.warning(
+                    "catalog: the %s subject %r matches no declared role key — skipped",
+                    label,
+                    name,
+                )
+                continue
+            for role_key in keys:
+                role_id = await roles_service.resolve_role_id(guild_id, mod_name, role_key)
+                if role_id:
+                    ids.append(str(role_id))
+        return tuple(dict.fromkeys(ids))
 
     from botforge.discord.scope_pins import _catalog, _locale_of
     from botforge.discord.scope_pins import _tr as _tr_key
@@ -615,17 +641,22 @@ async def _build_mod_scope_spec(
     locale = await _locale_of(bot, guild_id)
     category_name = _tr_key(catalog, f"ui.mods.homes.{mod_name}", locale, mod_name)
 
-    # the machine-room rule (Drasah 18/11): the mod's home folder
-    # is staff-only when the declaration says so — the players'
-    # surfaces are the declared channel groups, never the home
+    # the mod's HOME folder is CORE LAW, never mod-declared (owner
+    # 2026-12-04): every home is the machine room — position 90 (the
+    # sidebar's tail), read [bot-admins, <mod>_*, admin] (the
+    # platform's band, the mod's namespaced role keys and its standard
+    # admin role), write [bot-admins]. The players' surfaces are the
+    # declared channel groups, never the home
     spec = ScopeSpec(
         scope=f"mod/{mod_name}",
         category_key=category_name,
-        category_admin_only=bool(getattr(definition, "home_admin_only", False)),
-        # the mod's home folder may sink to the sidebar's very end
-        category_bottom=bool(getattr(definition, "home_bottom", False)),
-        category_view_role_ids=await _resolve_role_ids(
-            getattr(definition, "home_view_roles", ()) or (), label="home view"
+        position=90,
+        category_read=(f"{mod_name}_*", "admin", "bot-admins"),
+        category_write=("bot-admins",),
+        category_admin_only=True,
+        category_bottom=True,
+        category_view_role_ids=await _resolve_subject_ids(
+            (f"{mod_name}_*", "admin"), label="home read"
         ),
         channels=tuple(
             [
@@ -637,9 +668,20 @@ async def _build_mod_scope_spec(
                     group=str(getattr(channel, "group", "") or ""),
                     group_admin_only=bool(getattr(channel, "group_admin_only", False)),
                     group_bottom=bool(getattr(channel, "group_bottom", False)),
+                    group_view_role_ids=await _resolve_subject_ids(
+                        tuple(
+                            s
+                            for s in (getattr(channel, "group_read", ()) or ())
+                            if s not in ("all", "bot")
+                        ),
+                        label="group read",
+                    ),
                     policy=getattr(channel, "access", None),
                     position=getattr(channel, "position", None),
-                    view_role_ids=await _resolve_role_ids(getattr(getattr(channel, "access", None), "view", ()) or ()),
+                    view_role_ids=await _resolve_subject_ids(
+                        getattr(getattr(channel, "access", None), "view", ()) or (),
+                        label="channel view",
+                    ),
                 )
                 for channel in declared
             ]

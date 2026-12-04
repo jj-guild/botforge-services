@@ -18,15 +18,10 @@ owner_discord_ids:
 # the visual identity is data (#334)
 emoji: "👑"
 seasonal: true
-# machine-room rule (Drasah 18/11): the mod's HOME folder (the
-# auto-provisioned « Kingdom » category) is staff-only — the players'
-# surfaces are the declared channel groups (the Conscription door),
-# never the home plumbing. The gate grants the mod's admin role.
-home_admin_only: true
-home_view_roles: ["Kingdom Admin"]
-# category-bottom (Drasah 20/11): the 👑 Kingdom machine room sinks to
-# the sidebar's very end (private to staff, invisible to the players)
-home_bottom: true
+# NOTE (owner 2026-12-04): the HOME folder carries NO gate keys here —
+# the home is CORE LAW (position 90, read [bot-admins, kingdom_*, admin],
+# write [bot-admins]); the players' surfaces are the declared channel
+# groups (the Conscription door), never the home plumbing.
 settings: {}
 # architecture-salons-v1 (Drasah 24/11) : l'ordre de la sidebar est une
 # RÈGLE — ✒️ conscription, ⚔️ champs de bataille, 🏰 Kingdom-Gaïa, puis les
@@ -42,22 +37,28 @@ channel_groups:
   # catégorie ») — la catégorie vide legacy est balayée au boot.
   - key: conscription
     display_name: ✒️ ᴄᴏɴsᴄʀɪᴘᴛɪᴏɴ
+    position: 10
   # restructuration-gaia-v1 (Drasah 24/10): the Gaïa group RETIRES —
   # its Territoire salon moves into the Kingdom category, which is
   # renamed « Kingdom-Gaia »; the Taverne (taverne-v1) is born here.
   - key: kingdom
     display_name: 🏰 ᴋɪɴɢᴅᴏᴍ-ɢᴀɪᴀ
+    position: 20
   - key: battlefield
     display_name: ⚔️ ᴄʜᴀᴍᴘs ᴅᴇ ʙᴀᴛᴀɪʟʟᴇ
+    position: 30
   # laboratoire-v3 (Drasah 19/11): the Labo group RETIRES — the visual
   # validation lives with Mistral now; the lab salons (lab, lab_original,
   # lab_travaux) are swept at the next provisioning as undeclared slugs.
   - key: admin
     display_name: ⚙️ ᴀᴅᴍɪɴ
-    admin_only: true
-    # category-bottom (Drasah 20/11): the ADMIN machine room sinks to
-    # the sidebar's very end with the home folder (private plumbing)
-    bottom: true
+    # the access contract (the one vocabulary - STABLE role keys,
+    # never display names): the ADMIN machine room is staff-only and
+    # sinks to the sidebar's tail with the home folder
+    position: 90
+    access:
+      read: [bot-admins, kingdom_king, kingdom_lord, kingdom_admin]
+      write: [bot-admins]
 channels:
   # conscription-4-salons (Drasah 20/11): la CONSCRIPTION EST le
   # parcours — l'ordre de la sidebar = les étapes du joueur, et ce que
@@ -77,7 +78,7 @@ channels:
     access:
       everyone_view: true
       everyone_post: false
-      deny_view: [🪙 Kingdom Enregistré]
+      deny_view: [enregistre]
   - key: apply
     display_name: ⚔️ postuler
     description: Roi ou Seigneur ? — fonder ou rejoindre un royaume
@@ -85,7 +86,7 @@ channels:
     position: 2
     access:
       everyone_view: false
-      view: [🪙 Kingdom Enregistré, Kingdom Admin]
+      view: [enregistre, kingdom_admin]
   - key: seigneurerie
     display_name: 🛡️ seigneurerie
     description: The lords' desk — queue, candidates, assignments (admin only)
@@ -94,7 +95,7 @@ channels:
     admin_only: true
     access:
       everyone_view: false
-      view: [Kingdom Admin]
+      view: [kingdom_admin]
   - key: realms
     display_name: 👑 royaumes
     description: Kingdom validation panel (admin only)
@@ -103,7 +104,7 @@ channels:
     admin_only: true
     access:
       everyone_view: false
-      view: [Kingdom Admin]
+      view: [kingdom_admin]
   # restructuration-serveur-v1 e (Drasah 19/10): the general group and
   # its Taverne are RETIRED — the category disappears at the next
   # provisioning (the legacy cleanup sweeps both).
@@ -119,7 +120,7 @@ channels:
     # unlocks through the player roles (granted at acceptance).
     access:
       everyone_view: false
-      view: [Kingdom Lord, Kingdom King, Kingdom Admin]
+      view: [kingdom_lord, kingdom_king, kingdom_admin]
   # eglise-v1 (Drasah 02/12) : l'⛪ église — le clocher de la saison.
   # UN salon, UN pin vivant, AUCUNE cloche : la frise (Avant/Maintenant/
   # Après) lit le calendrier lui-même et se retourne à chaque bascule.
@@ -130,7 +131,7 @@ channels:
     position: 21
     access:
       everyone_view: false
-      view: [Kingdom Lord, Kingdom King, Kingdom Admin]
+      view: [kingdom_lord, kingdom_king, kingdom_admin]
   - key: market
     # marche-emoji-v1 (Drasah 26/10): le nom reste « marché » — seul
     # l'emoji caddie 🛒 gênait ; 💰 le remplace. La bourse est le nom
@@ -142,7 +143,7 @@ channels:
     position: 22
     access:
       everyone_view: false
-      view: [Kingdom Lord, Kingdom King, Kingdom Admin]
+      view: [kingdom_lord, kingdom_king, kingdom_admin]
   - key: geopolitics
     display_name: 🌍 géopolitique
     description: Announcements, treaties and political rules
@@ -152,7 +153,7 @@ channels:
     # dedicated 🏺 Âge salon is gone — its name now carries the age emoji).
     access:
       everyone_view: false
-      view: [Kingdom Lord, Kingdom King, Kingdom Admin]
+      view: [kingdom_lord, kingdom_king, kingdom_admin]
   - key: territory
     display_name: 🗺️ territoire
     description: Territories and their cadastre effects — plus the Gaïa AI level (restructuration-serveur-v1 c, Drasah 19/10)
@@ -162,7 +163,7 @@ channels:
     position: 24
     access:
       everyone_view: false
-      view: [Kingdom Lord, Kingdom King, Kingdom Admin]
+      view: [kingdom_lord, kingdom_king, kingdom_admin]
   - key: tavern
     display_name: 🍺 taverne
     description: The lords' tavern — drinks, rumors, bets and the Mercenary Chief (taverne-v1)
@@ -170,7 +171,7 @@ channels:
     position: 25
     access:
       everyone_view: false
-      view: [Kingdom Lord, Kingdom King, Kingdom Admin]
+      view: [kingdom_lord, kingdom_king, kingdom_admin]
   # vitrine-v1 (Drasah 26/11, tranche 44) : le 🏛️ Panthéon — le salon
   # SOLO et PERMANENT qui vit HORS de la partie, la vitrine des
   # saisons (score en direct, palmarès, historique, chronique). Il
@@ -186,7 +187,7 @@ channels:
     manual: true
     access:
       everyone_view: false
-      view: [Kingdom Lord, Kingdom King, Kingdom Admin]
+      view: [kingdom_lord, kingdom_king, kingdom_admin]
   - key: attack
     display_name: ⚔️ déclarer une attaque
     description: The guided attack declaration panel
@@ -196,7 +197,7 @@ channels:
     position: 10
     access:
       everyone_view: false
-      view: [Kingdom Lord, Kingdom King, Kingdom Admin]
+      view: [kingdom_lord, kingdom_king, kingdom_admin]
   - key: talks
     display_name: 🕊️ pourparlers
     description: War negotiations
@@ -204,8 +205,8 @@ channels:
     position: 11
     access:
       everyone_view: false
-      view: [Kingdom Lord, Kingdom King, Kingdom Admin]
-      post: [Kingdom Lord, Kingdom King, Kingdom Admin]
+      view: [kingdom_lord, kingdom_king, kingdom_admin]
+      post: [kingdom_lord, kingdom_king, kingdom_admin]
   - key: time_machine
     display_name: ⏱️ machine à temps
     description: Game-clock test panel — fast-forward and snapshots (admin only)
@@ -216,7 +217,7 @@ channels:
     admin_only: true
     access:
       everyone_view: false
-      view: [Kingdom Admin]
+      view: [kingdom_admin]
   - key: distributor
     display_name: 🎁 distributeur
     description: Admin test injector — hand elements to a kingdom (admin only)
@@ -225,7 +226,7 @@ channels:
     admin_only: true
     access:
       everyone_view: false
-      view: [Kingdom Admin]
+      view: [kingdom_admin]
   # parametres-restore-v1 (Drasah 20/11): the console salon WEARS the
   # designer's original name — Admin > ⚙️ paramètres (capture 08/11).
   # The KEY stays `console` (the seam is stable: the settings-pin
@@ -240,7 +241,7 @@ channels:
     admin_only: true
     access:
       everyone_view: false
-      view: [Kingdom Admin]
+      view: [kingdom_admin]
   # console-removal-v1 (Drasah 25/10): the console channel block is
   # GONE — the listener never booted in prod; the live flows live on
   # the ⚙️ Paramètres panel and the salon is swept as a legacy slug.
@@ -259,24 +260,24 @@ channels:
     admin_only: true
     access:
       everyone_view: false
-      view: [Kingdom Admin]
+      view: [kingdom_admin]
   # ordre-salons-v1 (Drasah 19/10): the Support group (question /
   # signaler-un-bug forums) is RETIRED — it read as a duplicate of the
   # admin salons; the anonymous Pigeon already handles a missing
   # question salon gracefully. Both slugs join LEGACY_SALON_SLUGS.
 roles:
   - key: kingdom_king
-    display_name: Kingdom King
+    display_name: kingdom_king
     color: 0xE6B800
     hoisted: true
   - key: kingdom_lord
-    display_name: Kingdom Lord
+    display_name: kingdom_lord
     color: 0x3498DB
   - key: kingdom_locked
     display_name: 💍 Verrouillé
     color: 0xE74C3C
   - key: kingdom_admin
-    display_name: Kingdom Admin
+    display_name: kingdom_admin
     color: 0xE74C3C
     hoisted: true
   # salon-parcours-v2 (Drasah 18/11): the Postuler salon's access
@@ -284,7 +285,7 @@ roles:
   # rides the registration seam, registration_gate.py), the last
   # unbind revokes it
   - key: enregistre
-    display_name: "🪙 Kingdom Enregistré"
+    display_name: "enregistre"
     color: 0x5865F2
   # the season enrollment's roles (the owner's spec): the candidate
   # role lands at apply, the member role at accept; the membership

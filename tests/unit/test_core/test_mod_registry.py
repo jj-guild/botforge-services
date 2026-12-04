@@ -129,21 +129,28 @@ def test_the_kingdom_declaration_declares_the_machine_room() -> None:
     defs = load_mod_definitions(Path("config"), repo_root=Path("."))
     kingdom = defs.get("kingdom")
     assert kingdom is not None
-    assert kingdom.home_admin_only is True
-    assert "Kingdom Admin" in kingdom.home_view_roles
+    # the home gate is CORE LAW (owner 2026-12-04): the declaration
+    # carries NO home keys — position 90, read [bot-admins, kingdom_*,
+    # admin], write [bot-admins] (see the panels module docstring)
+    assert not hasattr(kingdom, "home_admin_only")
     register_channel = kingdom.channel_category("register")
     assert register_channel.group, "the register salon lives in the Conscription group"
     assert register_channel.access.everyone_view is True, "the parcours' first door is public"
     apply_channel = kingdom.channel_category("apply")
     assert apply_channel.group, "the apply salon lives in the Conscription group"
     assert apply_channel.access.everyone_view is False, "the apply salon denies @everyone"
-    # the mod's declaration is the truth (isofunctional with the reference
-    # branch): the access role renders WITH its emoji
-    assert "🪙 Kingdom Enregistré" in apply_channel.access.view, "the gate role opens the apply salon"
+    # the access subjects are STABLE role KEYS (never display names —
+    # a display name is renamable): the parcours' access role
+    assert "enregistre" in apply_channel.access.view, "the gate role opens the apply salon"
 
 
 def test_home_view_roles_must_be_a_list(tmp_path: Path) -> None:
-    """A malformed home gate fails loudly (the declaration is the truth)."""
+    """The home gate keys are GONE — carrying one fails loudly.
+
+    The home folder is core law (owner 2026-12-04); a declaration still
+    speaking the dead vocabulary is a drift, never a silent behavior
+    change.
+    """
     mods_dir = tmp_path / "mods"
     mods_dir.mkdir()
     (mods_dir / "roles.yaml").write_text(
@@ -153,14 +160,14 @@ def test_home_view_roles_must_be_a_list(tmp_path: Path) -> None:
         load_mod_definitions(tmp_path)
 
 
-def test_the_home_gate_stays_public_by_default(tmp_path: Path) -> None:
-    """An undeclared gate keeps the home folder public (back-compat)."""
+def test_the_home_declares_no_gate_keys(tmp_path: Path) -> None:
+    """A plain mod carries no home gate keys — the home is core law."""
     mods_dir = tmp_path / "mods"
     mods_dir.mkdir()
     (mods_dir / "plain.yaml").write_text("id: plain\nseasonal: false\n", encoding="utf-8")
     mods = load_mod_definitions(tmp_path)
-    assert mods["plain"].home_admin_only is False
-    assert mods["plain"].home_view_roles == ()
+    assert not hasattr(mods["plain"], "home_admin_only")
+    assert not hasattr(mods["plain"], "home_view_roles")
 
 
 def test_the_kingdom_conscription_declares_the_journey_positions() -> None:

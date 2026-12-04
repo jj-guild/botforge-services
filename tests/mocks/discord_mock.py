@@ -473,6 +473,11 @@ class MockCategoryChannel(discord.CategoryChannel):
         for key, value in kwargs.items():
             setattr(self, key, value)
 
+    async def edit(self, **kwargs: Any) -> None:
+        """In-memory attribute edit (the #483 order landing repositions)."""
+        for key, value in kwargs.items():
+            setattr(self, key, value)
+
     def overwrites_for(self, target: Any) -> discord.PermissionOverwrite:
         """The mock's overwrite read (a born-private category answers)."""
         for key, overwrite in self._category_overwrites.items():

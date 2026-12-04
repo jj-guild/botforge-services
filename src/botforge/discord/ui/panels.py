@@ -19,6 +19,47 @@ The single-Admin-button rule lives here too: public surfaces never
 carry action buttons; they carry one ⚙️ Admin button whose callback
 checks permissions and opens a state-greyed ephemeral management
 menu (see ``admin_button``).
+
+## The access contract (one vocabulary, everywhere)
+
+Every folder the platform provisions — a platform scope, a game's or
+a mod's home, a declared channel group — speaks the SAME access
+declaration, consumed by core, never hand-rolled by a mod:
+
+```yaml
+position: 30                 # the sidebar slot, bands of 10 (10, 20, 30...);
+                             # 90+ is the plumbing tail; ties break on
+                             # the registration order (#483 landing pass)
+access:
+  read: [all, kingdom_king]  # WHO sees the folder (view_channel grants)
+  write: [bot-admins]         # WHO posts in it (send_messages grants;
+                             # empty = the read subjects)
+  deny: []                   # WHO loses sight of it (view_channel denies,
+                             # the inverse audience — wins over read)
+```
+
+The subject vocabulary (resolved against the live guild at apply
+time, ids cached by the persisted role mapping — a renamed role
+keeps its grant):
+
+* ``all`` — @everyone; a ``read`` list WITHOUT ``all`` gates the
+  folder (the machine-room rule is just this: read the staff, never
+  ``all``);
+* ``bot-admins`` — the platform's admin band (the provisioned
+  ``bot-admins`` role);
+* ``bot`` — the bot's own member (implicit everywhere, never denied);
+* ``<role-key>`` — a declared role by its STABLE key (``kingdom_king``
+  — never the display name, which is renamable); platform role names
+  (``bot-admins``) and mod role keys share the namespace;
+* ``<glob>`` — every declared role key matching the pattern
+  (``pong_*``, ``kingdom_*``).
+
+The category-level contract gates the FOLDER's front door; the
+channels inside keep their own declared policies (the same subject
+vocabulary, per channel). The mod's HOME folder is core law, never
+mod-declared: position 90, read ``[bot-admins, <mod>_*]``, write
+``[bot-admins]`` — every mod's machine room is staff-only and sunk to
+the tail, independent of the mod.
 """
 
 from __future__ import annotations
@@ -60,6 +101,9 @@ class ChannelDecl:
     # the GROUP declares itself admin-only: the group's category carries
     # the gate (bot allow + @everyone deny), resolved from the
     # declaration's channel_groups flag
+    # the GROUP's own read subjects RESOLVED TO IDS (the access
+    # contract) — unioned with the channels' view ids by the gate
+    group_view_role_ids: tuple[str, ...] = ()
     group_admin_only: bool = False
     # the GROUP's category sinks to the sidebar's very end (the
     # machine-room plumbing, category-bottom): parsed from the same
@@ -111,29 +155,36 @@ class ScopeSpec:
     scope: str
     category_key: str
     channels: tuple[ChannelDecl, ...] = field(default_factory=tuple)
-    # the CATEGORY's own access band (owner 2026-12-03): the platform
-    # scopes (bot, games, mods) are private bot-admins, the game/mod
-    # scopes are public with their long label; ``public`` = no
-    # restriction applied to the category itself.
-    category_access: str = "public"
+    # the CATEGORY's declared ACCESS CONTRACT (the one vocabulary,
+    # owner 2026-12-04): read/write/deny subjects. The resolved
+    # machinery fields below derive from it at parse/build time —
+    # declarations speak subjects, the provisioning speaks overwrites.
+    category_read: tuple[str, ...] = ("all",)
+    category_write: tuple[str, ...] = ()
+    category_deny: tuple[str, ...] = ()
+    # the CATEGORY's declared POSITION: the sidebar slot, in bands of
+    # 10 (10, 20, 30...) — the plumbing folders sink to the tail
+    # (90+), the players' surfaces sit low. Ties break on the scope's
+    # registration order; the #483 landing pass re-asserts it.
+    position: int = 50
     panels: tuple[PanelSpec, ...] = field(default_factory=tuple)
-    # the scope CATEGORY's own gate (the machine-room rule, Drasah
-    # 18/11): when True the category denies @everyone view — only the
-    # bot, the server staff and the resolved view roles see it. The
-    # channels inside keep their own access bands (the gate is the
-    # folder's front door, never the rooms'). Data-declared: views.yaml
-    # (the platform scopes) or the mod's home_admin_only flag.
+    # the RESOLVED gate (derived from category_read): when True the
+    # category denies @everyone view — only the bot, the server staff
+    # and the resolved view roles see it. The channels inside keep
+    # their own access bands (the gate is the folder's front door,
+    # never the rooms').
     category_admin_only: bool = False
     category_view_roles: tuple[str, ...] = ()
     # the view roles RESOLVED TO IDS (the persisted mapping is the
     # resolver — the display name is renamable)
     category_view_role_ids: tuple[str, ...] = ()
-    # category-bottom (Drasah 20/11): a scope may declare its folder
-    # pinned to the SIDEBAR'S VERY END — the plumbing folders (games
-    # data, the mod machine rooms) sink below the players' surfaces.
-    # Data-declared (views.yaml ``bottom`` / the mod's ``home_bottom``),
-    # re-asserted by each provisioning pass AND the refresh cadence (a
-    # category founded later lands below until the next assertion).
+    # the write subjects RESOLVED TO IDS (send grants on the folder)
+    category_write_role_ids: tuple[str, ...] = ()
+    # the deny subjects RESOLVED TO IDS (the inverse audience — they
+    # LOSE sight of the folder even when the read band would show it)
+    category_deny_role_ids: tuple[str, ...] = ()
+    # derived from the position (the tail band re-asserted by each
+    # provisioning pass AND the refresh cadence)
     category_bottom: bool = False
 
 
