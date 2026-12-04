@@ -635,6 +635,9 @@ fr:
         description: 'L''exploitation du bot : statut, jeux, mods, et la synchronisation des salons et
           rôles.'
         current_language: '**Langue du serveur** : {current}'
+      menu.bot.home:
+        title: 🤖 {bot}
+        description: L'exploitation du bot — logs, administration, décisions.
       menu.games.home:
         title: 🎮 Jeux
         description: Les jeux disponibles sur ce serveur.

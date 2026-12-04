@@ -421,6 +421,37 @@ async def _seed_players_forum(seam: _ProvisioningSeam, guild_id: str) -> str:
         return "players forum: sweep failed (see the logs)."
 
 
+_catalog_syncs_registered = False
+
+
+def _register_catalog_syncs(seam: _ProvisioningSeam) -> None:
+    """Declare the catalog mirror syncs (the boot's wiring, headless).
+
+    The boot registers them (factory: maps, pools, factions, catalogs);
+    the headless runner never ran the boot, so without this the scope
+    syncs iterate an empty registry and the forums stay empty on a
+    fresh guild. Idempotent per process (the owner 2026-12-03 report:
+    the pinned menus landed, the catalogs did not).
+    """
+    global _catalog_syncs_registered
+    if _catalog_syncs_registered:
+        return
+    _catalog_syncs_registered = True
+    from botforge.discord.mods_forum import register_catalog_syncs
+
+    register_catalog_syncs()
+    from botforge.discord.maps_forum import maps_forum_wiring_ready, register_maps_forum_sync
+    from botforge.discord.pools_forum import register_pools_forum_sync
+
+    if maps_forum_wiring_ready():
+        register_maps_forum_sync()
+        register_pools_forum_sync()
+        from botforge.core.services.entity_forum import register_entity_forum_sync
+        from botforge.discord.factions_forum import factions_forum_spec
+
+        register_entity_forum_sync(factions_forum_spec(seam))
+
+
 async def _pin_scope(seam: _ProvisioningSeam, guild_id: str, scope: str) -> str:
     """Pin the scope's menus into its fresh channels — live, no restart.
 
@@ -444,6 +475,7 @@ async def _pin_scope(seam: _ProvisioningSeam, guild_id: str, scope: str) -> str:
         # (civs, maps, map pools — one post per entity) follow the
         # channels in the same pass, or the forums stay empty on a
         # fresh guild (the register_catalog_syncs contract).
+        _register_catalog_syncs(seam)
         from botforge.discord.scope_surfaces import run_scope_syncs
 
         posts = await run_scope_syncs(guild_id, seam, scope)

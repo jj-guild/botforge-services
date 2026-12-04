@@ -37,6 +37,15 @@ views:
     - label: ui.homes.btn_sync
       sync: true
     admin_surface: true
+  menu:bot:home:
+    kind: menu
+    scope: bot/general
+    buttons:
+    - target: menu:admin
+      label: ui.homes.btn_admin
+      admin: true
+    - target: panel:status
+      label: ui.homes.btn_status
   menu:console:
     kind: menu
     scope: bot/admin

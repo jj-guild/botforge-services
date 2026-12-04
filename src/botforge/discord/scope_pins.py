@@ -316,7 +316,7 @@ def register_scope_pins(bot: Any, scopes: tuple[str, ...]) -> list[Any]:
     # declared view covers yet.
     declared_for = {
         "root": {"home": "menu:home", "legacy": "view:home"},
-        "bot": {"admin": "menu:admin", "legacy": "admin-panel"},
+        "bot": {"home": "menu:bot:home", "admin": "menu:admin", "legacy": "admin-panel"},
         "games": {"home": "menu:games:home", "admin": "menu:games:admin"},
         "games/aoe2": {"home": "menu:games:aoe2", "admin": "menu:game:aoe2:admin"},
         "mods": {"home": "menu:mods:home", "admin": "menu:mods:admin"},

@@ -636,6 +636,9 @@ en:
         title: 🛠️ Admin
         description: 'The bot''s operation: status, games, mods, and the channels & roles sync.'
         current_language: '**Server language**: {current}'
+      menu.bot.home:
+        title: 🤖 {bot}
+        description: The bot's operation — logs, administration, decisions.
       menu.games.home:
         title: 🎮 Games
         description: The games available on this server.
