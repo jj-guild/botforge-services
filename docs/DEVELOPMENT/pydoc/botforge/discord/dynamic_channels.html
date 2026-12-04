@@ -72,6 +72,22 @@ Data descriptors defined here:<br>
 </dl>
 </td></tr></table></td></tr></table><p>
 <table class="section">
+<tr class="decor functions-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Functions</strong></td></tr>
+    
+<tr><td class="decor functions-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><dl><dt>async <a name="-resolve_client_member"><strong>resolve_client_member</strong></a>(guild: 'Any') -&gt; 'Any'</dt><dd><span class="code">Return&nbsp;the&nbsp;bot's&nbsp;OWN&nbsp;member&nbsp;on&nbsp;a&nbsp;guild&nbsp;—&nbsp;cache&nbsp;first,&nbsp;FETCH&nbsp;fallback.<br>
+&nbsp;<br>
+client-me-v1&nbsp;(Drasah&nbsp;28/11,&nbsp;live&nbsp;incident):&nbsp;``guild.me``&nbsp;reads&nbsp;the<br>
+member&nbsp;cache&nbsp;and&nbsp;can&nbsp;come&nbsp;back&nbsp;None&nbsp;(an&nbsp;empty&nbsp;cache,&nbsp;the&nbsp;Members<br>
+intent&nbsp;off,&nbsp;a&nbsp;guild&nbsp;resolved&nbsp;outside&nbsp;the&nbsp;cache)&nbsp;—&nbsp;the&nbsp;bot&nbsp;is&nbsp;then<br>
+unable&nbsp;to&nbsp;see&nbsp;ITSELF:&nbsp;every&nbsp;self-permission&nbsp;decision&nbsp;(the&nbsp;@me<br>
+overwrite&nbsp;at&nbsp;creation,&nbsp;the&nbsp;channel-level&nbsp;heal)&nbsp;silently&nbsp;no-ops<br>
+while&nbsp;the&nbsp;server-side&nbsp;role&nbsp;holds&nbsp;every&nbsp;right.&nbsp;The&nbsp;fetch&nbsp;path<br>
+(the&nbsp;client's&nbsp;own&nbsp;user&nbsp;id)&nbsp;always&nbsp;resolves;&nbsp;a&nbsp;refused&nbsp;fetch&nbsp;keeps<br>
+returning&nbsp;None&nbsp;(best&nbsp;effort,&nbsp;never&nbsp;a&nbsp;raise).</span></dd></dl>
+</td></tr></table><p>
+<table class="section">
 <tr class="decor data-decor heading-text">
 <td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Data</strong></td></tr>
     
