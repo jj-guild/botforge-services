@@ -124,6 +124,7 @@ class MockMember(discord.Member):
         bot: bool = False,
         **kwargs: Any,
     ) -> None:
+        self._user = self  # the internal payload (hash + overwrite keys)
         self._mock_id = id if id is not None else _next_id()
         self._mock_name = name
         self._mock_bot = bot
@@ -173,6 +174,12 @@ class MockMember(discord.Member):
 
     def __repr__(self) -> str:
         return f"<MockMember id={self.id} name={self.name!r}>"
+
+    def __hash__(self) -> int:
+        return hash(self.id)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, discord.abc.Snowflake) and self.id == other.id
 
 
 class MockRole(discord.Role):
@@ -451,8 +458,29 @@ class MockCategoryChannel(discord.CategoryChannel):
         self.position = position
         self.guild = guild or MockGuild()
         self._channels: list[MockChannel] = []
+        self._category_overwrites: dict[Any, Any] = dict(kwargs.pop("overwrites", None) or {})
         for key, value in kwargs.items():
             setattr(self, key, value)
+
+    def overwrites_for(self, target: Any) -> discord.PermissionOverwrite:
+        """The mock's overwrite read (a born-private category answers)."""
+        for key, overwrite in self._category_overwrites.items():
+            if getattr(key, "id", None) == getattr(target, "id", None):
+                return overwrite
+        return discord.PermissionOverwrite()
+
+    async def set_permissions(
+        self,
+        target: Any,
+        overwrite: discord.PermissionOverwrite | None = None,
+        *,
+        reason: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        if overwrite is None:
+            self._category_overwrites.pop(target, None)
+        else:
+            self._category_overwrites[target] = overwrite
 
     @property
     def type(self) -> discord.ChannelType:

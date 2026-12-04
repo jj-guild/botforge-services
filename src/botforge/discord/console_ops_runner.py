@@ -440,7 +440,14 @@ async def _pin_scope(seam: _ProvisioningSeam, guild_id: str, scope: str) -> str:
         declare_platform_views(CONFIG_DIR)
         register_scope_pins(seam, (scope,))
         pins = await _ensure_scope_pins(seam, guild_id, scope)
-        return f"{scope}: {pins} pin(s) ensured."
+        # the scope's MIRROR syncs (owner 2026-12-03): the catalog posts
+        # (civs, maps, map pools — one post per entity) follow the
+        # channels in the same pass, or the forums stay empty on a
+        # fresh guild (the register_catalog_syncs contract).
+        from botforge.discord.scope_surfaces import run_scope_syncs
+
+        posts = await run_scope_syncs(guild_id, seam, scope)
+        return f"{scope}: {pins} pin(s) ensured, {posts} catalog post(s) synced."
     except Exception:
         logger.warning("CONSOLE OPS pin ensure failed (%s)", scope, exc_info=True)
         return f"{scope}: pins failed (see the logs)."

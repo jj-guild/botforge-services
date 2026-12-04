@@ -66,12 +66,23 @@ class _Platform:
             return channel
         return None
 
-    async def ensure_category(self, name: str) -> str:
-        """Return the category id, creating it when missing."""
+    async def ensure_category(self, name: str, overwrites: Any = None) -> str:
+        """Return the category id, creating it when missing.
+
+        ``overwrites`` ride the CREATION call itself (owner 2026-12-03):
+        a private category is BORN private — the bot's allow and the
+        @everyone deny land with the category, never after (a
+        create-then-restrict window leaves the bot locked outside its
+        own category).
+        """
         category = discord.utils.get(self._guild.categories, name=name)
         if category is not None:
             return str(category.id)
-        created = await self._guild.create_category(name, reason="botforge: panels provisioning")
+        created = await self._guild.create_category(
+            name,
+            overwrites=overwrites,
+            reason="botforge: panels provisioning",
+        )
         return str(created.id)
 
     async def ensure_channel(self, name: str, category_id: str) -> str:
@@ -265,26 +276,69 @@ async def _ensure_scope_category(
             if category.name != name:
                 await category.edit(name=name, reason="botforge: panels provisioning (label refresh)")
             resolved = stored
+    overwrites = None
+    if category_access == "admin":
+        overwrites = _private_category_overwrites(guild)
     if not resolved:
-        resolved = await platform.ensure_category(name)
+        resolved = await platform.ensure_category(name, overwrites)
     if category_access == "admin" and resolved.isdigit():
         category = guild.get_channel(int(resolved))
         if isinstance(category, discord.CategoryChannel):
-            try:
-                desired = discord.PermissionOverwrite(view_channel=False)
-                if not _overwrite_matches(category.overwrites_for(guild.default_role), desired):
-                    await category.set_permissions(
-                        guild.default_role,
-                        overwrite=desired,
-                        reason="botforge: private platform category",
-                    )
-            except Exception:
-                logger.warning(
-                    "panels provisioning: category access apply failed (%s) — best-effort",
-                    scope,
-                    exc_info=True,
-                )
+            # the adopted/existing path heals in place (the creation
+            # path was born private already); idempotent.
+            await _apply_private_category_band(guild, category, scope)
     return resolved
+
+
+def _private_category_overwrites(guild: discord.Guild) -> dict[Any, Any]:
+    """Return the private category's creation overwrites: the bot in, everyone out."""
+    me_allow = discord.PermissionOverwrite(
+        view_channel=True,
+        manage_channels=True,
+        manage_roles=True,
+        manage_messages=True,
+        manage_threads=True,
+    )
+    overwrites: dict[Any, Any] = {guild.default_role: discord.PermissionOverwrite(view_channel=False)}
+    me = guild.me
+    if me is not None:
+        overwrites[me] = me_allow
+    return overwrites
+
+
+async def _apply_private_category_band(
+    guild: discord.Guild, category: discord.CategoryChannel, scope: str
+) -> None:
+    """Make a category private (bot-admins) without locking the bot out.
+
+    The BOT's allow lands FIRST (owner 2026-12-03): the @everyone deny
+    on the category locks out every member of the category — the bot
+    included — before the per-channel allows exist; without it every
+    channel inside answers 50001 and the whole provisioning degrades.
+    """
+    try:
+        me = guild.me
+        if me is not None:
+            me_allow = _private_category_overwrites(guild)[me]
+            if not _overwrite_matches(category.overwrites_for(me), me_allow):
+                await category.set_permissions(
+                    me,
+                    overwrite=me_allow,
+                    reason="botforge: the bot operates its private category",
+                )
+        desired = discord.PermissionOverwrite(view_channel=False)
+        if not _overwrite_matches(category.overwrites_for(guild.default_role), desired):
+            await category.set_permissions(
+                guild.default_role,
+                overwrite=desired,
+                reason="botforge: private platform category",
+            )
+    except Exception:
+        logger.warning(
+            "panels provisioning: category access apply failed (%s) — best-effort",
+            scope,
+            exc_info=True,
+        )
 
 
 def _category_matches(channel: Any, category_id: str) -> bool:
