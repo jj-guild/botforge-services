@@ -26,13 +26,13 @@ class MemoryCursor:
     def __init__(self, items: list[dict[str, Any]]) -> None:
         self._items = items
 
-    def sort(self, key: Any, direction: int = 1) -> "MemoryCursor":
+    def sort(self, key: Any, direction: int = 1) -> MemoryCursor:
         specs = key if isinstance(key, list) else [(key, direction)]
         for field, sort_dir in reversed(specs):
             self._items.sort(key=lambda doc, field=field: doc.get(field), reverse=sort_dir == -1)
         return self
 
-    def __aiter__(self) -> "MemoryCursor":
+    def __aiter__(self) -> MemoryCursor:
         return self
 
     async def __anext__(self) -> dict[str, Any]:
