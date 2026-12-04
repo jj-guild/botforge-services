@@ -388,6 +388,7 @@ def build_announcement_layout(
     latency_ms: int | None = None,
     commands: str = "",
     command_ids: Iterable[object] = (),
+    bot_name: str = "",
 ) -> discord.ui.LayoutView:
     """Build the Components V2 announcement: headline + sections + footer.
 
@@ -402,7 +403,13 @@ def build_announcement_layout(
     """
     catalog = _load_catalog(config.locale, config.config_dir)
     commands_block = _commands_blocks(commands, command_ids)
-    header = f"# {ANNOUNCEMENT_HEADER} {catalog['title']}"
+    # the bot's OWN display name titles the announcement (owner
+    # 2026-12-01: "n'affiche jamais BotForge aux utilisateurs") - the
+    # locale's ``{bot}`` placeholder carries it
+    from botforge.discord.bot_name import FALLBACK_NAME
+
+    title = catalog["title"].replace("{bot}", bot_name or FALLBACK_NAME)
+    header = f"# {ANNOUNCEMENT_HEADER} {title}"
     if env:
         header = f"{header}\n-# `{env}`"
     container = Container(accent=BLURPLE).add(Text(header))
@@ -480,6 +487,9 @@ async def _announce_boot_to_admins(
     clear_admin_dm_panel_cache()
     command_items = tuple(commands or ())
     commands_block = commands_section(sync_scope, command_items, config.locale, config.config_dir)
+    from botforge.discord.bot_name import bot_display_name
+
+    name = bot_display_name(bot)
     layout = build_announcement_layout(
         status,
         config,
@@ -487,6 +497,7 @@ async def _announce_boot_to_admins(
         latency_ms=latency_ms,
         commands=commands_block,
         command_ids=command_items,
+        bot_name=name,
     )
     for admin_id in status.bot_admins:
         try:
@@ -506,6 +517,7 @@ async def _announce_boot_to_admins(
                     latency_ms=latency_ms,
                     commands=commands_block,
                     command_ids=command_items,
+                    bot_name=name,
                 )
             )
             await user.send(view=per_admin_layout)

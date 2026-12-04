@@ -19,6 +19,7 @@ commands. Mods must build ids and footers through this module only.
 from __future__ import annotations
 
 import re
+import time
 
 LADDER_PREFIX = "ladder"
 TERRITORY_PREFIX = "territory"
@@ -53,10 +54,20 @@ def territory_id(season_id: str, map_key: str) -> str:
     return f"{TERRITORY_PREFIX}:{season_id}:{map_key}"
 
 
-def footer(*ids: str) -> str:
-    """Render the ids footer line for a panel (empty ids are dropped)."""
+def footer(*ids: str, rendered_at: int | None = None) -> str:
+    """Render the ids footer line for a panel (empty ids are dropped).
+
+    The line carries the render's date next to the ids (#467): the
+    timestamp rides the id-stamping seam itself, so every render
+    (initial, staleness refresh, heal, panel edit) refreshes it with
+    zero caller changes. It is a Discord ``<t:…:F>`` timestamp —
+    localized per viewer by the client, never a formatted string.
+    """
     parts = [part for part in ids if part]
-    return "-# " + " · ".join(f"`{part}`" for part in parts) if parts else ""
+    if not parts:
+        return ""
+    epoch = rendered_at if rendered_at is not None else int(time.time())
+    return "-# " + " · ".join(f"`{part}`" for part in parts) + f" — <t:{epoch}:F>"
 
 
 _NON_ALPHA_RE = re.compile(r"[^a-z0-9]+")

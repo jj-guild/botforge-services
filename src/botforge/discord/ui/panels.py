@@ -9,7 +9,7 @@ whole lifecycle so a mod or a game never hand-rolls provisioning:
   permissions, builder) — one dataclass, registered at boot;
 * the provisioning applies the channel-tree rules
   (docs/architecture/channel-tree.md): per-scope folders, canonical
-  order (général → discussions → data → admin → décisions),
+  order (général → discussions → data → décisions → admin, #483),
   read-only menu channels, guild-locale naming;
 * autopin + autoheal: the pin is (re)created on the delete events
   and by the safety sweep; the registry key is
@@ -94,13 +94,19 @@ class ScopeSpec:
     """One scope folder (a game or a mod) and its panels.
 
     The canonical order is applied by the provisioning from the
-    declarations: général, discussions, data channels, admin,
-    décisions — ``position`` breaks ties inside a band.
+    declarations: général, discussions, data channels, décisions,
+    admin (#483) — ``position`` (the declaration's own order) breaks
+    ties inside a band.
     """
 
     scope: str
     category_key: str
     channels: tuple[ChannelDecl, ...] = field(default_factory=tuple)
+    # the CATEGORY's own access band (owner 2026-12-03): the platform
+    # scopes (bot, games, mods) are private bot-admins, the game/mod
+    # scopes are public with their long label; ``public`` = no
+    # restriction applied to the category itself.
+    category_access: str = "public"
     panels: tuple[PanelSpec, ...] = field(default_factory=tuple)
 
 

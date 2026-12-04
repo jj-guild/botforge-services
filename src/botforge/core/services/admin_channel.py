@@ -171,7 +171,7 @@ class AdminChannelService:
         channel_id = await self._platform.create_channel(
             guild_id,
             ADMIN_CHANNEL_NAME,
-            reason="BotForge admin channel (botforge-services#115)",
+            reason="Bot admin channel (botforge-services#115)",
         )
         await self._db.upsert_channel(
             ChannelModel(

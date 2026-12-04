@@ -26,8 +26,6 @@ import yaml
 _DEFAULT_CONFIG = Path(__file__).resolve().parents[3] / "config" / "services.yaml"
 
 _ENV_OVERRIDE = {
-    ("aoe2lobby", "ws_url"): "AOE2LOBBY_WS_URL",
-    ("aoe2lobby", "schema_ws_url"): "AOE2LOBBY_SCHEMA_WS_URL",
     ("librematch", "api_url"): "LIBREMATCH_API_URL",
 }
 

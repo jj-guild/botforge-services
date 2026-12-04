@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from typing import Any
 
 from botforge import __version__
 
@@ -78,6 +79,36 @@ def preflight() -> int:
     return 0
 
 
+# The gateway ZOMBIE guard (merlin 2026-12-02): the process lived,
+# the healthz answered, the websocket was DEAD - the bot sat offline
+# in Discord for hours with ZERO log lines (``connect()`` awaiting an
+# internal event that never fired after a RESUME). When the heartbeat
+# acks stop flowing beyond this window, the guard logs a distinctive
+# line and EXITS the process: docker's ``restart: unless-stopped``
+# brings a fresh boot back (the ``inf`` latency is the "never acked"
+# floor, a fresh boot's first minute - the guard waits it out).
+GATEWAY_ZOMBIE_EXIT = 75
+GATEWAY_ZOMBIE_LATENCY_S = 900.0
+GATEWAY_ZOMBIE_POLL_S = 120.0
+
+
+async def _guard_the_gateway(bot: Any) -> None:
+    """Watch the heartbeat acks; exit the process when they stop."""
+    import asyncio
+
+    while True:
+        await asyncio.sleep(GATEWAY_ZOMBIE_POLL_S)
+        latency = float(getattr(bot, "latency", float("inf")))
+        if latency >= GATEWAY_ZOMBIE_LATENCY_S:
+            logging.getLogger("botforge.bot").error(
+                "GATEWAY ZOMBIE: no heartbeat ack for %.0fs - restarting the process",
+                latency,
+            )
+            import os
+
+            os._exit(GATEWAY_ZOMBIE_EXIT)
+
+
 async def run_bot() -> None:
     """Build the bot through the factory and connect to the gateway.
 
@@ -112,7 +143,15 @@ async def run_bot() -> None:
     bot = create_bot(BotConfig.from_env())
     try:
         await bot.login(os.environ["DISCORD_TOKEN"])
-        await bot.connect()
+        # the zombie guard rides the whole connection: a gateway that
+        # stops acking heartbeats never hangs the process silently
+        import asyncio as _asyncio
+
+        guard = _asyncio.create_task(_guard_the_gateway(bot))
+        try:
+            await bot.connect()
+        finally:
+            guard.cancel()
     finally:
         await health.stop()
 

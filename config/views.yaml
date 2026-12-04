@@ -37,6 +37,16 @@ views:
     - label: ui.homes.btn_sync
       sync: true
     admin_surface: true
+  menu:bot:home:
+    kind: menu
+    scope: bot/general
+    buttons:
+    - target: menu:admin
+      label: ui.homes.btn_admin
+      admin: true
+    - target: panel:status
+      label: ui.homes.btn_status
+      emoji: 📊
   menu:console:
     kind: menu
     scope: bot/admin
@@ -69,9 +79,14 @@ views:
     - target: panel:profile
       label: ui.homes.btn_profile
       emoji: 👤
+    # No realtime feed rides the delivery (owner 2026-12-02: the in-house
+    # handshakes): the live button renders GRAYED - the player panel's
+    # sync button and the DM admin's sync modal take the relay, the
+    # daily last_match-gated sync stays the safety net (lag < 24h)
     - target: panel:game:aoe2:live
       label: ui.homes.btn_live
       emoji: 📡
+      disabled: true
     - target: panel:game:aoe2:players
       label: ui.homes.btn_users
       emoji: 👥
@@ -126,7 +141,13 @@ scopes:
       description: ui.panels.channels.discussions_description
   bot:
     category: ui.panels.categories.bot
+    category_access: admin
     channels:
+    - key: general
+      label: ui.panels.channels.general
+      kind: text
+      access: admin
+      description: ui.panels.channels.general_description
     - key: logs
       label: ui.panels.channels.logs
       kind: text
@@ -144,11 +165,12 @@ scopes:
       description: ui.panels.channels.decisions_description
   games:
     category: ui.panels.categories.games
+    category_access: admin
     channels:
     - key: general
       label: ui.panels.channels.general
       kind: text
-      access: readonly
+      access: admin
       description: ui.panels.channels.general_description
     - key: admin
       label: ui.panels.channels.admin
@@ -158,16 +180,28 @@ scopes:
     - key: catalog
       label: ui.panels.channels.catalog
       kind: forum
-      access: readonly
+      access: admin
       description: ui.panels.channels.catalog_description
   games/aoe2:
     category: ui.panels.categories.games_aoe2
+    category_access: public
     channels:
     - key: general
       label: ui.panels.channels.general
       kind: text
       access: readonly
       description: ui.panels.channels.general_description
+    # the players forum (botforge-services#405): a FORUM, one post per
+    # BOT USER, the user's matches as cards (owner 2026-11-26: the
+    # match feed became the players' forum, "#matchs" renamed into
+    # "#joueurs" - a match with several known players lands in each
+    # one's post, the duplicates are assumed). Public: the feed is
+    # the point
+    - key: joueurs
+      label: ui.panels.channels.joueurs
+      kind: forum
+      access: public
+      description: ui.panels.channels.joueurs_description
     - key: civs
       label: ui.panels.channels.civs
       kind: forum
@@ -190,11 +224,12 @@ scopes:
       description: ui.panels.channels.admin_description
   mods:
     category: ui.panels.categories.mods
+    category_access: admin
     channels:
     - key: general
       label: ui.panels.channels.general
       kind: text
-      access: readonly
+      access: admin
       description: ui.panels.channels.general_description
     - key: admin
       label: ui.panels.channels.admin
@@ -204,5 +239,5 @@ scopes:
     - key: catalog
       label: ui.panels.channels.catalog
       kind: forum
-      access: readonly
+      access: admin
       description: ui.panels.channels.mods_catalog_description

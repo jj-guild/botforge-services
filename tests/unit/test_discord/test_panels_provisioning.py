@@ -17,6 +17,7 @@ import pytest
 from botforge.core.services.i18n import MessageCatalog
 from botforge.discord.ui.panels_provisioning import (
     _Platform,
+    _private_category_overwrites,
     _sorted_channels,
     provision_scope,
 )
@@ -66,6 +67,19 @@ def _translate(key: str, locale: str) -> str:
     return rendered if rendered != key else catalog.render(key, "en")
 
 
+class TestPrivateCategoryOverwrites:
+    def test_the_creation_allow_is_view_only(self) -> None:
+        """The API refuses a self-grant of management perms (50013, merlin 2026-12-04)."""
+        guild = MockGuild()
+        overwrites = _private_category_overwrites(guild)
+        allow = overwrites[guild.me]
+        assert allow.view_channel is True
+        assert allow.manage_channels is None
+        assert allow.manage_roles is None
+        assert allow.manage_threads is None
+        assert overwrites[guild.default_role].view_channel is False
+
+
 class TestCanonicalOrder:
     def test_the_canonical_order_sorts_the_bands(self) -> None:
         decls = _sorted_channels(AOE2_SCOPE)
@@ -74,19 +88,30 @@ class TestCanonicalOrder:
         assert keys[-1] == "admin"  # the grouping folder closes on admin
         assert keys.index("civs") < keys.index("admin")
 
-    def test_the_bot_scope_orders_logs_first(self) -> None:
-        assert [d.key for d in _sorted_channels(BOT_SCOPE)] == ["logs", "admin", "decisions"]
+    def test_the_bot_scope_orders_decisions_before_admin(self) -> None:
+        # #483: décisions lands BEFORE admin (the owner amendment)
+        assert [d.key for d in _sorted_channels(BOT_SCOPE)] == [
+            "general",
+            "logs",
+            "decisions",
+            "admin",
+        ]
 
 
-class TestRootScope:
-    @pytest.mark.asyncio
-    async def test_the_root_scope_creates_uncategorised_channels(self) -> None:
-        guild = MockGuild()
-        resolved = await provision_scope(guild, ROOT_SCOPE, "fr", _translate)
-        assert set(resolved) == {"general", "discussions"}
-        general = next(c for c in guild.text_channels if c.name == "🛡️ général")
-        assert general.category is None
-        assert len(guild.categories) == 0
+class _RefusedCategoryGuild(MockGuild):
+    """A guild whose API refuses creation overwrites (the merlin 50013)."""
+
+    async def create_category(self, name: str, **kwargs: Any) -> Any:
+        import discord
+
+        if kwargs.get("overwrites") is not None:
+            raise discord.Forbidden(_FakeHTTPResponse(), {"code": 50013, "message": "Missing Permissions"})
+        return await super().create_category(name)
+
+
+class _FakeHTTPResponse:
+    status = 403
+    reason = "Forbidden"
 
 
 class TestProvisioning:
@@ -94,7 +119,7 @@ class TestProvisioning:
     async def test_a_scope_provisions_category_and_channels(self) -> None:
         guild = MockGuild()
         resolved = await provision_scope(guild, BOT_SCOPE, "fr", _translate)
-        assert set(resolved) == {"category", "logs", "admin", "decisions"}
+        assert set(resolved) == {"category", "general", "logs", "admin", "decisions"}
         names = {c.name for c in guild.text_channels}
         assert "📜 logs" in names
         assert "⚖️ décisions" in names  # emoji + translated at creation (FR guild)
@@ -103,12 +128,23 @@ class TestProvisioning:
         assert logs.category.name == "🤖 bot"
 
     @pytest.mark.asyncio
+    async def test_a_refused_creation_falls_back_plain_then_the_band_heals(self) -> None:
+        guild = _RefusedCategoryGuild()
+        resolved = await provision_scope(guild, BOT_SCOPE, "fr", _translate)
+        assert resolved["category"]
+        category = guild.get_channel(int(resolved["category"]))
+        assert category is not None
+        me_overwrite = category.overwrites_for(guild.me)
+        assert me_overwrite.view_channel is True
+        assert category.overwrites_for(guild.default_role).view_channel is False
+
+    @pytest.mark.asyncio
     async def test_provisioning_is_idempotent(self) -> None:
         guild = MockGuild()
         first = await provision_scope(guild, BOT_SCOPE, "fr", _translate)
         second = await provision_scope(guild, BOT_SCOPE, "fr", _translate)
         assert first == second
-        assert len(guild.channels) == 4  # category + 3 channels, no duplicates
+        assert len(guild.channels) == 5  # category + 4 channels, no duplicates
 
     @pytest.mark.asyncio
     async def test_the_games_scope_creates_the_forums(self) -> None:
@@ -116,10 +152,10 @@ class TestProvisioning:
         resolved = await provision_scope(guild, AOE2_SCOPE, "en", _translate)
         assert resolved["civs"] and resolved["maps"] and resolved["map-pools"]
         forums = {f.name: f for f in guild.forums}
-        assert set(forums) == {"🏛️ civs", "🌍 maps", "🧱 map pools"}  # EN locale: emoji + translated
+        assert set(forums) == {"🏛️ civs", "🌍 maps", "🧱 map pools", "👥 players"}  # EN locale: emoji + translated
         for forum in forums.values():
             assert forum.category is not None
-            assert forum.category.name == "⚔️ games/aoe2"
+            assert forum.category.name == "⚔️ Age of Empires II"  # the LONG game label (owner 2026-12-03)
 
 
 
@@ -152,3 +188,71 @@ class TestAdoptionSeams:
         assert channel_id == str(stray.id)
         assert stray.category is not None
         assert stray.category.name == "games"
+
+    @pytest.mark.asyncio
+    async def test_a_readonly_channel_in_a_private_category_stays_private(self) -> None:
+        """An @everyone overwrite without the view deny detaches the channel from its private category."""
+        guild = MockGuild()
+        resolved = await provision_scope(guild, MODS_SCOPE, "fr", _translate)
+        resolved = await provision_scope(guild, MODS_SCOPE, "fr", _translate)  # the access lands on the ensure pass
+        catalog = guild.get_channel(int(resolved["catalog"]))
+        assert catalog is not None
+        assert catalog.overwrites_for(guild.default_role).view_channel is False
+
+
+class TestDeclaredOrder:
+    """The tree's order is data (#483): the declaration decides, Discord obeys."""
+
+    def test_the_declaration_index_is_the_position_floor(self) -> None:
+        """The loader carries the declaration order into every channel."""
+        aoe2 = scopes_from_config(CONFIG_DIR)["games/aoe2"]
+        positions = {decl.key: decl.position for decl in aoe2.channels}
+        assert positions["general"] == 0
+        assert positions["joueurs"] == 1, "the owner amendment: joueurs leads the forums"
+        assert positions["civs"] == 2
+        assert positions["maps"] == 3
+        assert positions["map-pools"] == 4
+
+    def test_the_aoe2_forums_declared_order(self) -> None:
+        """general, the forums (joueurs, civs, maps, pools), admin."""
+        assert [d.key for d in _sorted_channels(_SCOPES["games/aoe2"])] == [
+            "general",
+            "joueurs",
+            "civs",
+            "maps",
+            "map-pools",
+            "admin",
+        ]
+
+    def test_the_category_rank_is_the_declared_default(self) -> None:
+        """bot, games, games/<game>, mods, mods/<mod> — the sidebar's order."""
+        from botforge.discord.ui.panels_provisioning import _category_rank
+
+        assert _category_rank("bot") < _category_rank("games")
+        assert _category_rank("games") < _category_rank("games/aoe2")
+        assert _category_rank("games/aoe2") < _category_rank("mods")
+        assert _category_rank("mods") < _category_rank("mods/kingdom")
+
+    @pytest.mark.asyncio
+    async def test_a_moved_channel_lands_back_at_its_declared_position(self) -> None:
+        """A hand move in Discord heals at the next ensure (#483)."""
+        from botforge.discord.ui.panels_provisioning import provision_scope as _provision
+
+        guild = MockGuild()
+        resolved = await _provision(guild, AOE2_SCOPE, "fr", _translate)
+        category = next(c for c in guild.categories if str(c.id) == resolved["category"])
+        order_before = [str(channel.id) for channel in category.channels]
+        assert order_before[0] == resolved["general"]
+        assert order_before[1] == resolved["joueurs"], "the declared order provisions in place"
+        # a hand move: the players forum dragged to the bottom
+        players = next(c for c in category.channels if str(c.id) == resolved["joueurs"])
+        players.position = 99  # dragged away from its declared place
+        await _provision(guild, AOE2_SCOPE, "fr", _translate)
+        order_after = sorted(category.channels, key=lambda c: getattr(c, "position", 0))
+        keys_after = [
+            next(k for k, cid in resolved.items() if cid == str(channel.id))
+            for channel in order_after
+            if str(channel.id) in set(resolved.values())
+        ]
+        assert keys_after[0] == "general"
+        assert keys_after[-1] == "admin", "the admin channel returns to its declared last place"

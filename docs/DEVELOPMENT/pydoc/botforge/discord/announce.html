@@ -125,7 +125,7 @@ provided&nbsp;—&nbsp;each&nbsp;server's&nbsp;Discord&nbsp;language&nbsp;applie
 announcement;&nbsp;without&nbsp;it&nbsp;the&nbsp;<a href="#AnnounceConfig">AnnounceConfig</a>&nbsp;locale&nbsp;stands.<br>
 ``commands``&nbsp;(the&nbsp;synced&nbsp;command&nbsp;tree)&nbsp;rides&nbsp;the&nbsp;Bot&nbsp;section&nbsp;as<br>
 the&nbsp;Commands&nbsp;block&nbsp;—&nbsp;the&nbsp;boot&nbsp;message&nbsp;is&nbsp;a&nbsp;non-ephemeral&nbsp;/status.</span></dd></dl>
- <dl><dt><a name="-build_announcement_layout"><strong>build_announcement_layout</strong></a>(status: 'StatusService', config: 'AnnounceConfig', env: 'str' = '', thumbnail_url: 'str' = '', latency_ms: 'int | None' = None, commands: 'str' = '', command_ids: 'Iterable[object]' = ()) -&gt; 'discord.ui.LayoutView'</dt><dd><span class="code">Build&nbsp;the&nbsp;Components&nbsp;V2&nbsp;announcement:&nbsp;headline&nbsp;+&nbsp;sections&nbsp;+&nbsp;footer.<br>
+ <dl><dt><a name="-build_announcement_layout"><strong>build_announcement_layout</strong></a>(status: 'StatusService', config: 'AnnounceConfig', env: 'str' = '', thumbnail_url: 'str' = '', latency_ms: 'int | None' = None, commands: 'str' = '', command_ids: 'Iterable[object]' = (), bot_name: 'str' = '') -&gt; 'discord.ui.LayoutView'</dt><dd><span class="code">Build&nbsp;the&nbsp;Components&nbsp;V2&nbsp;announcement:&nbsp;headline&nbsp;+&nbsp;sections&nbsp;+&nbsp;footer.<br>
 &nbsp;<br>
 Layout:&nbsp;one&nbsp;accent&nbsp;Container&nbsp;holding&nbsp;a&nbsp;header&nbsp;TextDisplay&nbsp;(title&nbsp;+<br>
 env&nbsp;badge),&nbsp;the&nbsp;headline&nbsp;section&nbsp;(the&nbsp;deployed&nbsp;PR&nbsp;title&nbsp;or&nbsp;version<br>

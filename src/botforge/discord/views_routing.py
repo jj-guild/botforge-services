@@ -494,8 +494,50 @@ async def _menu_action_row(
     the declaration or the injection order, the builder sorts.
     """
     row: Any = discord.ui.ActionRow[discord.ui.LayoutView]()
+    # the GENERIC Profile button (#333): every game's home menu opens
+    # with the clicker's profile — FIRST button, no game select, the
+    # same target as the platform home. Injected by the SDK, never a
+    # copy per game (a game that declares its own — aoe2 today — keeps
+    # its declaration, no duplicate); a new game's home gets it for
+    # free, the moment its menu exists.
+    import re as _game_re
+
+    from botforge.discord.scope_pins import _tr as _profile_tr
+
+    _game_home = _game_re.match(r"^menu:games:(?P<game>[a-z0-9_-]+)$", str(decl.id))
+    if _game_home and _game_home["game"] not in ("home", "admin") and not any(
+        button.target == "panel:profile" for button in decl.buttons
+    ):
+        row.add_item(
+            ViewOpenButton(
+                "panel:profile",
+                _profile_tr(catalog, "ui.homes.btn_profile", locale, "Profile"),
+                "\U0001F464",
+            )
+        )
     for button in menu_buttons(decl, catalog, locale):
         row.add_item(button)
+    # the GENERIC player-stats sync (owner 2026-12-01, rescoped
+    # 2026-12-02): EVERY game's admin menu carries the button, the
+    # guild scope of THAT game - the accounts of the guild's PRESENT
+    # players on the menu's own game, a DIRECT run (in a game's scope,
+    # never a game picker). The component is game-agnostic (a new
+    # game plugs in without touching the routing)
+    _game_admin = _game_re.match(r"^menu:game:(?P<game>[a-z0-9_-]+):admin$", str(decl.id))
+    from botforge.discord.scope_pins import _tr as _sync_tr
+    from botforge.discord.sync_stats import SyncScope, SyncStatsButton
+
+    if _game_admin:
+        row.add_item(
+            SyncStatsButton(
+                _sync_tr(catalog, "ui.sync_stats.button", locale, "Sync player stats"),
+                SyncScope("guild", _game_admin["game"], guild_id),
+            )
+        )
+    # the GLOBAL bot admin menu (owner 2026-12-02: "juste le menu bot
+    # admin global et DM doit t'ouvrir la modal") gets its sync button
+    # in build_declared_menu - its declared row already carries five
+    # entries and Discord caps an action row at five children
     # the AUTO-INJECTED entries (#377): the mods/games home and admin
     # menus list the guild's INSTALLED items. The dev declares NOTHING;
     # the platform lists (the dev is constrained, not trusted).
@@ -627,16 +669,47 @@ async def _declared_menu_notice(
 
     from botforge.discord.scope_pins import _installed_scan_notice, _mod_notice, _tree_notice
 
+    # The sub-channel lists live on each mod's and game's OWN pinned
+    # home/admin surfaces (their channels), never on the ephemeral
+    # menus: a mod view, a list view and a game/mod scope view all
+    # render the roles line only (the owner direction, 2026-11-17).
     mod_view = re.match(r"^menu:mod:(?P<name>[a-z0-9_-]+)(?::admin)?$", decl.id)
     if mod_view is not None:
-        return await _mod_notice(guild_id, mod_view["name"], catalog, locale, bot)
+        return await _mod_notice(guild_id, mod_view["name"], catalog, locale, bot, with_channels=False)
     if decl.id in ("menu:mods:home", "menu:mods:admin"):
-        return await _installed_scan_notice(guild_id, "mods", catalog, locale, bot)
+        return await _installed_scan_notice(guild_id, "mods", catalog, locale, bot, with_channels=False)
     if decl.id in ("menu:games:home", "menu:games:admin"):
-        return await _installed_scan_notice(guild_id, "games", catalog, locale, bot)
+        return await _installed_scan_notice(guild_id, "games", catalog, locale, bot, with_channels=False)
     if tree_scope:
-        return await _tree_notice(guild_id, tree_scope, catalog, locale, bot=bot)
+        platform_scope = tree_scope == "bot"
+        return await _tree_notice(
+            guild_id, tree_scope, catalog, locale, bot=bot, with_channels=platform_scope
+        )
     return ""
+
+
+def _admin_sync_row(catalog: Any, locale: str) -> Any:
+    """Build the bot admin menu's GLOBAL player-stats sync row.
+
+    (owner 2026-12-02: "juste le menu bot admin global et DM doit
+    t'ouvrir la modal") The bot admin menu and the DM panel are the
+    modal's two homes: every player, every server, on the PICKED
+    games. The game-scoped surfaces run their game directly, never a
+    picker.
+    """
+    import discord
+
+    from botforge.discord.scope_pins import _tr
+    from botforge.discord.sync_stats import SyncScope, SyncStatsButton
+
+    row = discord.ui.ActionRow[discord.ui.LayoutView]()
+    row.add_item(
+        SyncStatsButton(
+            _tr(catalog, "ui.sync_stats.button", locale, "Sync player stats"),
+            SyncScope("all"),
+        )
+    )
+    return row
 
 
 def build_declared_menu(bot: Any, view_id: str) -> Any:
@@ -664,8 +737,14 @@ def build_declared_menu(bot: Any, view_id: str) -> Any:
         catalog = _catalog(bot)
         locale = await _locale_of(bot, guild_id)
         prefix = "ui.views." + view_id.replace(":", ".")
-        title = _tr(catalog, f"{prefix}.title", locale, view_id)
-        description = _tr(catalog, f"{prefix}.description", locale)
+        # the bot's OWN display name titles the menus (owner 2026-12-01:
+        # "n'affiche jamais BotForge aux utilisateurs") - the locale's
+        # ``{bot}`` placeholder carries it, /home reads "🏰 <the bot>"
+        from botforge.discord.bot_name import bot_display_name
+
+        name = bot_display_name(bot)
+        title = _tr(catalog, f"{prefix}.title", locale, view_id).replace("{bot}", name)
+        description = _tr(catalog, f"{prefix}.description", locale).replace("{bot}", name)
         view = discord.ui.LayoutView(timeout=None)
         # the mod menus' STANDARD content (#378/#379): every mod's home
         # and admin render their declaration's presentation — a mod gets
@@ -715,10 +794,16 @@ def build_declared_menu(bot: Any, view_id: str) -> Any:
         # placeholder mod menus (kingdom until its portage) stay renderable
         if len(row.children) > 0:
             view.add_item(row)
-        # The dev console rides the declared admin menu (the pin AND the
-        # ephemeral home→admin both render this builder): test guilds only
-        # (the allowlist), the button's own guards re-check every click.
+        # the GLOBAL player-stats sync: the bot admin menu is the
+        # modal's guild-side home (its OWN row - the declared row
+        # already carries five children, Discord's cap)
+        # The bot admin menu (the pin AND the ephemeral home→admin both
+        # render this builder) carries the GLOBAL player-stats sync
+        # (the modal's guild-side home) and - on test guilds only, the
+        # allowlist - the dev console; the buttons' own guards
+        # re-check every click.
         if view_id == "menu:admin":
+            view.add_item(_admin_sync_row(catalog, locale))
             from botforge.discord.console import AdminConsoleButton
             from botforge.discord.console_guilds import is_test_guild
 

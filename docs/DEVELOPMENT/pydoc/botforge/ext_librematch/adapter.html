@@ -60,6 +60,29 @@ an&nbsp;empty&nbsp;answer,&nbsp;never&nbsp;an&nbsp;error.<br>&nbsp;</span></td><
 
 <dl><dt>async <a name="LibrematchAdapter-fetch_lobbies"><strong>fetch_lobbies</strong></a>(self) -&gt; 'list[dict[str, Any]]'</dt><dd><span class="code">Fetch&nbsp;the&nbsp;current&nbsp;public&nbsp;lobby&nbsp;listings&nbsp;(raw&nbsp;API&nbsp;payloads).</span></dd></dl>
 
+<dl><dt>async <a name="LibrematchAdapter-fetch_match_details_raw"><strong>fetch_match_details_raw</strong></a>(self, match_id: 'str') -&gt; 'dict[str, Any]'</dt><dd><span class="code">Fetch&nbsp;one&nbsp;stored&nbsp;match's&nbsp;detailed&nbsp;payload,&nbsp;RAW&nbsp;(#288,&nbsp;T2).<br>
+&nbsp;<br>
+``GetMatchHistory``&nbsp;answers&nbsp;a&nbsp;match's&nbsp;full&nbsp;record&nbsp;once&nbsp;its&nbsp;id<br>
+is&nbsp;known&nbsp;—&nbsp;including&nbsp;the&nbsp;``options``&nbsp;and&nbsp;``slotinfo``&nbsp;blobs&nbsp;the<br>
+decode&nbsp;step&nbsp;(T2)&nbsp;exploits.&nbsp;The&nbsp;raw&nbsp;payload&nbsp;is&nbsp;returned<br>
+verbatim;&nbsp;transport&nbsp;failures&nbsp;degrade&nbsp;to&nbsp;an&nbsp;empty&nbsp;payload,&nbsp;never<br>
+an&nbsp;error.</span></dd></dl>
+
+<dl><dt>async <a name="LibrematchAdapter-fetch_match_history_raw"><strong>fetch_match_history_raw</strong></a>(self, profile_id: 'str', leaderboard_id: 'str' = '') -&gt; 'list[dict[str, Any]]'</dt><dd><span class="code">Fetch&nbsp;a&nbsp;profile's&nbsp;recent&nbsp;finished&nbsp;matches&nbsp;as&nbsp;RAW&nbsp;payloads&nbsp;(#404).<br>
+&nbsp;<br>
+``GetRecentMatchHistory``&nbsp;with&nbsp;NO&nbsp;count&nbsp;(owner&nbsp;2026-12-01:<br>
+the&nbsp;upstream's&nbsp;own&nbsp;default&nbsp;page&nbsp;is&nbsp;the&nbsp;truth)&nbsp;—&nbsp;the&nbsp;history<br>
+store&nbsp;ingests&nbsp;the&nbsp;raw&nbsp;documents&nbsp;first&nbsp;(store&nbsp;now,&nbsp;exploit<br>
+later),&nbsp;never&nbsp;a&nbsp;filtered&nbsp;projection.&nbsp;The&nbsp;leaderboard&nbsp;narrows<br>
+the&nbsp;upstream&nbsp;query&nbsp;when&nbsp;given;&nbsp;transport&nbsp;failures&nbsp;degrade&nbsp;to<br>
+an&nbsp;empty&nbsp;list,&nbsp;never&nbsp;an&nbsp;error.</span></dd></dl>
+
+<dl><dt>async <a name="LibrematchAdapter-fetch_personal_stat_raw"><strong>fetch_personal_stat_raw</strong></a>(self, profile_id: 'str', leaderboard_id: 'str') -&gt; 'dict[str, Any]'</dt><dd><span class="code">Fetch&nbsp;one&nbsp;leaderboard's&nbsp;personal-stat&nbsp;payload,&nbsp;RAW&nbsp;(#404).<br>
+&nbsp;<br>
+The&nbsp;account&nbsp;status&nbsp;(current&nbsp;elo,&nbsp;rank,&nbsp;wins/losses)&nbsp;reads&nbsp;from<br>
+the&nbsp;raw&nbsp;reply&nbsp;—&nbsp;the&nbsp;store&nbsp;keeps&nbsp;it&nbsp;verbatim;&nbsp;a&nbsp;transport<br>
+failure&nbsp;degrades&nbsp;to&nbsp;an&nbsp;empty&nbsp;payload.</span></dd></dl>
+
 <dl><dt>async <a name="LibrematchAdapter-list_maps"><strong>list_maps</strong></a>(self) -&gt; 'list[GameMap]'</dt><dd><span class="code">Serve&nbsp;the&nbsp;map&nbsp;catalog&nbsp;seen&nbsp;across&nbsp;the&nbsp;current&nbsp;lobbies.<br>
 &nbsp;<br>
 The&nbsp;Community&nbsp;API&nbsp;exposes&nbsp;no&nbsp;dedicated&nbsp;map&nbsp;catalog;&nbsp;the&nbsp;distinct<br>
@@ -70,23 +93,24 @@ maps&nbsp;of&nbsp;the&nbsp;live&nbsp;lobbies&nbsp;are&nbsp;the&nbsp;best&nbsp;av
 Cross-checks&nbsp;the&nbsp;advertisement&nbsp;list&nbsp;for&nbsp;the&nbsp;referenced&nbsp;lobby;<br>
 returns&nbsp;None&nbsp;when&nbsp;the&nbsp;lobby&nbsp;is&nbsp;not&nbsp;visible&nbsp;(expired&nbsp;or&nbsp;unknown).</span></dd></dl>
 
-<dl><dt>async <a name="LibrematchAdapter-player_stats"><strong>player_stats</strong></a>(self, profile_id: 'str') -&gt; 'PlayerStats | None'</dt><dd><span class="code">Fetch&nbsp;a&nbsp;profile's&nbsp;identity&nbsp;and&nbsp;leaderboard&nbsp;stats.<br>
+<dl><dt>async <a name="LibrematchAdapter-player_stats"><strong>player_stats</strong></a>(self, profile_id: 'str') -&gt; 'PlayerStats | None'</dt><dd><span class="code">Fetch&nbsp;a&nbsp;profile's&nbsp;identity&nbsp;and&nbsp;leaderboard&nbsp;stats,&nbsp;RAW-CACHED.<br>
 &nbsp;<br>
-Calls&nbsp;the&nbsp;community&nbsp;leaderboard&nbsp;endpoint&nbsp;—&nbsp;it&nbsp;is&nbsp;PUBLIC&nbsp;(no&nbsp;API<br>
-key;&nbsp;the&nbsp;2026-10-16&nbsp;lesson:&nbsp;the&nbsp;key&nbsp;gate&nbsp;rejected&nbsp;every&nbsp;profile<br>
-while&nbsp;the&nbsp;endpoint&nbsp;answers&nbsp;anyone):<br>
-``/community/leaderboard/GetPersonalStat?title=age2&amp;profile_ids=[...]``.<br>
-The&nbsp;reply&nbsp;carries&nbsp;the&nbsp;profile's&nbsp;identity&nbsp;(``statGroups[].members[]``<br>
-—&nbsp;alias,&nbsp;country,&nbsp;clan)&nbsp;plus&nbsp;one&nbsp;stats&nbsp;entry&nbsp;per&nbsp;requested<br>
-leaderboard&nbsp;(``leaderboardStats[]``).&nbsp;Transport&nbsp;failures&nbsp;degrade<br>
-to&nbsp;None&nbsp;—&nbsp;the&nbsp;provider&nbsp;never&nbsp;fails&nbsp;the&nbsp;serving&nbsp;process;&nbsp;the<br>
+ONE&nbsp;bare&nbsp;GetPersonalStat&nbsp;call&nbsp;(no&nbsp;``leaderboard_id``)&nbsp;answers<br>
+the&nbsp;identity&nbsp;AND&nbsp;every&nbsp;board&nbsp;through&nbsp;the&nbsp;statgroup&nbsp;join&nbsp;-&nbsp;the<br>
+per-board&nbsp;loop&nbsp;this&nbsp;method&nbsp;used&nbsp;to&nbsp;run&nbsp;cost&nbsp;5&nbsp;upstream&nbsp;calls<br>
+per&nbsp;profile&nbsp;on&nbsp;EVERY&nbsp;panel&nbsp;click&nbsp;(owner&nbsp;2026-12-03).&nbsp;The&nbsp;raw<br>
+reply&nbsp;is&nbsp;kept&nbsp;in&nbsp;a&nbsp;short&nbsp;process-local&nbsp;TTL&nbsp;cache<br>
+(``LIBREMATCH_PERSONAL_STAT_TTL_S``,&nbsp;default&nbsp;300&nbsp;s)&nbsp;so&nbsp;repeated<br>
+reads&nbsp;never&nbsp;replay&nbsp;the&nbsp;upstream;&nbsp;the&nbsp;served&nbsp;boards&nbsp;are<br>
+``PROFILE_STATS_BOARDS``&nbsp;only.&nbsp;Transport&nbsp;failures&nbsp;degrade&nbsp;to<br>
+None&nbsp;-&nbsp;the&nbsp;provider&nbsp;never&nbsp;fails&nbsp;the&nbsp;serving&nbsp;process;&nbsp;the<br>
 Redis-backed&nbsp;rate&nbsp;budget&nbsp;is&nbsp;the&nbsp;only&nbsp;throttle.</span></dd></dl>
 
 <dl><dt>async <a name="LibrematchAdapter-recent_match_result"><strong>recent_match_result</strong></a>(self, profile_ids: 'list[str]', since_epoch_s: 'int') -&gt; 'MatchResult | None'</dt><dd><span class="code">Fetch&nbsp;the&nbsp;latest&nbsp;finished&nbsp;match&nbsp;of&nbsp;the&nbsp;profiles&nbsp;(WorldsEdge).<br>
 &nbsp;<br>
 ``GetRecentMatchHistory``&nbsp;lists&nbsp;a&nbsp;profile's&nbsp;recent&nbsp;finished<br>
 matches&nbsp;with&nbsp;the&nbsp;full&nbsp;outcome&nbsp;(winner,&nbsp;duration,&nbsp;map,&nbsp;elo<br>
-deltas).&nbsp;The&nbsp;WorldsEdge&nbsp;match&nbsp;id&nbsp;is&nbsp;NOT&nbsp;the&nbsp;aoe2lobby&nbsp;ref:<br>
+deltas).&nbsp;The&nbsp;WorldsEdge&nbsp;match&nbsp;id&nbsp;is&nbsp;NOT&nbsp;the&nbsp;lobby&nbsp;provider's&nbsp;ref:<br>
 the&nbsp;correlation&nbsp;rides&nbsp;the&nbsp;profiles&nbsp;and&nbsp;the&nbsp;time&nbsp;window&nbsp;—<br>
 the&nbsp;most&nbsp;recent&nbsp;match&nbsp;whose&nbsp;start&nbsp;follows&nbsp;``since``&nbsp;and&nbsp;whose<br>
 members&nbsp;include&nbsp;one&nbsp;of&nbsp;the&nbsp;``profile_ids``.<br>
@@ -94,6 +118,17 @@ members&nbsp;include&nbsp;one&nbsp;of&nbsp;the&nbsp;``profile_ids``.<br>
 Returns&nbsp;None&nbsp;on&nbsp;transport&nbsp;failure&nbsp;or&nbsp;when&nbsp;nothing&nbsp;matches<br>
 (the&nbsp;upstream&nbsp;has&nbsp;not&nbsp;recorded&nbsp;the&nbsp;match&nbsp;yet&nbsp;—&nbsp;the&nbsp;caller<br>
 retries&nbsp;with&nbsp;a&nbsp;backoff).</span></dd></dl>
+
+<dl><dt>async <a name="LibrematchAdapter-search_profiles"><strong>search_profiles</strong></a>(self, alias: 'str', match_count: 'int' = 3) -&gt; 'list[dict[str, Any]]'</dt><dd><span class="code">Search&nbsp;profiles&nbsp;by&nbsp;exact&nbsp;in-game&nbsp;alias&nbsp;(the&nbsp;#402&nbsp;name&nbsp;path).<br>
+&nbsp;<br>
+``GetPersonalStat``&nbsp;accepts&nbsp;``aliases``&nbsp;instead&nbsp;of<br>
+``profile_ids``&nbsp;(ONE&nbsp;identifier&nbsp;type&nbsp;per&nbsp;call&nbsp;—&nbsp;the&nbsp;upstream<br>
+contract):&nbsp;the&nbsp;reply's&nbsp;``statGroups[].members[]``&nbsp;carries&nbsp;the<br>
+relic&nbsp;profile_id,&nbsp;the&nbsp;alias,&nbsp;the&nbsp;steam&nbsp;name&nbsp;and&nbsp;the&nbsp;country&nbsp;of<br>
+every&nbsp;exact-alias&nbsp;match.&nbsp;Homonyms&nbsp;ride&nbsp;along:&nbsp;each&nbsp;candidate<br>
+—&nbsp;capped&nbsp;at&nbsp;5&nbsp;—&nbsp;is&nbsp;enriched&nbsp;with&nbsp;the&nbsp;profile's&nbsp;last&nbsp;matches&nbsp;so<br>
+the&nbsp;player&nbsp;recognizes&nbsp;THEIR&nbsp;account&nbsp;by&nbsp;what&nbsp;they&nbsp;played,&nbsp;not<br>
+by&nbsp;an&nbsp;id.&nbsp;Transport&nbsp;failures&nbsp;degrade&nbsp;to&nbsp;an&nbsp;empty&nbsp;list.</span></dd></dl>
 
 <hr>
 Data descriptors defined here:<br>
@@ -110,11 +145,14 @@ Data descriptors defined here:<br>
     
 <tr><td class="decor data-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
 <td class="singlecolumn"><strong>DEFAULT_BASE_URL</strong> = 'https://aoe-api.worldsedgelink.com'<br>
+<strong>DEFAULT_PERSONAL_STAT_TTL_S</strong> = 300<br>
 <strong>LEADERBOARDS_PATH</strong> = '/api/leaderboard'<br>
-<strong>LEADERBOARD_KEYS</strong> = {'0': 'rm_1v1', '1': 'rm_team', '2': 'unranked', '3': 'dm_1v1', '4': 'dm_team'}<br>
+<strong>LEADERBOARD_KEYS</strong> = {'0': 'unranked', '1': 'dm_1v1', '2': 'dm_team', '3': 'rm_1v1', '4': 'rm_team'}<br>
 <strong>LOBBIES_PATH</strong> = '/community/advertisement/findAdvertisements'<br>
 <strong>LOBBIES_QUERY_PARAMS</strong> = {'title': 'age2'}<br>
+<strong>MATCH_DETAILS_HISTORY_PATH</strong> = '/community/leaderboard/GetMatchHistory'<br>
 <strong>PERSONAL_STAT_PATH</strong> = '/community/leaderboard/GetPersonalStat'<br>
+<strong>PROFILE_STATS_BOARDS</strong> = {'0': 'unranked', '3': 'rm_1v1', '4': 'rm_team'}<br>
 <strong>RECENT_MATCH_PATH</strong> = '/community/leaderboard/GetRecentMatchHistory'<br>
 <strong>logger</strong> = &lt;Logger botforge.ext_librematch.adapter (INFO)&gt;</td></tr></table>
 </body></html>

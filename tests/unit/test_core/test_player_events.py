@@ -21,7 +21,7 @@ def _event(user_id: str = "10", new_status: str = "in_game") -> PlayerStatusEven
         old_status="in_lobby",
         new_status=new_status,
         match_ref="m1",
-        match_url="https://www.aoe2lobby.com/w/m1",
+        match_url="https://www.example.com/w/m1",
         occurred_at=1_000,
     )
 

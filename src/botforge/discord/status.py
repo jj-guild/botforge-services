@@ -338,6 +338,8 @@ def register_status_command(
         config = AnnounceConfig(locale=locale)
         scope = sync_target if interaction.guild is not None else ""
         commands = commands_section(scope, tree.get_commands(), locale, AnnounceConfig().config_dir)
+        from botforge.discord.bot_name import bot_display_name
+
         layout = build_announcement_layout(
             status,
             config,
@@ -345,6 +347,7 @@ def register_status_command(
             latency_ms=round(latency * 1000) if latency is not None else None,
             commands=commands,
             command_ids=tree.get_commands(),
+            bot_name=bot_display_name(interaction.client),
         )
         await interaction.followup.send(view=layout, ephemeral=True)
 

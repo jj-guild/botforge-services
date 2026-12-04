@@ -62,13 +62,24 @@ _LOCK = "\U0001F512"  # the admin/read-only marker; the live permissions
 # what the channel holds
 
 
-async def _tree_notice(guild_id: str, scope: str, catalog: Any = None, locale: str = "en", bot: Any = None) -> str:
+async def _tree_notice(
+    guild_id: str,
+    scope: str,
+    catalog: Any = None,
+    locale: str = "en",
+    bot: Any = None,
+    with_channels: bool = True,
+) -> str:
     """One contextual line: the scope's channels (linked) and access.
 
     The homes explain what the bot provisions instead of offering a
     management view: the tree is declared (panels_scopes), the admins
     carry the ensure button. Each channel renders as a Discord link
     (``<#id>``) when its stored id resolves.
+
+    ``with_channels=False`` serves the ephemeral menus of a game or
+    mod scope: each scope's channels carry their OWN pinned home and
+    admin surfaces, the ephemeral list menus never repeat them.
     """
     from botforge.discord.ui.panels import registered_scopes
     from botforge.discord.ui.panels_provisioning import stored_channel_id
@@ -77,7 +88,7 @@ async def _tree_notice(guild_id: str, scope: str, catalog: Any = None, locale: s
     if spec is None:
         return ""
     channels: list[str] = []
-    for decl in spec.channels:
+    for decl in (spec.channels if with_channels else ()):
         label = _tr(catalog, decl.label_key, locale, decl.label_key.rsplit(".", 1)[-1])
         lock = _LOCK if decl.access == "admin" else ""
         try:
@@ -194,17 +205,30 @@ async def _mod_roles_lines(guild_id: str, name: str, definition: Any, bot: Any, 
     return items
 
 
-async def _mod_notice(guild_id: str, name: str, catalog: Any, locale: str, bot: Any) -> str:
-    """Render the mod's OWN notice: its declared channels and roles (its yaml)."""
+async def _mod_notice(
+    guild_id: str,
+    name: str,
+    catalog: Any,
+    locale: str,
+    bot: Any,
+    with_channels: bool = True,
+) -> str:
+    """Render the mod's OWN notice: its declared channels and roles (its yaml).
+
+    ``with_channels=False`` serves the ephemeral mod menus: the mod's
+    channels carry their OWN pinned home and admin surfaces, the
+    ephemeral menus never repeat the sub-channel list.
+    """
     registry = getattr(bot, "registry", None)
     definition = registry.get(name) if registry is not None else None
     if definition is None:
         return ""
     lines: list[str] = []
-    channels = await _mod_channels_lines(guild_id, name, definition, catalog, locale)
-    if channels:
-        lines.append(_tr(catalog, "ui.tree.channels_heading", locale, "\U0001f4fa Salons :"))
-        lines.extend(f"\u2022 {item}" for item in channels)
+    if with_channels:
+        channels = await _mod_channels_lines(guild_id, name, definition, catalog, locale)
+        if channels:
+            lines.append(_tr(catalog, "ui.tree.channels_heading", locale, "\U0001f4fa Salons :"))
+            lines.extend(f"\u2022 {item}" for item in channels)
     roles = await _mod_roles_lines(guild_id, name, definition, bot, catalog, locale)
     if roles:
         lines.append(_tr(catalog, "ui.tree.roles_heading", locale, "\U0001f465 R\u00f4les :"))
@@ -231,14 +255,20 @@ async def _game_scope_channel_lines(
 
 
 async def _installed_scan_notice(
-    guild_id: str, kind: str, catalog: Any, locale: str, bot: Any
+    guild_id: str,
+    kind: str,
+    catalog: Any,
+    locale: str,
+    bot: Any,
+    with_channels: bool = True,
 ) -> str:
-    """Render the LIST views' notice: the installed games/mods' channels.
+    """Render the LIST views' notice (the installed games/mods).
 
     The games/mods home and admin lists never show a hardcoded scope
-    folder: they scan the guild's INSTALLED items and render each one's
-    channels (a game's from its tree scope, a mod's from its yaml
-    declaration) \u2014 the notice follows the live state.
+    folder: they scan the guild's INSTALLED items. The sub-channels of
+    each item do NOT ride these list views \u2014 every mod's and game's
+    channels carry their OWN pinned home and admin surfaces; the
+    ephemeral lists keep the roles line only.
     """
     from botforge.discord.ui.panels import registered_scopes
     from botforge.discord.wiring import build_guild_access_service
@@ -254,19 +284,20 @@ async def _installed_scan_notice(
     except Exception:
         installed = ()
     channels: list[str] = []
-    specs = {sp.scope: sp for sp in registered_scopes()}
-    for key in installed:
-        if kind == "mods":
-            registry = getattr(bot, "registry", None)
-            definition = registry.get(key) if registry is not None else None
-            if definition is None:
-                continue
-            channels.extend(await _mod_channels_lines(guild_id, key, definition, catalog, locale))
-        else:
-            spec = specs.get(f"games/{key}")
-            if spec is None:
-                continue
-            channels.extend(await _game_scope_channel_lines(guild_id, key, spec, catalog, locale))
+    if with_channels:
+        specs = {sp.scope: sp for sp in registered_scopes()}
+        for key in installed:
+            if kind == "mods":
+                registry = getattr(bot, "registry", None)
+                definition = registry.get(key) if registry is not None else None
+                if definition is None:
+                    continue
+                channels.extend(await _mod_channels_lines(guild_id, key, definition, catalog, locale))
+            else:
+                spec = specs.get(f"games/{key}")
+                if spec is None:
+                    continue
+                channels.extend(await _game_scope_channel_lines(guild_id, key, spec, catalog, locale))
     lines: list[str] = []
     if channels:
         lines.append(_tr(catalog, "ui.tree.channels_heading", locale, "\U0001f4fa Salons :"))
@@ -316,7 +347,7 @@ def register_scope_pins(bot: Any, scopes: tuple[str, ...]) -> list[Any]:
     # declared view covers yet.
     declared_for = {
         "root": {"home": "menu:home", "legacy": "view:home"},
-        "bot": {"admin": "menu:admin", "legacy": "admin-panel"},
+        "bot": {"home": "menu:bot:home", "admin": "menu:admin", "legacy": "admin-panel"},
         "games": {"home": "menu:games:home", "admin": "menu:games:admin"},
         "games/aoe2": {"home": "menu:games:aoe2", "admin": "menu:game:aoe2:admin"},
         "mods": {"home": "menu:mods:home", "admin": "menu:mods:admin"},

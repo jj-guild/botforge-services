@@ -56,7 +56,8 @@ A session writing a doc, a comment or a commit in French is a bug.
   [botforge/docs/CONVENTIONS.md](https://github.com/jj-guild/botforge/blob/main/docs/CONVENTIONS.md)
   — *Cowboy mode* (API-blocked merges, maintainer-only direct pushes
   with per-push confirmation, never force-push `main`) and
-  *Integration branches* (never delete `vibe/<alias>/main`).
+  *Branch lifecycle* (feature branches `vibe/<slug>` → PR to `main`;
+  never delete a branch whose code is not fully on `main`).
 - **No mod, no game, without a rostered owner (non-overridable):** a
   session never creates `src/botforge/mods/<mod>/`, `config/mods/<mod>.yaml`,
   `src/botforge/core/games/<game>/` or mod docs unless a `CONTRIBUTORS.md`
@@ -113,7 +114,11 @@ A session writing a doc, a comment or a commit in French is a bug.
   the id line by hand (not in the message content, not in an embed
   footer, not inside a container) — a manually-footed view is a bug
   the review rejects. The id is the anchor every human feedback refers
-  to; a view without its footer id is a bug.
+  to; a view without its footer id is a bug. Next to the id, the same
+  seam stamps the **last-render date** (#467) — a Discord `<t:…:F>`
+  timestamp refreshed at EVERY render (initial, staleness refresh,
+  heal, panel edit), so an operator tells at a glance whether a
+  surface is current; the date is never added by a caller.
 - **Admin surface (transparency rule):** admin messages with actions
   live in the guild's `🛡-bot-admins` channel (AdminChannelService,
   cache-aside provisioning); the BOT_ADMINS are synced into the

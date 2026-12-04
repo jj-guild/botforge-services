@@ -370,6 +370,22 @@ async def _guard(interaction: discord.Interaction) -> bool:
     )
 
 
+async def _private_mod_owner_ok(interaction: discord.Interaction, mod_name: str) -> bool:
+    """Whether this clicker is the PRIVATE mod's owner (#474).
+
+    False for a non-private mod (the normal admin gate applies) and
+    for anyone but the declared owners: the catalog's install stays
+    bot-admin-first, the owner is the one extra hand allowed.
+    """
+    bot = interaction.client
+    registry = getattr(bot, "registry", None)
+    definition = registry.get(mod_name) if registry is not None else None
+    if definition is None or not getattr(definition, "private", False):
+        return False
+    owners = tuple(getattr(definition, "owner_ids", ()) or ())
+    return str(interaction.user.id) in owners
+
+
 async def provision_game_scope(bot: Any, guild_id: str, game_key: str) -> int:
     """Provision one game's scope folder (installing a game creates its channels).
 
@@ -850,7 +866,11 @@ class ModInstallButton(
 
     async def callback(self, interaction: discord.Interaction) -> None:
         """Install the item; the service's rules apply (deps ride along)."""
-        if not await _guard(interaction):
+        if self.kind == "mod" and await _private_mod_owner_ok(interaction, self.name):
+            # a private mod's owner installs without the bot-admin hat
+            # (#474) — the declaration's owner_discord_ids is the rule.
+            pass
+        elif not await _guard(interaction):
             return
         # the provisioning can exceed Discord's 3s window: acknowledge
         # FIRST (defer), work after — the merlin timeout finding

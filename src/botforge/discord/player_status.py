@@ -13,7 +13,7 @@ generic mechanism:
   where the player is enrolled.
 
 The mechanism is independent of the game and of the provider: mods
-never see aoe2lobby, and providers never see mods.
+never see the live feed, and providers never see mods.
 """
 
 from __future__ import annotations

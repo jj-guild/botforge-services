@@ -14,7 +14,7 @@
 Translates&nbsp;between&nbsp;the&nbsp;GameData&nbsp;contract&nbsp;and&nbsp;the&nbsp;aggregator's<br>
 snapshots/transitions.&nbsp;The&nbsp;match&nbsp;summaries&nbsp;ride&nbsp;the&nbsp;wire&nbsp;as&nbsp;the<br>
 ``GameMatchSummary``&nbsp;message&nbsp;(map,&nbsp;format,&nbsp;slots,&nbsp;host,&nbsp;players&nbsp;with<br>
-civs,&nbsp;aoe2lobby&nbsp;join/spectate&nbsp;URLs,&nbsp;aoe2de&nbsp;deep&nbsp;link).</span></p>
+civs,&nbsp;join/spectate&nbsp;URLs,&nbsp;aoe2de&nbsp;deep&nbsp;link).</span></p>
 <p>
 <table class="section">
 <tr class="decor pkg-content-decor heading-text">
@@ -45,7 +45,7 @@ civs,&nbsp;aoe2lobby&nbsp;join/spectate&nbsp;URLs,&nbsp;aoe2de&nbsp;deep&nbsp;li
 <td class="section-title" colspan=3>&nbsp;<br><a name="GameDataServicer">class <strong>GameDataServicer</strong></a>(<a href="botforge.rpc_generated.botforge.v1.gamedata_pb2_grpc.html#GameDataServicer">botforge.rpc_generated.botforge.v1.gamedata_pb2_grpc.GameDataServicer</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#GameDataServicer">GameDataServicer</a>(aggregator:&nbsp;'Any',&nbsp;poll_interval_s:&nbsp;'float'&nbsp;=&nbsp;2.0,&nbsp;enrollments:&nbsp;'Any'&nbsp;=&nbsp;None,&nbsp;stats_provider:&nbsp;'Any'&nbsp;=&nbsp;None,&nbsp;map_seeds:&nbsp;'Any'&nbsp;=&nbsp;None,&nbsp;catalog:&nbsp;'Any'&nbsp;=&nbsp;None)&nbsp;-&amp;gt;&nbsp;'None'<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#GameDataServicer">GameDataServicer</a>(aggregator:&nbsp;'Any',&nbsp;poll_interval_s:&nbsp;'float'&nbsp;=&nbsp;2.0,&nbsp;enrollments:&nbsp;'Any'&nbsp;=&nbsp;None,&nbsp;stats_provider:&nbsp;'GameProviderClient&nbsp;|&nbsp;None'&nbsp;=&nbsp;None,&nbsp;map_seeds:&nbsp;'Any'&nbsp;=&nbsp;None,&nbsp;catalog:&nbsp;'Any'&nbsp;=&nbsp;None,&nbsp;stats_cache:&nbsp;'Any'&nbsp;=&nbsp;None)&nbsp;-&amp;gt;&nbsp;'None'<br>
 &nbsp;<br>
 Serve&nbsp;the&nbsp;botforge.v1.GameData&nbsp;contract&nbsp;from&nbsp;the&nbsp;aggregator.<br>&nbsp;</span></td></tr>
 <tr><td>&nbsp;</td>
@@ -64,6 +64,8 @@ validation,&nbsp;audit&nbsp;and&nbsp;lifecycle&nbsp;logic&nbsp;stay&nbsp;THE&nbs
 gateway&nbsp;is&nbsp;a&nbsp;thin,&nbsp;allowlisted&nbsp;dispatch;&nbsp;an&nbsp;unknown&nbsp;op&nbsp;is&nbsp;a<br>
 protocol&nbsp;error,&nbsp;a&nbsp;service&nbsp;error&nbsp;a&nbsp;functional&nbsp;reply.</span></dd></dl>
 
+<dl><dt>async <a name="GameDataServicer-GetAccountStats"><strong>GetAccountStats</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;the&nbsp;per-account&nbsp;elo&nbsp;status&nbsp;through&nbsp;the&nbsp;TTL&nbsp;cache.</span></dd></dl>
+
 <dl><dt>async <a name="GameDataServicer-GetCoverage"><strong>GetCoverage</strong></a>(self, request: 'gamedata_pb2.CoverageRequest', context: 'grpc.aio.ServicerContext') -&gt; 'gamedata_pb2.GameCoverage'</dt><dd><span class="code">Serve&nbsp;the&nbsp;games&nbsp;this&nbsp;process&nbsp;covers&nbsp;and&nbsp;its&nbsp;health.</span></dd></dl>
 
 <dl><dt>async <a name="GameDataServicer-GetLastCompletedTimes"><strong>GetLastCompletedTimes</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Aggregate&nbsp;the&nbsp;profiles'&nbsp;last&nbsp;completed-match&nbsp;times&nbsp;(rule&nbsp;5).<br>
@@ -78,14 +80,28 @@ the&nbsp;service&nbsp;asks&nbsp;its&nbsp;content&nbsp;provider&nbsp;—&nbsp;the
 the&nbsp;provider&nbsp;(rule&nbsp;4),&nbsp;and&nbsp;the&nbsp;seed&nbsp;worker's&nbsp;coalescing,&nbsp;pacing<br>
 and&nbsp;circuit&nbsp;breaker&nbsp;apply&nbsp;as&nbsp;one.</span></dd></dl>
 
+<dl><dt>async <a name="GameDataServicer-GetMatchHistory"><strong>GetMatchHistory</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;the&nbsp;stored&nbsp;match&nbsp;history&nbsp;(rule&nbsp;4)&nbsp;through&nbsp;the&nbsp;TTL&nbsp;cache.</span></dd></dl>
+
 <dl><dt>async <a name="GameDataServicer-GetMatchResult"><strong>GetMatchResult</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;a&nbsp;finished&nbsp;match's&nbsp;outcome&nbsp;(the&nbsp;activity&nbsp;feed's&nbsp;cards).</span></dd></dl>
 
-<dl><dt>async <a name="GameDataServicer-GetProfileStats"><strong>GetProfileStats</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;the&nbsp;profile&nbsp;stats&nbsp;through&nbsp;the&nbsp;game's&nbsp;stats&nbsp;provider.<br>
+<dl><dt>async <a name="GameDataServicer-GetProfileStats"><strong>GetProfileStats</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;the&nbsp;profile&nbsp;stats&nbsp;through&nbsp;the&nbsp;TTL&nbsp;cache&nbsp;(#404&nbsp;T4,&nbsp;#476).<br>
 &nbsp;<br>
 The&nbsp;bot&nbsp;and&nbsp;the&nbsp;mods&nbsp;ask&nbsp;the&nbsp;GAME&nbsp;SERVICE&nbsp;(rule&nbsp;4);&nbsp;the&nbsp;service<br>
-asks&nbsp;its&nbsp;provider&nbsp;—&nbsp;the&nbsp;caller&nbsp;never&nbsp;sees&nbsp;the&nbsp;provider.</span></dd></dl>
+asks&nbsp;its&nbsp;provider&nbsp;—&nbsp;the&nbsp;caller&nbsp;never&nbsp;sees&nbsp;the&nbsp;provider.&nbsp;The<br>
+answer&nbsp;rides&nbsp;the&nbsp;stats&nbsp;cache:&nbsp;a&nbsp;panel&nbsp;click&nbsp;NEVER&nbsp;replays&nbsp;the<br>
+provider&nbsp;while&nbsp;a&nbsp;fresh&nbsp;copy&nbsp;stands&nbsp;(the&nbsp;profile&nbsp;panel&nbsp;used&nbsp;to<br>
+cost&nbsp;5&nbsp;upstream&nbsp;GetPersonalStat&nbsp;calls&nbsp;per&nbsp;profile&nbsp;per&nbsp;click).<br>
+A&nbsp;cache&nbsp;miss&nbsp;asks&nbsp;the&nbsp;provider;&nbsp;a&nbsp;NOT_FOUND&nbsp;aborts&nbsp;BEFORE&nbsp;any<br>
+write&nbsp;—&nbsp;a&nbsp;missing&nbsp;profile&nbsp;is&nbsp;never&nbsp;cached&nbsp;as&nbsp;an&nbsp;empty&nbsp;answer.</span></dd></dl>
 
 <dl><dt>async <a name="GameDataServicer-GetProviderCapabilities"><strong>GetProviderCapabilities</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;the&nbsp;stats&nbsp;provider's&nbsp;declared&nbsp;capabilities.</span></dd></dl>
+
+<dl><dt>async <a name="GameDataServicer-GetUserStats"><strong>GetUserStats</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;the&nbsp;per-user&nbsp;unified&nbsp;stats&nbsp;through&nbsp;the&nbsp;TTL&nbsp;cache.</span></dd></dl>
+
+<dl><dt>async <a name="GameDataServicer-SearchProfiles"><strong>SearchProfiles</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;the&nbsp;alias&nbsp;search&nbsp;to&nbsp;the&nbsp;stats&nbsp;provider&nbsp;(rule&nbsp;4),&nbsp;cached.<br>
+&nbsp;<br>
+The&nbsp;binding&nbsp;flow&nbsp;reads&nbsp;the&nbsp;same&nbsp;search&nbsp;a&nbsp;few&nbsp;times&nbsp;while&nbsp;the<br>
+player&nbsp;picks&nbsp;their&nbsp;account&nbsp;—&nbsp;the&nbsp;TTL&nbsp;cache&nbsp;absorbs&nbsp;the&nbsp;re-reads.</span></dd></dl>
 
 <dl><dt>async <a name="GameDataServicer-SyncContent"><strong>SyncContent</strong></a>(self, request: 'gamedata_pb2.SyncContentRequest', context: 'grpc.aio.ServicerContext') -&gt; 'gamedata_pb2.SyncContentReply'</dt><dd><span class="code">Run&nbsp;the&nbsp;content&nbsp;sync&nbsp;against&nbsp;the&nbsp;game's&nbsp;providers,&nbsp;in&nbsp;here.<br>
 &nbsp;<br>
@@ -95,22 +111,28 @@ both&nbsp;(the&nbsp;bot&nbsp;never&nbsp;touches&nbsp;a&nbsp;provider,&nbsp;it&nb
 A&nbsp;provider&nbsp;failure&nbsp;comes&nbsp;back&nbsp;as&nbsp;a&nbsp;FUNCTIONAL&nbsp;error&nbsp;the&nbsp;UI&nbsp;shows<br>
 as-is;&nbsp;it&nbsp;never&nbsp;crashes&nbsp;the&nbsp;servicer.</span></dd></dl>
 
+<dl><dt>async <a name="GameDataServicer-SyncStats"><strong>SyncStats</strong></a>(self, request: 'Any', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Proxy&nbsp;the&nbsp;on-demand&nbsp;history&nbsp;sync&nbsp;to&nbsp;the&nbsp;stats&nbsp;provider&nbsp;(T4).<br>
+&nbsp;<br>
+The&nbsp;explicit&nbsp;sync&nbsp;IS&nbsp;the&nbsp;refresh&nbsp;(#481):&nbsp;the&nbsp;synced&nbsp;profiles'<br>
+cached&nbsp;answers&nbsp;go&nbsp;stale&nbsp;on&nbsp;purpose&nbsp;—&nbsp;the&nbsp;next&nbsp;read&nbsp;forces&nbsp;ONE<br>
+fresh&nbsp;upstream&nbsp;call,&nbsp;never&nbsp;a&nbsp;stale&nbsp;TTL&nbsp;hit&nbsp;after&nbsp;a&nbsp;sync.</span></dd></dl>
+
 <dl><dt>async <a name="GameDataServicer-UpdateEnrollments"><strong>UpdateEnrollments</strong></a>(self, request: 'gamedata_pb2.UpdateEnrollmentsRequest', context: 'grpc.aio.ServicerContext') -&gt; 'gamedata_pb2.UpdateEnrollmentsResponse'</dt><dd><span class="code">Forward&nbsp;the&nbsp;platform's&nbsp;enrollments&nbsp;to&nbsp;the&nbsp;realtime&nbsp;provider.</span></dd></dl>
 
 <dl><dt>async <a name="GameDataServicer-WatchDashboard"><strong>WatchDashboard</strong></a>(self, request: 'gamedata_pb2.WatchGameDataRequest', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Stream&nbsp;snapshots:&nbsp;one&nbsp;immediately,&nbsp;then&nbsp;one&nbsp;per&nbsp;effective&nbsp;change.<br>
 &nbsp;<br>
-The&nbsp;aggregator&nbsp;folds&nbsp;the&nbsp;provider&nbsp;(aoe2lobby)&nbsp;events&nbsp;in&nbsp;the<br>
+The&nbsp;aggregator&nbsp;folds&nbsp;the&nbsp;provider&nbsp;events&nbsp;in&nbsp;the<br>
 background&nbsp;consumer;&nbsp;this&nbsp;stream&nbsp;polls&nbsp;its&nbsp;snapshot,&nbsp;emitting<br>
 only&nbsp;when&nbsp;the&nbsp;payload&nbsp;changed&nbsp;so&nbsp;the&nbsp;channel&nbsp;never&nbsp;spams.</span></dd></dl>
 
 <dl><dt>async <a name="GameDataServicer-WatchPlayerEvents"><strong>WatchPlayerEvents</strong></a>(self, request: 'gamedata_pb2.WatchGameDataRequest', context: 'grpc.aio.ServicerContext') -&gt; 'Any'</dt><dd><span class="code">Stream&nbsp;the&nbsp;player&nbsp;transitions&nbsp;to&nbsp;every&nbsp;subscriber&nbsp;(fan-out).<br>
 &nbsp;<br>
-The&nbsp;service&nbsp;subscribes&nbsp;to&nbsp;its&nbsp;provider&nbsp;(aoe2lobby)&nbsp;in&nbsp;its<br>
+The&nbsp;service&nbsp;subscribes&nbsp;to&nbsp;its&nbsp;provider&nbsp;in&nbsp;its<br>
 background&nbsp;consumer,&nbsp;maintains&nbsp;the&nbsp;coherent&nbsp;player&nbsp;state&nbsp;(the<br>
 aggregator)&nbsp;and&nbsp;serves&nbsp;its&nbsp;subscribers&nbsp;—&nbsp;a&nbsp;mod,&nbsp;the&nbsp;bot:&nbsp;each<br>
 stream&nbsp;owns&nbsp;its&nbsp;queue,&nbsp;one&nbsp;consumer&nbsp;never&nbsp;starves&nbsp;another.</span></dd></dl>
 
-<dl><dt><a name="GameDataServicer-__init__"><strong>__init__</strong></a>(self, aggregator: 'Any', poll_interval_s: 'float' = 2.0, enrollments: 'Any' = None, stats_provider: 'Any' = None, map_seeds: 'Any' = None, catalog: 'Any' = None) -&gt; 'None'</dt><dd><span class="code">Wire&nbsp;the&nbsp;aggregator,&nbsp;the&nbsp;poll&nbsp;interval,&nbsp;the&nbsp;enrollments&nbsp;and&nbsp;the&nbsp;stats&nbsp;proxy.</span></dd></dl>
+<dl><dt><a name="GameDataServicer-__init__"><strong>__init__</strong></a>(self, aggregator: 'Any', poll_interval_s: 'float' = 2.0, enrollments: 'Any' = None, stats_provider: 'GameProviderClient | None' = None, map_seeds: 'Any' = None, catalog: 'Any' = None, stats_cache: 'Any' = None) -&gt; 'None'</dt><dd><span class="code">Wire&nbsp;the&nbsp;aggregator,&nbsp;the&nbsp;poll&nbsp;interval,&nbsp;the&nbsp;enrollments&nbsp;and&nbsp;the&nbsp;stats&nbsp;proxy.</span></dd></dl>
 
 <hr>
 Data descriptors inherited from <a href="botforge.rpc_generated.botforge.v1.gamedata_pb2_grpc.html#GameDataServicer">botforge.rpc_generated.botforge.v1.gamedata_pb2_grpc.GameDataServicer</a>:<br>

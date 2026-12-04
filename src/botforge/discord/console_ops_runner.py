@@ -21,11 +21,57 @@ import discord
 logger = logging.getLogger("botforge.discord.console_ops_runner")
 
 __all__ = [
+    "apply_ensure_tree_for_guild",
     "apply_install_for_guild",
+    "apply_nuke_language_for_guild",
     "build_console_wirings",
+    "converge_tree_categories_for_guild",
+    "known_console_names",
 ]
 
-CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
+# The repo layout (the image copies both at the workdir root): the runner
+# lives at src/botforge/discord/, so parents[3] is the root — same
+# resolution as the other config readers (profile_sites, ratelimits).
+# The mod registry ALSO needs the repo root: the §7 layout declares
+# mods under modules/mods/<mod>/, not config/mods/.
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+CONFIG_DIR = _REPO_ROOT / "config"
+
+
+def _wire_guild_access_platform(registry: Any) -> None:
+    """Populate the guild-access platform globals (the factory's wiring).
+
+    The bot build calls ``set_guild_access_platform`` (factory); the
+    headless runner never ran it, so the catalog syncs iterated an
+    EMPTY platform and the games/mods catalogs provisioned zero post
+    (owner 2026-12-04: "les catalogues sont vides"). Same inputs, same
+    semantics: the games directory, the enabled mods, each mod's
+    required_games, the default-active sets.
+    """
+    import yaml
+
+    from botforge.discord.wiring import set_guild_access_platform
+
+    games_dir = CONFIG_DIR / "games"
+    games = tuple(sorted(e.name for e in games_dir.iterdir() if e.is_dir())) if games_dir.is_dir() else ()
+    default_games: list[str] = []
+    for game_key in games:
+        game_decl = games_dir / game_key / "game.yaml"
+        if not game_decl.is_file():
+            default_games.append(game_key)
+            continue
+        with open(game_decl, encoding="utf-8") as fh:
+            data = yaml.safe_load(fh) or {}
+        if bool(data.get("default_active", True)):
+            default_games.append(game_key)
+    enabled = registry.enabled()
+    set_guild_access_platform(
+        games,
+        tuple(enabled),
+        tuple((name, definition.required_games) for name, definition in enabled.items()),
+        default_games=tuple(default_games),
+        default_mods=tuple(name for name, definition in enabled.items() if definition.default_active),
+    )
 
 
 def build_console_wirings(client: discord.Client) -> dict[str, Any] | None:
@@ -39,16 +85,38 @@ def build_console_wirings(client: discord.Client) -> dict[str, Any] | None:
         from botforge.core.models.db import get_async_database
         from botforge.core.services.channel import ChannelService
         from botforge.core.services.mod_registry import ModRegistry, load_mod_definitions
+        from botforge.core.services.registration import RegistrationService
         from botforge.core.services.roles import ModRolesService
         from botforge.core.services.state import StateService
         from botforge.discord.channels_platform import DiscordChannelsPlatform
         from botforge.discord.console import _propagate
         from botforge.discord.logs_platform import MongoLogsDatabase
+        from botforge.discord.registration_platform import (
+            Aoe2ProfileValidationSeam,
+            MongoRegistrationDatabase,
+        )
         from botforge.discord.roles_platform import DiscordRolesPlatform, MongoRolesDatabase
 
-        registry = ModRegistry(load_mod_definitions(CONFIG_DIR))
+        registry = ModRegistry(load_mod_definitions(CONFIG_DIR, _REPO_ROOT))
         database = get_async_database()
+        registration_service = RegistrationService(
+            MongoRegistrationDatabase(database),
+            profile_seams={"aoe2": Aoe2ProfileValidationSeam()},
+        )
+        from botforge.core.services.admin_channel import AdminChannelService
+        from botforge.core.services.identity import IdentityService
+        from botforge.core.services.roles import RolesService
+        from botforge.discord.identity_platform import MongoIdentityDatabase
+        from botforge.discord.roles_platform import DiscordAdminChannelPlatform
+
         state = StateService(redis_uri=os.environ["REDIS_URI"])
+        identity_service = IdentityService(MongoIdentityDatabase(database), state)
+        admin_channel_service = AdminChannelService(
+            platform=DiscordAdminChannelPlatform(client),
+            database=MongoLogsDatabase(database),
+            roles_service=RolesService(platform=DiscordRolesPlatform(client), cache=state),
+            state=state,
+        )
         channel_service = ChannelService(
             database=MongoLogsDatabase(database),
             platform=DiscordChannelsPlatform(client),
@@ -62,10 +130,14 @@ def build_console_wirings(client: discord.Client) -> dict[str, Any] | None:
             members=DiscordRolesPlatform(client),
             cache=state,
         )
+        _wire_guild_access_platform(registry)
         return {
             "registry": registry,
             "channel_service": channel_service,
             "mod_roles_service": mod_roles_service,
+            "registration_service": registration_service,
+            "admin_channel_service": admin_channel_service,
+            "identity_service": identity_service,
             "propagate": _propagate,
         }
     except Exception:
@@ -78,8 +150,17 @@ async def apply_install_for_guild(
     mods: list[str],
     games: list[str],
     propagate: bool = True,
+    lang: str | None = None,
+    categories: list[str] | None = None,
 ) -> str:
-    """Apply the install selection to one guild (grants + clean + provision)."""
+    """Apply the install selection to one guild (grants + clean + provision).
+
+    ``lang`` overrides the provisioning language of the run (the
+    guild's ``preferred_locale`` stays the runtime signal); a non-empty
+    ``categories`` rides the declarative convergence (#474) after the
+    grants and the mod provision — the platform tree ends at exactly
+    the listed scopes.
+    """
     from botforge.core.models.db import get_async_database
     from botforge.core.services.guild_access import GuildAccessService
     from botforge.core.services.guild_access_mongo import MongoGuildAccessDatabase
@@ -107,21 +188,516 @@ async def apply_install_for_guild(
     if removed:
         lines.append(f"Uninstalled mods cleaned (channels + roles): {sorted(removed)}.")
 
+    # The provision rides the SAME machinery as the console modal and the
+    # repair button (provision_mod_roles then provision_mod_channels): the
+    # mod's own folder (category), its convention channels (général, admin,
+    # the seasonal panels) and its declared channels — never the legacy
+    # ChannelService path, which created the declared channels at the guild
+    # ROOT with no folder (the merlin hierarchy bug of 2026-11-19).
+    seam = _ProvisioningSeam(
+        _client_of(guild),
+        registry=registry,
+        mod_roles_service=mod_roles_service,
+        locale=await _provision_locale(guild, lang),
+        registration_service=wirings.get("registration_service"),
+        identity_service=wirings.get("identity_service"),
+    )
+    provisioned = await _provision_mods(seam, guild_id, mods, lines)
+    lines.append(f"{provisioned} mod(s) provisioned (roles + folder + channels).")
+    if "aoe2" in games:
+        lines.append(await _seed_players_forum(seam, guild_id))
+    if categories is not None:
+        lines.append(await converge_tree_categories_for_guild(guild, categories, lang))
+    lines.append(await _ensure_admin_surface(wirings, guild_id))
+    return "\n".join(lines)
+
+
+async def apply_ensure_tree_for_guild(
+    guild: discord.Guild, lang: str | None = None, categories: list[str] | None = None
+) -> str:
+    """Re-provision the guild's declared platform tree, headless.
+
+    The inverse of reset-data (which wipes the stored channel
+    resolutions): a nuked guild has no admin channel left, so no
+    Synchroniser button is reachable — the boot deliberately never
+    creates (a member deleting a salon owns the decision), and
+    install provisions mod channels only. This action rebuilds the
+    PLATFORM scopes (bot, games, mods, and every granted game's scope)
+    through the same provision + persist seam the Synchroniser uses,
+    behind the console's own gates. ``lang`` overrides the provisioning
+    language (the guild's ``preferred_locale`` stays the runtime
+    signal); ``categories`` restricts the run to the listed scopes —
+    the others are left untouched (convergence belongs to install).
+    """
+    from botforge.core.models.db import get_async_database
+    from botforge.core.services.guild_access import GuildAccessService
+    from botforge.core.services.guild_access_mongo import MongoGuildAccessDatabase
+    from botforge.discord.ui.panels import registered_scopes
+    from botforge.discord.ui.panels_scopes import register_platform_scopes
+
+    wirings = build_console_wirings(_client_of(guild))
+    if wirings is None:
+        return "Wiring unavailable (MONGO_URI/REDIS_URI) — the tree cannot be provisioned."
+    register_platform_scopes()
+
+    locale = await _provision_locale(guild, lang)
+
+    access = GuildAccessService(
+        MongoGuildAccessDatabase(get_async_database()),
+        games=_all_games(),
+        mods=_all_mods(wirings["registry"]),
+    )
+    granted_games = set(await access.enabled_games(str(guild.id)))
+
+    pin_seam = _ProvisioningSeam(
+        _client_of(guild),
+        registry=wirings["registry"],
+        mod_roles_service=wirings["mod_roles_service"],
+        locale=locale,
+        registration_service=wirings.get("registration_service"),
+        identity_service=wirings.get("identity_service"),
+    )
+    lines: list[str] = []
+    for spec in registered_scopes():
+        if categories is not None and spec.scope not in categories:
+            lines.append(f"{spec.scope}: out of the requested categories — untouched.")
+            continue
+        if spec.scope.startswith("games/"):
+            game_key = spec.scope.split("/", 1)[1]
+            if game_key not in granted_games:
+                lines.append(f"{spec.scope}: skipped (game not granted).")
+                continue
+        lines.append(await _ensure_tree_scope(guild, spec, locale))
+        lines.append(await _pin_scope(pin_seam, str(guild.id), spec.scope))
+        if spec.scope == "games/aoe2":
+            lines.append(await _seed_players_forum(pin_seam, str(guild.id)))
+    lines.append(await _ensure_admin_surface(wirings, str(guild.id)))
+    return "\n".join(lines)
+
+
+async def converge_tree_categories_for_guild(
+    guild: discord.Guild, categories: list[str], lang: str | None = None
+) -> str:
+    """Converge the guild's platform tree to the DESIRED category set.
+
+    The declarative install (#474): the operator names the scopes the
+    server must show; the runner diffs that against the current tree —
+    a listed scope is ensured (idempotent), a granted-but-unlisted
+    platform scope is deprovisioned (its stored channels and folders
+    deleted by their persisted ids, the resolutions dropped). No nuke,
+    no reset: the same command replayed converges to zero change.
+    """
+    from botforge.core.models.db import get_async_database
+    from botforge.core.services.guild_access import GuildAccessService
+    from botforge.core.services.guild_access_mongo import MongoGuildAccessDatabase
+    from botforge.discord.ui.panels import registered_scopes
+    from botforge.discord.ui.panels_scopes import register_platform_scopes
+
+    wirings = build_console_wirings(_client_of(guild))
+    if wirings is None:
+        return "Wiring unavailable (MONGO_URI/REDIS_URI) — the tree cannot converge."
+    register_platform_scopes()
+
+    known = {spec.scope for spec in registered_scopes()}
+    unknown = [scope for scope in categories if scope not in known]
+    if unknown:
+        return (
+            f"Refused: unknown category(ies) {unknown} — the closed allowlist is "
+            f"{sorted(known)}."
+        )
+
+    locale = await _provision_locale(guild, lang)
+
+    access = GuildAccessService(
+        MongoGuildAccessDatabase(get_async_database()),
+        games=_all_games(),
+        mods=_all_mods(wirings["registry"]),
+    )
+    granted_games = set(await access.enabled_games(str(guild.id)))
+
+    pin_seam = _ProvisioningSeam(
+        _client_of(guild),
+        registry=wirings["registry"],
+        mod_roles_service=wirings["mod_roles_service"],
+        locale=locale,
+        registration_service=wirings.get("registration_service"),
+        identity_service=wirings.get("identity_service"),
+    )
+    lines: list[str] = []
+    for spec in registered_scopes():
+        granted = True
+        if spec.scope.startswith("games/"):
+            granted = spec.scope.split("/", 1)[1] in granted_games
+        if spec.scope in categories:
+            if not granted:
+                lines.append(f"{spec.scope}: refused (game not granted — install it first).")
+                continue
+            lines.append(await _ensure_tree_scope(guild, spec, locale))
+            lines.append(await _pin_scope(pin_seam, str(guild.id), spec.scope))
+            if spec.scope == "games/aoe2":
+                lines.append(await _seed_players_forum(pin_seam, str(guild.id)))
+        elif granted:
+            removed = await _deprovision_scope(guild, spec.scope)
+            lines.append(f"{spec.scope}: deprovisioned ({removed} channel(s) removed).")
+    lines.append(await _ensure_admin_surface(wirings, str(guild.id)))
+    return "\n".join(lines)
+
+
+async def _provision_mods(
+    seam: _ProvisioningSeam, guild_id: str, mods: list[str], lines: list[str]
+) -> int:
+    """Provision every installed mod (roles, folder, channels, pins)."""
+    from botforge.discord.mods_forum import provision_mod_channels, provision_mod_roles
+    from botforge.discord.scope_pins import ensure_mod_pins
+
     provisioned = 0
     for mod_name in mods:
         try:
-            await channel_service.setup_mod_channels(guild_id, mod_name)
-            await mod_roles_service.setup_mod_roles(guild_id, mod_name)
+            await provision_mod_roles(seam, guild_id, mod_name)
+            ensured = await provision_mod_channels(seam, guild_id, mod_name)
+            if ensured:
+                lines.append(f"{mod_name}: {ensured} channel(s) provisioned in its folder.")
+            pins = await ensure_mod_pins(seam, guild_id, mod_name)
+            if pins:
+                lines.append(f"{mod_name}: {pins} pin(s) ensured.")
             provisioned += 1
         except Exception:
             logger.warning("CONSOLE OPS provisioning failed (%s)", mod_name, exc_info=True)
-    lines.append(f"{provisioned} mod(s) provisioned.")
-    return "\n".join(lines)
+    return provisioned
+
+
+async def _ensure_admin_surface(wirings: dict[str, Any], guild_id: str) -> str:
+    """End every install family run in an OPERATIONAL state.
+
+    The nuke deletes the guild's roles — including bot-admins: an
+    install that leaves the operator without the admin surface (the
+    🛡-bot-admins channel, the role, the BOT_ADMINS transparency sync)
+    is not an install (merlin 2026-12-03). The AdminChannelService's
+    resolution is the single seam: it provisions or adopts the channel,
+    provisions the role, syncs the env's BOT_ADMINS into it and applies
+    the channel policy.
+    """
+    import os
+
+    service = wirings.get("admin_channel_service")
+    if service is None:
+        return "admin surface: unavailable (wiring) — see the logs."
+    admin_ids = tuple(
+        item.strip() for item in os.environ.get("BOT_ADMINS", "").split(",") if item.strip()
+    )
+    try:
+        # NO dedicated channel (owner 2026-12-03): the admin surface
+        # routes onto the scope-declared ``bot/admin`` salon — the
+        # platform's admin channel IS that declared channel, never a
+        # second one at the guild root. The scope provisioning ran
+        # first; the routing is idempotent (already-routed = no-op).
+        from botforge.discord.ui.panels_provisioning import stored_channel_id
+
+        scope_admin = await stored_channel_id(guild_id, "bot", "admin")
+        if scope_admin and scope_admin.isdigit():
+            await service.set_channel(guild_id, scope_admin, admin_ids)
+        channel_id = await service.resolve_channel(guild_id, admin_ids)
+        if channel_id is None:
+            return "admin surface: failed to resolve the admin channel."
+        return f"admin surface: channel <#{channel_id}> ensured, {len(admin_ids)} BOT_ADMIN(s) synced."
+    except Exception:
+        logger.warning("CONSOLE OPS admin surface ensure failed", exc_info=True)
+        return "admin surface: failed (see the logs)."
+
+
+async def apply_nuke_language_for_guild(guild: discord.Guild, lang: str | None) -> str:
+    """Reset the guild's language with the nuke (owner 2026-12-03).
+
+    Deleting everything resets the language too: the stored picker
+    choice dies with the deleted world, and the nuke's ``--lang`` (or
+    Discord's native signal when absent) becomes the guild's locale —
+    the one the subsequent provisioning speaks. Every OTHER action
+    preserves the stored choice; this is the only reset path.
+    """
+    from botforge.core.models.db import get_async_database
+    from botforge.core.services.logs import SUPPORTED_LOCALES
+
+    locale = lang or await _provision_locale(guild, None)
+    if locale not in SUPPORTED_LOCALES:
+        locale = "en"
+    guild_id = str(guild.id)
+    try:
+        await get_async_database()["guild_settings"].replace_one(
+            {"_id": guild_id},
+            {
+                "_id": guild_id,
+                "locale": locale,
+                "updated_at": int(__import__("time").time()),
+                "seeded_by": "nuke",
+            },
+            upsert=True,
+        )
+        return f"language reset to {locale}."
+    except Exception:
+        logger.warning("CONSOLE OPS nuke language reset failed", exc_info=True)
+        return "language reset failed (see the logs)."
+
+
+async def _seed_players_forum(seam: _ProvisioningSeam, guild_id: str) -> str:
+    """Seed/sweep the players forum headlessly — the install's own step.
+
+    The forum's posts used to wait on the LIVE bot (boot sweep, channel
+    events, the repair button) — an install that had just created the
+    forum left it empty whenever the live pass ran before the bindings
+    read or the marker said "done" (owner 2026-12-03: the account was in
+    the database, the post never came). The runner sweeps at install
+    time: one post per bound player, same machinery as the live pokes.
+    """
+    from botforge.discord import live_activity
+
+    try:
+        moved = await live_activity.instant_sweep(seam, guild_id)  # type: ignore[arg-type]
+        return f"players forum: swept ({moved} card(s) moved; posts ensured)."
+    except Exception:
+        logger.warning("CONSOLE OPS players forum sweep failed", exc_info=True)
+        return "players forum: sweep failed (see the logs)."
+
+
+_catalog_syncs_registered = False
+
+
+def _register_catalog_syncs(seam: _ProvisioningSeam) -> None:
+    """Declare the catalog mirror syncs (the boot's wiring, headless).
+
+    The boot registers them (factory: maps, pools, factions, catalogs);
+    the headless runner never ran the boot, so without this the scope
+    syncs iterate an empty registry and the forums stay empty on a
+    fresh guild. Idempotent per process (the owner 2026-12-03 report:
+    the pinned menus landed, the catalogs did not).
+    """
+    global _catalog_syncs_registered
+    if _catalog_syncs_registered:
+        return
+    _catalog_syncs_registered = True
+    from botforge.discord.mods_forum import register_catalog_syncs
+
+    register_catalog_syncs()
+    from botforge.discord.maps_forum import maps_forum_wiring_ready, register_maps_forum_sync
+    from botforge.discord.pools_forum import register_pools_forum_sync
+
+    if maps_forum_wiring_ready():
+        register_maps_forum_sync()
+        register_pools_forum_sync()
+        from botforge.core.services.entity_forum import register_entity_forum_sync
+        from botforge.discord.factions_forum import factions_forum_spec
+
+        register_entity_forum_sync(factions_forum_spec(seam))
+
+
+def _wire_declared_actions_headless() -> None:
+    """Wire facade handlers for every declared action (the headless pin renders them ENABLED).
+
+    The declared menus grey out an action without a handler
+    (``action_is_wired``) — the live bot wires them at boot, but the
+    pinned message is RENDERED by the headless process where nothing
+    is wired: the pin landed with greyed action buttons (owner
+    2026-12-04: the language, import-map and create-pool buttons).
+    The facade never runs — this process serves no interaction; the
+    LIVE bot's handlers answer the clicks (same custom ids).
+    """
+    from botforge.discord.views_registry import registered_views
+    from botforge.discord.views_routing import wire_action
+
+    async def _facade(interaction: Any) -> Any:
+        return None
+
+    for decl in registered_views():
+        for button in decl.buttons:
+            if button.action:
+                wire_action(decl.id, button.action, _facade)
+
+
+async def _pin_scope(seam: _ProvisioningSeam, guild_id: str, scope: str) -> str:
+    """Pin the scope's menus into its fresh channels — live, no restart.
+
+    The install used to end on "restart the bot so the boot pins the
+    menus" (owner 2026-12-03: at 50 guilds nobody restarts the bot to
+    install the 51st). The pin machinery is the Synchroniser's own
+    (register then ensure, idempotent) and rides the provisioning seam.
+    """
+    from botforge.discord.admin_tree import _ensure_scope_pins
+    from botforge.discord.scope_pins import register_scope_pins
+    from botforge.discord.views_declared import declare_platform_views
+
+    try:
+        # the headless process never ran the boot: the declared views
+        # (views.yaml, the mod's views.yaml) load HERE — without them
+        # every pin answers "undeclared view" and the menus never land.
+        declare_platform_views(CONFIG_DIR)
+        _wire_declared_actions_headless()
+        register_scope_pins(seam, (scope,))
+        pins = await _ensure_scope_pins(seam, guild_id, scope)
+        # the scope's MIRROR syncs (owner 2026-12-03): the catalog posts
+        # (civs, maps, map pools — one post per entity) follow the
+        # channels in the same pass, or the forums stay empty on a
+        # fresh guild (the register_catalog_syncs contract).
+        _register_catalog_syncs(seam)
+        from botforge.discord.scope_surfaces import run_scope_syncs
+
+        posts = await run_scope_syncs(guild_id, seam, scope)
+        return f"{scope}: {pins} pin(s) ensured, {posts} catalog post(s) synced."
+    except Exception:
+        logger.warning("CONSOLE OPS pin ensure failed (%s)", scope, exc_info=True)
+        return f"{scope}: pins failed (see the logs)."
+
+
+async def _ensure_tree_scope(guild: discord.Guild, spec: Any, locale: str) -> str:
+    """Ensure one platform scope; one report line (idempotent)."""
+    from botforge.discord.ui.panels_provisioning import persist_resolutions, provision_scope
+
+    try:
+        resolved = await provision_scope(guild, spec, locale, _tree_translate)
+        await persist_resolutions(str(guild.id), spec.scope, resolved)
+        return f"{spec.scope}: {len(resolved)} channel(s) ensured."
+    except Exception:
+        logger.warning("CONSOLE OPS tree ensure failed (%s)", spec.scope, exc_info=True)
+        return f"{spec.scope}: failed (see the logs)."
+
+
+async def _deprovision_scope(guild: discord.Guild, scope: str) -> int:
+    """Remove one scope's provisioned channels/folders by their stored ids.
+
+    The persisted resolutions (``tree:<scope>:<key>`` documents, the
+    category included) name every channel the provisioning created —
+    deletion rides those ids (never a name), then the documents go.
+    Idempotent: a scope with no stored resolution is a no-op.
+    """
+    import re as _re
+
+    from botforge.core.models.db import get_async_database
+
+    guild_id = str(guild.id)
+    collection = get_async_database()["channels"]
+    documents = await collection.find(
+        {"guild_id": guild_id, "category": {"$regex": f"^tree:{_re.escape(scope)}:"}}
+    ).to_list(length=200)
+    removed = 0
+    for document in documents:
+        channel = guild.get_channel(int(str(document["channel_id"])))
+        if channel is not None:
+            try:
+                await channel.delete(reason=f"botforge console ops: deprovision {scope}")
+                removed += 1
+            except Exception:
+                logger.warning(
+                    "CONSOLE OPS deprovision channel failed (%s)",
+                    document["category"],
+                    exc_info=True,
+                )
+        await collection.delete_one({"_id": document["_id"]})
+    return removed
+
+
+async def _provision_locale(guild: discord.Guild, lang: str | None) -> str:
+    """Resolve the provisioning language the way the LIVE bot renders.
+
+    The live surfaces read the guild's STORED locale first (the locale
+    picker's explicit choice — ``guild_settings.locale``, seeding never
+    overwrites it), Discord's native ``preferred_locale`` only as the
+    default. The runner used to read the native signal alone, so a
+    guild whose picker chose French provisioned ENGLISH channels
+    whenever Discord's own field said en-US (merlin 2026-12-03). The
+    explicit ``--lang`` still forces everything (it wins over both).
+    """
+    if lang:
+        return lang
+    guild_id = str(guild.id)
+    try:
+        from botforge.core.models.db import get_async_database
+        from botforge.core.services.logs import SUPPORTED_LOCALES
+
+        settings = await get_async_database()["guild_settings"].find_one({"_id": guild_id})
+        stored = str((settings or {}).get("locale", "") or "")
+        if stored in SUPPORTED_LOCALES:
+            return stored  # the picker's explicit choice — the same source the live bot renders
+    except Exception:
+        logger.debug("CONSOLE OPS stored locale read failed (guild %s)", guild_id, exc_info=True)
+    from botforge.discord.locales import guild_locale
+
+    return guild_locale(guild)  # Discord's own signal: the server's default
+
+
+def _tree_translate(key: str, locale: str) -> str:
+    """Render a tree label through the REAL catalog — the channel NAME.
+
+    provision_scope uses the translate seam for the created channels'
+    names: a stub here once named the channels after the i18n KEYS
+    ("uipanelschannelsgeneral" — the merlin incident of 2026-11-19).
+    The guild locale first, the English catalog as the fallback.
+    """
+    from botforge.core.services.i18n import MessageCatalog
+
+    catalog = MessageCatalog(CONFIG_DIR)
+    rendered = catalog.render(key, locale)
+    return rendered if rendered != key else catalog.render(key, "en")
 
 
 def _client_of(guild: discord.Guild) -> discord.Client:
     """Recover the client from a guild object (discord.py state seam)."""
     return guild._state._get_client()
+
+
+class _ProvisioningSeam:
+    """The headless stand-in for the wired bot object (the provision path).
+
+    ``provision_mod_roles``/``provision_mod_channels`` read their
+    dependencies off the BOT (registry, mod_roles_service, the message
+    catalog, the logs seam for the locale) and recover the guild via
+    ``bot.get_guild`` — a bare console client carries none of the four.
+    Every other attribute delegates to the real client.
+    """
+
+    def __init__(
+        self,
+        client: discord.Client,
+        registry: Any,
+        mod_roles_service: Any,
+        locale: str,
+        registration_service: Any = None,
+        identity_service: Any = None,
+    ) -> None:
+        from botforge.core.services.i18n import MessageCatalog
+
+        self._client = client
+        self.registry = registry
+        self.mod_roles_service = mod_roles_service
+        self.registration_service = registration_service
+        self.identity_service = identity_service
+        self.messages = MessageCatalog(CONFIG_DIR)
+        self.logs_service = self._LocaleOnly(locale)
+
+    class _LocaleOnly:
+        """A locale-only logs seam: the guild's language is already resolved."""
+
+        def __init__(self, locale: str) -> None:
+            self._locale = locale
+
+        async def get_locale(self, guild_id: str) -> str:
+            """Answer the locale resolved at the seam's construction."""
+            del guild_id  # resolved at the seam's construction — fail-safe
+            return self._locale
+
+    def __getattr__(self, item: str) -> Any:
+        return getattr(self._client, item)
+
+
+def known_console_names() -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Return the platform's known game keys and mod ids (config only).
+
+    The closed allowlist of the console's install family: a discord-init
+    validates its --games/--mods against this BEFORE the first
+    destructive step runs — an unknown name is refused upfront, never
+    mid-chain. A pure config read: no Mongo, no Redis.
+    """
+    from botforge.core.services.mod_registry import ModRegistry, load_mod_definitions
+
+    registry = ModRegistry(load_mod_definitions(CONFIG_DIR, _REPO_ROOT))
+    return _all_games(), _all_mods(registry)
 
 
 def _all_games() -> tuple[str, ...]:

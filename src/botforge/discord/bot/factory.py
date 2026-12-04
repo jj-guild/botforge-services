@@ -211,14 +211,20 @@ class BotforgeBot(discord.Client):
             ProfileRenameButton,
             ProfileSiteSelect,
         )
+        from botforge.discord.sync_stats import register_sync_stats_items
         from botforge.discord.ui.persistent import register_persistent_items
+        from botforge.discord.ui.wizard import register_wizard_items
 
         register_persistent_items(self)
+        register_wizard_items(self)
         register_admin_persistent_items(self)
         register_admin_panel_bot(self)
         self.add_dynamic_items(HomeButton)
         self.add_dynamic_items(ProfileAddAccountButton)
         self.add_dynamic_items(ProfileRemoveAccountButton)
+        # the GENERIC player-stats sync (owner 2026-12-01): ONE dynamic
+        # item carries the three scopes (player, guild, all)
+        register_sync_stats_items(self)
         self.add_dynamic_items(ProfileRenameButton)
         self.add_dynamic_items(ProfileSiteSelect)
         from botforge.discord.live import LiveRefreshButton
@@ -235,6 +241,9 @@ class BotforgeBot(discord.Client):
 
         register_pool_flow_items(self)
         register_entity_admin_items(self)
+        from botforge.discord.player_admin_menu import register_player_admin_items
+
+        register_player_admin_items(self)
         register_guild_context_items(self)
         from botforge.discord.mod_beta import register_beta_items
         from botforge.discord.season_panels import register_season_items
@@ -392,8 +401,24 @@ class BotforgeBot(discord.Client):
         try:
             if self.config.sync_guild_id.strip().isdigit():
                 guild = discord.Object(id=int(self.config.sync_guild_id))
+                # the commands register GLOBALLY on the tree (@tree.command
+                # without guilds=) - tree.sync(guild=...) alone would PUT
+                # an EMPTY guild list (the exact aramatu bug: "cette
+                # application n'a aucune commande"). copy_global_to first:
+                # the guild's list becomes the tree's global registry
+                self.tree.copy_global_to(guild=guild)
                 await self.tree.sync(guild=guild)
                 logger.info("Slash commands synced to guild %s", self.config.sync_guild_id)
+                # the guild sync NEVER touches the application's GLOBAL
+                # list (owner 2026-12-01: "/live et /statut toujours
+                # disponibles") - a command that once synced globally keeps
+                # listing in every guild, dead but clickable. The guild
+                # carries the truth: wipe the global list at every boot
+                if self.application_id:
+                    await self.http.bulk_upsert_global_commands(self.application_id, payload=[])
+                    logger.info(
+                        "Global application commands cleared (the guild list is the truth)"
+                    )
             else:
                 await self.tree.sync()
                 logger.info("Slash commands synced globally")
@@ -805,6 +830,12 @@ class BotforgeBot(discord.Client):
             )
         except Exception:
             logger.debug("action log failed — best-effort", exc_info=True)
+        # the DEAD-LETTER catch-all (#433): a component click nobody
+        # answers inside the grace window is answered and logged — the
+        # unknown-custom_id fall-through never dies in silence
+        from botforge.discord.dead_letter import schedule_dead_letter_check
+
+        schedule_dead_letter_check(self, interaction)
         if self.logs_service is None:
             return
         from botforge.discord.locales import normalize
@@ -1018,17 +1049,31 @@ def create_bot(config: BotConfig | None = None) -> BotforgeBot:  # noqa: C901
     bot.permission_service = _build_permission_service(resolved, bot, mod_roles_service, status.bot_admins)
 
     from botforge.discord.admin import register_admin_command
-    from botforge.discord.home import register_live_command
-    from botforge.discord.registration import register_registration_command
-    from botforge.discord.status import register_status_command
 
-    guild_id = resolved.sync_guild_id.strip()
-    sync_target = f"guild {guild_id}" if guild_id.isdigit() else "global"
-    register_status_command(bot.tree, status, sync_target=sync_target, catalog=bot.messages)
-    register_live_command(bot.tree, catalog=bot.messages, games=games)
+    # /status never registers (owner 2026-12-01: "on déclare uniquement
+    # /home et /admin, tout le reste est accessible depuis /home ou
+    # /admin") - the status view rides the home and admin menus
+    # the live dashboard rides a realtime feed - no provider rides the
+    # is OFF in the delivery (owner 2026-12-01): the declared disabled
+    # flag (views.yaml, the SAME data that grays the button) decides, the
+    # discord layer never reads a provider's env (rule 4)
+    from botforge.discord.home import live_dashboard_enabled, register_live_command
+    from botforge.discord.registration import register_registration_command
+
+    register_live_command(
+        bot.tree,
+        catalog=bot.messages,
+        games=games,
+        enabled=live_dashboard_enabled(),
+    )
     registration_engine, registration_service = _build_registration(resolved, state=shared_state)
     bot.registration_engine = registration_engine
     bot.registration_service = registration_service
+    # bind the pokes now the bot lives: the bind/unbind events sweep
+    # the players forums instantly (owner 2026-11-25)
+    for _events_holder in (getattr(registration_service, "_events", None),):
+        if isinstance(_events_holder, _BindingPokes):
+            _events_holder.bot = bot
     bot.identity_service = _build_identity_service(resolved, state=shared_state)
     home_channel_service = _build_home_channel_service(resolved, bot)
     bot.home_channel_service = home_channel_service
@@ -1190,7 +1235,7 @@ def _build_registration(
     """Wire the DM enrollment stack (#133): engine + AoE2-validated service.
 
     Returns (None, None) when Mongo/Redis are not configured (unit tests,
-    local runs) — the /register command then answers with a note.
+    local runs) — the registration surfaces then answer with a note.
     """
     if not config.mongo_uri or not config.redis_uri:
         return None, None
@@ -1210,12 +1255,74 @@ def _build_registration(
         MongoWorkflowStore(database),
         state or StateService(redis_uri=config.redis_uri or os.environ.get("REDIS_URI")),
     )
+    registration_db = MongoRegistrationDatabase(database)
     service = RegistrationService(
-        MongoRegistrationDatabase(database),
+        registration_db,
         profile_seams={"aoe2": Aoe2ProfileValidationSeam()},
+        events=_BindingPokes(),
     )
+    # One boot sweep (best-effort): the #402 insights ids the old
+    # resolution stored are gone with it — the legacy field leaves
+    # the bindings (the owner's 2026-11-20 purge).
+    _boot_tasks.append(_scrub_legacy_insights_ids(registration_db))
     engine.register_workflow(RegistrationWorkflow(service))
     return engine, service
+
+
+class _BindingPokes:
+    """The registration events -> the players forums' instant reconcile.
+
+    The bind/unbind lifecycle must reach the posts (owner 2026-11-25):
+    a member adding an account creates his post, removing it deletes
+    the orphan. The bot reference binds LATE - the service is built
+    before the client, the factory attaches itself once it lives.
+    """
+
+    def __init__(self) -> None:
+        self.bot: Any = None
+
+    async def emit(self, intent: str, payload: dict[str, Any]) -> None:
+        """Relay a profile lifecycle intent to the bot's surfaces."""
+        bot = self.bot
+        if bot is None or intent not in ("profile.bound", "profile.unbound"):
+            return
+        if str(payload.get("game_key") or "") != "aoe2":
+            return
+        _spawn_instant_forums_sweep(bot)
+
+
+def _spawn_instant_forums_sweep(bot: Any) -> None:
+    """Sweep the players forums NOW (best-effort, never raises)."""
+
+    async def _one() -> None:
+        from botforge.discord import live_activity
+
+        for guild in list(getattr(bot, "guilds", []) or []):
+            await live_activity.instant_sweep(bot, str(guild.id))
+
+    try:
+        import asyncio
+
+        task = asyncio.get_running_loop().create_task(_one())
+        _BOOT_TASKS_POOL.add(task)
+        task.add_done_callback(_BOOT_TASKS_POOL.discard)
+    except Exception:
+        logger.debug("the instant forums sweep spawn failed - best-effort", exc_info=True)
+
+
+_BOOT_TASKS_POOL: set[Any] = set()
+
+_boot_tasks: list[Any] = []
+
+
+async def _scrub_legacy_insights_ids(db: Any) -> None:
+    """Scrub the legacy insights id field (best-effort, logged never raised)."""
+    try:
+        scrub = getattr(db, "scrub_legacy_insights_ids", None)
+        if scrub is not None:
+            await scrub()
+    except Exception:
+        logger.debug("the legacy insights id scrub failed", exc_info=True)
 
 
 def _build_identity_service(config: BotConfig, state: StateService | None = None) -> IdentityService | None:
