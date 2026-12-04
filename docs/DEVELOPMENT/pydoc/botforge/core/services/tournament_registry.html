@@ -605,6 +605,15 @@ guarantees&nbsp;the&nbsp;ids.</span></dd></dl>
 
 <dl><dt>async <a name="TournamentRegistry-get_tournament"><strong>get_tournament</strong></a>(self, tournament_id: 'str') -&gt; 'dict[str, Any] | None'</dt><dd><span class="code">Return&nbsp;one&nbsp;tournament&nbsp;document;&nbsp;None&nbsp;when&nbsp;unknown.</span></dd></dl>
 
+<dl><dt>async <a name="TournamentRegistry-import_candidates"><strong>import_candidates</strong></a>(self, tournament_id: 'str', *, players: 'list[dict[str, Any]]', now: 'int') -&gt; 'dict[str, int]'</dt><dd><span class="code">Import&nbsp;an&nbsp;existing&nbsp;player&nbsp;base&nbsp;as&nbsp;roster&nbsp;candidates&nbsp;(D-PONG-052).<br>
+&nbsp;<br>
+Every&nbsp;entry&nbsp;lands&nbsp;as&nbsp;a&nbsp;CANDIDATE:&nbsp;the&nbsp;consent&nbsp;gate&nbsp;stays&nbsp;closed<br>
+(the&nbsp;enrollment&nbsp;itself&nbsp;remains&nbsp;a&nbsp;deliberate&nbsp;validation),&nbsp;a<br>
+player&nbsp;already&nbsp;holding&nbsp;a&nbsp;live&nbsp;entry&nbsp;is&nbsp;kept&nbsp;untouched&nbsp;(never&nbsp;a<br>
+downgrade),&nbsp;and&nbsp;a&nbsp;departed&nbsp;entry&nbsp;reopens&nbsp;in&nbsp;place.&nbsp;The&nbsp;returned<br>
+counts&nbsp;(``imported``&nbsp;and&nbsp;``kept``)&nbsp;make&nbsp;a&nbsp;dry-run&nbsp;read&nbsp;possible<br>
+before&nbsp;the&nbsp;real&nbsp;call.&nbsp;One&nbsp;batch,&nbsp;one&nbsp;audit&nbsp;line.</span></dd></dl>
+
 <dl><dt>async <a name="TournamentRegistry-list_tournaments"><strong>list_tournaments</strong></a>(self) -&gt; 'list[dict[str, Any]]'</dt><dd><span class="code">List&nbsp;the&nbsp;guild's&nbsp;tournaments&nbsp;(ascending&nbsp;by&nbsp;type,&nbsp;then&nbsp;index).</span></dd></dl>
 
 <dl><dt>async <a name="TournamentRegistry-live_tournaments"><strong>live_tournaments</strong></a>(self) -&gt; 'list[dict[str, Any]]'</dt><dd><span class="code">List&nbsp;the&nbsp;guild's&nbsp;live&nbsp;tournaments&nbsp;(everything&nbsp;not&nbsp;closed/purged).</span></dd></dl>

@@ -311,6 +311,81 @@ async def test_roster_lists_by_state() -> None:
     assert [entry["discord_id"] for entry in candidates] == ["u2"]
 
 
+async def test_import_candidates_is_idempotent_and_keeps_live_entries() -> None:
+    registry, tournament = await create_published()
+    first = await registry.import_candidates(
+        tournament["_id"],
+        players=[{"discord_id": "u1", "display_name": "Marcel"}, {"discord_id": "u2"}],
+        now=2_100,
+    )
+    await registry.enroll(tournament["_id"], "u1", now=2_200)
+    second = await registry.import_candidates(
+        tournament["_id"],
+        players=[{"discord_id": "u1"}, {"discord_id": "u2"}, {"discord_id": "u3"}],
+        now=2_300,
+    )
+    assert first == {"imported": 2, "kept": 0}
+    assert second == {"imported": 1, "kept": 2}
+    roster = await registry.roster(tournament["_id"])
+    assert sorted(entry["discord_id"] for entry in roster) == ["u1", "u2", "u3"]
+    enrolled = await registry.roster(tournament["_id"], state=ROSTER_STATE_ENROLLED)
+    assert [entry["discord_id"] for entry in enrolled] == ["u1"]
+
+
+async def test_import_candidates_ratchets_the_ratings_and_audits_once() -> None:
+    registry, _, audit, _ = build()
+    tournament = await registry.create_tournament(tournament_type="pong", name="Cup", locale="fr", now=1_000)
+    result = await registry.import_candidates(
+        tournament["_id"],
+        players=[
+            {"discord_id": "u1", "profile": {"current_elo": 1200, "max_elo": 1250}},
+            {"discord_id": "u2", "profile": {"current_elo": 1300, "max_elo": 1350}},
+        ],
+        now=1_100,
+    )
+    assert result == {"imported": 2, "kept": 0}
+    rating = await registry._ratings.get("u1")
+    assert (rating["tournament_elo"], rating["tournament_elo_max"]) == (1200, 1250)
+    imports = [line for line in audit.lines if line[1].get("action") == "import"]
+    assert imports == [
+        (
+            "tournament.roster",
+            {"tournament_id": tournament["_id"], "action": "import", "imported": 2, "kept": 0},
+        )
+    ]
+
+
+async def test_import_candidates_reopens_a_departed_entry() -> None:
+    registry, tournament = await create_published()
+    await add_player(registry, tournament["_id"], "u1", 1200, now=2_100)
+    await registry.enroll(tournament["_id"], "u1", now=2_200)
+    await registry.depart(tournament["_id"], "u1", now=2_300)
+    result = await registry.import_candidates(
+        tournament["_id"], players=[{"discord_id": "u1"}], now=2_400
+    )
+    assert result == {"imported": 1, "kept": 0}
+    entry = (await registry.roster(tournament["_id"], state=ROSTER_STATE_CANDIDATE))[0]
+    assert entry["_id"] == "tournament:123:pong:1:u1"
+
+
+async def test_import_candidates_needs_a_live_tournament() -> None:
+    registry, tournament = await create_published()
+    await registry.transition(tournament["_id"], "open_enrollment", now=2_100)
+    await registry.transition(tournament["_id"], "start", now=4_000)
+    with pytest.raises(TournamentStateError, match="import lands"):
+        await registry.import_candidates(
+            tournament["_id"], players=[{"discord_id": "u1"}], now=4_100
+        )
+
+
+async def test_import_candidates_requires_a_discord_id() -> None:
+    registry, tournament = await create_published()
+    with pytest.raises(ValueError, match="import entry without discord_id"):
+        await registry.import_candidates(
+            tournament["_id"], players=[{"display_name": "Ghost"}], now=2_100
+        )
+
+
 # --- start: the same-moment freeze ------------------------------------------
 
 

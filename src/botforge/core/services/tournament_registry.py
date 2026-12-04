@@ -498,6 +498,65 @@ class TournamentRegistry:
         """List one tournament's roster entries (optionally by state)."""
         return await self._db.list_roster(tournament_id, state=state)
 
+    async def import_candidates(
+        self, tournament_id: str, *, players: list[dict[str, Any]], now: int
+    ) -> dict[str, int]:
+        """Import an existing player base as roster candidates (D-PONG-052).
+
+        Every entry lands as a CANDIDATE: the consent gate stays closed
+        (the enrollment itself remains a deliberate validation), a
+        player already holding a live entry is kept untouched (never a
+        downgrade), and a departed entry reopens in place. The returned
+        counts (``imported`` and ``kept``) make a dry-run read possible
+        before the real call. One batch, one audit line.
+        """
+        tournament = await self._require(tournament_id)
+        if tournament.get("state") not in (
+            TOURNAMENT_STATE_DRAFT,
+            TOURNAMENT_STATE_OPEN,
+            TOURNAMENT_STATE_ENROLLING,
+        ):
+            raise TournamentStateError(
+                f"tournament {tournament_id!r} is {tournament.get('state')!r} - "
+                "an import lands before or during the enrollment"
+            )
+        imported = 0
+        kept = 0
+        for player in players:
+            discord_id = str(player.get("discord_id") or "")
+            if not discord_id:
+                raise ValueError("import entry without discord_id")
+            profile = dict(player.get("profile") or {})
+            entry_id = roster_entry_id(tournament_id, discord_id)
+            existing = await self._db.find_roster_entry(entry_id)
+            if existing is not None and existing.get("state") != ROSTER_STATE_DEPARTED:
+                kept += 1
+                continue
+            current_elo = int(profile.get("current_elo") or 0)
+            max_elo = int(profile.get("max_elo") or current_elo)
+            await self._ratings.ratchet(discord_id, current_elo, max_elo, now)
+            entry = {
+                "_id": entry_id,
+                "tournament_id": tournament_id,
+                "discord_id": discord_id,
+                "display_name": str(player.get("display_name") or discord_id),
+                "state": ROSTER_STATE_CANDIDATE,
+                "profile": profile,
+                "applied_at": now,
+            }
+            await self._db.upsert_roster_entry(entry)
+            imported += 1
+        await self._audit_record(
+            "tournament.roster",
+            {
+                "tournament_id": tournament_id,
+                "action": "import",
+                "imported": imported,
+                "kept": kept,
+            },
+        )
+        return {"imported": imported, "kept": kept}
+
     # --- helpers -------------------------------------------------------------
 
     async def _freeze_roster(self, document: dict[str, Any], now: int) -> None:
