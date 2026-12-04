@@ -28,15 +28,28 @@ jobs:
   lint:
     name: Lint (ruff)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
       - name: Run ruff
+        id: ruff
+        continue-on-error: true
         run: |
           uv sync
-          uv run ruff check src/ tests/
+          uv run ruff check src/ tests/ > /tmp/ruff.txt 2>&1
+      - name: Post the ruff report to the PR
+        if: steps.ruff.outcome == 'failure' && github.event_name == 'pull_request'
+        run: gh pr comment "${{ github.event.pull_request.number }}" --repo "$GITHUB_REPOSITORY" --body-file /tmp/ruff.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Fail on ruff violations
+        if: steps.ruff.outcome == 'failure'
+        run: exit 1
 
   typecheck:
     name: Typecheck (mypy strict)
