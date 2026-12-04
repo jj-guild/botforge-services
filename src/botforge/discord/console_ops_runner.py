@@ -489,6 +489,29 @@ def _register_catalog_syncs(seam: _ProvisioningSeam) -> None:
         register_entity_forum_sync(factions_forum_spec(seam))
 
 
+def _wire_declared_actions_headless() -> None:
+    """Wire facade handlers for every declared action (the headless pin renders them ENABLED).
+
+    The declared menus grey out an action without a handler
+    (``action_is_wired``) — the live bot wires them at boot, but the
+    pinned message is RENDERED by the headless process where nothing
+    is wired: the pin landed with greyed action buttons (owner
+    2026-12-04: the language, import-map and create-pool buttons).
+    The facade never runs — this process serves no interaction; the
+    LIVE bot's handlers answer the clicks (same custom ids).
+    """
+    from botforge.discord.views_registry import registered_views
+    from botforge.discord.views_routing import wire_action
+
+    async def _facade(interaction: Any) -> Any:
+        return None
+
+    for decl in registered_views():
+        for button in decl.buttons:
+            if button.action:
+                wire_action(decl.id, button.action, _facade)
+
+
 async def _pin_scope(seam: _ProvisioningSeam, guild_id: str, scope: str) -> str:
     """Pin the scope's menus into its fresh channels — live, no restart.
 
@@ -506,6 +529,7 @@ async def _pin_scope(seam: _ProvisioningSeam, guild_id: str, scope: str) -> str:
         # (views.yaml, the mod's views.yaml) load HERE — without them
         # every pin answers "undeclared view" and the menus never land.
         declare_platform_views(CONFIG_DIR)
+        _wire_declared_actions_headless()
         register_scope_pins(seam, (scope,))
         pins = await _ensure_scope_pins(seam, guild_id, scope)
         # the scope's MIRROR syncs (owner 2026-12-03): the catalog posts

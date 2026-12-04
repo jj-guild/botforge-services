@@ -46,6 +46,7 @@ views:
       admin: true
     - target: panel:status
       label: ui.homes.btn_status
+      emoji: 📊
   menu:console:
     kind: menu
     scope: bot/admin

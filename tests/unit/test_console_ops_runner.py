@@ -521,3 +521,17 @@ class TestGuildAccessPlatformWiring:
             assert mods == ("kingdom",)
         finally:
             wiring.set_guild_access_platform((), (), (), default_games=(), default_mods=())
+
+
+class TestHeadlessActionWiring:
+    def test_the_headless_pin_renders_declared_actions_enabled(self) -> None:
+        """A pin built headless carries enabled action buttons (the live bot serves the clicks)."""
+        from botforge.discord.views_declared import declare_platform_views
+        from botforge.discord.views_routing import action_is_wired
+
+        declare_platform_views(runner.CONFIG_DIR)
+        runner._wire_declared_actions_headless()
+
+        assert action_is_wired("menu:admin", "set-language")
+        assert action_is_wired("menu:game:aoe2:admin", "import-map")
+        assert action_is_wired("menu:game:aoe2:admin", "create-pool")
