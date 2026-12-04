@@ -10,6 +10,9 @@ name):
 - season: ``<ladder id>:<index>`` (index incremental from 1)
 - mod season scope: ``<mod key>:<game key>:<guild id>``
 - territory: ``territory:<season id>:<map key>``
+- tournament scope: ``tournament:<guild id>``
+- tournament: ``tournament:<guild id>:<type>:<index>`` (index incremental from 1, per type)
+- roster entry: ``<tournament id>:<discord id>``
 
 Footers surface these ids on Discord panels: one small-text line
 (``-#``) so designers can quote an id to the bot in seeding and admin
@@ -22,6 +25,7 @@ import re
 
 LADDER_PREFIX = "ladder"
 TERRITORY_PREFIX = "territory"
+TOURNAMENT_PREFIX = "tournament"
 
 
 def ladder_id(game_key: str, guild_id: str) -> str:
@@ -51,6 +55,35 @@ def mod_scope(mod_key: str, game_key: str, guild_id: str) -> str:
 def territory_id(season_id: str, map_key: str) -> str:
     """Build the visible territory id: ``territory:<season id>:<map key>``."""
     return f"{TERRITORY_PREFIX}:{season_id}:{map_key}"
+
+
+def tournament_scope(guild_id: str) -> str:
+    """Build a guild's tournament namespace: ``tournament:<guild id>``.
+
+    One scope one namespace (R8): the tournaments, the rosters, the
+    rounds and the hidden ratings all live under it, so the wipe stays
+    surgical.
+    """
+    return f"{TOURNAMENT_PREFIX}:{guild_id}"
+
+
+def tournament_id(guild_id: str, tournament_type: str, index: int) -> str:
+    """Build the visible tournament id: ``tournament:<guild id>:<type>:<index>``.
+
+    The index is incremental from 1, **per type** — the pong #1 and the
+    bracket #1 coexist on one guild; uniqueness is the embedded
+    (guild, type, index) key, never the name.
+    """
+    return f"{tournament_scope(guild_id)}:{tournament_type}:{index}"
+
+
+def roster_entry_id(tournament_id: str, discord_id: str) -> str:
+    """Build a roster entry's id: ``<tournament id>:<discord id>``.
+
+    The embedded pair IS the uniqueness: one player holds at most one
+    entry per tournament (a departure reopens the same entry).
+    """
+    return f"{tournament_id}:{discord_id}"
 
 
 def footer(*ids: str) -> str:
