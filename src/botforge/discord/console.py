@@ -336,9 +336,19 @@ async def _reset_guild_data(guild_id: str) -> dict[str, int]:
         stored_locale = str((settings or {}).get("locale", "") or "")
     except Exception:
         logger.debug("the reset's locale read failed", exc_info=True)
+    # the id-embedded scope is the belt to the guild_id field's
+    # braces: the tree registry's documents written by an older shape
+    # carry the guild in their ``_id`` (``<guild>:tree:<scope>:<key>``)
+    # and NO ``guild_id`` field — a field-only query misses them and
+    # the reinit provisions against stale ids (the merlin 2026-12-05
+    # "stored channel no longer matches" warnings)
     guild_scoped: dict[str, Any] = {
-        "channels": {"guild_id": guild_id},
-        "role_mappings": {"guild_id": guild_id},
+        "channels": {
+            "$or": [{"guild_id": guild_id}, {"_id": {"$regex": f"^{guild_id}:"}}]
+        },
+        "role_mappings": {
+            "$or": [{"guild_id": guild_id}, {"_id": {"$regex": f"^{guild_id}:"}}]
+        },
         "channel_access_policies": {"_id": {"$regex": f"^{guild_id}:"}},
         "guild_settings": {"_id": guild_id},
         "guild_access": {"_id": f"guild:{guild_id}"},

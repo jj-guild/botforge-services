@@ -724,7 +724,13 @@ async def apply_mod_scope_overrides(bot: Any, guild_id: str, definition: Any) ->
     drift, never a crash.
     """
     from botforge.discord.ui.panels import register_scope, registered_scopes
+    from botforge.discord.ui.panels_scopes import register_platform_scopes
 
+    # the scopes must be DECLARED before the override resolves them: a
+    # headless run (the console's install) applies the overrides before
+    # the boot routing registered them — the override would log an
+    # unknown-scope drift and silently not apply
+    register_platform_scopes()
     overrides = getattr(definition, "scope_overrides", ()) or ()
     if not overrides:
         return 0
