@@ -306,6 +306,18 @@ class MockTextChannel(discord.TextChannel):
     async def edit(self, **kwargs: Any) -> None:
         for key, value in kwargs.items():
             setattr(self, key, value)
+        # the #483 declared-order landing reads the category's OWN
+        # membership: an adopted channel (edit category=...) joins the
+        # folder's channels list, a de-categorization leaves it
+        category = kwargs.get("category")
+        if category is not None:
+            add = getattr(category, "add_channel", None)
+            if callable(add):
+                add(self)
+        elif "category" in kwargs and kwargs.get("category") is None:
+            remove = getattr(self.category, "remove_channel", None) if self.category else None
+            if callable(remove):
+                remove(self)
 
     async def set_permissions(
         self,

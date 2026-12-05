@@ -144,38 +144,12 @@ class _Platform:
             return channel
         return None
 
-    async def ensure_category(self, name: str, overwrites: Any = None) -> str:
-        """Return the category id, creating it when missing.
-
-        ``overwrites`` ride the CREATION call itself (owner 2026-12-03):
-        a private category is BORN private — the bot's allow and the
-        @everyone deny land with the category, never after (a
-        create-then-restrict window leaves the bot locked outside its
-        own category).
-        """
+    async def ensure_category(self, name: str) -> str:
+        """Return the category id, creating it when missing."""
         category = discord.utils.get(self._guild.categories, name=name)
         if category is not None:
             return str(category.id)
-        creation_overwrites = {"overwrites": overwrites} if overwrites else {}
-        try:
-            created = await self._guild.create_category(
-                name,
-                reason="botforge: panels provisioning",
-                **creation_overwrites,
-            )
-        except discord.Forbidden:
-            if overwrites is None:
-                raise
-            logger.warning(
-                "panels provisioning: category %s refused its creation overwrites"
-                " — created plain, the private band applies right after",
-                name,
-                exc_info=True,
-            )
-            created = await self._guild.create_category(
-                name,
-                reason="botforge: panels provisioning",
-            )
+        created = await self._guild.create_category(name, reason="botforge: panels provisioning")
         return str(created.id)
 
     async def ensure_channel(self, name: str, category_id: str) -> str:
@@ -206,6 +180,39 @@ class _Platform:
         )
         return str(created.id)
 
+    async def reorder_channels(self, category_id: str, ordered_ids: list[str]) -> None:
+        """Apply a category's declared channel order to the Discord sidebar.
+
+        Discord lists a category's channels by their STORED position —
+        a channel adopted by name or a legacy rename keeps the position
+        history gave it, so the sidebar can contradict the declared
+        tree. The provisioning's canonical order is the contract: each
+        pass re-pins the resolved ids to their declared index (a move
+        only when the position already differs — idempotent).
+        """
+        if self._category(category_id) is None:
+            return
+        for index, channel_id in enumerate(ordered_ids):
+            if not channel_id.isdigit():
+                continue
+            channel = self._guild.get_channel(int(channel_id))
+            if channel is None:
+                continue
+            if getattr(channel, "position", None) == index:
+                continue
+            try:
+                await channel.edit(
+                    position=index,
+                    reason="botforge: panels provisioning (the declared order)",
+                )
+            except discord.HTTPException:
+                logger.warning(
+                    "panels provisioning: reordering %s at index %s failed — best-effort",
+                    channel_id,
+                    index,
+                    exc_info=True,
+                )
+
     async def ensure_forum(self, name: str, category_id: str) -> str:
         """Return the forum id, creating it when missing."""
         category = self._category(category_id)
@@ -231,99 +238,135 @@ class _Platform:
         return str(created.id)
 
 
-async def _apply_access(  # noqa: C901 - the band
-    guild: discord.Guild, channel: Any, decl: ChannelDecl, category_access: str = "public"
-) -> None:
-    """Apply the channel's access band - a PUT only on a REAL diff.
+def _category_denies_everyone(channel: Any) -> bool:
+    """Return True when the channel's LIVE category gates @everyone's view.
 
-    The bot's own member always carries an explicit allow (view, send,
-    manage) — without it a ``view_channel=False`` for @everyone locks
+    The room follows its front door (the machine-room rule, completed):
+    a channel-level ``@everyone`` overwrite NULLIFIES the category's
+    one in Discord's resolution — a readonly room inside a gated
+    folder otherwise pierces the gate and shows the whole category to
+    every passer-by. Reading the LIVE state (never a declaration)
+    keeps the band self-consistent in BOTH directions: gate the
+    category and the rooms' public bands gate with it; restore the
+    category and the next pass writes the plain band back.
+    """
+    category = getattr(channel, "category", None)
+    if category is None:
+        return False
+    default_role = getattr(getattr(category, "guild", None), "default_role", None)
+    if default_role is None:
+        return False
+    overwrite = None
+    lookup = getattr(category, "permission_overwrite_for", None)
+    if callable(lookup):
+        # the in-memory test stand-in (discord.py computes from its own
+        # gateway cache, absent in the mock)
+        overwrite = lookup(default_role)
+    else:
+        overwrites_for = getattr(category, "overwrites_for", None)
+        if callable(overwrites_for):
+            try:
+                overwrite = overwrites_for(default_role)
+            except Exception:  # pragma: no cover — defensive (gateway cache)
+                overwrite = None
+    return overwrite is not None and getattr(overwrite, "view_channel", None) is False
+
+
+async def _allow_bot_member(channel: discord.abc.GuildChannel) -> None:
+    """Grant the bot's own member its explicit operating allow.
+
+    Without it a ``view_channel=False`` for @everyone locks
     the bot out of the very channel it provisioned, and every surface
     (pins, syncs, dashboards) degrades with 403s.
-
-    The reconcile is DIFF-driven (owner 2026-11-26): a healthy channel
-    answers ZERO Discord calls - the current overwrite already IS the
-    desired one; only a drifted one pays the PUT.
     """
+    me = channel.guild.me
+    if me is None:
+        return
+    await channel.set_permissions(
+        me,
+        overwrite=discord.PermissionOverwrite(
+            view_channel=True,
+            send_messages=True,
+            manage_messages=True,
+            manage_threads=True,
+            read_message_history=True,
+            embed_links=True,
+            attach_files=True,
+        ),
+        reason="botforge: the bot operates its own channel",
+    )
+
+
+async def _apply_policy_overwrites(
+    guild: discord.Guild, channel: discord.abc.GuildChannel, decl: ChannelDecl, policy: Any
+) -> None:
+    """Apply the DECLARED policy (the salons-as-data gating, #216 tranche I).
+
+    @everyone's view is data, the view roles are data — the roles
+    resolve by their provisioned display name (the mod's roles are
+    provisioned from the same declaration).
+    """
+    if not getattr(policy, "everyone_view", True):
+        await channel.set_permissions(
+            guild.default_role,
+            overwrite=discord.PermissionOverwrite(view_channel=False),
+            reason="botforge: the declared policy gates @everyone",
+        )
+    # the view roles ride as RESOLVED IDS (the persisted
+    # mapping is the resolver — a renamed role keeps its grant;
+    # never a name lookup at apply time)
+    for role_id in getattr(decl, "view_role_ids", ()) or ():
+        role = guild.get_role(int(role_id)) if str(role_id).isdigit() else None
+        if role is None:
+            logger.warning(
+                "panels provisioning: the view role id %r is not resolved — skipped",
+                role_id,
+            )
+            continue
+        await channel.set_permissions(
+            role,
+            overwrite=discord.PermissionOverwrite(
+                view_channel=True,
+                send_messages=not getattr(policy, "everyone_post", False),
+                read_message_history=True,
+            ),
+            reason="botforge: the declared policy grants the view role",
+        )
+
+
+async def _apply_access(guild: discord.Guild, channel_id: str, decl: ChannelDecl) -> None:
+    """Apply the channel's access band (overwrites, best-effort).
+
+    The bot's own member always carries an explicit operating allow
+    first, then the declared policy (or the legacy access band) rides.
+    """
+    channel = guild.get_channel(int(channel_id)) if channel_id.isdigit() else None
     if channel is None:
         return
     try:
-        me = guild.me
-        if me is not None:
-            desired = discord.PermissionOverwrite(
-                view_channel=True,
-                send_messages=True,
-                manage_messages=True,
-                manage_threads=True,
-                read_message_history=True,
-                embed_links=True,
-                attach_files=True,
-            )
-            if not _overwrite_matches(channel.overwrites_for(me), desired):
-                await channel.set_permissions(
-                    me,
-                    overwrite=desired,
-                    reason="botforge: the bot operates its own channel",
-                )
+        await _allow_bot_member(channel)
         policy = getattr(decl, "policy", None)
         if policy is not None:
-            # the DECLARED policy (the salons-as-data gating, #216
-            # tranche I): @everyone's view is data, the view roles are
-            # data — the roles resolve by their provisioned display
-            # name (the mod's roles are provisioned from the same
-            # declaration)
-            if not getattr(policy, "everyone_view", True):
-                desired = discord.PermissionOverwrite(view_channel=False)
-                if not _overwrite_matches(channel.overwrites_for(guild.default_role), desired):
-                    await channel.set_permissions(
-                        guild.default_role,
-                        overwrite=desired,
-                        reason="botforge: the declared policy gates @everyone",
-                    )
-            # the view roles ride as RESOLVED IDS (the persisted
-            # mapping is the resolver — a renamed role keeps its grant;
-            # never a name lookup at apply time)
-            for role_id in getattr(decl, "view_role_ids", ()) or ():
-                role = guild.get_role(int(role_id)) if str(role_id).isdigit() else None
-                if role is None:
-                    logger.warning(
-                        "panels provisioning: the view role id %r is not resolved — skipped",
-                        role_id,
-                    )
-                    continue
-                desired = discord.PermissionOverwrite(
-                    view_channel=True,
-                    send_messages=not getattr(policy, "everyone_post", False),
-                    read_message_history=True,
-                )
-                if not _overwrite_matches(channel.overwrites_for(role), desired):
-                    await channel.set_permissions(
-                        role,
-                        overwrite=desired,
-                        reason="botforge: the declared policy grants the view role",
-                    )
+            await _apply_policy_overwrites(guild, channel, decl, policy)
         elif decl.access == "readonly":
-            # a readonly channel inside a PRIVATE category keeps the
-            # view deny: an @everyone overwrite without view_channel=False
-            # detaches the channel from its category's deny — a "menu"
-            # channel would open to everyone (owner 2026-12-04: the
-            # games/mods symmetry — private category, private channels).
-            if category_access == "admin":
-                desired = discord.PermissionOverwrite(
-                    view_channel=False, send_messages=False, add_reactions=True
-                )
-            else:
-                desired = discord.PermissionOverwrite(send_messages=False, add_reactions=True)
-            if not _overwrite_matches(channel.overwrites_for(guild.default_role), desired):
-                await channel.set_permissions(
-                    guild.default_role, overwrite=desired, reason="botforge: readonly menu channel"
-                )
+            # the room follows its front door: an explicit readonly
+            # overwrite on the channel NULLIFIES the category's gate in
+            # Discord's resolution — when the live category denies
+            # @everyone's view, the readonly band carries that deny too
+            deny_view = _category_denies_everyone(channel)
+            overwrite = discord.PermissionOverwrite(
+                send_messages=False,
+                add_reactions=True,
+                **({"view_channel": False} if deny_view else {}),
+            )
+            await channel.set_permissions(
+                guild.default_role, overwrite=overwrite, reason="botforge: readonly menu channel"
+            )
         elif decl.access == "admin":
-            desired = discord.PermissionOverwrite(view_channel=False)
-            if not _overwrite_matches(channel.overwrites_for(guild.default_role), desired):
-                await channel.set_permissions(
-                    guild.default_role, overwrite=desired, reason="botforge: admin channel"
-                )
+            overwrite = discord.PermissionOverwrite(view_channel=False)
+            await channel.set_permissions(
+                guild.default_role, overwrite=overwrite, reason="botforge: admin channel"
+            )
     except Exception:
         logger.warning(
             "panels provisioning: access apply failed (%s) — best-effort",
@@ -332,120 +375,28 @@ async def _apply_access(  # noqa: C901 - the band
         )
 
 
-async def _fetch_channel_map(guild: discord.Guild) -> dict[str, Any]:
-    """ONE fetch of the guild's channels, id -> channel (owner 2026-11-26).
-
-    "Tu peux faire un single fetch channels, tu compares avec la db,
-    tu sais ce qu'il manque en moins de temps qu'il ne faut pour te
-    le dire" - the reconcile reads THIS map, never a per-channel
-    cache lookup, never a per-channel HTTP call.
-    """
-    try:
-        return {str(c.id): c for c in await guild.fetch_channels()}
-    except discord.HTTPException:
-        logger.warning("panels provisioning: the channels fetch failed - falling back to the cache")
-        return {str(c.id): c for c in guild.channels}
-
-
-def _overwrite_matches(current: discord.PermissionOverwrite, desired: discord.PermissionOverwrite) -> bool:
-    """Whether the stored overwrite already IS the desired one - no PUT then."""
-    try:
-        return bool(current._values == desired._values)
-    except Exception:
-        return False  # unknown shape: apply (the heal path)
-
-
 async def _ensure_scope_category(
     guild: discord.Guild,
     platform: _Platform,
     scope: str,
     name: str,
-    category_access: str = "public",
 ) -> str:
     """Resolve (or create) the scope's category by stored id, then name.
 
     The stored id wins: a label refresh (an emoji added to the label)
     renames the category in place — never a duplicate. Without a
     stored id the name resolves or creates, and the caller persists.
-    The category's ACCESS band rides along (owner 2026-12-03): the
-    platform scopes (bot, games, mods) are private bot-admins
-    (``category_access: admin`` — @everyone loses the view), the
-    game/mod scopes stay public; the channels inside carry their own
-    band whatever the category says.
     """
     stored = await stored_channel_id(str(guild.id), scope, "category")
-    resolved = ""
     if stored and stored.isdigit():
         category = guild.get_channel(int(stored))
         if isinstance(category, discord.CategoryChannel):
             if category.name != name:
                 await category.edit(name=name, reason="botforge: panels provisioning (label refresh)")
-            resolved = stored
-    overwrites = None
-    if category_access == "admin":
-        overwrites = _private_category_overwrites(guild)
-    if not resolved:
-        resolved = await platform.ensure_category(name, overwrites)
-    if category_access == "admin" and resolved.isdigit():
-        category = guild.get_channel(int(resolved))
-        if isinstance(category, discord.CategoryChannel):
-            # the adopted/existing path heals in place (the creation
-            # path was born private already); idempotent.
-            await _apply_private_category_band(guild, category, scope)
-    return resolved
+            return stored
+    return await platform.ensure_category(name)
 
 
-def _private_category_overwrites(guild: discord.Guild) -> dict[Any, Any]:
-    """Return the private category's creation overwrites: the bot in, everyone out.
-
-    The bot's allow is VIEW only: the API refuses (50013) a self-grant
-    of management permissions (manage_channels/roles/threads) without
-    Administrator — the merlin evidence 2026-12-04: the fresh admin
-    channel accepted view/send/manage_messages self-overwrites while
-    the creation call carrying manage_channels/roles was refused. The
-    view allow is what keeps the bot inside; channel management rides
-    the bot's guild-wide manage_channels.
-    """
-    overwrites: dict[Any, Any] = {guild.default_role: discord.PermissionOverwrite(view_channel=False)}
-    me = guild.me
-    if me is not None:
-        overwrites[me] = discord.PermissionOverwrite(view_channel=True)
-    return overwrites
-
-
-async def _apply_private_category_band(
-    guild: discord.Guild, category: discord.CategoryChannel, scope: str
-) -> None:
-    """Make a category private (bot-admins) without locking the bot out.
-
-    The BOT's allow lands FIRST (owner 2026-12-03): the @everyone deny
-    on the category locks out every member of the category — the bot
-    included — before the per-channel allows exist; without it every
-    channel inside answers 50001 and the whole provisioning degrades.
-    """
-    try:
-        me = guild.me
-        if me is not None:
-            me_allow = _private_category_overwrites(guild)[me]
-            if not _overwrite_matches(category.overwrites_for(me), me_allow):
-                await category.set_permissions(
-                    me,
-                    overwrite=me_allow,
-                    reason="botforge: the bot operates its private category",
-                )
-        desired = discord.PermissionOverwrite(view_channel=False)
-        if not _overwrite_matches(category.overwrites_for(guild.default_role), desired):
-            await category.set_permissions(
-                guild.default_role,
-                overwrite=desired,
-                reason="botforge: private platform category",
-            )
-    except Exception:
-        logger.warning(
-            "panels provisioning: category access apply failed (%s) — best-effort",
-            scope,
-            exc_info=True,
-        )
 async def move_category_bottom(guild: discord.Guild, category_id: str) -> bool:
     """Sink ONE category to the sidebar's very end (category-bottom, Drasah 20/11).
 
@@ -964,29 +915,6 @@ async def _provision_one_channel(
         return None
 
 
-async def _apply_scope_category_contract(
-    guild: discord.Guild, spec: ScopeSpec, category_id: str
-) -> None:
-    """Apply the scope category's own contract (best-effort).
-
-    The machine-room rule: an admin-only folder's front door hides from
-    @everyone, the rooms' bands stay untouched; a bottom folder sinks
-    last (Drasah 20/11).
-    """
-    if getattr(spec, "category_admin_only", False) and category_id:
-        await _apply_category_access(
-            guild,
-            category_id,
-            await _spec_subject_ids(guild, spec, "category_view_role_ids", "category_read"),
-            await _spec_subject_ids(guild, spec, "category_write_role_ids", "category_write"),
-            await resolve_subject_ids(
-                guild, tuple(getattr(spec, "category_deny", ()) or ())
-            ),
-        )
-    if getattr(spec, "category_bottom", False) and category_id:
-        await move_category_bottom(guild, category_id)
-
-
 async def provision_scope(
     guild: discord.Guild,
     spec: ScopeSpec,
@@ -999,19 +927,28 @@ async def provision_scope(
     (``MessageCatalog.render``-shaped callable).
     """
     platform = _Platform(guild)
-    # the SINGLE fetch (owner 2026-11-26): one HTTP call maps the whole
-    # guild, the diff against the stored resolutions says what is
-    # missing in no time - the healthy channels cost ZERO Discord calls
-    channel_map = await _fetch_channel_map(guild)
     resolved: dict[str, str] = {}
     category_id = ""
     if spec.category_key:
         category_name = translate(spec.category_key, locale)
-        category_id = await _ensure_scope_category(
-            guild, platform, spec.scope, category_name, spec.category_access
-        )
+        category_id = await _ensure_scope_category(guild, platform, spec.scope, category_name)
         resolved["category"] = category_id
-        await _apply_scope_category_contract(guild, spec, category_id)
+        # the scope category's own gate (the machine-room rule): the
+        # folder's front door hides from @everyone, the rooms' bands
+        # stay untouched
+        if getattr(spec, "category_admin_only", False) and category_id:
+            await _apply_category_access(
+                guild,
+                category_id,
+                await _spec_subject_ids(guild, spec, "category_view_role_ids", "category_read"),
+                await _spec_subject_ids(guild, spec, "category_write_role_ids", "category_write"),
+                await resolve_subject_ids(
+                    guild, tuple(getattr(spec, "category_deny", ()) or ())
+                ),
+            )
+        # category-bottom (Drasah 20/11): the declared folder sinks last
+        if getattr(spec, "category_bottom", False) and category_id:
+            await move_category_bottom(guild, category_id)
     # the GROUP categories (the mods' salons-as-data structure, #216
     # tranche I): a channel declaring a group lives in the group's own
     # category — created lazily, stored under cat:<group>, the channel
@@ -1033,54 +970,22 @@ async def provision_scope(
             resolved,
             group_view_roles=group_view_roles,
         )
-        try:
-            stored = await stored_channel_id(str(guild.id), spec.scope, decl.key)
-            if stored and stored.isdigit():
-                channel = channel_map.get(stored)
-                if (
-                    channel is not None
-                    and _kind_matches(channel, decl.kind)
-                    and _category_matches(channel, channel_category)
-                ):
-                    existing = getattr(channel, "name", "")
-                    if existing != name:
-                        await channel.edit(
-                            name=name, reason="botforge: panels provisioning (label refresh)"
-                        )
-                    await _apply_access(guild, channel, decl, spec.category_access)
-                    resolved[decl.key] = stored
-                    continue
-                # a stored channel of the WRONG kind (a corrupted
-                # provisioning, a manual conversion): it is treated as
-                # absent — a fresh channel of the declared kind replaces
-                # it and its stored id is overwritten (self-healing)
-                if channel is not None:
-                    logger.warning(
-                        "panels provisioning: stored channel %s/%s has the wrong kind "
-                        "(declared %s, found %s) — recreating",
-                        spec.scope,
-                        decl.key,
-                        decl.kind,
-                        type(channel).__name__,
-                    )
-            if decl.kind == "forum":
-                channel_id = await platform.ensure_forum(name, channel_category)
-            else:
-                channel_id = await platform.ensure_channel(name, channel_category)
-        except discord.HTTPException:
-            logger.warning(
-                "panels provisioning: channel %s/%s failed — best-effort, skipped",
-                spec.scope,
-                decl.key,
-                exc_info=True,
-            )
+        channel_id = await _provision_one_channel(
+            guild, platform, spec, decl, name, channel_category, resolved
+        )
+        if channel_id is None:
             continue
-        await _apply_access(guild, channel_map.get(str(channel_id)), decl)
+        await _apply_access(guild, channel_id, decl)
         resolved[decl.key] = channel_id
     # the DECLARED order lands in Discord (#483): a channel moved by
     # hand (or recreated after a drift) returns to its declared
     # position at the next ensure — the resolution owns the ids
     await _land_channel_order(platform, spec, category_id, resolved)
+    # the GROUP categories land their declared order too (the mods'
+    # salons-as-data structure): the same #483 rule, one category at
+    # a time — the machinery is shared, never forked
+    for group_category_id in group_categories.values():
+        await _land_channel_order(platform, spec, group_category_id, resolved)
     return resolved
 
 
