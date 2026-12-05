@@ -31,9 +31,14 @@ pinned&nbsp;message's&nbsp;content&nbsp;—&nbsp;readable&nbsp;without&nbsp;fetc
 <tr><td class="decor functions-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
 <td class="singlecolumn"><dl><dt><a name="-is_pinned_view"><strong>is_pinned_view</strong></a>(message: 'Any') -&gt; 'bool'</dt><dd><span class="code">Whether&nbsp;a&nbsp;message&nbsp;carries&nbsp;a&nbsp;pinned-view&nbsp;mark&nbsp;(never&nbsp;delete&nbsp;it).<br>
 &nbsp;<br>
-Reads&nbsp;the&nbsp;message's&nbsp;content&nbsp;—&nbsp;the&nbsp;mark&nbsp;is&nbsp;the&nbsp;last&nbsp;footer&nbsp;line<br>
-(a&nbsp;``view:&lt;scope&gt;:&lt;slug&gt;``&nbsp;id);&nbsp;a&nbsp;message&nbsp;without&nbsp;one&nbsp;is&nbsp;free&nbsp;to<br>
-delete.</span></dd></dl>
+Reads&nbsp;the&nbsp;message's&nbsp;readable&nbsp;text&nbsp;—&nbsp;the&nbsp;mark&nbsp;is&nbsp;the&nbsp;last&nbsp;footer<br>
+line&nbsp;(a&nbsp;``view:&lt;scope&gt;:&lt;slug&gt;``&nbsp;id);&nbsp;a&nbsp;message&nbsp;without&nbsp;one&nbsp;is&nbsp;free<br>
+to&nbsp;delete.&nbsp;A&nbsp;Components-V2&nbsp;message&nbsp;travels&nbsp;with&nbsp;an&nbsp;EMPTY<br>
+``content``&nbsp;—&nbsp;its&nbsp;text&nbsp;(and&nbsp;the&nbsp;mark)&nbsp;live&nbsp;in&nbsp;the&nbsp;TextDisplays&nbsp;of<br>
+the&nbsp;components&nbsp;tree,&nbsp;so&nbsp;the&nbsp;read&nbsp;walks&nbsp;the&nbsp;tree&nbsp;too&nbsp;(the&nbsp;same<br>
+lesson&nbsp;as&nbsp;the&nbsp;mod's&nbsp;realm&nbsp;sheets:&nbsp;a&nbsp;mark&nbsp;the&nbsp;scan&nbsp;cannot&nbsp;see&nbsp;is&nbsp;a<br>
+pin&nbsp;the&nbsp;cleanup&nbsp;cannot&nbsp;recognize&nbsp;—&nbsp;and&nbsp;duplicates&nbsp;it&nbsp;cannot<br>
+retire).</span></dd></dl>
  <dl><dt><a name="-pinned_mark"><strong>pinned_mark</strong></a>(suffix: 'str') -&gt; 'str'</dt><dd><span class="code">Render&nbsp;the&nbsp;pinned-view&nbsp;id&nbsp;footer&nbsp;(``&lt;suffix&gt;``&nbsp;—&nbsp;a&nbsp;view&nbsp;id).</span></dd></dl>
 </td></tr></table><p>
 <table class="section">
