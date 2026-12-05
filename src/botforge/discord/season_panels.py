@@ -1448,10 +1448,16 @@ __all__.extend(["register_season_items"])
 
 async def _refresh_all_season_pins(bot: Any) -> None:
     """Re-render every guild's seasonal posts (the refresher's body)."""
+    from botforge.core.services.reinit_guard import reinit_in_progress
     from botforge.discord.static_pins import refresh_live_pins
 
     for guild in getattr(bot, "guilds", ()) or ():
         guild_id = str(guild.id)
+        # a REINIT in flight owns the provisioning — re-pinning now would
+        # race the console's install and duplicate the seasonal surfaces
+        if await reinit_in_progress(guild_id):
+            logger.info("SEASON refresher skipped (guild %s) — a REINIT owns the provisioning", guild_id)
+            continue
         # the SEASONAL posts below need the mod registry; the LIVE pins
         # (live-pin-v1) never do — a switch flipped by hand during a
         # registry hiccup still heals on the next 5-minute pass.

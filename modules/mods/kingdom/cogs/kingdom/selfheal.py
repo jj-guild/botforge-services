@@ -72,6 +72,14 @@ async def ensure_kingdom_surfaces(bot: Any) -> list[tuple[str, str]]:
     report: list[tuple[str, str]] = []
     for guild in list(getattr(bot, "guilds", []) or []):
         guild_id = str(getattr(guild, "id", ""))
+        # a REINIT in flight (the console's discord-init) owns the
+        # provisioning: healing now would re-create the nuked surfaces
+        # and RACE the install (duplicated channels and pins)
+        from botforge.core.services.reinit_guard import reinit_in_progress
+
+        if await reinit_in_progress(guild_id):
+            logger.info("kingdom: self-heal skipped (guild %s) — a REINIT owns the provisioning", guild_id)
+            continue
         provisioning = "off"
         # the DECLARED salons first (the Repair-click seams, idempotent
         # by stored resolutions — a converged guild is a cheap no-op) :

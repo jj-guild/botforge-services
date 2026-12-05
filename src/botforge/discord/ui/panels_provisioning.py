@@ -894,11 +894,17 @@ async def _provision_one_channel(
                 resolved[decl.key] = stored
                 return stored
             if channel is not None:
+                mismatch = (
+                    "kind"
+                    if not _kind_matches(channel, decl.kind)
+                    else "category"
+                )
                 logger.warning(
-                    "panels provisioning: stored channel %s/%s has the wrong kind "
-                    "(declared %s, found %s) — recreating",
+                    "panels provisioning: stored channel %s/%s no longer matches "
+                    "the declaration (mismatch: %s, declared %s, found %s) — recreating",
                     spec.scope,
                     decl.key,
+                    mismatch,
                     decl.kind,
                     type(channel).__name__,
                 )
