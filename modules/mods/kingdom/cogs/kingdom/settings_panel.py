@@ -41,6 +41,7 @@ from botforge.discord.console import mod_console_view_id
 
 from .common import (
     close_window_if_unmoved,
+    fmt_paris,
     live_unique_window,
     locale_of,
     open_unique_ephemeral,
@@ -1820,12 +1821,9 @@ async def _etat(interaction: discord.Interaction, strings: dict[str, str]) -> No
         lines.append(str(strings["settings_etat_draw"]).format(drawn))
     last_pass = state.get("pass") or {}
     if last_pass:
-        import datetime as _dt
-
-        stamp = _dt.datetime.fromtimestamp(int(last_pass.get("at", 0)), _dt.timezone.utc)
         lines.append(
             str(strings["settings_etat_pass"]).format(
-                stamp.strftime("%H:%M:%S"),
+                fmt_paris(int(last_pass.get("at", 0))),
                 int(last_pass.get("touched", 0)),
                 yes if last_pass.get("drawn") else no,
             )

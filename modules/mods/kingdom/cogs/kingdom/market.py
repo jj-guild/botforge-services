@@ -30,6 +30,7 @@ import discord
 
 from .common import (
     close_previous_ephemeral,
+    fmt_paris,
     lord_of,
     open_unique_ephemeral,
     strings_for,
@@ -669,9 +670,7 @@ async def chamber_ledger_text(stack: Any, kingdom: Any, strings: dict[str, Any])
         emojis = strings.get("market_ledger_emoji") or {}
         for entry in sorted(registry, key=lambda e: int(e.get("at", 0) or 0), reverse=True):
             item = str(entry.get("item", ""))
-            when = datetime.fromtimestamp(
-                int(entry.get("at", 0) or 0), tz=ZoneInfo("Europe/Paris")
-            ).strftime("%d/%m %H:%M")
+            when = fmt_paris(int(entry.get("at", 0) or 0))
             lines.append(
                 str(strings["market_ledger_line"]).format(
                     emojis.get(item, "•"),

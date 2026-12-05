@@ -277,4 +277,4 @@ def test_the_season_window_survives_a_real_season_state(
     view = asyncio.run(realms_module.season_layout(_realm(), strings, king=True, guild_id="42"))
     texts = "\n".join(str(c.content) for c in view.walk_children() if hasattr(c, "content"))
     assert strings["season_running"].split(" ")[0] in texts
-    assert "21/11 19:00" in texts, "the datetime renders in Paris time, not a crash"
+    assert "<t:1795284000:R>" in texts, "the datetime renders as a relative Discord timestamp, not a crash"

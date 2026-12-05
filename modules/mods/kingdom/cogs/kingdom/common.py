@@ -343,36 +343,27 @@ async def silent_ack(interaction: discord.Interaction) -> None:
 
 
 def fmt_paris(moment: Any) -> str:
-    """Format a moment in Paris time (« 29/08 19:15 »)."""
+    """The view timestamps — Discord's self-updating RELATIVE clock.
+
+    ``<t:epoch:R>`` renders « dans 2 heures », « il y a 3 jours » in every
+    reader's own locale and keeps itself alive in pinned panels (owner
+    2026-12-05: the views speak relative dates, never a frozen « 29/08
+    19:15 » in Paris time).
+    """
     when = moment if isinstance(moment, datetime) else datetime.fromtimestamp(moment, tz=_PARIS)
-    return when.astimezone(_PARIS).strftime("%d/%m %H:%M")
+    return f"<t:{int(when.timestamp())}:R>"
 
 
 def fmt_rdv_auto(moment: Any, locale: str) -> str:
-    """The self-updating RDV clock — « à **10h32** (<t:epoch:R>) »."""
+    """The self-updating RDV clock — <t:epoch:R>, comme toujours."""
     when = moment if isinstance(moment, datetime) else datetime.fromtimestamp(moment, tz=_PARIS)
-    local = when.astimezone(_PARIS)
-    epoch = int(when.timestamp())
-    if str(locale).lower().startswith("fr"):
-        hm = f"{local.hour:02d}h{local.minute:02d}"
-        return f"à **{hm}** (<t:{epoch}:R>)"
-    hm = f"{local.hour:02d}:{local.minute:02d}"
-    return f"at **{hm}** (<t:{epoch}:R>)"
+    return f"<t:{int(when.timestamp())}:R>"
 
 
 def fmt_when_paris(moment: Any, strings: dict[str, str]) -> str:
-    """The readable RELATIVE clock — « aujourd'hui à 18h30 »."""
-    from datetime import timedelta
-
+    """The readable RELATIVE clock — <t:epoch:R>, comme toujours."""
     when = moment if isinstance(moment, datetime) else datetime.fromtimestamp(moment, tz=_PARIS)
-    local = when.astimezone(_PARIS)
-    hm = str(strings["when_hm"]).format(hour=f"{local.hour:02d}", minute=f"{local.minute:02d}")
-    now = datetime.now(tz=_PARIS)
-    if local.date() == now.date():
-        return str(strings["when_today"]).format(time=hm)
-    if local.date() == now.date() + timedelta(days=1):
-        return str(strings["when_tomorrow"]).format(time=hm)
-    return str(strings["when_other"]).format(date=local.strftime("%d/%m"), time=hm)
+    return f"<t:{int(when.timestamp())}:R>"
 
 
 def fmt_delay(minutes: int) -> str:

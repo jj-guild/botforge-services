@@ -1559,7 +1559,13 @@ async def _boot_gate_platform_categories(bot: Any) -> None:
             continue
         # the ACTIVE mod's platform-scope overrides apply at boot too —
         # the placement and the access subjects of the CORE views.yaml
-        # scopes follow the installed mod (owner 2026-12-04)
+        # scopes follow the installed mod (owner 2026-12-04). The scopes
+        # must be DECLARED first: this pass runs before the boot routing
+        # registers them, and an override targeting an undeclared scope
+        # is skipped — the mod's reshaping silently died at every boot.
+        from botforge.discord.ui.panels_scopes import register_platform_scopes
+
+        register_platform_scopes()
         registry = getattr(bot, "registry", None)
         definitions = registry.enabled() if registry is not None and hasattr(registry, "enabled") else {}
         from botforge.discord.mods_forum import apply_mod_scope_overrides
