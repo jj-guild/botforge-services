@@ -95,9 +95,26 @@ _LAST_RENDER: dict[tuple[str, str], str] = {}
 
 
 def _layout_fingerprint(layout: Any) -> str:
-    """Hash a layout's rendered payload (components' ids and labels)."""
+    """Hash a layout's rendered payload (components' ids and labels).
+
+    The id footer's render date is METADATA, never identity (owner
+    2026-12-05): the stamp rides ``<t:…:R>`` in the footer line, and a
+    stamp that changes at every render would flip the fingerprint at
+    every pass — the pin would never converge on "already rendered".
+    The footer's epoch is neutralized before hashing; every other
+    timestamp (a deadline the state moved) keeps its vote.
+    """
     import hashlib
     import json
+    import re
+
+    footer_stamp_re = re.compile(r"(— <t:)\d+(:[RFfD]>)")
+
+    def _neutral(text: str) -> str:
+        """Freeze the footer's render stamp; the ids stay in the hash."""
+        if text.startswith("-# "):
+            return footer_stamp_re.sub(r"\g<1>0\g<2>", text)
+        return text
 
     def walk(component: Any) -> Any:
         """Reduce one component tree to its ids and labels."""
@@ -106,7 +123,7 @@ def _layout_fingerprint(layout: Any) -> str:
         if hasattr(component, "content"):  # TextDisplay — the text IS the
             # state (live-pin-v1): a sas line that flipped must flip the
             # fingerprint, or the in-place edit never happens.
-            return str(component.content)
+            return _neutral(str(component.content))
         if hasattr(component, "custom_id"):
             return {
                 "id": getattr(component, "custom_id", None),
