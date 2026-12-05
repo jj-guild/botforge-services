@@ -267,20 +267,14 @@ async def ensure_static_pin(bot: discord.Client, spec: StaticPinnedView, guild_i
 
     message_id = await spec.resolve_message_id(guild_id)
     if message_id and await _refresh_existing_pin(channel, spec, guild_id, message_id) is True:
+        # the refresh path dedupes too: a superseded twin (a recreate
+        # that landed beside the healed original) is retired HERE, on
+        # the every-pass cadence — a duplicate the mark reader can see
+        # never outlives the next ensure
+        await _retire_superseded(channel, spec, message_id)
         return False
 
-    superseded = await _collect_superseded(channel, message_id)
-    if superseded and spec.delete_when_superseded:
-        from botforge.discord.pinned_marks import is_pinned_view
-
-        for stale in superseded:
-            if not is_pinned_view(stale):
-                continue
-            try:
-                await stale.unpin(reason=f"botforge: superseded {spec.key}")
-                await stale.delete()
-            except Exception:
-                logger.info("%s superseded cleanup skipped — best-effort", spec.key, exc_info=True)
+    await _retire_superseded(channel, spec, message_id)
 
     layout = await spec.build_layout(guild_id)
     # silent: a bulk ensure pins many views in a row — no notification storm
@@ -288,6 +282,28 @@ async def ensure_static_pin(bot: discord.Client, spec: StaticPinnedView, guild_i
     await message.pin(reason=f"botforge: pinned {spec.key}")
     await spec.register_message_id(guild_id, str(channel_id), str(message.id))
     return True
+
+
+async def _retire_superseded(channel: Any, spec: StaticPinnedView, current_id: str | None) -> None:
+    """Unpin and delete the view's superseded twins (best-effort).
+
+    A Components-V2 pin carries its mark in the components tree — the
+    mark reader walks it, so a stale twin is RECOGNIZED and retired;
+    a foreign pinned message (a human's pin) stays untouched.
+    """
+    superseded = await _collect_superseded(channel, current_id)
+    if not superseded or not spec.delete_when_superseded:
+        return
+    from botforge.discord.pinned_marks import is_pinned_view
+
+    for stale in superseded:
+        if not is_pinned_view(stale):
+            continue
+        try:
+            await stale.unpin(reason=f"botforge: superseded {spec.key}")
+            await stale.delete()
+        except Exception:
+            logger.info("%s superseded cleanup skipped — best-effort", spec.key, exc_info=True)
 
 
 async def _collect_superseded(channel: Any, current_id: str | None) -> list[Any]:
