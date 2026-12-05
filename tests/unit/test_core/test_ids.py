@@ -31,11 +31,11 @@ def test_territory_id_embeds_season_and_map_key() -> None:
 
 
 def test_footer_renders_small_text_ids() -> None:
-    assert footer("a-1", "b-2", rendered_at=1732452000) == "-# `a-1` · `b-2` — <t:1732452000:F>"
+    assert footer("a-1", "b-2", rendered_at=1732452000) == "-# `a-1` · `b-2` — <t:1732452000:R>"
 
 
 def test_footer_drops_empty_ids_and_is_empty_without_any() -> None:
-    assert footer("a-1", rendered_at=1732452000) == "-# `a-1` — <t:1732452000:F>"
+    assert footer("a-1", rendered_at=1732452000) == "-# `a-1` — <t:1732452000:R>"
     assert footer() == ""
 
 
@@ -43,8 +43,8 @@ def test_footer_stamp_refreshes_at_every_render() -> None:
     """The render date rides the stamping seam — a re-render refreshes it."""
     first = footer("a-1", rendered_at=1732452000)
     second = footer("a-1", rendered_at=1732455600)
-    assert first == "-# `a-1` — <t:1732452000:F>"
-    assert second == "-# `a-1` — <t:1732455600:F>"
+    assert first == "-# `a-1` — <t:1732452000:R>"
+    assert second == "-# `a-1` — <t:1732455600:R>"
 
 
 def test_map_entry_id_embeds_game_and_scope() -> None:

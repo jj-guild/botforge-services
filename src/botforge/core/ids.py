@@ -60,14 +60,16 @@ def footer(*ids: str, rendered_at: int | None = None) -> str:
     The line carries the render's date next to the ids (#467): the
     timestamp rides the id-stamping seam itself, so every render
     (initial, staleness refresh, heal, panel edit) refreshes it with
-    zero caller changes. It is a Discord ``<t:…:F>`` timestamp —
-    localized per viewer by the client, never a formatted string.
+    zero caller changes. It is a Discord ``<t:…:R>`` timestamp —
+    relative and localized per viewer by the client (the platform's
+    convention: ``DateHelpers`` is relative by default), never a
+    formatted string.
     """
     parts = [part for part in ids if part]
     if not parts:
         return ""
     epoch = rendered_at if rendered_at is not None else int(time.time())
-    return "-# " + " · ".join(f"`{part}`" for part in parts) + f" — <t:{epoch}:F>"
+    return "-# " + " · ".join(f"`{part}`" for part in parts) + f" — <t:{epoch}:R>"
 
 
 _NON_ALPHA_RE = re.compile(r"[^a-z0-9]+")

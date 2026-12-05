@@ -42,7 +42,7 @@ def _fmt_ts(value: Any) -> str:
     try:
         ts = int(value)
         if ts > 0:
-            return f"<t:{ts}:D>"
+            return f"<t:{ts}:R>"
     except (TypeError, ValueError):
         pass
     return "—"
