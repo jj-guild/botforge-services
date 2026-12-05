@@ -152,6 +152,10 @@ async def _apply_discord_init(
     """
     from typing import Any
 
+    from botforge.core.services.reinit_guard import (
+        clear_reinit_guard,
+        set_reinit_guard,
+    )
     from botforge.discord.console import _nuke_everything_for_guild, _reset_guild_data
     from botforge.discord.console_ops_runner import (
         apply_ensure_tree_for_guild,
@@ -159,6 +163,11 @@ async def _apply_discord_init(
         apply_nuke_language_for_guild,
     )
 
+    # the LIVE bot keeps serving this guild while the chain runs — its
+    # healing cadences would re-create the nuked surfaces and RACE the
+    # install (duplicated channels and pins): the guard freezes them for
+    # the whole chain, cleared here (the TTL is the crashed-run backstop)
+    await set_reinit_guard(str(guild.id))
     steps: tuple[tuple[str, Any], ...] = (
         ("nuke", lambda: _nuke_everything_for_guild(guild)),
         ("reset-data", lambda: _reset_guild_data(str(guild.id))),
@@ -166,26 +175,29 @@ async def _apply_discord_init(
         ("ensure-tree", lambda: apply_ensure_tree_for_guild(guild, lang, categories)),
     )
     total = len(steps)
-    for index, (name, run_step) in enumerate(steps, start=1):
-        print(f"--- discord-init step {index}/{total}: {name}")
-        try:
-            result = await run_step()
-        except Exception:
-            print(
-                f"::error::discord-init FAILED at step {index}/{total} ({name}) — re-run the same "
-                "command to resume (every step is idempotent)"
-            )
-            raise
-        if name == "nuke":
-            channels, roles = result
-            print(f"nuke done: {channels} channel(s), {roles} role(s) deleted")
-            print(await apply_nuke_language_for_guild(guild, lang))
-        elif name == "reset-data":
-            for collection, count in sorted(result.items()):
-                print(f"reset-data {collection}: {count} document(s)")
-        else:
-            print(result)
-    print("discord-init complete — the tree, the pins and the players forum are live.")
+    try:
+        for index, (name, run_step) in enumerate(steps, start=1):
+            print(f"--- discord-init step {index}/{total}: {name}")
+            try:
+                result = await run_step()
+            except Exception:
+                print(
+                    f"::error::discord-init FAILED at step {index}/{total} ({name}) — re-run the same "
+                    "command to resume (every step is idempotent)"
+                )
+                raise
+            if name == "nuke":
+                channels, roles = result
+                print(f"nuke done: {channels} channel(s), {roles} role(s) deleted")
+                print(await apply_nuke_language_for_guild(guild, lang))
+            elif name == "reset-data":
+                for collection, count in sorted(result.items()):
+                    print(f"reset-data {collection}: {count} document(s)")
+            else:
+                print(result)
+        print("discord-init complete — the tree, the pins and the players forum are live.")
+    finally:
+        await clear_reinit_guard(str(guild.id))
 
 
 async def _run(

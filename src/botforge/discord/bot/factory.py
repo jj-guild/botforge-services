@@ -345,6 +345,9 @@ class BotforgeBot(discord.Client):
         ensured = await sync_known_guilds(str(guild.id) for guild in self.guilds)
         if ensured:
             logger.info("GUILD ACCESS known-guilds ensured (%d)", ensured)
+        # the install rule re-applied from the live state: guilds with a
+        # mod installed keep the bot's own categories private
+        await _boot_gate_platform_categories(self)
         announce_enabled = self.config.announce_enabled.strip().lower() not in {"0", "false", "no"}
         await announce_startup(
             self,
@@ -1066,7 +1069,14 @@ def create_bot(config: BotConfig | None = None) -> BotforgeBot:  # noqa: C901
         games=games,
         enabled=live_dashboard_enabled(),
     )
-    registration_engine, registration_service = _build_registration(resolved, state=shared_state)
+    registration_engine, registration_service = _build_registration(resolved, state=shared_state, bot=bot)
+    if registration_service is not None:
+        # the Discord-side event sink (salon-gating subscriptions): the
+        # core emits transport-free intents, the bot fans them out
+        from botforge.discord.registration_events import RegistrationEventSink
+
+        bot.registration_event_sink = RegistrationEventSink(bot)  # type: ignore[attr-defined]
+        registration_service.attach_events(bot.registration_event_sink)  # type: ignore[attr-defined]
     bot.registration_engine = registration_engine
     bot.registration_service = registration_service
     # bind the pokes now the bot lives: the bind/unbind events sweep
@@ -1231,6 +1241,7 @@ def _build_permission_service(
 def _build_registration(
     config: BotConfig,
     state: StateService | None = None,
+    bot: Any = None,
 ) -> tuple[WorkflowEngine | None, RegistrationService | None]:
     """Wire the DM enrollment stack (#133): engine + AoE2-validated service.
 
@@ -1518,6 +1529,66 @@ def _log_guild_member_locales(guilds: Iterable[discord.Guild]) -> None:
                 guild.id,
                 member.id,
                 getattr(member, "locale", None),
+            )
+
+
+async def _boot_gate_platform_categories(bot: Any) -> None:
+    """Re-apply the install rule at boot (best-effort, per guild).
+
+    The rule is state-driven, not only event-driven: a guild with a mod
+    installed keeps the platform categories private across restarts,
+    even when the install event fired before the ids were persisted (the
+    name fallback resolves the categories). Without this pass a guild
+    installed before the rule existed stayed public forever.
+    """
+    from botforge.discord.ui.panels_provisioning import set_platform_categories_private
+    from botforge.discord.wiring import build_guild_access_service
+
+    access = build_guild_access_service()
+    if access is None:
+        return
+    for guild in getattr(bot, "guilds", ()) or ():
+        try:
+            mods = await access.enabled_mods(str(guild.id))
+        except Exception:
+            logger.warning(
+                "boot: the enabled-mods read failed (guild %s) — skipped", guild.id, exc_info=True
+            )
+            continue
+        if not mods:
+            continue
+        # the ACTIVE mod's platform-scope overrides apply at boot too —
+        # the placement and the access subjects of the CORE views.yaml
+        # scopes follow the installed mod (owner 2026-12-04). The scopes
+        # must be DECLARED first: this pass runs before the boot routing
+        # registers them, and an override targeting an undeclared scope
+        # is skipped — the mod's reshaping silently died at every boot.
+        from botforge.discord.ui.panels_scopes import register_platform_scopes
+
+        register_platform_scopes()
+        registry = getattr(bot, "registry", None)
+        definitions = registry.enabled() if registry is not None and hasattr(registry, "enabled") else {}
+        from botforge.discord.mods_forum import apply_mod_scope_overrides
+
+        for name, definition in (definitions or {}).items():
+            if name not in set(mods):
+                continue
+            try:
+                await apply_mod_scope_overrides(bot, str(guild.id), definition)
+            except Exception:
+                logger.warning(
+                    "boot: the %s scope overrides failed (guild %s) — best-effort",
+                    name,
+                    guild.id,
+                    exc_info=True,
+                )
+        try:
+            await set_platform_categories_private(guild, True)
+        except Exception:
+            logger.warning(
+                "boot: the platform categories gate failed (guild %s) — best-effort",
+                guild.id,
+                exc_info=True,
             )
 
 

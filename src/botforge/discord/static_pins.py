@@ -51,6 +51,13 @@ class StaticPinnedView:
     delete_when_superseded: bool = True
     legacy_key: str = ""
     scope: str = ""
+    # live-pin-v1 (Drasah 21/11): a pin whose layout derives from MUTABLE
+    # state (a switch, a phase) declares ``live`` — the surface refresher
+    # re-renders it every pass and ``refresh_live_pins`` re-renders it
+    # right after the gesture that changed the state (a pin is a mirror,
+    # never a stale snapshot). The boot pass refreshes live and static
+    # pins alike; this flag only opts INTO the running refreshes.
+    live: bool = False
 
     async def resolve_message_id(self, guild_id: str) -> str | None:
         """Resolve the registered pin id (registry first, memory fallback)."""
@@ -88,14 +95,35 @@ _LAST_RENDER: dict[tuple[str, str], str] = {}
 
 
 def _layout_fingerprint(layout: Any) -> str:
-    """Hash a layout's rendered payload (components' ids and labels)."""
+    """Hash a layout's rendered payload (components' ids and labels).
+
+    The id footer's render date is METADATA, never identity (owner
+    2026-12-05): the stamp rides ``<t:…:R>`` in the footer line, and a
+    stamp that changes at every render would flip the fingerprint at
+    every pass — the pin would never converge on "already rendered".
+    The footer's epoch is neutralized before hashing; every other
+    timestamp (a deadline the state moved) keeps its vote.
+    """
     import hashlib
     import json
+    import re
+
+    footer_stamp_re = re.compile(r"(— <t:)\d+(:[RFfD]>)")
+
+    def _neutral(text: str) -> str:
+        """Freeze the footer's render stamp; the ids stay in the hash."""
+        if text.startswith("-# "):
+            return footer_stamp_re.sub(r"\g<1>0\g<2>", text)
+        return text
 
     def walk(component: Any) -> Any:
         """Reduce one component tree to its ids and labels."""
         if isinstance(component, (list, tuple)):
             return [walk(c) for c in component]
+        if hasattr(component, "content"):  # TextDisplay — the text IS the
+            # state (live-pin-v1): a sas line that flipped must flip the
+            # fingerprint, or the in-place edit never happens.
+            return _neutral(str(component.content))
         if hasattr(component, "custom_id"):
             return {
                 "id": getattr(component, "custom_id", None),
@@ -239,20 +267,14 @@ async def ensure_static_pin(bot: discord.Client, spec: StaticPinnedView, guild_i
 
     message_id = await spec.resolve_message_id(guild_id)
     if message_id and await _refresh_existing_pin(channel, spec, guild_id, message_id) is True:
+        # the refresh path dedupes too: a superseded twin (a recreate
+        # that landed beside the healed original) is retired HERE, on
+        # the every-pass cadence — a duplicate the mark reader can see
+        # never outlives the next ensure
+        await _retire_superseded(channel, spec, message_id)
         return False
 
-    superseded = await _collect_superseded(channel, message_id)
-    if superseded and spec.delete_when_superseded:
-        from botforge.discord.pinned_marks import is_pinned_view
-
-        for stale in superseded:
-            if not is_pinned_view(stale):
-                continue
-            try:
-                await stale.unpin(reason=f"botforge: superseded {spec.key}")
-                await stale.delete()
-            except Exception:
-                logger.info("%s superseded cleanup skipped — best-effort", spec.key, exc_info=True)
+    await _retire_superseded(channel, spec, message_id)
 
     layout = await spec.build_layout(guild_id)
     # silent: a bulk ensure pins many views in a row — no notification storm
@@ -260,6 +282,28 @@ async def ensure_static_pin(bot: discord.Client, spec: StaticPinnedView, guild_i
     await message.pin(reason=f"botforge: pinned {spec.key}")
     await spec.register_message_id(guild_id, str(channel_id), str(message.id))
     return True
+
+
+async def _retire_superseded(channel: Any, spec: StaticPinnedView, current_id: str | None) -> None:
+    """Unpin and delete the view's superseded twins (best-effort).
+
+    A Components-V2 pin carries its mark in the components tree — the
+    mark reader walks it, so a stale twin is RECOGNIZED and retired;
+    a foreign pinned message (a human's pin) stays untouched.
+    """
+    superseded = await _collect_superseded(channel, current_id)
+    if not superseded or not spec.delete_when_superseded:
+        return
+    from botforge.discord.pinned_marks import is_pinned_view
+
+    for stale in superseded:
+        if not is_pinned_view(stale):
+            continue
+        try:
+            await stale.unpin(reason=f"botforge: superseded {spec.key}")
+            await stale.delete()
+        except Exception:
+            logger.info("%s superseded cleanup skipped — best-effort", spec.key, exc_info=True)
 
 
 async def _collect_superseded(channel: Any, current_id: str | None) -> list[Any]:
@@ -273,4 +317,29 @@ async def _collect_superseded(channel: Any, current_id: str | None) -> list[Any]
     except Exception:
         return []
     return [m for m in pinned if str(m.id) != str(current_id or "")]
+
+
+async def refresh_live_pins(bot: discord.Client, guild_id: str) -> int:
+    """Re-render every LIVE registered pin right now (best-effort).
+
+    The instant half of live-pin-v1: the gesture that flips a switch
+    calls this so the mirrors update in the same breath as the state;
+    the surface refresher's 5-minute pass is the safety net, this is
+    the feedback loop. Returns the number of live pins ensured.
+    """
+    ensured = 0
+    for spec in registered_static_pins():
+        if not spec.live:
+            continue
+        try:
+            await ensure_static_pin(bot, spec, guild_id)
+            ensured += 1
+        except Exception:
+            logger.warning(
+                "LIVE pin refresh failed (%s, guild %s) — best-effort",
+                spec.key,
+                guild_id,
+                exc_info=True,
+            )
+    return ensured
 

@@ -1,4 +1,4 @@
-"""Kingdoms mod territories & maps service (botforge-services#163, T3).
+"""Kingdom mod territories & maps service (botforge-services#163, T3).
 
 Reference §6-§10 + decision D31: the admin-managed map catalog, the
 random season draw without duplicates, the per-season "map is out"
@@ -143,6 +143,26 @@ class TerritoryService:
         season = await self._kingdoms.current_season()
         return keys | set(season.out_maps) if season is not None else keys
 
+    async def wipe_territories(self) -> int:
+        """Clear every drawn territory (faux-depart-coherence-v1, Drasah 03/12).
+
+        The false start returns the season to its ORIGIN : the aborted
+        departure's draw must NOT survive — the next departure re-draws
+        its initial slice against whatever kingdoms re-enroll (the
+        skip-guard « territories exist » would otherwise freeze a
+        stale peopling). Returns the wiped count, never raises on an
+        already-empty world.
+        """
+        territories = await self.territories()
+        for territory in territories:
+            await self._store.delete_territory(territory.id)
+        if territories:
+            logger.info(
+                "kingdom: %d drawn territories wiped (false start)",
+                len(territories),
+            )
+        return len(territories)
+
     async def draw_initial(self, *, seed: int | None = None) -> list[TerritoryModel]:
         """Draw the season's initial territories (§6.3).
 
@@ -151,13 +171,33 @@ class TerritoryService:
         Fails atomically with an admin-actionable error when the catalog
         is too small (§7) — nothing is persisted then. ``seed`` exists for
         deterministic tests only.
+
+        faux-depart-coherence-v2 (Drasah 03/12) : the draw is a TOP-UP,
+        not an all-or-nothing slice. A stray territory (Gaïa's Lord's
+        Day residue from an aborted run, a mid-draw crash) must never
+        freeze the whole peopling through the old « territories exist »
+        skip — each kingdom missing its slice gets exactly the missing
+        count; complete kingdoms are never touched (idempotent, a
+        second call never duplicates).
         """
         season = await self._require_season()
         kingdoms = await self._kingdoms.kingdoms()
         player_kingdoms = [kingdom for kingdom in kingdoms if not kingdom.is_gaia]
         gaia = next((kingdom for kingdom in kingdoms if kingdom.is_gaia), None)
-        wanted = len(player_kingdoms) * self._config.territories_per_kingdom
-        wanted += self._config.gaia_territories if gaia is not None else 0
+        existing = await self.territories()
+        owned: dict[Any, int] = {}
+        for territory in existing:
+            owned[territory.owner_kingdom_id] = owned.get(territory.owner_kingdom_id, 0) + 1
+        needs: list[tuple[Any, int]] = [
+            (kingdom, self._config.territories_per_kingdom - owned.get(kingdom.id, 0))
+            for kingdom in player_kingdoms
+        ]
+        if gaia is not None:
+            needs.append((gaia, self._config.gaia_territories - owned.get(gaia.id, 0)))
+        needs = [(kingdom, missing) for kingdom, missing in needs if missing > 0]
+        if not needs:
+            return existing
+        wanted = sum(missing for _, missing in needs)
         catalog = [entry.key for entry in self._config.maps]
         already = await self.drawn_map_keys()
         pool = [key for key in catalog if key not in already]
@@ -170,17 +210,17 @@ class TerritoryService:
         rng.shuffle(pool)
         cursor = 0
         created: list[TerritoryModel] = []
-        for kingdom in player_kingdoms:
-            for _ in range(self._config.territories_per_kingdom):
+        for kingdom, missing in needs:
+            for _ in range(missing):
                 created.append(self._new_territory(season, pool[cursor], kingdom.id))
-                cursor += 1
-        if gaia is not None:
-            for _ in range(self._config.gaia_territories):
-                created.append(self._new_territory(season, pool[cursor], gaia.id))
                 cursor += 1
         for territory in created:
             await self._store.upsert_territory(territory.to_mongo())
-        logger.info("kingdom: initial draw — %s territories over %s kingdoms", cursor, len(player_kingdoms) + 1)
+        logger.info(
+            "kingdom: initial draw — %s missing territories over %s kingdom(s)",
+            cursor,
+            len(needs),
+        )
         return created
 
     async def draw_map_for(self, owner_kingdom_id: str, map_key: str) -> TerritoryModel:
@@ -310,6 +350,62 @@ class TerritoryService:
             territory.owner_kingdom_id,
         )
         return replacement
+
+    # -----------------------------------------------------------------
+    # The Distributeur's admin levers (the reference's injector, 20/11)
+    # -----------------------------------------------------------------
+
+    async def shield_territory(self, map_key: str, hours: float) -> TerritoryModel:
+        """Shield a drawn territory for ``hours`` (admin lever, no cost).
+
+        The reference's « 🛡 Bouclier 48h »: the Garde Royale shield is
+        forced without buying anything — ``protected_until`` moves to
+        the game now plus the window.
+        """
+        from datetime import timedelta
+
+        territory = await self._find_by_map_key(map_key)
+        territory.protected_until = game_now() + timedelta(hours=float(hours))
+        await self._store.upsert_territory(territory.to_mongo())
+        logger.info(
+            "kingdom: map %s shielded for %sh (distributor)", map_key, hours
+        )
+        return territory
+
+    async def unshield_territory(self, map_key: str) -> TerritoryModel:
+        """Clear a territory's shield (admin lever)."""
+        territory = await self._find_by_map_key(map_key)
+        territory.protected_until = None
+        await self._store.upsert_territory(territory.to_mongo())
+        logger.info("kingdom: map %s shield cleared (distributor)", map_key)
+        return territory
+
+    async def retire_territory(self, map_key: str) -> TerritoryModel:
+        """Retire a territory: the map goes out, no replacement drawn.
+
+        The reference's « - Retirer » (hors saison): the kingdom loses
+        the territory AND the map leaves the season's pool — unlike the
+        ejection, NOTHING replaces it.
+        """
+        await self._require_season()
+        territory = await self._find_by_map_key(map_key)
+        season = await self._require_season()
+        if map_key not in season.out_maps:
+            season.out_maps = [*season.out_maps, map_key]
+            await self._store.upsert_season(season.to_mongo())
+        await self._store.delete_territory(territory.id)
+        logger.info("kingdom: map %s retired, out for the season (distributor)", map_key)
+        return territory
+
+    async def _find_by_map_key(self, map_key: str) -> TerritoryModel:
+        """Return the drawn territory of a map key, or raise."""
+        territory = next(
+            (item for item in await self.territories() if item.map_key == map_key),
+            None,
+        )
+        if territory is None:
+            raise TerritoryNotFoundError("this map is not a drawn territory of the current season")
+        return territory
 
     async def territory_count_by_kingdom(self) -> dict[str, int]:
         """Return owned-territory counts per kingdom id (Conquest basis, T8)."""

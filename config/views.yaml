@@ -52,6 +52,15 @@ views:
     scope: bot/admin
     buttons: []
     admin_surface: true
+  panel:admin:console:
+    kind: menu
+    scope: bot/admin
+    buttons: []
+    admin_surface: true
+    kind: menu
+    scope: bot/admin
+    buttons: []
+    admin_surface: true
   panel:status:
     kind: panel
   menu:games:home:
@@ -141,7 +150,12 @@ scopes:
       description: ui.panels.channels.discussions_description
   bot:
     category: ui.panels.categories.bot
-    category_access: admin
+    # the access contract (the one vocabulary): the platform's own
+    # folder is the operators' machine room — position 10 (first)
+    position: 10
+    access:
+      read: [bot-admins]
+      write: [bot-admins]
     channels:
     - key: general
       label: ui.panels.channels.general
@@ -165,7 +179,10 @@ scopes:
       description: ui.panels.channels.decisions_description
   games:
     category: ui.panels.categories.games
-    category_access: admin
+    position: 20
+    access:
+      read: [bot-admins]
+      write: [bot-admins]
     channels:
     - key: general
       label: ui.panels.channels.general
@@ -184,7 +201,10 @@ scopes:
       description: ui.panels.channels.catalog_description
   games/aoe2:
     category: ui.panels.categories.games_aoe2
-    category_access: public
+    position: 30
+    access:
+      read: [all]
+      write: [all]
     channels:
     - key: general
       label: ui.panels.channels.general
@@ -224,7 +244,10 @@ scopes:
       description: ui.panels.channels.admin_description
   mods:
     category: ui.panels.categories.mods
-    category_access: admin
+    position: 40
+    access:
+      read: [bot-admins]
+      write: [bot-admins]
     channels:
     - key: general
       label: ui.panels.channels.general

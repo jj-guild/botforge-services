@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -20,6 +21,7 @@ from botforge.core.services.mod_definition import (
     ChannelCategoryDef,
     ModDefinition,
     RoleDef,
+    ScopeOverrideDef,
 )
 
 logger = logging.getLogger(__name__)
@@ -44,6 +46,68 @@ def _group_display(declared: object, group_ref: str, source: Path) -> str:
             return str(display) if isinstance(display, str) else ""
     raise ValueError(f"{source}: the channel's group {group_ref!r} is not declared in channel_groups")
 
+def _group_contract(
+    groups: object, group_ref: str, source: Path
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], int | None]:
+    """Parse one channel group's access contract (the one vocabulary).
+
+    Returns (read, write, deny, position); the read defaults to ``all``
+    and the position to None (the registration order decides). The
+    legacy spellings (``admin_only``, ``bottom``) map onto it.
+    """
+    if not group_ref or not isinstance(groups, list):
+        return ("all",), (), (), None
+    for group in groups:
+        if isinstance(group, dict) and str(group.get("key", "")) == group_ref:
+            group_access = group.get("access") or {}
+            if not isinstance(group_access, dict):
+                raise ValueError(f"{source}: the group {group_ref!r} access must be a mapping")
+            read = tuple(str(x) for x in group_access.get("read", ()) or ()) or ("all",)
+            write = tuple(str(x) for x in group_access.get("write", ()) or ())
+            deny = tuple(str(x) for x in group_access.get("deny", ()) or ())
+            raw_position = group.get("position")
+            position = int(raw_position) if isinstance(raw_position, (int, float)) else None
+            if bool(group.get("admin_only", False)) and read == ("all",):
+                read = ("bot-admins",)
+            if position is None and bool(group.get("bottom", False)):
+                position = 90
+            return read, write, deny, position
+    return ("all",), (), (), None
+
+
+
+def _parse_scope_overrides(declared: object, source: Path) -> list[ScopeOverrideDef]:
+    """Parse the mod's platform-scope overrides (owner 2026-12-04).
+
+    The ACTIVE mod re-shapes the CORE views.yaml scopes: position +
+    access subjects (the one vocabulary — STABLE role keys). An entry
+    without a scope, or a non-mapping access, fails loudly.
+    """
+    entries: Any = declared if isinstance(declared, list) else []
+    out: list[ScopeOverrideDef] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError(f"{source}: each scope_override must be a mapping")
+        scope = str(entry.get("scope", "") or "")
+        if not scope:
+            raise ValueError(f"{source}: a scope_override needs its 'scope'")
+        access = entry.get("access") or {}
+        if not isinstance(access, dict):
+            raise ValueError(f"{source}: the scope_override {scope!r} access must be a mapping")
+        raw_position = entry.get("position")
+        out.append(
+            ScopeOverrideDef(
+                scope=scope,
+                position=int(raw_position) if isinstance(raw_position, (int, float)) else None,
+                read=tuple(str(x) for x in access.get("read", ()) or ()),
+                write=tuple(str(x) for x in access.get("write", ()) or ()),
+                deny=tuple(str(x) for x in access.get("deny", ()) or ()),
+            )
+        )
+    return out
+
+
+
 
 def _parse_channel_categories(
     declared: object, groups: object, source: Path
@@ -65,11 +129,28 @@ def _parse_channel_categories(
         # channel_groups section is the source of truth of the structure)
         group_ref = str(entry.get("group", "") or "")
         group_display = _group_display(groups, group_ref, source)
+        group_read, group_write, group_deny, group_position = _group_contract(
+            groups, group_ref, source
+        )
+        # the derived machinery flags: a gate when the read band is not
+        # all, a sink when the position is the plumbing tail
+        group_admin_only = "all" not in group_read
+        group_bottom = group_position is not None and group_position >= 90
         admin_only = bool(entry.get("admin_only", False))
+        raw_position = entry.get("position")
+        position = int(raw_position) if isinstance(raw_position, (int, float)) else None
         categories.append(
             ChannelCategoryDef(
                 group=group_display,
+                group_read=group_read,
+                group_write=group_write,
+                group_deny=group_deny,
+                group_position=group_position,
+                group_admin_only=group_admin_only,
+                group_bottom=group_bottom,
                 admin_only=admin_only,
+                position=position,
+                manual=bool(entry.get("manual", False)),
                 key=key,
                 display_name=display,
                 description=str(entry.get("description", "")),
@@ -137,6 +218,7 @@ def _parse_mod_yaml(data: dict[str, object], source: Path) -> ModDefinition:
     )
 
     workflows = _parse_str_list(data.get("workflows", []), "workflows", source)
+    scope_overrides = _parse_scope_overrides(data.get("scope_overrides", []), source)
     commands = _parse_str_list(data.get("commands", []), "commands", source)
     dependencies = _parse_str_list(data.get("dependencies", []), "dependencies", source)
     required_games = _parse_str_list(data.get("required_games", []), "required_games", source)
@@ -146,6 +228,15 @@ def _parse_mod_yaml(data: dict[str, object], source: Path) -> ModDefinition:
 
     default_active = bool(data.get("default_active", False))
     emoji = str(data.get("emoji", "") or "")
+    # the home folder's gate keys are GONE (owner 2026-12-04): the home
+    # is core law — a declaration still carrying them is a drift that
+    # fails loudly, never a silent behavior change
+    for gone in ("home_admin_only", "home_bottom", "home_view_roles"):
+        if gone in data:
+            raise ValueError(
+                f"{source}: '{gone}' is gone — the mod's home folder is core law "
+                "(see the panels module docstring: the one access vocabulary)"
+            )
     private = bool(data.get("private", False))
     raw_owners = data.get("owner_discord_ids", [])
     if raw_owners is None:
@@ -165,6 +256,7 @@ def _parse_mod_yaml(data: dict[str, object], source: Path) -> ModDefinition:
         owner_ids=owner_ids,
         default_active=default_active,
         emoji=emoji,
+        scope_overrides=tuple(scope_overrides),
         channel_categories=tuple(categories),
         roles=tuple(roles),
         workflows=tuple(workflows),
