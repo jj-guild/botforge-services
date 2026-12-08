@@ -16,16 +16,16 @@ import discord
 import pytest
 
 from botforge.core.services.i18n import MessageCatalog
-from botforge.discord.ui.panels_provisioning import (
-    _Platform,
-    _sorted_channels,
-    provision_scope,
-)
 from botforge.discord.ui.panels import (
     ChannelDecl,
     ScopeSpec,
     register_scope,
     registered_scopes,
+)
+from botforge.discord.ui.panels_provisioning import (
+    _Platform,
+    _sorted_channels,
+    provision_scope,
 )
 from botforge.discord.ui.panels_scopes import scopes_from_config
 from tests.mocks.discord_mock import (

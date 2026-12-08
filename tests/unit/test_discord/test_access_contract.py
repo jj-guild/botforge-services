@@ -221,16 +221,18 @@ async def test_the_active_mod_overrides_the_platform_scopes() -> None:
     assert "id-kingdom_admin" in spec.category_view_role_ids
 
 
-def test_the_kingdom_declaration_carries_the_scope_overrides() -> None:
-    """The real mod.yaml parses: the aoe2 machine-room override."""
+def test_the_kingdom_declaration_retired_the_scope_overrides() -> None:
+    """The real mod.yaml parses: the override is RETIRED, as data.
+
+    scopes-kingdom-seuls-v1 (Drasah 08/12): the aoe2 machine-room
+    override left with the platform folders it used to reshape — a
+    kingdom install exposes the mod's declared surfaces only. The
+    parser keeps its coverage through the self-contained override test
+    above; re-adding the key to mod.yaml re-activates it with no code.
+    """
     from botforge.core.services.mod_registry import _load_declaration
 
     declaration = _load_declaration(
         Path(__file__).resolve().parents[3] / "modules/mods/kingdom/conf/mod.yaml"
     )
-    overrides = declaration.scope_overrides
-    assert len(overrides) == 1
-    assert overrides[0].scope == "games/aoe2"
-    assert overrides[0].position == 90
-    assert "bot-admins" in overrides[0].read
-    assert "kingdom_admin" in overrides[0].read
+    assert declaration.scope_overrides == ()
