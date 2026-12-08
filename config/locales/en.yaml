@@ -1,7 +1,8 @@
 en:
   profile_dm:
-    account_added: ✅ {account} account linked — your profile is up to date.
-    accounts_removed: '✅ Accounts removed: {listed} — your profile is up to date.'
+    account_added: "✅ {game} account added:\n{listed}"
+    account_removed: "✅ {game} account removed:\n{listed}"
+    accounts_removed: "✅ {game} accounts removed:\n{listed}"
     pseudo_updated: '✅ Nickname updated: {name}'
   common:
     greeting: Welcome!
@@ -461,6 +462,8 @@ en:
     name_required: The name is required.
     selection_invalid: Invalid selection.
   ui:
+    wizard:
+      expired: "This session expired — restart the flow."
     sync_stats:
       button: "Sync player stats"
       button_player: Sync stats
@@ -580,7 +583,7 @@ en:
       categories:
         bot: 🤖 bot
         games: 🎮 games
-        games_aoe2: ⚔️ games/aoe2
+        games_aoe2: ⚔️ Age of Empires II
         mods: 🧩 mods
     homes:
       root_home_title: '🏰 {bot}'
@@ -635,6 +638,9 @@ en:
         title: 🛠️ Admin
         description: 'The bot''s operation: status, games, mods, and the channels & roles sync.'
         current_language: '**Server language**: {current}'
+      menu.bot.home:
+        title: 🤖 {bot}
+        description: The bot's operation — logs, administration, decisions.
       menu.games.home:
         title: 🎮 Games
         description: The games available on this server.
