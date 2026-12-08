@@ -220,7 +220,7 @@ class PongSeasonEngine:
             "names": names,
         }
 
-        def _rounds(self) -> Any:
+    def _rounds(self) -> Any:
         """The round documents' collection (the mod's storage seam, R8)."""
         return ModStorage(self._database, "pong").collection("rounds")
 
@@ -237,7 +237,6 @@ class PongSeasonEngine:
         """Every stored round of one tournament."""
         cursor = self._rounds().find({"tournament_id": tournament_id})
         return [dict(item) async for item in cursor]
-
 
     async def _all_rounds(self) -> list[dict[str, Any]]:
         """Every stored round document (all of the mod's tournaments)."""
