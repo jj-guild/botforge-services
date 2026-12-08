@@ -33,32 +33,9 @@ def _fresh_registry() -> None:
     register_view(
         ViewDecl(id="menu:mod:kingdom:admin", kind="menu", scope="mod/kingdom/admin")
     )
-    from botforge.discord.ui.panels import ChannelDecl, ScopeSpec, register_scope
     from botforge.discord.ui.panels_scopes import register_platform_scopes
 
     register_platform_scopes()
-    # scopes-kingdom-seuls-v1 (Drasah 08/12): the platform folders are
-    # retired from the config on this branch — the bot scope is rebuilt
-    # inline so the platform-surface contract keeps its coverage
-    register_scope(
-        ScopeSpec(
-            scope="bot",
-            category_key="ui.panels.categories.bot",
-            category_read=("bot-admins",),
-            category_write=("bot-admins",),
-            category_admin_only=True,
-            position=10,
-            channels=(
-                ChannelDecl(
-                    key="general",
-                    label_key="ui.panels.channels.general",
-                    kind="text",
-                    access="admin",
-                    position=0,
-                ),
-            ),
-        )
-    )
 
 
 class _Channel:
