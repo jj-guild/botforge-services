@@ -25,19 +25,15 @@ def _clean_registry() -> None:
 
 
 def test_the_platform_scopes_declare_the_contract() -> None:
-    """views.yaml speaks the one vocabulary: position + read/write/deny."""
-    scopes = scopes_from_config("config")
-    bot = scopes["bot"]
-    assert bot.position == 10
-    assert bot.category_read == ("bot-admins",)
-    assert bot.category_write == ("bot-admins",)
-    assert bot.category_admin_only is True
-    aoe2 = scopes["games/aoe2"]
-    assert aoe2.position == 30
-    assert aoe2.category_read == ("all",)
-    assert aoe2.category_admin_only is False
-    # the root folder has no front door to hide — never gated
-    assert scopes["root"].category_admin_only is False
+    """views.yaml speaks the one vocabulary: position + read/write/deny.
+
+    scopes-kingdom-seuls-v1 (Drasah 08/12): the platform folders are
+    RETIRED from this branch's config (the Kingdom install exposes the
+    mod's declared surfaces only) — the parser's contract keeps its
+    coverage through the legacy-spelling test below, and the config
+    itself stays empty.
+    """
+    assert scopes_from_config("config") == {}
 
 
 def test_the_legacy_spellings_map_onto_the_contract(tmp_path: Path) -> None:
