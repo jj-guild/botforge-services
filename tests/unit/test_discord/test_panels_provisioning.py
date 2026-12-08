@@ -77,6 +77,10 @@ def _scope(
 
 ROOT_SCOPE = ScopeSpec(
     scope="root",
+    # the old config's root folder: no category — its channels live
+    # uncategorised at the guild root (the parser renders the same
+    # empty category_key)
+    category_key="",
     channels=(
         _decl("general", "ui.panels.channels.general", access="readonly", position=0),
         _decl("discussions", "ui.panels.channels.discussions", access="public", position=1),
