@@ -1,12 +1,14 @@
+
 """The pong season engine v0: the tournament machinery over the registry.
 
 The platform's season panels own the player-facing lifecycle (P3);
 this engine owns the tournament machinery through the merged registry
 (part A): every state move rides the registry's one-way machine
 (D-PONG-038) and the roster stays the single truth (D-PONG-052
-candidates in, deliberate validation out). The round documents live
-under the registry's own scope (tournament:<guild>:rounds), part D's
-future home (R8: one scope, one namespace).
+candidates in, deliberate validation out). The round documents ride the
+mod's own storage seam (ModStorage's namespaced collection, R8: a mod
+never touches a Mongo collection raw); the registry's own rounds API
+replaces it when part D lands.
 
 R6: no Discord, no network - the cog renders, the engine decides.
 """
@@ -18,8 +20,8 @@ from typing import Any
 
 import yaml
 
-from botforge.core.ids import tournament_scope
 from botforge.core.services.mod_layout import default_repo_root
+from botforge.core.services.mod_storage import ModStorage
 from botforge.core.services.tournament_registry import (
     ROSTER_STATE_CANDIDATE,
     ROSTER_STATE_ENROLLED,
@@ -153,8 +155,8 @@ class PongSeasonEngine:
         return document
 
     def _rounds(self) -> Any:
-        """The rounds collection under the registry's scope (R8)."""
-        return self._database[f"{tournament_scope(self._guild_id)}:rounds"]
+        """The round documents' collection (the mod's storage seam, R8)."""
+        return ModStorage(self._database, "pong").collection("rounds")
 
     async def _save_round(self, document: dict[str, Any]) -> None:
         """Upsert one round document (the round id is the stable id)."""
