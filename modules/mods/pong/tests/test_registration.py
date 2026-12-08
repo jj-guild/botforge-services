@@ -124,4 +124,23 @@ def test_locales_fr_en_parity() -> None:
     conf = default_repo_root() / "modules" / "mods" / "pong" / "conf" / "locales"
     en = yaml.safe_load((conf / "en.yaml").read_text(encoding="utf-8"))
     fr = yaml.safe_load((conf / "fr.yaml").read_text(encoding="utf-8"))
-    assert _flatten(en) == _flatten(fr)
+    # the catalog's top key is the LOCALE (MessageCatalog's contract);
+    # the mod's pong namespace rides inside it
+    assert isinstance(en, dict) and isinstance(fr, dict)
+    assert _flatten(en["en"]) == _flatten(fr["fr"])
+
+
+def test_the_catalog_resolves_the_mod_keys() -> None:
+    """The mod's locale files load through MessageCatalog (the cog's renderer).
+
+    The catalog's top key is the LOCALE, the mod's namespace rides inside:
+    a pong-keyed file loads an EMPTY catalog and every render falls back
+    to the raw dotted key (the bug this test pins - the live ephemeral
+    replies showed bare keys while the parity test stayed green).
+    """
+    from botforge.core.services.i18n import MessageCatalog
+    from botforge.core.services.mod_layout import default_repo_root
+
+    catalog = MessageCatalog(default_repo_root() / "modules" / "mods" / "pong" / "conf")
+    assert catalog.render("pong.engine.setup_name", "fr", name="Test") == "Tournoi prêt : Test"
+    assert catalog.render("pong.engine.setup_name", "en", name="Test") == "Tournament ready: Test"
