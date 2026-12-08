@@ -33,6 +33,8 @@ jobs:
             echo "Generated docs are fresh"
           else
             echo "::error::docs/DEVELOPMENT/pydoc is stale — regenerate with 'make docs' and commit"
-            cat /tmp/pydoc-diff.txt
+            while IFS= read -r line; do
+              echo "::error::${line}"
+            done < /tmp/pydoc-diff.txt
             exit 1
           fi
