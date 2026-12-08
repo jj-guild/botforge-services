@@ -79,7 +79,9 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
             "engine_round",
             "engine_reset",
         ]
-        assert any(button.sync for button in admin.buttons)
+        assert len(admin.buttons) == 5, (
+            "the platform renders a declared menu as ONE action row: Discord caps five children"
+        )
         home = get_view("menu:mod:pong")
         assert home is not None
         assert [button.action for button in home.buttons if button.action] == ["register"]

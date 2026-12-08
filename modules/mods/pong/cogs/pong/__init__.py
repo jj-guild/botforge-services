@@ -737,7 +737,12 @@ def _home_view_decl() -> ViewDecl:
 
 
 def _admin_view_decl() -> ViewDecl:
-    """The mod's admin declaration: the repair flip plus the engine's four actions."""
+    """The mod's admin declaration: the engine's five actions — five buttons.
+
+    The platform renders a declared menu as ONE action row and Discord
+    caps a row at five children: the sync flip moves out (platform issue
+    #506 tracks the lift, the flip comes back the day it lands).
+    """
     return ViewDecl(
         id="menu:mod:pong:admin",
         kind="menu",
@@ -745,7 +750,6 @@ def _admin_view_decl() -> ViewDecl:
         admin_surface=True,
         title_emoji="🔓",
         buttons=(
-            ButtonDecl(label_key="ui.homes.btn_sync", sync=True),
             ButtonDecl(label_key="ui.views.menu.mod.pong.admin.setup", action="engine_setup"),
             ButtonDecl(label_key="ui.views.menu.mod.pong.admin.validate", action="engine_validate"),
             ButtonDecl(label_key="ui.views.menu.mod.pong.admin.start", action="engine_start"),

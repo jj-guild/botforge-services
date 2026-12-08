@@ -12,9 +12,12 @@
 # the registry validates cross-references BOTH ways, and the button
 # target menu:mod:pong:admin would be an undeclared drift in any
 # context that loads the declarations without the boot-time mod
-# generation (the CI pytest views fixtures). The engine's four admin
-# actions (setup/validate/start/round, wired in the cog) live here next
-# to the sync flip; validate_registry() stays empty everywhere.
+# generation (the CI pytest views fixtures). The engine's five admin
+# actions (setup/validate/start/round/reset, wired in the cog) live
+# here; validate_registry() stays empty everywhere. Exactly five
+# buttons: the platform renders a declared menu as ONE action row and
+# Discord caps a row at five children (platform issue #506) — the sync
+# flip comes back the day the platform lifts the cap.
 #
 # NOTE (2026-12-08): the platform's config merge (_load_mod_views) misses a
 # modular §7 mod today (it resolves the declarations without the repo root),
@@ -37,8 +40,6 @@ views:
     admin_surface: true
     title_emoji: 🔓
     buttons:
-      - label: ui.homes.btn_sync
-        sync: true
       - label: ui.views.menu.mod.pong.admin.setup
         action: engine_setup
       - label: ui.views.menu.mod.pong.admin.validate
