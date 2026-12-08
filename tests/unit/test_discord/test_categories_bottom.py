@@ -167,8 +167,9 @@ async def test_platform_and_mod_bottoms_share_the_convergence(_stored: None) -> 
     from botforge.discord.ui.panels_provisioning import enforce_bottom_categories
 
     await enforce_bottom_categories(bot)
-    assert [c.id for c in guild.categories] == [1, 200, 100, 300], (
-        "the mod tail (admin, home) then the platform plumbing — always the same order"
+    assert [c.id for c in guild.categories] == [1, 200, 300, 100], (
+        "the admin group, then the platform plumbing, then the home reserve LAST "
+        "(sidebar-contract-v3, Drasah 08/12: the Kingdom home closes the sidebar)"
     )
 
 
