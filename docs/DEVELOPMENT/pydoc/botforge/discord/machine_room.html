@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Python: botforge.discord.machine_room</title>
+</head><body>
+
+<table class="heading">
+<tr class="heading-text decor">
+<td class="title">&nbsp;<br><strong class="title"><a href="botforge.html" class="white">botforge</a>.<a href="botforge.discord.html" class="white">discord</a>.machine_room</strong></td>
+<td class="extra"><a href=".">index</a><br><a href="file:SOURCE_ROOT/discord/machine_room.py">SOURCE_ROOT/discord/machine_room.py</a></td></tr></table>
+    <p><span class="code">The&nbsp;guild's&nbsp;machine&nbsp;room&nbsp;—&nbsp;the&nbsp;installed&nbsp;mod's&nbsp;home&nbsp;folder.<br>
+&nbsp;<br>
+machine-room-v1&nbsp;(Drasah&nbsp;08/12):&nbsp;on&nbsp;a&nbsp;guild&nbsp;running&nbsp;an&nbsp;installed&nbsp;mod,<br>
+the&nbsp;mod's&nbsp;home&nbsp;category&nbsp;(the&nbsp;sidebar's&nbsp;bottom&nbsp;curtain)&nbsp;IS&nbsp;the&nbsp;machine<br>
+room.&nbsp;Every&nbsp;service&nbsp;channel&nbsp;(the&nbsp;admin&nbsp;surface,&nbsp;the&nbsp;platform&nbsp;home)<br>
+is&nbsp;born&nbsp;inside&nbsp;it&nbsp;and&nbsp;healed&nbsp;back&nbsp;into&nbsp;it&nbsp;—&nbsp;a&nbsp;service&nbsp;channel&nbsp;never<br>
+floats&nbsp;at&nbsp;the&nbsp;guild&nbsp;root&nbsp;nor&nbsp;spawns&nbsp;its&nbsp;own&nbsp;folder,&nbsp;no&nbsp;matter&nbsp;what&nbsp;an<br>
+operator&nbsp;deleted&nbsp;around&nbsp;it.&nbsp;A&nbsp;guild&nbsp;without&nbsp;an&nbsp;installed&nbsp;mod&nbsp;keeps<br>
+the&nbsp;plain&nbsp;root&nbsp;fallback&nbsp;(the&nbsp;pre-seam&nbsp;shape).</span></p>
+<p>
+<table class="section">
+<tr class="decor pkg-content-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Modules</strong></td></tr>
+    
+<tr><td class="decor pkg-content-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><table><tr><td class="multicolumn"><a href="discord.html">discord</a><br>
+</td><td class="multicolumn"><a href="logging.html">logging</a><br>
+</td><td class="multicolumn"></td><td class="multicolumn"></td></tr></table></td></tr></table><p>
+<table class="section">
+<tr class="decor functions-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Functions</strong></td></tr>
+    
+<tr><td class="decor functions-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><dl><dt>async <a name="-fold_into_machine_room"><strong>fold_into_machine_room</strong></a>(bot: 'discord.Client', guild: 'discord.Guild', channel: 'discord.abc.GuildChannel') -&gt; 'bool'</dt><dd><span class="code">Move&nbsp;a&nbsp;service&nbsp;channel&nbsp;back&nbsp;into&nbsp;the&nbsp;machine&nbsp;room;&nbsp;True&nbsp;when&nbsp;moved.<br>
+&nbsp;<br>
+Idempotent&nbsp;and&nbsp;best-effort:&nbsp;a&nbsp;channel&nbsp;already&nbsp;inside&nbsp;the&nbsp;room&nbsp;(or&nbsp;a<br>
+guild&nbsp;without&nbsp;an&nbsp;installed&nbsp;mod)&nbsp;is&nbsp;a&nbsp;no-op,&nbsp;and&nbsp;a&nbsp;failed&nbsp;move&nbsp;logs<br>
+a&nbsp;warning&nbsp;without&nbsp;breaking&nbsp;the&nbsp;caller's&nbsp;flow.</span></dd></dl>
+ <dl><dt>async <a name="-machine_room_category"><strong>machine_room_category</strong></a>(bot: 'discord.Client', guild: 'discord.Guild') -&gt; 'discord.CategoryChannel | None'</dt><dd><span class="code">Resolve&nbsp;the&nbsp;installed&nbsp;mods'&nbsp;home&nbsp;category&nbsp;by&nbsp;its&nbsp;STORED&nbsp;id.<br>
+&nbsp;<br>
+The&nbsp;id&nbsp;comes&nbsp;from&nbsp;the&nbsp;provisioning&nbsp;store&nbsp;(never&nbsp;a&nbsp;name&nbsp;lookup),&nbsp;so<br>
+a&nbsp;renamed-but-live&nbsp;category&nbsp;still&nbsp;heals,&nbsp;and&nbsp;a&nbsp;same-named&nbsp;stranger<br>
+is&nbsp;never&nbsp;adopted.</span></dd></dl>
+</td></tr></table><p>
+<table class="section">
+<tr class="decor data-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Data</strong></td></tr>
+    
+<tr><td class="decor data-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><strong>logger</strong> = &lt;Logger botforge.discord.machine_room (INFO)&gt;</td></tr></table>
+</body></html>

@@ -19,7 +19,7 @@ logger = logging.getLogger("botforge.discord.machine_room")
 
 
 async def machine_room_category(bot: discord.Client, guild: discord.Guild) -> discord.CategoryChannel | None:
-    """The installed mods' home category, resolved by its STORED id.
+    """Resolve the installed mods' home category by its STORED id.
 
     The id comes from the provisioning store (never a name lookup), so
     a renamed-but-live category still heals, and a same-named stranger

@@ -36,7 +36,7 @@ jobs:
       - name: Run ruff
         run: |
           uv sync
-          uv run ruff check --output-format github src/ tests/
+          uv run ruff check src/ tests/
 
   typecheck:
     name: Typecheck (mypy strict)
