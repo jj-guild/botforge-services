@@ -48,6 +48,7 @@ fr:
       round_waitlist: "En liste d'attente : {count}"
       round_announced: "Annonce publiée dans {channel}"
       round_no_channel: "Le salon des annonces est introuvable - lance la réparation des salons sur le post du mod."
+      round_degraded: "Provisionnement dégradé - salons en échec : {count} (voir les logs ; la ronde tient)."
       round_announcement_title: "# Ronde {round}"
       meta_bo: "BO{bo}"
       meta_window: "Fenêtre : {window}"

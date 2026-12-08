@@ -47,6 +47,7 @@ en:
       round_waitlist: "Waitlisted: {count}"
       round_announced: "Announcement published in {channel}"
       round_no_channel: "The announcements channel is missing - run the channels repair on the mod's post."
+      round_degraded: "Provisioning degraded - salons in trouble: {count} (see the logs; the round stands)."
       round_announcement_title: "# Round {round}"
       meta_bo: "BO{bo}"
       meta_window: "Window: {window}"

@@ -298,7 +298,7 @@ async def _step_round(bot: Any, service: Any, interaction: discord.Interaction, 
             waitlist=len(round_document["waitlist"]),
         )
     guild_locale = await stored_guild_locale(bot, guild_id)
-    mapping = await _provision_table_salons(bot, guild, round_document, guild_locale)
+    mapping, failed = await _provision_table_salons(bot, guild, round_document, guild_locale)
     updated = await service.engine_record_channels(guild_id, str(round_document["_id"]), mapping)
     if updated is not None:
         round_document = updated
@@ -319,6 +319,8 @@ async def _step_round(bot: Any, service: Any, interaction: discord.Interaction, 
         _tr("pong.engine.round_tables", locale, count=tables),
         _tr("pong.engine.round_waitlist", locale, count=waitlisted),
     ]
+    if failed:
+        lines.append(_tr("pong.engine.round_degraded", locale, count=failed))
     lines.append(
         _tr("pong.engine.round_announced", locale, channel=mention)
         if mention
@@ -390,7 +392,7 @@ async def _text_channel_of(guild: discord.Guild, channel_id: str) -> discord.Tex
 
 async def _provision_table_salons(
     bot: Any, guild: discord.Guild, round_document: dict[str, Any], locale: str
-) -> dict[str, str]:
+) -> tuple[dict[str, str], int]:
     """Create the round's table salons under the tables category (the seam).
 
     The salons ride the platform's find-or-create seam under the tables
@@ -405,20 +407,36 @@ async def _provision_table_salons(
 
     guild_id = str(guild.id)
     platform = DiscordChannelsPlatform(bot)
-    category_id = await _tables_category_id(guild_id, platform)
+    failed = 0
+    try:
+        category_id = await _tables_category_id(guild_id, platform)
+    except Exception:  # noqa: BLE001 - the salons land at the guild root
+        logger.warning("PONG ROUND: the tables category failed - root fallback", exc_info=True)
+        category_id = ""
     mapping: dict[str, str] = {}
     for table in round_document.get("tables") or ():
         name = str(table.get("name") or "")
-        channel_id = await platform.ensure_channel(guild_id, _slug(name), category_id or None)
+        try:
+            channel_id = await platform.ensure_channel(guild_id, _slug(name), category_id or None)
+        except Exception as exc:  # noqa: BLE001 - one table never blocks the round
+            reason = str(exc).split("\n")[0][:160]
+            logger.warning("PONG ROUND: table %s salon failed: %s", name, reason, exc_info=True)
+            failed += 1
+            continue
         channel = await _text_channel_of(guild, channel_id)
         sent = False
         if channel is not None:
-            await _apply_table_overwrites(guild, channel, table)
-            await channel.send(
-                _table_intro(round_document, table, locale),
-                view=_table_panel_view(locale),
-            )
-            sent = True
+            try:
+                await _apply_table_overwrites(guild, channel, table)
+                await channel.send(
+                    _table_intro(round_document, table, locale),
+                    view=_table_panel_view(locale),
+                )
+                sent = True
+            except Exception as exc:  # noqa: BLE001 - the salon stands, the intro is logged
+                reason = str(exc).split("\n")[0][:160]
+                logger.warning("PONG ROUND: table %s intro failed: %s", name, reason, exc_info=True)
+                failed += 1
         mapping[name] = str(channel_id)
         logger.info(
             "PONG ROUND: table %s salon=%s category=%s intro=%s",
@@ -428,7 +446,7 @@ async def _provision_table_salons(
             sent,
         )
         await asyncio.sleep(0.6)
-    return mapping
+    return mapping, failed
 
 async def _apply_table_overwrites(
     guild: discord.Guild, channel: discord.TextChannel, table: dict[str, Any]
@@ -530,7 +548,11 @@ async def _announce_round(bot: Any, guild_id: str, round_document: dict[str, Any
     if waitlist:
         lines.append(_tr("pong.engine.round_waitlist_line", locale, players=", ".join(waitlist)))
     lines.append(footer(str(round_document.get("tournament_id") or ""), str(round_document.get("_id") or "")))
-    await channel.send("\n".join(lines))
+    try:
+        await channel.send("\n".join(lines))
+    except Exception:  # noqa: BLE001 - the announcement degrades, the round stands
+        logger.warning("PONG ROUND: the announcement failed on guild %s", guild_id, exc_info=True)
+        return ""
     return f"<#{channel_id}>"
 
 
