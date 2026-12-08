@@ -51,6 +51,12 @@ async def fold_into_machine_room(bot: discord.Client, guild: discord.Guild, chan
     room = await machine_room_category(bot, guild)
     if room is None or channel.category_id == room.id:
         return False
+    if not isinstance(channel, discord.TextChannel):
+        logger.warning(
+            "machine room: only text channels fold today — channel %s skipped",
+            channel.id,
+        )
+        return False
     try:
         await channel.edit(
             category=room, reason="botforge: machine-room-v1 — the service channels fold into the mod's home"
