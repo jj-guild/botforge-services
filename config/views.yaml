@@ -170,12 +170,14 @@ scopes:
     # BOT USER, the user's matches as cards (owner 2026-11-26: the
     # match feed became the players' forum, "#matchs" renamed into
     # "#joueurs" - a match with several known players lands in each
-    # one's post, the duplicates are assumed). Public: the feed is
-    # the point
+    # one's post, the duplicates are assumed). The channel rides the
+    # folder's private gate now (owner 2026-12-08: no public re-grant
+    # at channel level — "public" would override the category's
+    # @everyone deny)
     - key: joueurs
       label: ui.panels.channels.joueurs
       kind: forum
-      access: public
+      access: readonly
       description: ui.panels.channels.joueurs_description
     - key: civs
       label: ui.panels.channels.civs
