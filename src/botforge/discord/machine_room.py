@@ -1,0 +1,65 @@
+"""The guild's machine room — the installed mod's home folder.
+
+machine-room-v1 (Drasah 08/12): on a guild running an installed mod,
+the mod's home category (the sidebar's bottom curtain) IS the machine
+room. Every service channel (the admin surface, the platform home)
+is born inside it and healed back into it — a service channel never
+floats at the guild root nor spawns its own folder, no matter what an
+operator deleted around it. A guild without an installed mod keeps
+the plain root fallback (the pre-seam shape).
+"""
+
+from __future__ import annotations
+
+import logging
+
+import discord
+
+logger = logging.getLogger("botforge.discord.machine_room")
+
+
+async def machine_room_category(bot: discord.Client, guild: discord.Guild) -> discord.CategoryChannel | None:
+    """The installed mods' home category, resolved by its STORED id.
+
+    The id comes from the provisioning store (never a name lookup), so
+    a renamed-but-live category still heals, and a same-named stranger
+    is never adopted.
+    """
+    try:
+        from botforge.discord.ui.panels_provisioning import stored_channel_id
+
+        registry = getattr(bot, "registry", None)
+        enabled = registry.enabled() if registry is not None and hasattr(registry, "enabled") else {}
+        for mod_name in enabled or {}:
+            stored = await stored_channel_id(str(guild.id), f"mod/{mod_name}", "category")
+            if stored and str(stored).isdigit():
+                channel = guild.get_channel(int(stored))
+                if isinstance(channel, discord.CategoryChannel):
+                    return channel
+    except Exception:
+        logger.warning("machine room: the home category read failed — best-effort", exc_info=True)
+    return None
+
+
+async def fold_into_machine_room(bot: discord.Client, guild: discord.Guild, channel: discord.abc.GuildChannel) -> bool:
+    """Move a service channel back into the machine room; True when moved.
+
+    Idempotent and best-effort: a channel already inside the room (or a
+    guild without an installed mod) is a no-op, and a failed move logs
+    a warning without breaking the caller's flow.
+    """
+    room = await machine_room_category(bot, guild)
+    if room is None or channel.category_id == room.id:
+        return False
+    try:
+        await channel.edit(
+            category=room, reason="botforge: machine-room-v1 — the service channels fold into the mod's home"
+        )
+    except Exception:
+        logger.warning(
+            "machine room: folding channel %s into the home category failed — best-effort",
+            getattr(channel, "id", "?"),
+            exc_info=True,
+        )
+        return False
+    return True

@@ -55,11 +55,14 @@ class DiscordHomeChannelPlatform:
         return None
 
     async def create_channel(self, guild_id: str, name: str, reason: str) -> str:
-        """Create the channel; return its id."""
+        """Create the channel inside the machine room; return its id."""
+        from botforge.discord.machine_room import machine_room_category
+
         guild = await self._guild(guild_id)
         if guild is None:
             raise RuntimeError(f"guild {guild_id} not reachable")
-        channel = await guild.create_text_channel(name, reason=reason)
+        room = await machine_room_category(self._bot, guild)
+        channel = await guild.create_text_channel(name, category=room, reason=reason)
         return str(channel.id)
 
     async def channel_exists(self, guild_id: str, channel_id: str) -> bool:
@@ -75,6 +78,10 @@ class DiscordHomeChannelPlatform:
 
         guild = await self._guild(guild_id)
         channel = guild.get_channel(int(channel_id)) if guild and channel_id.isdigit() else None
+        if guild is not None and channel is not None:
+            from botforge.discord.machine_room import fold_into_machine_room
+
+            await fold_into_machine_room(self._bot, guild, channel)
         await apply_read_only_policy(guild, channel, "home", guild_id)
 
     async def send_layout(self, guild_id: str, channel_id: str, layout: Any) -> str:

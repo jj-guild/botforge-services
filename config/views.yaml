@@ -147,7 +147,9 @@ views:
 # (guild-access data) and the console's category convergence lists it
 # (botforge-services #507 interim — the main Kingdoms guild, aoe2 not
 # granted, never sees the folder). The position sinks it to the
-# machine-room tail (position 90, the owner's sidebar ruling).
+# machine-room tail (position 90, the owner's sidebar ruling); the
+# folder is PRIVATE (owner 2026-12-08: bot-admins only, the category
+# gate hides it from @everyone).
 # NOTE: this is the vibe/mod-kingdom-v3 branch shape for the drasah
 # environment — it must NOT merge to main as-is, the per-guild seam
 # (#507) replaces it.
@@ -156,8 +158,8 @@ scopes:
     category: ui.panels.categories.games_aoe2
     position: 90
     access:
-      read: [all]
-      write: [all]
+      read: [bot-admins]
+      write: [bot-admins]
     channels:
     - key: general
       label: ui.panels.channels.general

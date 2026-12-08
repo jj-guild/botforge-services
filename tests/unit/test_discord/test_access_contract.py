@@ -42,8 +42,8 @@ def test_the_platform_scopes_declare_the_contract() -> None:
     assert aoe2.category_key == "ui.panels.categories.games_aoe2"
     assert aoe2.position == 90
     assert aoe2.category_bottom is True
-    assert aoe2.category_read == ("all",)
-    assert aoe2.category_admin_only is False
+    assert aoe2.category_read == ("bot-admins",)
+    assert aoe2.category_admin_only is True
     assert {c.key for c in aoe2.channels} == {
         "general",
         "joueurs",
