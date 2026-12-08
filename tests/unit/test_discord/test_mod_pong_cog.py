@@ -86,3 +86,16 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
     finally:
         for decl in generated:
             register_view(decl)
+
+
+def test_the_tables_category_key_follows_the_platform_group_contract() -> None:
+    """The round provisioning stores the tables category under the platform's
+
+    own group key (cat:<group display name>, never the group's logical
+    key) so the platform's repair and heal adopt the category.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs
+
+    group = cogs._tables_group_name()
+    assert group and group != "tables"

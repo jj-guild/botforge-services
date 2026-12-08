@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 import discord
+import yaml
 
 from botforge.core.services.i18n import MessageCatalog
 from botforge.core.services.mod_entrypoint import mod_service
@@ -184,10 +185,16 @@ async def _bridge_applications(
 
 
 def _player_label(player: dict[str, Any]) -> str:
-    """One player's publication label: the name plus the aoe2 profile id."""
+    """One player's publication label: name, Discord tag, aoe2 profile id."""
     name = str(player.get("display_name") or "")
+    discord_id = str(player.get("discord_id") or "")
     profile_id = str(player.get("profile_id") or "")
-    return f"{name} ({profile_id})" if profile_id else name
+    label = name
+    if discord_id:
+        label = f"{label} — <@{discord_id}>"
+    if profile_id:
+        label = f"{label} ({profile_id})"
+    return label
 
 
 def _slug(name: str) -> str:
@@ -283,6 +290,14 @@ async def _step_round(bot: Any, service: Any, interaction: discord.Interaction, 
     round_index = int(round_document["round"])
     tables = len(round_document.get("tables") or ())
     waitlisted = len(round_document.get("waitlist") or ())
+    logger.info(
+        "PONG ENGINE round guild=%s round=%s tables=%s waitlist=%s announced=%s",
+        guild_id,
+        round_index,
+        tables,
+        waitlisted,
+        bool(mention),
+    )
     lines = [
         _tr("pong.engine.round_opened", locale, round=round_index),
         _tr("pong.engine.round_tables", locale, count=tables),
@@ -296,35 +311,105 @@ async def _step_round(bot: Any, service: Any, interaction: discord.Interaction, 
     return "\n".join(lines)
 
 
+def _tables_group_name() -> str:
+    """The tables group's display name (the mod's declaration is the data)."""
+    repo_root = default_repo_root()
+    base = repo_root if repo_root is not None else Path.cwd()
+    conf = base / "modules" / "mods" / "pong" / "conf" / "mod.yaml"
+    data = yaml.safe_load(conf.read_text(encoding="utf-8")) or {}
+    for group in data.get("channel_groups") or ():
+        if isinstance(group, dict) and str(group.get("key") or "") == "tables":
+            return str(group.get("display_name") or "")
+    return ""
+
+
+async def _tables_category_id(guild_id: str, platform: Any) -> str:
+    """Resolve the tables category, creating it lazily through the seam.
+
+    The platform provisions a group's category only when a declared
+    channel rides it; the table salons are generated per round and
+    never statically declared (D-PONG-014), so the round provisioning
+    owns the category's lifecycle: the platform's own storage key
+    (cat:<group display name>), a find-or-create through the channels
+    seam, the id persisted so the platform's repair and heal adopt
+    the category as their own.
+    """
+    from botforge.discord.ui.panels_provisioning import persist_resolutions, stored_channel_id
+
+    group_name = _tables_group_name()
+    if not group_name:
+        logger.warning(
+            "PONG ROUND: the tables group is not declared — salons land at the guild root"
+        )
+        return ""
+    storage_key = f"cat:{group_name}"
+    stored = str(await stored_channel_id(guild_id, "mod/pong", storage_key) or "")
+    if stored.isdigit() and await platform.channel_exists(guild_id, stored):
+        return stored
+    category_id = await platform.ensure_category(guild_id, group_name)
+    await persist_resolutions(guild_id, "mod/pong", {storage_key: category_id})
+    return category_id
+
+
+async def _text_channel_of(guild: discord.Guild, channel_id: str) -> discord.TextChannel | None:
+    """Resolve one text channel: the cache first, then a REST fetch.
+
+    A channel fresh off the creation call may lag the guild cache —
+    the fetch is the authoritative fallback.
+    """
+    channel = guild.get_channel(int(channel_id)) if channel_id.isdigit() else None
+    if isinstance(channel, discord.TextChannel):
+        return channel
+    if not channel_id.isdigit():
+        return None
+    try:
+        fetched = await guild.fetch_channel(int(channel_id))
+    except discord.HTTPException:
+        logger.warning(
+            "PONG ROUND: salon %s unreadable — intro skipped", channel_id, exc_info=True
+        )
+        return None
+    return fetched if isinstance(fetched, discord.TextChannel) else None
+
+
 async def _provision_table_salons(
     bot: Any, guild: discord.Guild, round_document: dict[str, Any], locale: str
 ) -> dict[str, str]:
-    """Create the round's table salons through the channels seam.
+    """Create the round's table salons under the tables category (the seam).
 
     The salons ride the platform's find-or-create seam under the tables
     group's category (D-PONG-014: neutral names); the overwrites stay
     per-table (the two players, never everyone). A player absent from
     the guild (the imported test roster) is skipped: their id still
-    rides the round document.
+    rides the round document. Each table's outcome lands in the logs —
+    the provisioning is best-effort per table, one failure never
+    blocks the round.
     """
     from botforge.discord.channels_platform import DiscordChannelsPlatform
-    from botforge.discord.ui.panels_provisioning import stored_channel_id
 
     guild_id = str(guild.id)
-    category_id = str(await stored_channel_id(guild_id, "mod/pong", "cat:tables") or "")
     platform = DiscordChannelsPlatform(bot)
+    category_id = await _tables_category_id(guild_id, platform)
     mapping: dict[str, str] = {}
     for table in round_document.get("tables") or ():
         name = str(table.get("name") or "")
         channel_id = await platform.ensure_channel(guild_id, _slug(name), category_id or None)
-        channel = guild.get_channel(int(channel_id)) if channel_id.isdigit() else None
-        if isinstance(channel, discord.TextChannel):
+        channel = await _text_channel_of(guild, channel_id)
+        sent = False
+        if channel is not None:
             await _apply_table_overwrites(guild, channel, table)
             await channel.send(_table_intro(round_document, table, locale))
+            sent = True
         mapping[name] = str(channel_id)
+        logger.info(
+            "PONG ROUND: table %s salon=%s category=%s intro=%s",
+            name,
+            channel_id,
+            category_id or "root",
+            sent,
+        )
         await asyncio.sleep(0.6)
     return mapping
-
 
 async def _apply_table_overwrites(
     guild: discord.Guild, channel: discord.TextChannel, table: dict[str, Any]
@@ -387,6 +472,9 @@ async def _announce_round(bot: Any, guild_id: str, round_document: dict[str, Any
     channel_id = str(await stored_channel_id(guild_id, "mod/pong", "announcements") or "")
     channel = bot.get_channel(int(channel_id)) if channel_id.isdigit() else None
     if not isinstance(channel, discord.TextChannel):
+        logger.warning(
+            "PONG ROUND: the announcements salon is unusable (stored id %r)", channel_id
+        )
         return ""
     lines = [
         _tr("pong.engine.round_announcement_title", locale, round=int(round_document.get("round") or 0)),
@@ -426,7 +514,7 @@ async def _announce_round(bot: Any, guild_id: str, round_document: dict[str, Any
     return f"<#{channel_id}>"
 
 
-def _engine_action(bot: Any, service: Any, step: Any) -> Any:
+def _engine_action(bot: Any, service: Any, step: Any, label: str) -> Any:
     """Build one guarded engine admin action around its step coroutine."""
 
     async def handler(interaction: discord.Interaction) -> None:
@@ -440,6 +528,9 @@ def _engine_action(bot: Any, service: Any, step: Any) -> Any:
             body = await step(bot, service, interaction, locale)
         except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
             reason = str(exc).split("\n")[0][:180]
+            logger.warning(
+                "PONG ENGINE %s failed on guild %s: %s", label, guild_id, reason, exc_info=True
+            )
             await interaction.followup.send(_tr("pong.engine.error", locale, reason=reason), ephemeral=True)
             return
         await interaction.followup.send(body, ephemeral=True)
@@ -466,7 +557,7 @@ def register(bot: Any, config: Any) -> None:
         ("engine_start", _step_start),
         ("engine_round", _step_round),
     ):
-        wire_action("menu:mod:pong:admin", action_id, _engine_action(bot, service, step))
+        wire_action("menu:mod:pong:admin", action_id, _engine_action(bot, service, step, action_id))
 
 
 def _home_view_decl() -> ViewDecl:
