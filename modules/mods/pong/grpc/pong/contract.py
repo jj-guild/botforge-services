@@ -76,3 +76,19 @@ class PongContract(Protocol):
     ) -> dict[str, Any]:
         """Contest the table's pending result (RG-RES-2, D-PONG-033)."""
         ...
+
+    async def engine_peek_table(self, guild_id: str, channel_id: str) -> dict[str, Any]:
+        """Return the table riding one salon (the score modal's context)."""
+        ...
+
+    async def engine_confirm_result(
+        self, guild_id: str, channel_id: str, admin_id: str, now: int
+    ) -> dict[str, Any]:
+        """Settle the table's result as validated (the admin arbitration)."""
+        ...
+
+    async def engine_discard_result(
+        self, guild_id: str, channel_id: str, admin_id: str, now: int
+    ) -> dict[str, Any]:
+        """Discard the table's result (the admin arbitration)."""
+        ...

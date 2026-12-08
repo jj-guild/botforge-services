@@ -339,3 +339,39 @@ async def test_table_result_contest_waits_for_the_admin() -> None:
         channel_id="556", contestant_id=first_id, now=1007
     )
     assert repeat["already_contested"] is True
+
+async def test_the_admin_arbitration_settles_and_discards_the_result() -> None:
+    """Confirm settles the contested result; discard returns the clean slate."""
+    engine, players = await _table_with_channel("guild-r3", "557")
+    first_id = str(players[0]["discord_id"])
+    second_id = str(players[1]["discord_id"])
+
+    context = await engine.peek_table(channel_id="557")
+    assert [str(player["discord_id"]) for player in context["players"]] == [first_id, second_id]
+
+    with pytest.raises(NoPendingResult):
+        await engine.confirm_table_result(channel_id="557", admin_id="admin", now=1005)
+
+    await engine.submit_table_result(
+        channel_id="557", reporter_id=first_id, score="3-1", now=1005
+    )
+    await engine.contest_table_result(channel_id="557", contestant_id=second_id, now=1006)
+
+    confirmed = await engine.confirm_table_result(channel_id="557", admin_id="admin", now=1007)
+    assert confirmed["result"]["status"] == "validated"
+    assert confirmed["result"]["validator"] == "admin"
+    repeat = await engine.confirm_table_result(channel_id="557", admin_id="admin", now=1008)
+    assert repeat["already_validated"] is True
+
+    discarded = await engine.discard_table_result(channel_id="557", admin_id="admin", now=1009)
+    assert discarded["discarded"]["status"] == "discarded"
+    assert discarded["discarded"]["score"] == "3-1"
+    with pytest.raises(NoPendingResult):
+        await engine.discard_table_result(channel_id="557", admin_id="admin", now=1010)
+
+    redeclared = await engine.submit_table_result(
+        channel_id="557", reporter_id=second_id, score="3-2", now=1011
+    )
+    assert redeclared["result"]["status"] == "pending"
+    assert redeclared["result"]["winner"] == second_id
+

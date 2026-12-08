@@ -114,3 +114,23 @@ class PongServiceImpl(PongContract):
         return await self._engine(guild_id).contest_table_result(
             channel_id=channel_id, contestant_id=contestant_id, now=now
         )
+
+    async def engine_peek_table(self, guild_id: str, channel_id: str) -> dict[str, Any]:
+        """Return the table riding one salon (the score modal's context)."""
+        return await self._engine(guild_id).peek_table(channel_id=channel_id)
+
+    async def engine_confirm_result(
+        self, guild_id: str, channel_id: str, admin_id: str, now: int
+    ) -> dict[str, Any]:
+        """Settle the table's result as validated (the admin arbitration)."""
+        return await self._engine(guild_id).confirm_table_result(
+            channel_id=channel_id, admin_id=admin_id, now=now
+        )
+
+    async def engine_discard_result(
+        self, guild_id: str, channel_id: str, admin_id: str, now: int
+    ) -> dict[str, Any]:
+        """Discard the table's result (the admin arbitration)."""
+        return await self._engine(guild_id).discard_table_result(
+            channel_id=channel_id, admin_id=admin_id, now=now
+        )

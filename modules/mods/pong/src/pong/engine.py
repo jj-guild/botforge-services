@@ -329,7 +329,69 @@ class PongSeasonEngine:
         await self._save_round(document)
         return _result_payload(document, table)
 
-    async def reset(self, *, now: int) -> dict[str, Any]:
+    async def peek_table(self, *, channel_id: str) -> dict[str, Any]:
+        """The table riding one salon (the score modal's context).
+
+        The salon IS the table's address (record_channels): the cog
+        peeks the two players' names before the score modal opens,
+        so the declaration reads left-to-right (X = the first named
+        player, D-PONG-032).
+        """
+        document, table = await self._table_by_channel(channel_id)
+        return _result_payload(document, table)
+
+    async def confirm_table_result(
+        self, *, channel_id: str, admin_id: str, now: int
+    ) -> dict[str, Any]:
+        """Settle the table's result as validated (the admin arbitration).
+
+        A pending or contested result lands validated whoever
+        declared it (RG-RES-2: a contested result waits for the
+        admin); confirming a validated result changes nothing
+        (idempotent, RG-RES-3). The admin guard is the cog's (R6:
+        the engine never sees Discord permissions).
+        """
+        document, table = await self._table_by_channel(channel_id)
+        existing = dict(table.get("result") or {})
+        if not existing:
+            raise NoPendingResult("the table declares no result")
+        if str(existing.get("status") or "") == "validated":
+            return _result_payload(document, table, already_validated=True)
+        table["result"] = {
+            **existing,
+            "status": "validated",
+            "validated_at": now,
+            "validator": str(admin_id),
+        }
+        await self._save_round(document)
+        return _result_payload(document, table)
+
+    async def discard_table_result(
+        self, *, channel_id: str, admin_id: str, now: int
+    ) -> dict[str, Any]:
+        """Discard the table's result (the admin arbitration).
+
+        Whatever the status - a validated result settles the same
+        way (the admin owns the final word, AlreadyValidated's
+        promise) - the result goes and the table returns to a clean
+        slate: the players declare again (RG-RES-1). The discarded
+        shape rides the answer so the cog publishes what went.
+        """
+        document, table = await self._table_by_channel(channel_id)
+        existing = dict(table.get("result") or {})
+        if not existing:
+            raise NoPendingResult("the table declares no result")
+        discarded = {
+            **existing,
+            "status": "discarded",
+            "discarded_at": now,
+            "discarded_by": str(admin_id),
+        }
+        table["result"] = None
+        await self._save_round(document)
+        return _result_payload(document, table, discarded=discarded)
+
+    async def reset( self, *, now: int) -> dict[str, Any]:
         """Tear down the guild's test data (the admin's cleanup door).
 
         The rounds are the engine's own documents (ModStorage): every
