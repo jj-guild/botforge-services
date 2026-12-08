@@ -1,18 +1,32 @@
 """The pong mod's Discord cog (§7 cogs): the mod's only Discord layer.
 
 Owner direction 2026-11-24 (D-PONG-037): the mod ships NO slash command —
-the Discord surface is the core commands (``/home`` + ``/admin``) plus the
-platform's auto-generated menus (``menu:mod:pong`` / ``menu:mod:pong:admin``,
-botforge-services#377). The mod's one declared action — ``register``
-(config/mods/pong.views.yaml: the consent-gated registration front door,
-SC-PONG-001/002, RG-REG-1) — is wired here at boot through ``wire_action``;
-every player-facing string renders from the mod's own i18n catalog (no raw
-UI strings). The service is reached the §7 way only: ``mod_service("pong")``
-(the contract, never the domain internals).
+the Discord surface is the core commands (/home + /admin) plus the
+platform's auto-generated menus (menu:mod:pong / menu:mod:pong:admin,
+botforge-services#377). The mod's declared actions (config/mods/pong.views.yaml)
+are wired here at boot through wire_action; every player-facing string
+renders from the mod's own i18n catalog (no raw UI strings). The service
+is reached the §7 way only: mod_service("pong") (the contract, never the
+domain internals).
+
+The v0 season engine adds four single-step ADMIN actions on
+menu:mod:pong:admin — setup (the live tournament plus the test roster's
+bulk import, D-PONG-052), validate (the candidates' deliberate
+enrollment), start (the registry freezes and seeds, D-PONG-038) and
+round (seed-adjacent pairs, the neutral table salons through the
+platform's channels seam, the presets, the announcements publication).
+Each action is storage-backed and single-step; the multi-step flows
+(round options, results) ride the wizard engine with the next ingest
+(D-PONG-028). The player-facing registration stays on the platform's
+seasonal panels (P3): the imported roster is mirrored onto the season
+stack so the panels' candidate/participant counts stay the truth.
 """
 
 from __future__ import annotations
 
+import asyncio
+import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -21,10 +35,12 @@ import discord
 from botforge.core.services.i18n import MessageCatalog
 from botforge.core.services.mod_entrypoint import mod_service
 from botforge.core.services.mod_layout import default_repo_root
+from botforge.discord.locales import interaction_locale, stored_guild_locale
 from botforge.discord.ui import ConfirmationView
 from botforge.discord.views_routing import wire_action
 
 _CATALOG: MessageCatalog | None = None
+_SLUG_RE = re.compile(r"[^a-z0-9]+")
 
 
 def _catalog() -> MessageCatalog:
@@ -43,9 +59,8 @@ def _tr(key: str, locale: str = "en", **kwargs: Any) -> str:
 
 
 def _locale(interaction: discord.Interaction) -> str:
-    """The guild's locale, mapped onto the mod's catalog (fr | en fallback)."""
-    code = str(getattr(interaction, "guild_locale", None) or getattr(interaction, "locale", None) or "en")
-    return "fr" if code.lower().startswith("fr") else "en"
+    """The ephemeral surface's locale (the clicker's client language wins)."""
+    return interaction_locale(interaction)
 
 
 def _register_handler(service: Any) -> Any:
@@ -64,7 +79,9 @@ def _register_handler(service: Any) -> Any:
             elif result.get("already_registered"):
                 content = _tr("pong.register.already", locale)
             else:
-                content = f"{_tr('pong.register.done', locale)}\n{_tr('pong.register.no_season', locale)}"
+                content = "\n".join(
+                    (_tr("pong.register.done", locale), _tr("pong.register.no_season", locale))
+                )
             await click.response.edit_message(content=content, view=None)
 
         async def on_confirm(click: discord.Interaction) -> None:
@@ -85,17 +102,333 @@ def _register_handler(service: Any) -> Any:
     return handler
 
 
-def register(bot: Any, config: Any) -> None:
-    """Wire the cog onto the bot: the declared register action, nothing else.
+# --- the v0 season engine: four admin actions over the contract ----------
 
-    No ``bot.tree.add_command`` (D-PONG-037): the surface rides the
-    auto-generated menus. The service instance is held by the wiring so the
-    slice's in-process store survives across clicks (a restart loses it —
-    the persistent ModStorage-backed store lands with the engine, step 3,
-    tracked in #439).
+
+def _is_admin(interaction: discord.Interaction) -> bool:
+    """The engine's actions are admin-only (guild administrators)."""
+    permissions = getattr(getattr(interaction, "user", None), "guild_permissions", None)
+    return bool(getattr(permissions, "administrator", False))
+
+
+def _season_stack(bot: Any, guild_id: str) -> Any:
+    """The platform's per-mod season stack (None when unwired)."""
+    from botforge.core.services.season_stack import season_stack_for
+
+    return season_stack_for(bot, "pong", guild_id)
+
+
+async def _active_season_name(bot: Any, guild_id: str) -> str:
+    """The active platform season's name (empty when none is live)."""
+    stack = _season_stack(bot, guild_id)
+    if stack is None:
+        return ""
+    try:
+        active = await stack.active_season()
+    except Exception:  # noqa: BLE001 - the bridge degrades quietly
+        return ""
+    return str(getattr(active, "name", "") or "")
+
+
+async def _bridge_applications(
+    bot: Any, guild_id: str, players: list[dict[str, Any]], *, accept: bool
+) -> int:
+    """Mirror the imported roster onto the platform's season panel.
+
+    The panels' candidate/participant counts are the player-facing truth
+    (P3): every imported player lands a pending application, and the
+    validation accepts them. Both sides are idempotent; one bad entry
+    never blocks the batch (best-effort, never a crash).
+    """
+    enrollment = getattr(_season_stack(bot, guild_id), "enrollment", None)
+    if enrollment is None:
+        return 0
+    bridged = 0
+    for player in players:
+        profile = dict(player.get("profile") or {})
+        profile_id = str(profile.get("profile_id") or "")
+        try:
+            application = await enrollment.apply(
+                guild_id,
+                str(player["discord_id"]),
+                str(player["display_name"]),
+                profiles=[profile_id] if profile_id else None,
+            )
+            if accept and str(getattr(application, "state", "")) == "pending":
+                await enrollment.accept(str(getattr(application, "application_id", "")))
+        except Exception:  # noqa: BLE001 - the panels degrade, the engine keeps going
+            continue
+        bridged += 1
+    return bridged
+
+
+def _player_label(player: dict[str, Any]) -> str:
+    """One player's publication label: the name plus the aoe2 profile id."""
+    name = str(player.get("display_name") or "")
+    profile_id = str(player.get("profile_id") or "")
+    return f"{name} ({profile_id})" if profile_id else name
+
+
+def _slug(name: str) -> str:
+    """A salon slug: lowercase alphanumerics joined by dashes."""
+    return _SLUG_RE.sub("-", name.lower()).strip("-") or "table"
+
+
+async def _step_setup(bot: Any, service: Any, interaction: discord.Interaction, locale: str) -> str:
+    """The setup step: the live tournament, the roster import, the bridge."""
+    guild_id = str(interaction.guild_id or "")
+    name = await _active_season_name(bot, guild_id) or "Test"
+    players = await service.engine_roster()
+    result = await service.engine_setup(guild_id, name, locale, now=int(time.time()))
+    bridged = await _bridge_applications(bot, guild_id, players, accept=False)
+    return _tr(
+        "pong.engine.setup_done",
+        locale,
+        name=name,
+        id=result["tournament_id"],
+        imported=result["imported"],
+        kept=result["kept"],
+        bridged=bridged,
+    )
+
+
+async def _step_validate(bot: Any, service: Any, interaction: discord.Interaction, locale: str) -> str:
+    """The validate step: the deliberate enrollment plus the panel's accept."""
+    guild_id = str(interaction.guild_id or "")
+    live = await service.engine_live(guild_id)
+    if live is None:
+        return _tr("pong.engine.setup_first", locale)
+    result = await service.engine_validate(guild_id, str(live["_id"]), now=int(time.time()))
+    bridged = await _bridge_applications(bot, guild_id, await service.engine_roster(), accept=True)
+    return _tr(
+        "pong.engine.validate_done",
+        locale,
+        enrolled=result["enrolled"],
+        participants=result["participants"],
+        bridged=bridged,
+    )
+
+
+async def _step_start(bot: Any, service: Any, interaction: discord.Interaction, locale: str) -> str:
+    """The start step: the registry freezes and seeds the roster."""
+    guild_id = str(interaction.guild_id or "")
+    live = await service.engine_live(guild_id)
+    if live is None:
+        return _tr("pong.engine.setup_first", locale)
+    result = await service.engine_start(guild_id, str(live["_id"]), now=int(time.time()))
+    return _tr("pong.engine.start_done", locale, players=len(result["roster"]))
+
+
+async def _step_round(bot: Any, service: Any, interaction: discord.Interaction, locale: str) -> str:
+    """The round step: the pairs, the salons, the publication."""
+    guild_id = str(interaction.guild_id or "")
+    live = await service.engine_live(guild_id)
+    if live is None:
+        return _tr("pong.engine.setup_first", locale)
+    round_document = await service.engine_open_round(guild_id, str(live["_id"]), now=int(time.time()))
+    guild = interaction.guild
+    if guild is None:  # unreachable: the action wrapper guards the guild
+        return _tr(
+            "pong.engine.round_done_no_channel",
+            locale,
+            round=int(round_document["round"]),
+            tables=len(round_document["tables"]),
+            waitlist=len(round_document["waitlist"]),
+        )
+    guild_locale = await stored_guild_locale(bot, guild_id)
+    mapping = await _provision_table_salons(bot, guild, round_document, guild_locale)
+    updated = await service.engine_record_channels(guild_id, str(round_document["_id"]), mapping)
+    if updated is not None:
+        round_document = updated
+    mention = await _announce_round(bot, guild_id, round_document, guild_locale)
+    round_index = int(round_document["round"])
+    tables = len(round_document.get("tables") or ())
+    waitlisted = len(round_document.get("waitlist") or ())
+    if mention:
+        return _tr(
+            "pong.engine.round_done", locale, round=round_index, tables=tables, waitlist=waitlisted, channel=mention
+        )
+    return _tr(
+        "pong.engine.round_done_no_channel", locale, round=round_index, tables=tables, waitlist=waitlisted
+    )
+
+
+async def _provision_table_salons(
+    bot: Any, guild: discord.Guild, round_document: dict[str, Any], locale: str
+) -> dict[str, str]:
+    """Create the round's table salons through the channels seam.
+
+    The salons ride the platform's find-or-create seam under the tables
+    group's category (D-PONG-014: neutral names); the overwrites stay
+    per-table (the two players, never everyone). A player absent from
+    the guild (the imported test roster) is skipped: their id still
+    rides the round document.
+    """
+    from botforge.discord.channels_platform import DiscordChannelsPlatform
+    from botforge.discord.ui.panels_provisioning import stored_channel_id
+
+    guild_id = str(guild.id)
+    category_id = str(await stored_channel_id(guild_id, "mod/pong", "cat:tables") or "")
+    platform = DiscordChannelsPlatform(bot)
+    mapping: dict[str, str] = {}
+    for table in round_document.get("tables") or ():
+        name = str(table.get("name") or "")
+        channel_id = await platform.ensure_channel(guild_id, _slug(name), category_id or None)
+        channel = guild.get_channel(int(channel_id)) if channel_id.isdigit() else None
+        if isinstance(channel, discord.TextChannel):
+            await _apply_table_overwrites(guild, channel, table)
+            await channel.send(_table_intro(round_document, table, locale))
+        mapping[name] = str(channel_id)
+        await asyncio.sleep(0.6)
+    return mapping
+
+
+async def _apply_table_overwrites(
+    guild: discord.Guild, channel: discord.TextChannel, table: dict[str, Any]
+) -> None:
+    """Per-table overwrites: the two players (the present ones), no one else.
+
+    A guild administrator bypasses the denies (Discord's rule), so the
+    staff keeps watch; the mod-role overwrites land with the waitlist
+    pairing ingest.
+    """
+    await channel.set_permissions(
+        guild.default_role,
+        view_channel=False,
+        send_messages=False,
+        read_message_history=False,
+        reason="pong: the table's salon is private to its players",
+    )
+    for player in table.get("players") or ():
+        discord_id = str(player.get("discord_id") or "")
+        member = guild.get_member(int(discord_id)) if discord_id.isdigit() else None
+        if member is None:
+            continue
+        await channel.set_permissions(
+            member,
+            view_channel=True,
+            send_messages=True,
+            read_message_history=True,
+            reason="pong: the table's players",
+        )
+
+
+def _civdraft_note(round_document: dict[str, Any], locale: str) -> str:
+    """The civ draft line: the base preset, or the generator's ETA note."""
+    base = round_document.get("civ_draft_base_preset")
+    return str(base) if base else _tr("pong.engine.preset_missing", locale)
+
+
+def _table_intro(round_document: dict[str, Any], table: dict[str, Any], locale: str) -> str:
+    """The table salon's opening message (i18n, the mod's catalog)."""
+    players = list(table.get("players") or ())
+    first = players[0] if players else {}
+    second = players[1] if len(players) > 1 else {}
+    preset = str(round_document.get("map_pool_preset") or "")
+    return _tr(
+        "pong.engine.table_intro",
+        locale,
+        table=str(table.get("name") or ""),
+        first=_player_label(first),
+        second=_player_label(second),
+        bo=int(round_document.get("bo_format") or 5),
+        preset=preset or _tr("pong.engine.preset_missing", locale),
+        civdraft=_civdraft_note(round_document, locale),
+    )
+
+
+async def _announce_round(bot: Any, guild_id: str, round_document: dict[str, Any], locale: str) -> str:
+    """Publish the round announcement in the mod's announcements salon."""
+    from botforge.core.ids import footer
+    from botforge.discord.ui.panels_provisioning import stored_channel_id
+
+    channel_id = str(await stored_channel_id(guild_id, "mod/pong", "announcements") or "")
+    channel = bot.get_channel(int(channel_id)) if channel_id.isdigit() else None
+    if not isinstance(channel, discord.TextChannel):
+        return ""
+    lines = [
+        _tr(
+            "pong.engine.round_announcement_title",
+            locale,
+            round=int(round_document.get("round") or 0),
+            name=str(round_document.get("tournament_name") or ""),
+        ),
+        _tr(
+            "pong.engine.round_announcement_meta",
+            locale,
+            bo=int(round_document.get("bo_format") or 5),
+            window=str(round_document.get("round_window") or ""),
+            civs=int(round_document.get("civs_remaining") or 0),
+        ),
+        "",
+    ]
+    for table in round_document.get("tables") or ():
+        players = list(table.get("players") or ())
+        first = players[0] if players else {}
+        second = players[1] if len(players) > 1 else {}
+        channel_ref = str(table.get("channel_id") or "")
+        channel_mention = (
+            f"<#{channel_ref}>" if channel_ref.isdigit() else _tr("pong.engine.round_table_channel_missing", locale)
+        )
+        lines.append(
+            _tr(
+                "pong.engine.round_table_line",
+                locale,
+                table=str(table.get("name") or ""),
+                first=_player_label(first),
+                second=_player_label(second),
+                channel=channel_mention,
+            )
+        )
+    waitlist = [_player_label(player) for player in round_document.get("waitlist") or ()]
+    if waitlist:
+        lines.append(_tr("pong.engine.round_waitlist_line", locale, players=", ".join(waitlist)))
+    lines.append(footer(str(round_document.get("tournament_id") or ""), str(round_document.get("_id") or "")))
+    await channel.send("\n".join(lines))
+    return f"<#{channel_id}>"
+
+
+def _engine_action(bot: Any, service: Any, step: Any) -> Any:
+    """Build one guarded engine admin action around its step coroutine."""
+
+    async def handler(interaction: discord.Interaction) -> None:
+        """Guard the click, defer, run the step, reply (ephemeral)."""
+        locale = _locale(interaction)
+        if interaction.guild is None or not _is_admin(interaction):
+            await interaction.response.send_message(_tr("pong.engine.admin_only", locale), ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        try:
+            body = await step(bot, service, interaction, locale)
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            await interaction.followup.send(_tr("pong.engine.error", locale, reason=reason), ephemeral=True)
+            return
+        await interaction.followup.send(body, ephemeral=True)
+
+    return handler
+
+
+def register(bot: Any, config: Any) -> None:
+    """Wire the cog onto the bot: the declared actions, nothing else.
+
+    No bot.tree.add_command (D-PONG-037): the surface rides the
+    auto-generated menus. The service instance is held by the wiring so
+    the slice's in-process store survives across clicks (a restart
+    loses it — the persistent ModStorage-backed store lands with the
+    engine, step 3, tracked in #439).
     """
     service = mod_service("pong").PongServiceImpl()
     wire_action("menu:mod:pong", "register", _register_handler(service))
+    # the v0 season engine's admin actions (single-step, storage-backed;
+    # the wizard engine lands with the round options flow, D-PONG-028)
+    for action_id, step in (
+        ("engine_setup", _step_setup),
+        ("engine_validate", _step_validate),
+        ("engine_start", _step_start),
+        ("engine_round", _step_round),
+    ):
+        wire_action("menu:mod:pong:admin", action_id, _engine_action(bot, service, step))
 
 
 def setup_hook(bot: Any) -> None:

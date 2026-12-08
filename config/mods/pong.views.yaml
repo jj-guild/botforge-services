@@ -12,10 +12,9 @@
 # the registry validates cross-references BOTH ways, and the button
 # target menu:mod:pong:admin would be an undeclared drift in any
 # context that loads the declarations without the boot-time mod
-# generation (the CI pytest views fixtures). The mirror equals the
-# generated content (mod_views.py) — declaring it keeps
-# validate_registry() empty everywhere; when the generated admin
-# surface evolves (step 3), the mirror follows in the same PR.
+# generation (the CI pytest views fixtures). The engine's four admin
+# actions (setup/validate/start/round, wired in the cog) live here next
+# to the sync flip; validate_registry() stays empty everywhere.
 views:
   menu:mod:pong:
     kind: menu
@@ -34,3 +33,11 @@ views:
     buttons:
       - label: ui.homes.btn_sync
         sync: true
+      - label: ui.views.menu.mod.pong.admin.setup
+        action: engine_setup
+      - label: ui.views.menu.mod.pong.admin.validate
+        action: engine_validate
+      - label: ui.views.menu.mod.pong.admin.start
+        action: engine_start
+      - label: ui.views.menu.mod.pong.admin.round
+        action: engine_round

@@ -1,3 +1,4 @@
+
 fr:
   profile_dm:
     account_added: "✅ Compte {game} ajouté :\n{listed}"
@@ -672,6 +673,10 @@ fr:
       menu.mod.pong.admin:
         title: 🏓 Pong
         description: "La surface admin AOE Pong — le panneau de saison arrive avec le moteur"
+        setup: "Préparer le tournoi de test"
+        validate: "Valider les candidats"
+        start: "Démarrer le tournoi"
+        round: "Ouvrir la ronde"
     mods:
       homes:
         ladder: Ladder
