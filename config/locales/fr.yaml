@@ -682,6 +682,8 @@ fr:
         result: "Déclarer le résultat"
         validate: "Valider le résultat"
         contest: "Contester le résultat"
+        confirm: "Valider le résultat (admin)"
+        discard: "Annuler le résultat (admin)"
     mods:
       homes:
         ladder: Ladder

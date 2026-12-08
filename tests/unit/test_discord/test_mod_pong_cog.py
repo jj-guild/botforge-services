@@ -35,10 +35,13 @@ def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
     cogs.register(_Bot(), None)  # type: ignore[arg-type]
     assert not added
     assert action_is_wired("menu:mod:pong", "register")
-    # the table salons' results panel (D-PONG-032/033): three wired actions
+    # the table salons' results panel (D-PONG-032/033): five wired actions -
+    # declare, validate, contest, the admin arbitration pair (confirm, discard)
     assert action_is_wired("panel:mod:pong:table", "table_result")
     assert action_is_wired("panel:mod:pong:table", "table_validate")
     assert action_is_wired("panel:mod:pong:table", "table_contest")
+    assert action_is_wired("panel:mod:pong:table", "table_confirm")
+    assert action_is_wired("panel:mod:pong:table", "table_discard")
 
 
 def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> None:
@@ -96,7 +99,12 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
             "table_result",
             "table_validate",
             "table_contest",
+            "table_confirm",
+            "table_discard",
         ]
+        assert len(table.buttons) == 5, (
+            "the panel rides ONE action row: Discord caps five children"
+        )
     finally:
         for decl in generated:
             register_view(decl)

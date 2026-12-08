@@ -24,11 +24,14 @@ salons, the season panel's applications, the tournament itself through
 the registry's machine — kept from the enrollment states until the
 platform grows a teardown door, #505). The four engine steps are
 storage-backed and single-step, the reset confirms before it deletes.
-The table salons carry the results panel (D-PONG-032/033): three wired
-actions on panel:mod:pong:table (declare, validate, contest, RG-RES)
-sent with each salon's intro - the score rides a modal, the validation
-belongs to the table's other player, a contested result waits for the
-admin arbitration; the multi-step flows (round options) ride the wizard
+The table salons carry the results panel (D-PONG-032/033): five wired
+actions on panel:mod:pong:table (declare, validate, contest plus the
+admin arbitration pair: confirm, discard - RG-RES) sent with each
+salon's intro - the score rides a modal that names the table's two
+sides (an engine peek feeds the A/B mapping), the validation belongs
+to the table's other player, a contested result settles through the
+panel's admin buttons (the click guard is the handler's; one row of
+five, Discord's cap); the multi-step flows (round options) ride the wizard
 engine with the next ingest (D-PONG-028). The player-facing registration stays on the platform's
 seasonal panels (P3): the imported roster is mirrored onto the season
 stack so the panels' candidate/participant counts stay the truth.
@@ -557,23 +560,45 @@ def _engine_action(bot: Any, service: Any, step: Any, label: str) -> Any:
 _TABLE_VIEW_ID = "panel:mod:pong:table"
 
 
+def _side_name(players: list[dict[str, Any]], index: int, *, cap: int = 32) -> str:
+    """One table side's short display name (the placeholder stays in cap)."""
+    entry = players[index] if index < len(players) else {}
+    return str(entry.get("display_name") or "")[:cap]
+
+
+def _labeled_score(payload: dict[str, Any], result: dict[str, Any]) -> str:
+    """The score with its two sides named: "Aramatu 3-1 Falcostrix"."""
+    players = list(payload.get("players") or ())
+    score = str(result.get("score") or "")
+    if not score:
+        return ""
+    return f"{_side_name(players, 0)} {score} {_side_name(players, 1)}"
+
+
 class _ScoreModal(discord.ui.Modal):
     """The score declaration input (RG-RES-1: X-Y on the table's salon).
 
     The modal is the v0 answer to "no slash commands" (D-PONG-037):
     the wired action opens it, the engine validates the format
     against the BO, and the salon publishes the declaration for
-    the other player to validate or contest (RG-RES-2).
+    the other player to validate or contest (RG-RES-2). The
+    placeholder names the table's two sides (the A/B mapping: the
+    score reads X-Y left-to-right, X = the first named player).
     """
 
-    def __init__(self, bot: Any, service: Any, locale: str) -> None:
+    def __init__(self, bot: Any, service: Any, locale: str, players: list[dict[str, Any]]) -> None:
         super().__init__(title=_tr("pong.table.result_title", locale))
         self._bot = bot
         self._service = service
         self._locale = locale
         self.score = discord.ui.TextInput(
             label=_tr("pong.table.result_input", locale),
-            placeholder="3-1",
+            placeholder=_tr(
+                "pong.table.result_placeholder",
+                locale,
+                first=_side_name(players, 0),
+                second=_side_name(players, 1),
+            ),
             min_length=3,
             max_length=9,
             required=True,
@@ -614,7 +639,7 @@ class _ScoreModal(discord.ui.Modal):
         )
         await interaction.followup.send(
             _tr(
-                "pong.table.declared_ephemeral", locale, score=str(result.get("score") or "")
+                "pong.table.declared_ephemeral", locale, score=_labeled_score(payload, result)
             ),
             ephemeral=True,
         )
@@ -627,7 +652,7 @@ class _ScoreModal(discord.ui.Modal):
                         _tr(
                             "pong.table.declared",
                             guild_locale,
-                            score=str(result.get("score") or ""),
+                            score=_labeled_score(payload, result),
                         ),
                         _tr(
                             "pong.table.declared_by", guild_locale, player=f"<@{reporter_id}>"
@@ -639,7 +664,7 @@ class _ScoreModal(discord.ui.Modal):
 
 
 def _table_result_handler(bot: Any, service: Any) -> Any:
-    """Build the declare action: the modal (RG-RES-1)."""
+    """Build the declare action: the modal names the two sides (RG-RES-1)."""
 
     async def handler(interaction: discord.Interaction) -> None:
         locale = _locale(interaction)
@@ -648,7 +673,23 @@ def _table_result_handler(bot: Any, service: Any) -> Any:
                 _tr("pong.table.not_found", locale), ephemeral=True
             )
             return
-        await interaction.response.send_modal(_ScoreModal(bot, service, locale))
+        try:
+            context = await service.engine_peek_table(
+                str(interaction.guild_id), str(interaction.channel_id)
+            )
+        except PongError as exc:
+            await interaction.response.send_message(_tr(exc.user_key, locale), ephemeral=True)
+            return
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning("PONG TABLE peek failed: %s", reason, exc_info=True)
+            await interaction.response.send_message(
+                _tr("pong.table.error", locale, reason=reason), ephemeral=True
+            )
+            return
+        await interaction.response.send_modal(
+            _ScoreModal(bot, service, locale, list(context.get("players") or ()))
+        )
 
     return handler
 
@@ -697,7 +738,7 @@ def _table_validate_handler(bot: Any, service: Any) -> Any:
                         _tr(
                             "pong.table.validated",
                             guild_locale,
-                            score=str(result.get("score") or ""),
+                            score=_labeled_score(payload, result),
                         ),
                         _tr(
                             "pong.table.validated_by",
@@ -711,7 +752,7 @@ def _table_validate_handler(bot: Any, service: Any) -> Any:
         logger.info("PONG TABLE validated guild=%s table=%s", guild_id, payload.get("table"))
         await interaction.followup.send(
             _tr(
-                "pong.table.validate_done", locale, score=str(result.get("score") or "")
+                "pong.table.validate_done", locale, score=_labeled_score(payload, result)
             ),
             ephemeral=True,
         )
@@ -776,13 +817,124 @@ def _table_contest_handler(bot: Any, service: Any) -> Any:
     return handler
 
 
+def _table_confirm_handler(bot: Any, service: Any) -> Any:
+    """Build the admin confirm action: the arbitration settles (RG-RES-2)."""
+
+    async def handler(interaction: discord.Interaction) -> None:
+        locale = _locale(interaction)
+        if interaction.guild is None or not _is_admin(interaction):
+            await interaction.response.send_message(
+                _tr("pong.engine.admin_only", locale), ephemeral=True
+            )
+            return
+        guild_id = str(interaction.guild_id or "")
+        channel_id = str(interaction.channel_id or "")
+        await interaction.response.defer(ephemeral=True)
+        try:
+            payload = await service.engine_confirm_result(
+                guild_id, channel_id, str(interaction.user.id), int(time.time())
+            )
+        except PongError as exc:
+            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
+            return
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning(
+                "PONG TABLE confirm failed on guild %s: %s", guild_id, reason, exc_info=True
+            )
+            await interaction.followup.send(
+                _tr("pong.table.error", locale, reason=reason), ephemeral=True
+            )
+            return
+        if payload.get("already_validated"):
+            await interaction.followup.send(
+                _tr("pong.table.already_validated", locale), ephemeral=True
+            )
+            return
+        result = dict(payload.get("result") or {})
+        channel = interaction.channel
+        if isinstance(channel, discord.TextChannel):
+            guild_locale = await stored_guild_locale(bot, guild_id)
+            await channel.send(
+                "\n".join(
+                    (
+                        _tr(
+                            "pong.table.admin_confirmed",
+                            guild_locale,
+                            score=_labeled_score(payload, result),
+                        ),
+                        _tr("pong.table.validated_note", guild_locale),
+                    )
+                )
+            )
+        logger.info("PONG TABLE confirmed guild=%s table=%s", guild_id, payload.get("table"))
+        await interaction.followup.send(
+            _tr("pong.table.confirm_done", locale, score=_labeled_score(payload, result)),
+            ephemeral=True,
+        )
+
+    return handler
+
+
+def _table_discard_handler(bot: Any, service: Any) -> Any:
+    """Build the admin discard action: the table declares again."""
+
+    async def handler(interaction: discord.Interaction) -> None:
+        locale = _locale(interaction)
+        if interaction.guild is None or not _is_admin(interaction):
+            await interaction.response.send_message(
+                _tr("pong.engine.admin_only", locale), ephemeral=True
+            )
+            return
+        guild_id = str(interaction.guild_id or "")
+        channel_id = str(interaction.channel_id or "")
+        await interaction.response.defer(ephemeral=True)
+        try:
+            payload = await service.engine_discard_result(
+                guild_id, channel_id, str(interaction.user.id), int(time.time())
+            )
+        except PongError as exc:
+            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
+            return
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning(
+                "PONG TABLE discard failed on guild %s: %s", guild_id, reason, exc_info=True
+            )
+            await interaction.followup.send(
+                _tr("pong.table.error", locale, reason=reason), ephemeral=True
+            )
+            return
+        discarded = dict(payload.get("discarded") or {})
+        channel = interaction.channel
+        if isinstance(channel, discord.TextChannel):
+            guild_locale = await stored_guild_locale(bot, guild_id)
+            await channel.send(
+                "\n".join(
+                    (
+                        _tr(
+                            "pong.table.admin_discarded",
+                            guild_locale,
+                            score=_labeled_score(payload, discarded),
+                        ),
+                        _tr("pong.table.admin_discarded_note", guild_locale),
+                    )
+                )
+            )
+        logger.info("PONG TABLE discarded guild=%s table=%s", guild_id, payload.get("table"))
+        await interaction.followup.send(_tr("pong.table.discard_done", locale), ephemeral=True)
+
+    return handler
+
+
 def _table_panel_view(locale: str) -> discord.ui.View:
-    """The salon's action row: declare, validate, contest (RG-RES).
+    """The salon's action row: declare, validate, contest, the admin pair.
 
     timeout=None keeps the row alive for the whole round: the
     buttons route through the platform's declared-action router
     (view:act:panel:mod:pong:table:<action>), so they survive
-    restarts exactly like the menus' buttons.
+    restarts exactly like the menus' buttons. Five buttons, one
+    row: Discord's five-children cap (#506's rule at panel level).
     """
     view = discord.ui.View(timeout=None)
     view.add_item(
@@ -798,6 +950,16 @@ def _table_panel_view(locale: str) -> discord.ui.View:
     view.add_item(
         ActionButton(
             _TABLE_VIEW_ID, "table_contest", _tr("pong.table.btn_contest", locale)
+        )
+    )
+    view.add_item(
+        ActionButton(
+            _TABLE_VIEW_ID, "table_confirm", _tr("pong.table.btn_confirm", locale)
+        )
+    )
+    view.add_item(
+        ActionButton(
+            _TABLE_VIEW_ID, "table_discard", _tr("pong.table.btn_discard", locale)
         )
     )
     return view
@@ -977,10 +1139,13 @@ def register(bot: Any, config: Any) -> None:
     ):
         wire_action("menu:mod:pong:admin", action_id, _engine_action(bot, service, step, action_id))
     wire_action("menu:mod:pong:admin", "engine_reset", _reset_handler(bot, service))
-    # the table salons' results panel (D-PONG-032/033): declare, validate, contest
+    # the table salons' results panel (D-PONG-032/033): declare, validate, contest,
+    # the admin arbitration pair (confirm, discard)
     wire_action(_TABLE_VIEW_ID, "table_result", _table_result_handler(bot, service))
     wire_action(_TABLE_VIEW_ID, "table_validate", _table_validate_handler(bot, service))
     wire_action(_TABLE_VIEW_ID, "table_contest", _table_contest_handler(bot, service))
+    wire_action(_TABLE_VIEW_ID, "table_confirm", _table_confirm_handler(bot, service))
+    wire_action(_TABLE_VIEW_ID, "table_discard", _table_discard_handler(bot, service))
 
 
 def _home_view_decl() -> ViewDecl:
@@ -1029,9 +1194,10 @@ def _table_view_decl() -> ViewDecl:
 
     The salons are generated per round (D-PONG-014), so the panel
     is never pinned: the round provisioning sends it with each
-    salon's intro. Three actions, one row (RG-RES-1/2,
-    D-PONG-032/033); the admin arbitration rides with the admin
-    mirror view.
+    salon's intro. Five actions, one row (RG-RES-1/2, D-PONG-032/033):
+    declare, validate, contest, the admin arbitration pair (confirm,
+    discard) - the handlers carry the admin guard, the row rides
+    Discord's five-children cap.
     """
     return ViewDecl(
         id=_TABLE_VIEW_ID,
@@ -1046,6 +1212,12 @@ def _table_view_decl() -> ViewDecl:
             ),
             ButtonDecl(
                 label_key="ui.views.menu.mod.pong.table.contest", action="table_contest"
+            ),
+            ButtonDecl(
+                label_key="ui.views.menu.mod.pong.table.confirm", action="table_confirm"
+            ),
+            ButtonDecl(
+                label_key="ui.views.menu.mod.pong.table.discard", action="table_discard"
             ),
         ),
     )
