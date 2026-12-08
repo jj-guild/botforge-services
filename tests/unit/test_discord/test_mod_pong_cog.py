@@ -108,14 +108,16 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
             register_view(decl)
 
 
-def test_the_tables_category_key_follows_the_platform_group_contract() -> None:
-    """The round provisioning stores the tables category under the platform's
-
-    own group key (cat:<group display name>, never the group's logical
-    key) so the platform's repair and heal adopt the category.
+def test_the_generated_category_keys_follow_the_platform_group_contract() -> None:
+    """The generated categories (the tables per round, the archives at
+    settling) store under the platform's own group key (cat:<group
+    display name>, never the group's logical key) so the platform's
+    repair and heal adopt them.
     """
     load_mod_package("pong", default_repo_root())
     from botforge.mods.pong import cogs
 
-    group = cogs._tables_group_name()
-    assert group and group != "tables"
+    tables = cogs._group_display_name("tables")
+    assert tables and tables != "tables"
+    archives = cogs._group_display_name("archives")
+    assert archives and archives != "archives"
