@@ -24,15 +24,18 @@ salons, the season panel's applications, the tournament itself through
 the registry's machine — kept from the enrollment states until the
 platform grows a teardown door, #505). The four engine steps are
 storage-backed and single-step, the reset confirms before it deletes.
-The table salons carry the results panel (D-PONG-032/033): five wired
+The table salons carry the results panel (D-PONG-032/033): four wired
 actions on panel:mod:pong:table (declare, validate, contest plus the
-admin arbitration pair: confirm, discard - RG-RES) sent with each
-salon's intro - the score rides a modal that names the table's two
-sides (an engine peek feeds the A/B mapping), the validation belongs
-to the table's other player, a contested result settles through the
-panel's admin buttons (the click guard is the handler's; one row of
-five, Discord's cap); the multi-step flows (round options) ride the wizard
-engine with the next ingest (D-PONG-028). The player-facing registration stays on the platform's
+admin edit - a forced final score, the admin's single arbitration
+move: the players own the validation, RG-RES-2) sent with each salon's
+intro - the score rides a modal that names the table's two sides (an
+engine peek feeds the A/B mapping), the validation belongs to the
+table's other player, a validated or forced result closes the salon
+(the writes lock, the retention sweeper deletes it once the declared
+window passes) and every admin move plus each recorded result lands
+the declared journal-admin salon (admin_log); the multi-step flows
+(round options) ride the wizard engine with the next ingest
+(D-PONG-028). The player-facing registration stays on the platform's
 seasonal panels (P3): the imported roster is mirrored onto the season
 stack so the panels' candidate/participant counts stay the truth.
 """
@@ -47,6 +50,7 @@ from pathlib import Path
 from typing import Any
 
 import discord
+from discord.ext import tasks
 import yaml
 
 from botforge.core.services.i18n import MessageCatalog
@@ -536,6 +540,7 @@ def _engine_action(bot: Any, service: Any, step: Any, label: str) -> Any:
     async def handler(interaction: discord.Interaction) -> None:
         """Guard the click, defer, run the step, reply (ephemeral)."""
         locale = _locale(interaction)
+        guild_id = str(interaction.guild_id or "")
         if interaction.guild is None or not _is_admin(interaction):
             await interaction.response.send_message(_tr("pong.engine.admin_only", locale), ephemeral=True)
             return
@@ -550,8 +555,105 @@ def _engine_action(bot: Any, service: Any, step: Any, label: str) -> Any:
             await interaction.followup.send(_tr("pong.engine.error", locale, reason=reason), ephemeral=True)
             return
         await interaction.followup.send(body, ephemeral=True)
+        await _post_admin_journal(
+            bot,
+            guild_id,
+            (
+                _tr("pong.journal.action", locale, action=_tr(_JOURNAL_STEPS[label], locale)),
+                _tr("pong.journal.by", locale, player=f"<@{interaction.user.id}>"),
+                _tr("pong.journal.at", locale, time=_utc_stamp()),
+            ),
+        )
 
     return handler
+
+
+# --- the journal-admin salon: every admin move lands there ----------------
+
+
+_JOURNAL_STEPS = {
+    "engine_setup": "pong.journal.step_setup",
+    "engine_validate": "pong.journal.step_validate",
+    "engine_start": "pong.journal.step_start",
+    "engine_round": "pong.journal.step_round",
+}
+
+
+def _utc_stamp() -> str:
+    """One UTC stamp for the journal posts (the logs and GitHub live in UTC)."""
+    return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+
+
+async def _post_admin_journal(bot: Any, guild_id: str, lines: tuple[str, ...]) -> bool:
+    """Post timestamped lines to the declared journal-admin salon.
+
+    The mod declares the admin_log channel (the timestamped admin
+    actions); nothing here creates or repairs it - a missing salon
+    logs and degrades quietly, the platform's channels repair owns
+    the provisioning.
+    """
+    from botforge.discord.ui.panels_provisioning import stored_channel_id
+
+    channel_id = str(await stored_channel_id(guild_id, "mod/pong", "admin_log") or "")
+    channel = bot.get_channel(int(channel_id)) if channel_id.isdigit() else None
+    if not isinstance(channel, discord.TextChannel):
+        logger.warning(
+            "PONG JOURNAL: the journal-admin salon is unusable (stored id %r)", channel_id
+        )
+        return False
+    try:
+        await channel.send("\n".join(lines))
+    except Exception:  # noqa: BLE001 - the journal degrades, the action stands
+        logger.warning("PONG JOURNAL: the post failed on guild %s", guild_id, exc_info=True)
+        return False
+    return True
+
+
+async def _archive_table_salon(
+    service: Any,
+    guild: discord.Guild,
+    channel: discord.TextChannel,
+    payload: dict[str, Any],
+    locale: str,
+    now: int,
+) -> None:
+    """Close a settled table's salon: lock the writes, pin the archival.
+
+    The players keep the read access (the season stays auditable),
+    the writes go (the table is settled, D-PONG-033); the engine pins
+    the archival moment on the round document and the retention
+    sweeper deletes the salon once the declared window passes.
+    """
+    for player in payload.get("players") or ():
+        discord_id = str(player.get("discord_id") or "")
+        member = guild.get_member(int(discord_id)) if discord_id.isdigit() else None
+        if member is None:
+            continue
+        try:
+            await channel.set_permissions(
+                member,
+                view_channel=True,
+                send_messages=False,
+                read_message_history=True,
+                reason="pong: the table is settled - the salon is archived",
+            )
+        except discord.HTTPException:
+            logger.warning(
+                "PONG TABLE: the salon lock failed for %s", discord_id, exc_info=True
+            )
+    summary = await service.engine_archive_salon(str(guild.id), str(channel.id), now)
+    days = int(summary.get("retention_days") or 0)
+    try:
+        await channel.send(
+            "\n".join(
+                (
+                    _tr("pong.table.archived", locale),
+                    _tr("pong.table.archived_days", locale, days=days),
+                )
+            )
+        )
+    except Exception:  # noqa: BLE001 - the note degrades, the archival stands
+        logger.warning("PONG TABLE: the archival note failed", exc_info=True)
 
 
 # --- the table results: declare, validate, contest (D-PONG-032/033) -----
@@ -756,6 +858,32 @@ def _table_validate_handler(bot: Any, service: Any) -> Any:
             ),
             ephemeral=True,
         )
+        if interaction.guild is not None and isinstance(channel, discord.TextChannel):
+            await _archive_table_salon(
+                service, interaction.guild, channel, payload, guild_locale, int(time.time())
+            )
+            await _post_admin_journal(
+                bot,
+                guild_id,
+                (
+                    _tr(
+                        "pong.journal.result_title",
+                        guild_locale,
+                        table=str(payload.get("table") or ""),
+                    ),
+                    _tr(
+                        "pong.journal.result_score",
+                        guild_locale,
+                        score=_labeled_score(payload, result),
+                    ),
+                    _tr(
+                        "pong.table.validated_by",
+                        guild_locale,
+                        player=f"<@{str(result.get('validator') or '')}>",
+                    ),
+                    _tr("pong.journal.at", guild_locale, time=_utc_stamp()),
+                ),
+            )
 
     return handler
 
@@ -817,8 +945,110 @@ def _table_contest_handler(bot: Any, service: Any) -> Any:
     return handler
 
 
-def _table_confirm_handler(bot: Any, service: Any) -> Any:
-    """Build the admin confirm action: the arbitration settles (RG-RES-2)."""
+class _OverrideModal(discord.ui.Modal):
+    """The admin's forced score (RG-RES-2: the players own the validation).
+
+    The admin's single arbitration move: the modal asks for the
+    final score - whatever sits on the table (pending, contested,
+    validated or nothing, the forfeit door included) lands validated
+    with the provenance kept. The salon then closes: the writes
+    lock, the archival is pinned and the journal-admin salon
+    carries the recap.
+    """
+
+    def __init__(self, bot: Any, service: Any, locale: str, players: list[dict[str, Any]]) -> None:
+        super().__init__(title=_tr("pong.table.override_title", locale))
+        self._bot = bot
+        self._service = service
+        self._locale = locale
+        self.score = discord.ui.TextInput(
+            label=_tr("pong.table.override_input", locale),
+            placeholder=_tr(
+                "pong.table.result_placeholder",
+                locale,
+                first=_side_name(players, 0),
+                second=_side_name(players, 1),
+            ),
+            min_length=3,
+            max_length=9,
+            required=True,
+        )
+        self.add_item(self.score)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        """Force the score; the salon publishes it and closes (public)."""
+        locale = self._locale
+        guild_id = str(interaction.guild_id or "")
+        channel_id = str(interaction.channel_id or "")
+        admin_id = str(interaction.user.id)
+        score = str(self.score.value or "").strip()
+        await interaction.response.defer(ephemeral=True)
+        try:
+            payload = await self._service.engine_override_result(
+                guild_id, channel_id, admin_id, score, int(time.time())
+            )
+        except PongError as exc:
+            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
+            return
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning(
+                "PONG TABLE override failed on guild %s: %s", guild_id, reason, exc_info=True
+            )
+            await interaction.followup.send(
+                _tr("pong.table.error", locale, reason=reason), ephemeral=True
+            )
+            return
+        result = dict(payload.get("result") or {})
+        logger.info(
+            "PONG TABLE forced guild=%s table=%s score=%s admin=%s",
+            guild_id,
+            payload.get("table"),
+            result.get("score"),
+            admin_id,
+        )
+        await interaction.followup.send(
+            _tr("pong.table.override_done", locale, score=_labeled_score(payload, result)),
+            ephemeral=True,
+        )
+        channel = interaction.channel
+        if interaction.guild is None or not isinstance(channel, discord.TextChannel):
+            return
+        guild_locale = await stored_guild_locale(self._bot, guild_id)
+        await channel.send(
+            "\n".join(
+                (
+                    _tr("pong.table.forced", guild_locale, score=_labeled_score(payload, result)),
+                    _tr("pong.table.forced_by", guild_locale, player=f"<@{admin_id}>"),
+                    _tr("pong.table.forced_note", guild_locale),
+                )
+            )
+        )
+        await _archive_table_salon(
+            self._service, interaction.guild, channel, payload, guild_locale, int(time.time())
+        )
+        await _post_admin_journal(
+            self._bot,
+            guild_id,
+            (
+                _tr(
+                    "pong.journal.result_title",
+                    guild_locale,
+                    table=str(payload.get("table") or ""),
+                ),
+                _tr(
+                    "pong.journal.result_score",
+                    guild_locale,
+                    score=_labeled_score(payload, result),
+                ),
+                _tr("pong.table.forced_by", guild_locale, player=f"<@{admin_id}>"),
+                _tr("pong.journal.at", guild_locale, time=_utc_stamp()),
+            ),
+        )
+
+
+def _table_override_handler(bot: Any, service: Any) -> Any:
+    """Build the admin edit action: the forced final score (RG-RES-2)."""
 
     async def handler(interaction: discord.Interaction) -> None:
         locale = _locale(interaction)
@@ -827,114 +1057,35 @@ def _table_confirm_handler(bot: Any, service: Any) -> Any:
                 _tr("pong.engine.admin_only", locale), ephemeral=True
             )
             return
-        guild_id = str(interaction.guild_id or "")
-        channel_id = str(interaction.channel_id or "")
-        await interaction.response.defer(ephemeral=True)
         try:
-            payload = await service.engine_confirm_result(
-                guild_id, channel_id, str(interaction.user.id), int(time.time())
+            context = await service.engine_peek_table(
+                str(interaction.guild_id), str(interaction.channel_id)
             )
         except PongError as exc:
-            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
+            await interaction.response.send_message(_tr(exc.user_key, locale), ephemeral=True)
             return
         except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
             reason = str(exc).split("\n")[0][:180]
-            logger.warning(
-                "PONG TABLE confirm failed on guild %s: %s", guild_id, reason, exc_info=True
-            )
-            await interaction.followup.send(
+            logger.warning("PONG TABLE peek failed: %s", reason, exc_info=True)
+            await interaction.response.send_message(
                 _tr("pong.table.error", locale, reason=reason), ephemeral=True
             )
             return
-        if payload.get("already_validated"):
-            await interaction.followup.send(
-                _tr("pong.table.already_validated", locale), ephemeral=True
-            )
-            return
-        result = dict(payload.get("result") or {})
-        channel = interaction.channel
-        if isinstance(channel, discord.TextChannel):
-            guild_locale = await stored_guild_locale(bot, guild_id)
-            await channel.send(
-                "\n".join(
-                    (
-                        _tr(
-                            "pong.table.admin_confirmed",
-                            guild_locale,
-                            score=_labeled_score(payload, result),
-                        ),
-                        _tr("pong.table.validated_note", guild_locale),
-                    )
-                )
-            )
-        logger.info("PONG TABLE confirmed guild=%s table=%s", guild_id, payload.get("table"))
-        await interaction.followup.send(
-            _tr("pong.table.confirm_done", locale, score=_labeled_score(payload, result)),
-            ephemeral=True,
+        await interaction.response.send_modal(
+            _OverrideModal(bot, service, locale, list(context.get("players") or ()))
         )
 
     return handler
 
-
-def _table_discard_handler(bot: Any, service: Any) -> Any:
-    """Build the admin discard action: the table declares again."""
-
-    async def handler(interaction: discord.Interaction) -> None:
-        locale = _locale(interaction)
-        if interaction.guild is None or not _is_admin(interaction):
-            await interaction.response.send_message(
-                _tr("pong.engine.admin_only", locale), ephemeral=True
-            )
-            return
-        guild_id = str(interaction.guild_id or "")
-        channel_id = str(interaction.channel_id or "")
-        await interaction.response.defer(ephemeral=True)
-        try:
-            payload = await service.engine_discard_result(
-                guild_id, channel_id, str(interaction.user.id), int(time.time())
-            )
-        except PongError as exc:
-            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
-            return
-        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
-            reason = str(exc).split("\n")[0][:180]
-            logger.warning(
-                "PONG TABLE discard failed on guild %s: %s", guild_id, reason, exc_info=True
-            )
-            await interaction.followup.send(
-                _tr("pong.table.error", locale, reason=reason), ephemeral=True
-            )
-            return
-        discarded = dict(payload.get("discarded") or {})
-        channel = interaction.channel
-        if isinstance(channel, discord.TextChannel):
-            guild_locale = await stored_guild_locale(bot, guild_id)
-            await channel.send(
-                "\n".join(
-                    (
-                        _tr(
-                            "pong.table.admin_discarded",
-                            guild_locale,
-                            score=_labeled_score(payload, discarded),
-                        ),
-                        _tr("pong.table.admin_discarded_note", guild_locale),
-                    )
-                )
-            )
-        logger.info("PONG TABLE discarded guild=%s table=%s", guild_id, payload.get("table"))
-        await interaction.followup.send(_tr("pong.table.discard_done", locale), ephemeral=True)
-
-    return handler
-
-
 def _table_panel_view(locale: str) -> discord.ui.View:
-    """The salon's action row: declare, validate, contest, the admin pair.
+    """The salon's action row: declare, validate, contest, the admin edit.
 
     timeout=None keeps the row alive for the whole round: the
     buttons route through the platform's declared-action router
     (view:act:panel:mod:pong:table:<action>), so they survive
-    restarts exactly like the menus' buttons. Five buttons, one
-    row: Discord's five-children cap (#506's rule at panel level).
+    restarts exactly like the menus' buttons. Four buttons, one
+    row: Discord caps a row at five children (#506's rule at panel
+    level) - the freed slot waits for the forfeit (D-PONG-011).
     """
     view = discord.ui.View(timeout=None)
     view.add_item(
@@ -954,12 +1105,7 @@ def _table_panel_view(locale: str) -> discord.ui.View:
     )
     view.add_item(
         ActionButton(
-            _TABLE_VIEW_ID, "table_confirm", _tr("pong.table.btn_confirm", locale)
-        )
-    )
-    view.add_item(
-        ActionButton(
-            _TABLE_VIEW_ID, "table_discard", _tr("pong.table.btn_discard", locale)
+            _TABLE_VIEW_ID, "table_override", _tr("pong.table.btn_override", locale)
         )
     )
     return view
@@ -1099,6 +1245,19 @@ def _reset_handler(bot: Any, service: Any) -> Any:
                 _tr("pong.engine.reset_applications", locale, count=applications),
             ]
             await click.response.edit_message(content="\n".join(lines), view=None)
+            await _post_admin_journal(
+                bot,
+                str(guild.id),
+                (
+                    _tr(
+                        "pong.journal.action",
+                        locale,
+                        action=_tr("pong.journal.step_reset", locale),
+                    ),
+                    _tr("pong.journal.by", locale, player=f"<@{interaction.user.id}>"),
+                    _tr("pong.journal.at", locale, time=_utc_stamp()),
+                ),
+            )
 
         async def on_cancel(click: discord.Interaction) -> None:
             await click.response.edit_message(
@@ -1117,6 +1276,72 @@ def _reset_handler(bot: Any, service: Any) -> Any:
         )
 
     return handler
+
+# --- the retention sweeper: the archived salons leave on schedule ---------
+
+
+_SALON_SWEEPER: Any = None
+
+
+def _start_salon_sweeper(bot: Any, service: Any) -> None:
+    """Start the archived-salons sweeper (once, best-effort).
+
+    The writes lock at validation (the archival); the DELETION
+    rides this hourly loop: every archived salon past its declared
+    retention leaves the guild and the round document pins the
+    deletion. Idempotent (a second register never starts a second
+    loop) and quiet: a registration without a running event loop
+    (the test suite) leaves the sweeper off.
+    """
+    global _SALON_SWEEPER
+    if _SALON_SWEEPER is not None:
+        return
+
+    @tasks.loop(hours=1)
+    async def _sweep() -> None:
+        now = int(time.time())
+        for guild in list(bot.guilds):
+            guild_id = str(guild.id)
+            try:
+                due = await service.engine_sweepable_salons(guild_id, now=now)
+            except Exception:  # noqa: BLE001 - the sweep degrades quietly
+                logger.warning(
+                    "PONG SWEEP: the sweepable list failed on guild %s", guild_id, exc_info=True
+                )
+                continue
+            for item in due:
+                channel_id = str(item.get("channel_id") or "")
+                channel = guild.get_channel(int(channel_id)) if channel_id.isdigit() else None
+                if isinstance(channel, discord.TextChannel):
+                    try:
+                        await channel.delete(
+                            reason="pong: the archived table salon's retention passed"
+                        )
+                    except discord.HTTPException:
+                        logger.warning(
+                            "PONG SWEEP: the salon %s undeletable", channel_id, exc_info=True
+                        )
+                        continue
+                try:
+                    await service.engine_mark_salon_deleted(guild_id, channel_id, now)
+                except Exception:  # noqa: BLE001 - the bookkeeping retries next pass
+                    logger.warning(
+                        "PONG SWEEP: the bookkeeping failed on %s", channel_id, exc_info=True
+                    )
+                    continue
+                logger.info("PONG SWEEP: salon %s swept on guild %s", channel_id, guild_id)
+
+    @_sweep.before_loop
+    async def _wait_ready() -> None:
+        await bot.wait_until_ready()
+
+    try:
+        _sweep.start()
+    except RuntimeError:  # no running event loop at build-time registration
+        logger.warning("PONG SWEEP: no running event loop - the sweeper stays off")
+        return
+    _SALON_SWEEPER = _sweep
+
 
 def register(bot: Any, config: Any) -> None:
     """Wire the cog onto the bot: the declared actions, nothing else.
@@ -1140,12 +1365,12 @@ def register(bot: Any, config: Any) -> None:
         wire_action("menu:mod:pong:admin", action_id, _engine_action(bot, service, step, action_id))
     wire_action("menu:mod:pong:admin", "engine_reset", _reset_handler(bot, service))
     # the table salons' results panel (D-PONG-032/033): declare, validate, contest,
-    # the admin arbitration pair (confirm, discard)
+    # the admin edit (the forced score), then the retention sweeper
     wire_action(_TABLE_VIEW_ID, "table_result", _table_result_handler(bot, service))
     wire_action(_TABLE_VIEW_ID, "table_validate", _table_validate_handler(bot, service))
     wire_action(_TABLE_VIEW_ID, "table_contest", _table_contest_handler(bot, service))
-    wire_action(_TABLE_VIEW_ID, "table_confirm", _table_confirm_handler(bot, service))
-    wire_action(_TABLE_VIEW_ID, "table_discard", _table_discard_handler(bot, service))
+    wire_action(_TABLE_VIEW_ID, "table_override", _table_override_handler(bot, service))
+    _start_salon_sweeper(bot, service)
 
 
 def _home_view_decl() -> ViewDecl:
@@ -1194,10 +1419,10 @@ def _table_view_decl() -> ViewDecl:
 
     The salons are generated per round (D-PONG-014), so the panel
     is never pinned: the round provisioning sends it with each
-    salon's intro. Five actions, one row (RG-RES-1/2, D-PONG-032/033):
-    declare, validate, contest, the admin arbitration pair (confirm,
-    discard) - the handlers carry the admin guard, the row rides
-    Discord's five-children cap.
+    salon's intro. Four actions, one row (RG-RES-1/2, D-PONG-032/033):
+    declare, validate, contest, the admin edit (the forced score) -
+    the handler carries the admin guard, the row rides Discord's
+    five-children cap with a free slot (the forfeit, D-PONG-011).
     """
     return ViewDecl(
         id=_TABLE_VIEW_ID,
@@ -1214,10 +1439,7 @@ def _table_view_decl() -> ViewDecl:
                 label_key="ui.views.menu.mod.pong.table.contest", action="table_contest"
             ),
             ButtonDecl(
-                label_key="ui.views.menu.mod.pong.table.confirm", action="table_confirm"
-            ),
-            ButtonDecl(
-                label_key="ui.views.menu.mod.pong.table.discard", action="table_discard"
+                label_key="ui.views.menu.mod.pong.table.override", action="table_override"
             ),
         ),
     )
@@ -1244,4 +1466,8 @@ def setup_hook(bot: Any) -> None:
 
 
 def close(bot: Any) -> None:
-    """Stop the mod's background tasks (none at slice v1)."""
+    """Stop the mod's background tasks (the salon sweeper)."""
+    global _SALON_SWEEPER
+    if _SALON_SWEEPER is not None:
+        _SALON_SWEEPER.cancel()
+        _SALON_SWEEPER = None

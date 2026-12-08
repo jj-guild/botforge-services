@@ -683,8 +683,7 @@ en:
         result: "Declare the result"
         validate: "Validate the result"
         contest: "Contest the result"
-        confirm: "Confirm the result (admin)"
-        discard: "Discard the result (admin)"
+        override: "Edit the result (admin)"
     mods:
       homes:
         ladder: Ladder
