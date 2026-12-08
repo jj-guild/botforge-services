@@ -238,11 +238,16 @@ class TestPlatformScopes:
         assert keys.count("bot") == 1
         assert keys.count("games/aoe2") == 1
 
-    def test_the_branch_config_declares_no_platform_scopes(self) -> None:
-        # scopes-kingdom-seuls-v1 (Drasah 08/12): the platform folders
-        # are retired from this branch's config — the Kingdom install
-        # exposes the mod's declared surfaces only
-        assert scopes_from_config(CONFIG_DIR) == {}
+    def test_the_branch_config_declares_the_aoe2_folder_only(self) -> None:
+        # scopes-kingdom-seuls-v1 (Drasah 08/12) retired the platform
+        # folders; aoe2-retour-testing-v1 (Drasah 08/12) restores the
+        # ONE game folder the testing guild runs — sunk to the tail
+        # (position 90), per-guild by construction (grants + the
+        # console's category convergence, #507 interim)
+        scopes = scopes_from_config(CONFIG_DIR)
+        assert set(scopes) == {"games/aoe2"}
+        assert scopes["games/aoe2"].position == 90
+        assert scopes["games/aoe2"].category_bottom is True
 
     def test_every_decl_carries_a_label_key(self) -> None:
         for spec in (BOT_SCOPE, AOE2_SCOPE):
