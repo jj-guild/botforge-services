@@ -1,9 +1,9 @@
 # Strings FR du mod pong (i18n-first : aucune string UI en dur, jamais).
-# Slice v1 (D-PONG-037) : aucune surface mod livrée ; ces clés documentent
-# la front door d'inscription (SC-PONG-001/002, porte de consentement
-# RG-REG-1) qui arrive au step 3 en boutons d'action déclarés sur les menus
-# auto-générés. Le test de parité fr/en maintient l'honnêteté des deux
-# catalogues d'ici là.
+# Les clés register documentent la front door d'inscription
+# (SC-PONG-001/002, porte de consentement RG-REG-1) ; les clés engine
+# portent les réponses admin et les publications de ronde du moteur de
+# saison v0. Le test de parité fr/en maintient l'honnêteté des deux
+# catalogues (signatures de placeholders identiques).
 pong:
   home:
     title: "AOE Pong"
@@ -20,3 +20,19 @@ pong:
   errors:
     unexpected: "Une erreur est survenue côté pong. Contactez un·e admin."
     registration: "L'inscription a échoué de notre côté. Contactez un·e admin."
+  engine:
+    admin_only: "Les actions du moteur sont réservées aux admins."
+    error: "L'action du moteur a échoué : {reason}"
+    setup_first: "Aucun tournoi actif : lance d'abord la préparation."
+    setup_done: "Tournoi **{name}** prêt ({id}) : {imported} importés, {kept} conservés, {bridged} affichés comme candidats sur le panneau de saison."
+    validate_done: "{enrolled} joueurs inscrits ({participants} participants) : le panneau de saison les compte désormais."
+    start_done: "Tournoi **en cours** : roster figé et seedé ({players} joueurs)."
+    round_done: "Ronde {round} ouverte : {tables} tables, {waitlist} en liste d'attente. Annonce publiée dans {channel}."
+    round_done_no_channel: "Ronde {round} ouverte : {tables} tables, {waitlist} en liste d'attente. Le salon des annonces est introuvable : lance la réparation des salons sur le post du mod."
+    round_announcement_title: "# Ronde {round} - {name}"
+    round_announcement_meta: "BO{bo} - fenêtre {window} - civs restantes : {civs}"
+    round_table_line: "**{table}** : {first} vs {second} - {channel}"
+    round_table_channel_missing: "(salon manquant)"
+    round_waitlist_line: "Liste d'attente : {players}"
+    table_intro: "# {table}\n{first} vs {second} - BO{bo}\nPreset du pool de maps : {preset}\nDraft civs : {civdraft}"
+    preset_missing: "à venir avec le générateur de draft civs"

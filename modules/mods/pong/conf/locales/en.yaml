@@ -1,8 +1,8 @@
 # en strings for the pong mod (i18n-first: no raw UI strings, ever).
-# Slice v1 (D-PONG-037) ships no mod surface: these keys document the
-# registration front door (SC-PONG-001/002, consent gate RG-REG-1)
-# that lands at step 3 as declared action buttons on the auto-generated
-# menus. The fr/en parity test keeps both catalogs honest meanwhile.
+# The register keys document the registration front door (SC-PONG-001/002,
+# consent gate RG-REG-1); the engine keys carry the v0 season engine's
+# admin replies and round publications. The fr/en parity test keeps both
+# catalogs honest (identical placeholder signatures).
 pong:
   home:
     title: "AOE Pong"
@@ -19,3 +19,19 @@ pong:
   errors:
     unexpected: "Something went wrong on the pong side. Please contact an admin."
     registration: "Registration failed on our side. Please contact an admin."
+  engine:
+    admin_only: "The engine actions are admin-only."
+    error: "The engine action failed: {reason}"
+    setup_first: "No live tournament: run the setup action first."
+    setup_done: "Tournament **{name}** ready ({id}): {imported} imported, {kept} kept, {bridged} shown as candidates on the season panel."
+    validate_done: "{enrolled} players enrolled ({participants} participants): the season panel counts them now."
+    start_done: "Tournament **running**: roster frozen and seeded ({players} players)."
+    round_done: "Round {round} opened: {tables} tables, {waitlist} waitlisted. Announcement published in {channel}."
+    round_done_no_channel: "Round {round} opened: {tables} tables, {waitlist} waitlisted. The announcements channel is missing: run the channels repair on the mod's post."
+    round_announcement_title: "# Round {round} - {name}"
+    round_announcement_meta: "BO{bo} - window {window} - civs remaining: {civs}"
+    round_table_line: "**{table}**: {first} vs {second} - {channel}"
+    round_table_channel_missing: "(channel missing)"
+    round_waitlist_line: "Waitlist: {players}"
+    table_intro: "# {table}\n{first} vs {second} - BO{bo}\nMap pool preset: {preset}\nCiv draft: {civdraft}"
+    preset_missing: "to come with the civ draft generator"

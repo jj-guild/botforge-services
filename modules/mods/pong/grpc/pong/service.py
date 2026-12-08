@@ -2,15 +2,19 @@
 
 Implements the contract (contract.py); never imports Discord (R6): the
 cog is the mod's only Discord layer. The slice keeps an in-process
-store; the persistent collections ride the ModStorage facade (R8) with
-the season engine (step 3, tracked in #439).
+store; the v0 season engine rides the merged tournament registry
+(D-PONG-038) over the live database: every state move goes through the
+registry's machine, the panels and the cog never flip a state by hand.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from botforge.core.models.db import get_async_database
+from botforge.mods.pong.engine import PongSeasonEngine
 from botforge.mods.pong.grpc.contract import PongContract
+from botforge.mods.pong.roster import import_players
 from botforge.mods.pong.service import RegistrationService
 from botforge.mods.pong.storage import PongStore
 
@@ -33,10 +37,14 @@ class _InProcessPongStore:
 
 
 class PongServiceImpl(PongContract):
-    """The contract's implementation: a thin shell over the domain service."""
+    """The contract's implementation: a thin shell over the domain services."""
 
     def __init__(self, store: PongStore | None = None) -> None:
         self._service = RegistrationService(store if store is not None else _InProcessPongStore())
+
+    def _engine(self, guild_id: str) -> PongSeasonEngine:
+        """Wire one guild's engine over the live database (Discord-free)."""
+        return PongSeasonEngine(guild_id=guild_id, database=get_async_database())
 
     async def status(self, guild_id: str) -> dict[str, Any]:
         """Return the mod's status payload (home panel, status probes)."""
@@ -45,3 +53,36 @@ class PongServiceImpl(PongContract):
     async def register_player(self, guild_id: str, discord_id: str, consent: bool) -> dict[str, Any]:
         """Register (or refuse) a player, honoring the consent gate (RG-REG-1)."""
         return await self._service.register_with_consent(guild_id, discord_id, consent)
+
+    async def engine_live(self, guild_id: str) -> dict[str, Any] | None:
+        """Return the guild's live pong tournament (None when absent)."""
+        return await self._engine(guild_id).live_tournament()
+
+    async def engine_setup(self, guild_id: str, name: str, locale: str, now: int) -> dict[str, Any]:
+        """Ensure the live tournament and import the test roster as candidates."""
+        engine = self._engine(guild_id)
+        tournament = await engine.ensure_tournament(name=name, locale=locale, now=now)
+        counts = await engine.import_roster(str(tournament["_id"]), players=import_players(), now=now)
+        return {"tournament_id": str(tournament["_id"]), **counts}
+
+    async def engine_roster(self) -> list[dict[str, Any]]:
+        """Return the normalized test roster (the Discord bridge's data)."""
+        return import_players()
+
+    async def engine_validate(self, guild_id: str, tournament_id: str, now: int) -> dict[str, int]:
+        """Enroll every candidate (the admin's deliberate validation)."""
+        return await self._engine(guild_id).validate_candidates(tournament_id, now=now)
+
+    async def engine_start(self, guild_id: str, tournament_id: str, now: int) -> dict[str, Any]:
+        """Start the tournament (the registry freezes and seeds the roster)."""
+        return await self._engine(guild_id).start(tournament_id, now=now)
+
+    async def engine_open_round(self, guild_id: str, tournament_id: str, now: int) -> dict[str, Any]:
+        """Open the next round: seed-adjacent pairs, neutral tables, presets."""
+        return await self._engine(guild_id).open_round(tournament_id, now=now)
+
+    async def engine_record_channels(
+        self, guild_id: str, round_id: str, mapping: dict[str, str]
+    ) -> dict[str, Any] | None:
+        """Persist the provisioned table channel ids onto the round document."""
+        return await self._engine(guild_id).record_channels(round_id, mapping)
