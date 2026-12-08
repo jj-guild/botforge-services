@@ -35,6 +35,10 @@ def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
     cogs.register(_Bot(), None)  # type: ignore[arg-type]
     assert not added
     assert action_is_wired("menu:mod:pong", "register")
+    # the table salons' results panel (D-PONG-032/033): three wired actions
+    assert action_is_wired("panel:mod:pong:table", "table_result")
+    assert action_is_wired("panel:mod:pong:table", "table_validate")
+    assert action_is_wired("panel:mod:pong:table", "table_contest")
 
 
 def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> None:
@@ -86,6 +90,13 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
         assert home is not None
         assert [button.action for button in home.buttons if button.action] == ["register"]
         assert any(button.admin for button in home.buttons)
+        table = get_view("panel:mod:pong:table")
+        assert table is not None
+        assert [button.action for button in table.buttons if button.action] == [
+            "table_result",
+            "table_validate",
+            "table_contest",
+        ]
     finally:
         for decl in generated:
             register_view(decl)

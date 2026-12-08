@@ -679,6 +679,10 @@ en:
         start: "Start the tournament"
         round: "Open the next round"
         reset: "Clean up the test data"
+      menu.mod.pong.table:
+        result: "Declare the result"
+        validate: "Validate the result"
+        contest: "Contest the result"
     mods:
       homes:
         ladder: Ladder

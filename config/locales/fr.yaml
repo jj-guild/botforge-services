@@ -678,6 +678,10 @@ fr:
         start: "Démarrer le tournoi"
         round: "Ouvrir la ronde"
         reset: "Nettoyer les données de test"
+      menu.mod.pong.table:
+        result: "Déclarer le résultat"
+        validate: "Valider le résultat"
+        contest: "Contester le résultat"
     mods:
       homes:
         ladder: Ladder

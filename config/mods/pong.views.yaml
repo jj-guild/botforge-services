@@ -50,3 +50,20 @@ views:
         action: engine_round
       - label: ui.views.menu.mod.pong.admin.reset
         action: engine_reset
+  # The table salons' results panel (D-PONG-032/033, RG-RES): three
+  # PLAYER actions, one row, sent by the round provisioning with each
+  # salon's intro (the salons are generated per round, D-PONG-014 -
+  # the panel is never pinned). The score rides a modal (D-PONG-037:
+  # no slash command), the validation belongs to the table's other
+  # player, a contested result waits for the admin arbitration (the
+  # admin mirror view).
+  panel:mod:pong:table:
+    kind: panel
+    scope: mods/tables
+    buttons:
+      - label: ui.views.menu.mod.pong.table.result
+        action: table_result
+      - label: ui.views.menu.mod.pong.table.validate
+        action: table_validate
+      - label: ui.views.menu.mod.pong.table.contest
+        action: table_contest

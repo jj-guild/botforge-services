@@ -23,9 +23,13 @@ and reset (a confirmed teardown of the test env: the rounds, the table
 salons, the season panel's applications, the tournament itself through
 the registry's machine — kept from the enrollment states until the
 platform grows a teardown door, #505). The four engine steps are
-storage-backed and single-step, the reset confirms before it deletes;
-the multi-step flows (round options, results) ride the wizard engine
-with the next ingest (D-PONG-028). The player-facing registration stays on the platform's
+storage-backed and single-step, the reset confirms before it deletes.
+The table salons carry the results panel (D-PONG-032/033): three wired
+actions on panel:mod:pong:table (declare, validate, contest, RG-RES)
+sent with each salon's intro - the score rides a modal, the validation
+belongs to the table's other player, a contested result waits for the
+admin arbitration; the multi-step flows (round options) ride the wizard
+engine with the next ingest (D-PONG-028). The player-facing registration stays on the platform's
 seasonal panels (P3): the imported roster is mirrored onto the season
 stack so the panels' candidate/participant counts stay the truth.
 """
@@ -48,7 +52,8 @@ from botforge.core.services.mod_layout import default_repo_root
 from botforge.discord.locales import interaction_locale, stored_guild_locale
 from botforge.discord.ui import ConfirmationView
 from botforge.discord.views_registry import ButtonDecl, ViewDecl, register_view
-from botforge.discord.views_routing import wire_action
+from botforge.discord.views_routing import ActionButton, wire_action
+from botforge.mods.pong.errors import PongError
 
 logger = logging.getLogger("botforge.mods.pong")
 
@@ -402,7 +407,10 @@ async def _provision_table_salons(
         sent = False
         if channel is not None:
             await _apply_table_overwrites(guild, channel, table)
-            await channel.send(_table_intro(round_document, table, locale))
+            await channel.send(
+                _table_intro(round_document, table, locale),
+                view=_table_panel_view(locale),
+            )
             sent = True
         mapping[name] = str(channel_id)
         logger.info(
@@ -464,6 +472,7 @@ def _table_intro(round_document: dict[str, Any], table: dict[str, Any], locale: 
             _tr("pong.engine.meta_bo", locale, bo=int(round_document.get("bo_format") or 5)),
             _tr("pong.engine.intro_preset", locale, preset=preset or _tr("pong.engine.preset_missing", locale)),
             _tr("pong.engine.intro_civdraft", locale, civdraft=_civdraft_note(round_document, locale)),
+            _tr("pong.table.panel_hint", locale),
         )
     )
 
@@ -540,6 +549,258 @@ def _engine_action(bot: Any, service: Any, step: Any, label: str) -> Any:
         await interaction.followup.send(body, ephemeral=True)
 
     return handler
+
+
+# --- the table results: declare, validate, contest (D-PONG-032/033) -----
+
+
+_TABLE_VIEW_ID = "panel:mod:pong:table"
+
+
+class _ScoreModal(discord.ui.Modal):
+    """The score declaration input (RG-RES-1: X-Y on the table's salon).
+
+    The modal is the v0 answer to "no slash commands" (D-PONG-037):
+    the wired action opens it, the engine validates the format
+    against the BO, and the salon publishes the declaration for
+    the other player to validate or contest (RG-RES-2).
+    """
+
+    def __init__(self, bot: Any, service: Any, locale: str) -> None:
+        super().__init__(title=_tr("pong.table.result_title", locale))
+        self._bot = bot
+        self._service = service
+        self._locale = locale
+        self.score = discord.ui.TextInput(
+            label=_tr("pong.table.result_input", locale),
+            placeholder="3-1",
+            min_length=3,
+            max_length=9,
+            required=True,
+        )
+        self.add_item(self.score)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        """Record the declaration; the salon publishes it (public)."""
+        locale = self._locale
+        guild_id = str(interaction.guild_id or "")
+        channel_id = str(interaction.channel_id or "")
+        reporter_id = str(interaction.user.id)
+        score = str(self.score.value or "").strip()
+        await interaction.response.defer(ephemeral=True)
+        try:
+            payload = await self._service.engine_submit_result(
+                guild_id, channel_id, reporter_id, score, int(time.time())
+            )
+        except PongError as exc:
+            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
+            return
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning(
+                "PONG TABLE declare failed on guild %s: %s", guild_id, reason, exc_info=True
+            )
+            await interaction.followup.send(
+                _tr("pong.table.error", locale, reason=reason), ephemeral=True
+            )
+            return
+        result = dict(payload.get("result") or {})
+        logger.info(
+            "PONG TABLE declared guild=%s table=%s score=%s reporter=%s",
+            guild_id,
+            payload.get("table"),
+            result.get("score"),
+            reporter_id,
+        )
+        await interaction.followup.send(
+            _tr(
+                "pong.table.declared_ephemeral", locale, score=str(result.get("score") or "")
+            ),
+            ephemeral=True,
+        )
+        channel = interaction.channel
+        if isinstance(channel, discord.TextChannel):
+            guild_locale = await stored_guild_locale(self._bot, guild_id)
+            await channel.send(
+                "\n".join(
+                    (
+                        _tr(
+                            "pong.table.declared",
+                            guild_locale,
+                            score=str(result.get("score") or ""),
+                        ),
+                        _tr(
+                            "pong.table.declared_by", guild_locale, player=f"<@{reporter_id}>"
+                        ),
+                        _tr("pong.table.declared_waiting", guild_locale),
+                    )
+                )
+            )
+
+
+def _table_result_handler(bot: Any, service: Any) -> Any:
+    """Build the declare action: the modal (RG-RES-1)."""
+
+    async def handler(interaction: discord.Interaction) -> None:
+        locale = _locale(interaction)
+        if interaction.guild is None:
+            await interaction.response.send_message(
+                _tr("pong.table.not_found", locale), ephemeral=True
+            )
+            return
+        await interaction.response.send_modal(_ScoreModal(bot, service, locale))
+
+    return handler
+
+
+def _table_validate_handler(bot: Any, service: Any) -> Any:
+    """Build the validate action: the table's other player (RG-RES-2)."""
+
+    async def handler(interaction: discord.Interaction) -> None:
+        locale = _locale(interaction)
+        if interaction.guild is None:
+            await interaction.response.send_message(
+                _tr("pong.table.not_found", locale), ephemeral=True
+            )
+            return
+        guild_id = str(interaction.guild_id or "")
+        channel_id = str(interaction.channel_id or "")
+        await interaction.response.defer(ephemeral=True)
+        try:
+            payload = await service.engine_validate_result(
+                guild_id, channel_id, str(interaction.user.id), int(time.time())
+            )
+        except PongError as exc:
+            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
+            return
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning(
+                "PONG TABLE validate failed on guild %s: %s", guild_id, reason, exc_info=True
+            )
+            await interaction.followup.send(
+                _tr("pong.table.error", locale, reason=reason), ephemeral=True
+            )
+            return
+        if payload.get("already_validated"):
+            await interaction.followup.send(
+                _tr("pong.table.already_validated", locale), ephemeral=True
+            )
+            return
+        result = dict(payload.get("result") or {})
+        channel = interaction.channel
+        if isinstance(channel, discord.TextChannel):
+            guild_locale = await stored_guild_locale(bot, guild_id)
+            await channel.send(
+                "\n".join(
+                    (
+                        _tr(
+                            "pong.table.validated",
+                            guild_locale,
+                            score=str(result.get("score") or ""),
+                        ),
+                        _tr(
+                            "pong.table.validated_by",
+                            guild_locale,
+                            player=f"<@{str(result.get('validator') or '')}>"
+                        ),
+                        _tr("pong.table.validated_note", guild_locale),
+                    )
+                )
+            )
+        logger.info("PONG TABLE validated guild=%s table=%s", guild_id, payload.get("table"))
+        await interaction.followup.send(
+            _tr(
+                "pong.table.validate_done", locale, score=str(result.get("score") or "")
+            ),
+            ephemeral=True,
+        )
+
+    return handler
+
+
+def _table_contest_handler(bot: Any, service: Any) -> Any:
+    """Build the contest action: an admin settles (RG-RES-2)."""
+
+    async def handler(interaction: discord.Interaction) -> None:
+        locale = _locale(interaction)
+        if interaction.guild is None:
+            await interaction.response.send_message(
+                _tr("pong.table.not_found", locale), ephemeral=True
+            )
+            return
+        guild_id = str(interaction.guild_id or "")
+        channel_id = str(interaction.channel_id or "")
+        await interaction.response.defer(ephemeral=True)
+        try:
+            payload = await service.engine_contest_result(
+                guild_id, channel_id, str(interaction.user.id), int(time.time())
+            )
+        except PongError as exc:
+            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
+            return
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning(
+                "PONG TABLE contest failed on guild %s: %s", guild_id, reason, exc_info=True
+            )
+            await interaction.followup.send(
+                _tr("pong.table.error", locale, reason=reason), ephemeral=True
+            )
+            return
+        if payload.get("already_contested"):
+            await interaction.followup.send(
+                _tr("pong.table.already_contested", locale), ephemeral=True
+            )
+            return
+        channel = interaction.channel
+        if isinstance(channel, discord.TextChannel):
+            guild_locale = await stored_guild_locale(bot, guild_id)
+            await channel.send(
+                "\n".join(
+                    (
+                        _tr(
+                            "pong.table.contested",
+                            guild_locale,
+                            player=f"<@{str(interaction.user.id)}>",
+                        ),
+                        _tr("pong.table.contested_note", guild_locale),
+                    )
+                )
+            )
+        logger.info("PONG TABLE contested guild=%s table=%s", guild_id, payload.get("table"))
+        await interaction.followup.send(
+            _tr("pong.table.contest_done", locale), ephemeral=True
+        )
+
+    return handler
+
+
+def _table_panel_view(locale: str) -> discord.ui.View:
+    """The salon's action row: declare, validate, contest (RG-RES).
+
+    timeout=None keeps the row alive for the whole round: the
+    buttons route through the platform's declared-action router
+    (view:act:panel:mod:pong:table:<action>), so they survive
+    restarts exactly like the menus' buttons.
+    """
+    view = discord.ui.View(timeout=None)
+    view.add_item(
+        ActionButton(
+            _TABLE_VIEW_ID, "table_result", _tr("pong.table.btn_result", locale)
+        )
+    )
+    view.add_item(
+        ActionButton(
+            _TABLE_VIEW_ID, "table_validate", _tr("pong.table.btn_validate", locale)
+        )
+    )
+    view.add_item(
+        ActionButton(
+            _TABLE_VIEW_ID, "table_contest", _tr("pong.table.btn_contest", locale)
+        )
+    )
+    return view
 
 
 _RESET_OUTCOME_KEYS = {
@@ -716,6 +977,10 @@ def register(bot: Any, config: Any) -> None:
     ):
         wire_action("menu:mod:pong:admin", action_id, _engine_action(bot, service, step, action_id))
     wire_action("menu:mod:pong:admin", "engine_reset", _reset_handler(bot, service))
+    # the table salons' results panel (D-PONG-032/033): declare, validate, contest
+    wire_action(_TABLE_VIEW_ID, "table_result", _table_result_handler(bot, service))
+    wire_action(_TABLE_VIEW_ID, "table_validate", _table_validate_handler(bot, service))
+    wire_action(_TABLE_VIEW_ID, "table_contest", _table_contest_handler(bot, service))
 
 
 def _home_view_decl() -> ViewDecl:
@@ -759,6 +1024,33 @@ def _admin_view_decl() -> ViewDecl:
     )
 
 
+def _table_view_decl() -> ViewDecl:
+    """The table salons' panel declaration (the yaml file's mirror).
+
+    The salons are generated per round (D-PONG-014), so the panel
+    is never pinned: the round provisioning sends it with each
+    salon's intro. Three actions, one row (RG-RES-1/2,
+    D-PONG-032/033); the admin arbitration rides with the admin
+    mirror view.
+    """
+    return ViewDecl(
+        id=_TABLE_VIEW_ID,
+        kind="panel",
+        scope="mods/tables",
+        buttons=(
+            ButtonDecl(
+                label_key="ui.views.menu.mod.pong.table.result", action="table_result"
+            ),
+            ButtonDecl(
+                label_key="ui.views.menu.mod.pong.table.validate", action="table_validate"
+            ),
+            ButtonDecl(
+                label_key="ui.views.menu.mod.pong.table.contest", action="table_contest"
+            ),
+        ),
+    )
+
+
 def setup_hook(bot: Any) -> None:
     """Re-declare the mod's views after the platform's config pass.
 
@@ -767,7 +1059,7 @@ def setup_hook(bot: Any) -> None:
     declarations without the repo root, finds no §7 mod and merges nothing,
     so the boot-time generated menus (the standard buttons only) survive the
     config pass. This hook runs after it (the factory runs the mods' setup
-    hooks last) and re-declares the same two views as the yaml file: the
+    hooks last) and re-declares the same views as the yaml file: the
     registry is last-wins, the mirror becomes the live declaration and the
     cog's wired actions render. Idempotent: once the platform's merge sees
     §7 mods, the file and this hook declare the same thing twice and either
@@ -776,6 +1068,7 @@ def setup_hook(bot: Any) -> None:
     del bot  # the registry is process-global; no bot surface is needed here
     register_view(_home_view_decl())
     register_view(_admin_view_decl())
+    register_view(_table_view_decl())
 
 
 def close(bot: Any) -> None:
