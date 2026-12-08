@@ -647,3 +647,52 @@ class TestSidebarOrder:
         await platform.reorder_channels(category_id, [str(move.id), str(stay.id)])
         assert move.position == 0
         assert stay.position == 1
+
+
+class _TailGroupChannel:
+    """A mod channel category whose group is declared in the tail band."""
+
+    def __init__(self, group: str) -> None:
+        self.group = group
+        self.group_bottom = True
+
+
+class _TailModDefinition:
+    channel_categories = (_TailGroupChannel("admin"),)
+
+
+class _TailRegistry:
+    def enabled(self) -> dict[str, Any]:
+        return {"kingdom": _TailModDefinition()}
+
+
+class _TailBot:
+    registry = _TailRegistry()
+
+
+class _TailGuild:
+    id = 1556380699282636850
+
+
+class TestTheTailContract:
+    """sidebar-contract-v3 (Drasah 08/12, la règle d'or de la queue).
+
+    La queue ferme la sidebar comme « la structure jouable, puis la
+    plomberie, puis les réserves » : les groupes bottom du mod (admin),
+    puis les scopes plateforme bottom (le dossier aoe2), puis le home
+    du mod en TOUT DERNIER — la réserve Kingdom referme la sidebar, le
+    dossier de jeu vit juste devant, jamais dessous.
+    """
+
+    @pytest.mark.asyncio
+    async def test_the_home_reserve_closes_the_sidebar_behind_the_plumbing(self) -> None:
+        from botforge.discord.ui.panels_provisioning import _bottom_category_ids
+
+        register_scope(scopes_from_config(CONFIG_DIR)["games/aoe2"])
+        _STORED["mod/kingdom:cat:admin"] = "901"
+        _STORED["games/aoe2:category"] = "902"
+        _STORED["mod/kingdom:category"] = "903"
+        ids = await _bottom_category_ids(_TailBot(), _TailGuild())  # type: ignore[arg-type]
+        assert ids == ["901", "902", "903"], (
+            "the tail closes as admin group, plumbing, then the home reserve LAST"
+        )

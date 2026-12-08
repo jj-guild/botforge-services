@@ -427,15 +427,15 @@ async def move_category_bottom(guild: discord.Guild, category_id: str) -> bool:
 
 
 async def _push_mod_bottoms(mod_name: str, definition: Any, push: Any) -> None:
-    """Push one mod's declared bottom folders (groups first, then home).
+    """Push one mod's declared bottom GROUPS (the home is NOT pushed here).
 
     sidebar-contract-v2 (Drasah 24/11) : the mod's bottom GROUPS close
-    the playable structure (admin last), THEN the home — the player
-    seams (a realm band) ride just above the groups, so the group
-    folders must come FIRST in the declared tail or the two contracts
-    fight forever (the live 24/11 incident : every 5 minutes the pins
-    pass and the band pass swapped the sidebar back and forth).
-    Group order is the channels' own declaration order.
+    the playable structure (admin last) — the player seams (a realm
+    band) ride just above the groups, so the group folders must come
+    FIRST in the declared tail or the two contracts fight forever (the
+    live 24/11 incident : every 5 minutes the pins pass and the band
+    pass swapped the sidebar back and forth). Group order is the
+    channels' own declaration order.
     """
     # the mod's declared bottom GROUPS (the group contract's tail band,
     # position >= 90), in the channels' own declaration order, deduplicated
@@ -445,19 +445,19 @@ async def _push_mod_bottoms(mod_name: str, definition: Any, push: Any) -> None:
         group = str(getattr(channel, "group", "") or "")
         if group:
             await push(f"mod/{mod_name}", f"cat:{group}")
-    # the mod's HOME is core law (owner 2026-12-04): every home is the
-    # machine room — position 90, ALWAYS in the tail, never mod-declared
-    await push(f"mod/{mod_name}", "category")
 
 
 async def _bottom_category_ids(bot: discord.Client, guild: discord.Guild) -> list[str]:
     """Every DECLARED bottom folder's stored category id, in declaration order.
 
-    sidebar-contract-v2 (Drasah 24/11) : the tail closes the sidebar as
-    « the playable structure, then the reserves » — each enabled mod's
-    declared bottom GROUPS first (admin last of the playable structure),
-    then the mod home (the reserve), then the platform plumbing scopes
-    (config/views.yaml, e.g. the game data folders) at the VERY end.
+    sidebar-contract-v3 (Drasah 08/12, la règle d'or de la queue) : the
+    tail closes the sidebar as « the playable structure, then the
+    plumbing, then the reserves » — each enabled mod's declared bottom
+    GROUPS first (admin last of the playable structure), then the
+    platform plumbing scopes (config/views.yaml, e.g. the aoe2 game
+    folder), then every mod's HOME at the VERY end (the home reserve
+    is the curtain: the Kingdom home closes the sidebar, the game
+    folders sit just above it — never under it).
     The order is stable across passes, so the assertion converges
     instead of flip-flopping (two folders each sinking ``end=True`` in
     an unordered pass would swap forever — the fix-reset-429 lesson),
@@ -477,6 +477,10 @@ async def _bottom_category_ids(bot: discord.Client, guild: discord.Guild) -> lis
     for spec in registered_scopes():
         if getattr(spec, "category_bottom", False):
             await _push(spec.scope, "category")
+    # the mod HOMES close the sidebar (the home is core law, owner
+    # 2026-12-04: position 90, always in the tail — and LAST, v3)
+    for mod_name in (enabled or {}):
+        await _push(f"mod/{mod_name}", "category")
     # dedup KEEPING the first occurrence (declaration order wins)
     seen: set[str] = set()
     ordered: list[str] = []
