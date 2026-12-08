@@ -14,6 +14,15 @@ import pytest
 
 from botforge.core.services.tournament_registry import TournamentStateError, tournament_seed
 from botforge.mods.pong.engine import PongSeasonEngine
+from botforge.mods.pong.errors import (
+    AlreadyValidated,
+    BadScoreFormat,
+    NoPendingResult,
+    NotTablePlayer,
+    ResultContested,
+    SelfValidation,
+    TableNotFound,
+)
 from botforge.mods.pong.pairing import NEUTRAL_TABLE_NAMES, neutral_table_names, pair_seed_adjacent
 from botforge.mods.pong.roster import import_players
 
@@ -226,3 +235,107 @@ async def test_reset_tears_the_test_env_down() -> None:
     assert await engine.live_tournament() is None
     fresh = await engine.ensure_tournament(name="Test", locale="en", now=1006)
     assert str(fresh["_id"]) != tournament_id
+
+
+async def _table_with_channel(
+    guild_id: str, channel_id: str
+) -> tuple[PongSeasonEngine, list[dict[str, Any]]]:
+    """One started tournament, its round open, one provisioned table."""
+    engine = PongSeasonEngine(guild_id=guild_id, database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000)
+    tournament_id = str(tournament["_id"])
+    await engine.import_roster(tournament_id, players=import_players(), now=1001)
+    await engine.validate_candidates(tournament_id, now=1002)
+    await engine.start(tournament_id, now=1003)
+    round_document = await engine.open_round(tournament_id, now=1004)
+    names = [str(table["name"]) for table in round_document["tables"]]
+    updated = await engine.record_channels(
+        str(round_document["_id"]), {names[0]: channel_id}
+    )
+    assert updated is not None
+    return engine, list(updated["tables"][0]["players"])
+
+
+async def test_table_result_pends_then_the_other_player_validates() -> None:
+    """Declare, validate: the RG-RES-1/2 happy path over one table."""
+    engine, players = await _table_with_channel("guild-r1", "555")
+    first_id = str(players[0]["discord_id"])
+    second_id = str(players[1]["discord_id"])
+
+    with pytest.raises(TableNotFound):
+        await engine.submit_table_result(
+            channel_id="999", reporter_id=first_id, score="3-1", now=1005
+        )
+    with pytest.raises(NotTablePlayer):
+        await engine.submit_table_result(
+            channel_id="555", reporter_id="outsider", score="3-1", now=1005
+        )
+    with pytest.raises(BadScoreFormat):
+        await engine.submit_table_result(
+            channel_id="555", reporter_id=first_id, score="31", now=1005
+        )
+    with pytest.raises(BadScoreFormat):
+        await engine.submit_table_result(
+            channel_id="555", reporter_id=first_id, score="4-1", now=1005
+        )
+    with pytest.raises(BadScoreFormat):
+        await engine.submit_table_result(
+            channel_id="555", reporter_id=first_id, score="3-3", now=1005
+        )
+
+    payload = await engine.submit_table_result(
+        channel_id="555", reporter_id=first_id, score="3-1", now=1005
+    )
+    assert payload["result"]["status"] == "pending"
+    assert payload["result"]["winner"] == first_id
+
+    with pytest.raises(SelfValidation):
+        await engine.validate_table_result(
+            channel_id="555", validator_id=first_id, now=1006
+        )
+    validated = await engine.validate_table_result(
+        channel_id="555", validator_id=second_id, now=1006
+    )
+    assert validated["result"]["status"] == "validated"
+    assert validated["result"]["validator"] == second_id
+    again = await engine.validate_table_result(
+        channel_id="555", validator_id=second_id, now=1007
+    )
+    assert again["already_validated"] is True
+    with pytest.raises(AlreadyValidated):
+        await engine.submit_table_result(
+            channel_id="555", reporter_id=first_id, score="3-2", now=1007
+        )
+
+
+async def test_table_result_contest_waits_for_the_admin() -> None:
+    """Contest: the result stays pending until an admin settles it."""
+    engine, players = await _table_with_channel("guild-r2", "556")
+    first_id = str(players[0]["discord_id"])
+    second_id = str(players[1]["discord_id"])
+
+    with pytest.raises(NoPendingResult):
+        await engine.validate_table_result(
+            channel_id="556", validator_id=first_id, now=1005
+        )
+    with pytest.raises(NotTablePlayer):
+        await engine.contest_table_result(
+            channel_id="556", contestant_id="outsider", now=1005
+        )
+
+    payload = await engine.submit_table_result(
+        channel_id="556", reporter_id=first_id, score="2-3", now=1005
+    )
+    assert payload["result"]["winner"] == second_id
+    contested = await engine.contest_table_result(
+        channel_id="556", contestant_id=second_id, now=1006
+    )
+    assert contested["result"]["status"] == "contested"
+    with pytest.raises(ResultContested):
+        await engine.validate_table_result(
+            channel_id="556", validator_id=second_id, now=1007
+        )
+    repeat = await engine.contest_table_result(
+        channel_id="556", contestant_id=first_id, now=1007
+    )
+    assert repeat["already_contested"] is True

@@ -39,3 +39,52 @@ class RegistrationError(PongError):
 
     code = "REGISTRATION_ERROR"
     user_key = "pong.errors.registration"
+
+
+class TableNotFound(PongError):
+    """The salon rides no live table (a stale or a foreign channel)."""
+
+    code = "TABLE_NOT_FOUND"
+    user_key = "pong.table.not_found"
+
+
+class NotTablePlayer(PongError):
+    """The author is not one of the table's two players (RG-RES-1)."""
+
+    code = "NOT_TABLE_PLAYER"
+    user_key = "pong.table.not_player"
+
+
+class BadScoreFormat(PongError):
+    """The score does not fit the X-Y BO format (RG-RES-1)."""
+
+    code = "BAD_SCORE_FORMAT"
+    user_key = "pong.table.bad_score"
+
+
+class NoPendingResult(PongError):
+    """No result waits on the table (the validation/contest door)."""
+
+    code = "NO_PENDING_RESULT"
+    user_key = "pong.table.no_pending"
+
+
+class SelfValidation(PongError):
+    """The declaring player cannot validate their own result (RG-RES-2)."""
+
+    code = "SELF_VALIDATION"
+    user_key = "pong.table.self_validate"
+
+
+class ResultContested(PongError):
+    """The result is contested; an admin settles it (RG-RES-2)."""
+
+    code = "RESULT_CONTESTED"
+    user_key = "pong.table.contested_admin"
+
+
+class AlreadyValidated(PongError):
+    """The table's result is validated; an admin settles any change."""
+
+    code = "RESULT_ALREADY_VALIDATED"
+    user_key = "pong.table.already_validated"

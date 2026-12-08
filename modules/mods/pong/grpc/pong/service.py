@@ -90,3 +90,27 @@ class PongServiceImpl(PongContract):
     async def engine_reset(self, guild_id: str, now: int) -> dict[str, Any]:
         """Tear down the guild's live tournament and rounds (the test reset)."""
         return await self._engine(guild_id).reset(now=now)
+
+    async def engine_submit_result(
+        self, guild_id: str, channel_id: str, reporter_id: str, score: str, now: int
+    ) -> dict[str, Any]:
+        """Record one table's declared score (RG-RES-1, D-PONG-032)."""
+        return await self._engine(guild_id).submit_table_result(
+            channel_id=channel_id, reporter_id=reporter_id, score=score, now=now
+        )
+
+    async def engine_validate_result(
+        self, guild_id: str, channel_id: str, validator_id: str, now: int
+    ) -> dict[str, Any]:
+        """Validate the table's pending result (RG-RES-2, D-PONG-033)."""
+        return await self._engine(guild_id).validate_table_result(
+            channel_id=channel_id, validator_id=validator_id, now=now
+        )
+
+    async def engine_contest_result(
+        self, guild_id: str, channel_id: str, contestant_id: str, now: int
+    ) -> dict[str, Any]:
+        """Contest the table's pending result (RG-RES-2, D-PONG-033)."""
+        return await self._engine(guild_id).contest_table_result(
+            channel_id=channel_id, contestant_id=contestant_id, now=now
+        )

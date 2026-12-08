@@ -15,6 +15,7 @@ R6: no Discord, no network - the cog renders, the engine decides.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,15 @@ from botforge.core.services.tournament_registry import (
     TOURNAMENT_STATE_RUNNING,
     TournamentStateError,
     build_tournament_registry,
+)
+from botforge.mods.pong.errors import (
+    AlreadyValidated,
+    BadScoreFormat,
+    NoPendingResult,
+    NotTablePlayer,
+    ResultContested,
+    SelfValidation,
+    TableNotFound,
 )
 from botforge.mods.pong.pairing import neutral_table_names, pair_seed_adjacent
 
@@ -52,6 +62,39 @@ def _declared_settings() -> dict[str, Any]:
     conf = repo_root / "modules" / "mods" / "pong" / "conf" / "mod.yaml"
     data = yaml.safe_load(conf.read_text(encoding="utf-8")) or {}
     return dict(data.get("settings") or {})
+
+
+_SCORE_RE = re.compile(r"^([0-9]+)-([0-9]+)$")
+
+
+def _parse_score(score: str, *, bo_format: int) -> tuple[int, int]:
+    """Parse an X-Y score against the BO format (RG-RES-1).
+
+    One side sits at the format's win count (BO5: 3) and the two
+    sides never play more games than the format allows (BO5: 5).
+    """
+    match = _SCORE_RE.match(score.strip())
+    if match is None:
+        raise BadScoreFormat(f"the score {score!r} is not X-Y")
+    left = int(match.group(1))
+    right = int(match.group(2))
+    wins = bo_format // 2 + 1
+    if max(left, right) != wins or left + right > bo_format:
+        raise BadScoreFormat(f"the score {score!r} does not fit a BO{bo_format}")
+    return left, right
+
+
+def _result_payload(
+    document: dict[str, Any], table: dict[str, Any], **flags: Any
+) -> dict[str, Any]:
+    """Project one table's answer for the cog (plain data, R6)."""
+    return {
+        "round": int(document.get("round") or 0),
+        "table": str(table.get("name") or ""),
+        "result": dict(table.get("result") or {}),
+        "players": list(table.get("players") or ()),
+        **flags,
+    }
 
 
 class PongSeasonEngine:
@@ -157,6 +200,134 @@ class PongSeasonEngine:
                 table["channel_id"] = channel_id
         await self._save_round(document)
         return document
+
+    # --- the table results (D-PONG-032/033, RG-RES) ------------------------
+
+    async def _table_by_channel(
+        self, channel_id: str
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Resolve the guild's live round and table riding one salon.
+
+        The table salons are generated per round and the round
+        document remembers every channel id (record_channels): the
+        salon IS the table's address. The search stays scoped to
+        this guild's tournaments (the engine is per-guild); when
+        a salon rides several rounds, the latest round wins.
+        """
+        prefix = f"tournament:{self._guild_id}:"
+        best: tuple[dict[str, Any], dict[str, Any]] | None = None
+        best_round = -1
+        for document in await self._all_rounds():
+            if not str(document.get("tournament_id") or "").startswith(prefix):
+                continue
+            for table in document.get("tables") or ():
+                if str(table.get("channel_id") or "") == str(channel_id):
+                    if int(document.get("round") or 0) > best_round:
+                        best = (document, table)
+                        best_round = int(document.get("round") or 0)
+        if best is None:
+            raise TableNotFound(f"no live table rides the channel {channel_id!r}")
+        return best
+
+    async def submit_table_result(
+        self, *, channel_id: str, reporter_id: str, score: str, now: int
+    ) -> dict[str, Any]:
+        """Record one table's declared score (RG-RES-1, D-PONG-032).
+
+        The declarer must be one of the table's two players and the
+        score must fit the BO format. A fresh declaration replaces
+        a PENDING result (each declaration faces its own validation,
+        RG-RES-2); a VALIDATED one refuses the change (the admin
+        arbitration rides with the admin mirror view).
+        """
+        document, table = await self._table_by_channel(channel_id)
+        players = list(table.get("players") or ())
+        ids = {str(player.get("discord_id") or "") for player in players}
+        if str(reporter_id) not in ids:
+            raise NotTablePlayer(f"{reporter_id!r} is not one of the table's players")
+        existing = dict(table.get("result") or {})
+        if str(existing.get("status") or "") == "validated":
+            raise AlreadyValidated("the table's result is already validated")
+        left, right = _parse_score(score, bo_format=int(document.get("bo_format") or 5))
+        winner = str((players[0] if left > right else players[1]).get("discord_id") or "")
+        table["result"] = {
+            "score": f"{left}-{right}",
+            "reporter": str(reporter_id),
+            "status": "pending",
+            "winner": winner,
+            "submitted_at": now,
+            "validated_at": None,
+            "validator": "",
+            "contested_at": None,
+            "contested_by": "",
+        }
+        await self._save_round(document)
+        return _result_payload(document, table)
+
+    async def validate_table_result(
+        self, *, channel_id: str, validator_id: str, now: int
+    ) -> dict[str, Any]:
+        """Validate the pending result (RG-RES-2, D-PONG-033).
+
+        The validator is the table's OTHER player - never the
+        declarer (RG-RES-2's second player); a contested result
+        waits for the admin; re-validating a validated result
+        changes nothing (idempotent, RG-RES-3) and answers with
+        the flag instead.
+        """
+        document, table = await self._table_by_channel(channel_id)
+        ids = {str(player.get("discord_id") or "") for player in table.get("players") or ()}
+        if str(validator_id) not in ids:
+            raise NotTablePlayer(f"{validator_id!r} is not one of the table's players")
+        existing = dict(table.get("result") or {})
+        status = str(existing.get("status") or "")
+        if not existing:
+            raise NoPendingResult("the table declares no result")
+        if status == "validated":
+            return _result_payload(document, table, already_validated=True)
+        if status == "contested":
+            raise ResultContested("the result is contested - an admin settles it")
+        if str(existing.get("reporter") or "") == str(validator_id):
+            raise SelfValidation("the declaring player cannot validate their own result")
+        table["result"] = {
+            **existing,
+            "status": "validated",
+            "validated_at": now,
+            "validator": str(validator_id),
+        }
+        await self._save_round(document)
+        return _result_payload(document, table)
+
+    async def contest_table_result(
+        self, *, channel_id: str, contestant_id: str, now: int
+    ) -> dict[str, Any]:
+        """Contest the pending result (RG-RES-2): an admin settles.
+
+        The contestant is one of the table's two players; a
+        contested result stays pending until the admin arbitration
+        rides in. Contesting twice changes nothing (idempotent,
+        RG-RES-3).
+        """
+        document, table = await self._table_by_channel(channel_id)
+        ids = {str(player.get("discord_id") or "") for player in table.get("players") or ()}
+        if str(contestant_id) not in ids:
+            raise NotTablePlayer(f"{contestant_id!r} is not one of the table's players")
+        existing = dict(table.get("result") or {})
+        status = str(existing.get("status") or "")
+        if not existing:
+            raise NoPendingResult("the table declares no result")
+        if status == "validated":
+            raise AlreadyValidated("the table's result is already validated")
+        if status == "contested":
+            return _result_payload(document, table, already_contested=True)
+        table["result"] = {
+            **existing,
+            "status": "contested",
+            "contested_at": now,
+            "contested_by": str(contestant_id),
+        }
+        await self._save_round(document)
+        return _result_payload(document, table)
 
     async def reset(self, *, now: int) -> dict[str, Any]:
         """Tear down the guild's test data (the admin's cleanup door).

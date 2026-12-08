@@ -58,3 +58,21 @@ class PongContract(Protocol):
     async def engine_reset(self, guild_id: str, now: int) -> dict[str, Any]:
         """Tear down the guild's test data (the confirmed cleanup action)."""
         ...
+
+    async def engine_submit_result(
+        self, guild_id: str, channel_id: str, reporter_id: str, score: str, now: int
+    ) -> dict[str, Any]:
+        """Record one table's declared score (RG-RES-1, D-PONG-032)."""
+        ...
+
+    async def engine_validate_result(
+        self, guild_id: str, channel_id: str, validator_id: str, now: int
+    ) -> dict[str, Any]:
+        """Validate the table's pending result (RG-RES-2, D-PONG-033)."""
+        ...
+
+    async def engine_contest_result(
+        self, guild_id: str, channel_id: str, contestant_id: str, now: int
+    ) -> dict[str, Any]:
+        """Contest the table's pending result (RG-RES-2, D-PONG-033)."""
+        ...
