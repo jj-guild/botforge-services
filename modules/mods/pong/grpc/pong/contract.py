@@ -54,3 +54,7 @@ class PongContract(Protocol):
     ) -> dict[str, Any] | None:
         """Persist the provisioned table channel ids onto the round document."""
         ...
+
+    async def engine_reset(self, guild_id: str, now: int) -> dict[str, Any]:
+        """Tear down the guild's test data (the confirmed cleanup action)."""
+        ...

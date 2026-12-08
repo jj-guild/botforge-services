@@ -86,3 +86,7 @@ class PongServiceImpl(PongContract):
     ) -> dict[str, Any] | None:
         """Persist the provisioned table channel ids onto the round document."""
         return await self._engine(guild_id).record_channels(round_id, mapping)
+
+    async def engine_reset(self, guild_id: str, now: int) -> dict[str, Any]:
+        """Tear down the guild's live tournament and rounds (the test reset)."""
+        return await self._engine(guild_id).reset(now=now)

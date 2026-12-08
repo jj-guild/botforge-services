@@ -678,6 +678,7 @@ en:
         validate: "Validate the candidates"
         start: "Start the tournament"
         round: "Open the next round"
+        reset: "Clean up the test data"
     mods:
       homes:
         ladder: Ladder

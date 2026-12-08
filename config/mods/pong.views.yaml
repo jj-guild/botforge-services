@@ -47,3 +47,5 @@ views:
         action: engine_start
       - label: ui.views.menu.mod.pong.admin.round
         action: engine_round
+      - label: ui.views.menu.mod.pong.admin.reset
+        action: engine_reset

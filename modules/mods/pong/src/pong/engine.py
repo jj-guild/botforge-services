@@ -25,6 +25,10 @@ from botforge.core.services.mod_storage import ModStorage
 from botforge.core.services.tournament_registry import (
     ROSTER_STATE_CANDIDATE,
     ROSTER_STATE_ENROLLED,
+    TOURNAMENT_STATE_CLOSED,
+    TOURNAMENT_STATE_CLOSING,
+    TOURNAMENT_STATE_DRAFT,
+    TOURNAMENT_STATE_RUNNING,
     TournamentStateError,
     build_tournament_registry,
 )
@@ -154,7 +158,69 @@ class PongSeasonEngine:
         await self._save_round(document)
         return document
 
-    def _rounds(self) -> Any:
+    async def reset(self, *, now: int) -> dict[str, Any]:
+        """Tear down the guild's test data (the admin's cleanup door).
+
+        The rounds are the engine's own documents (ModStorage): every
+        round of this guild is wiped whatever the tournament's state,
+        and the provisioned channel ids ride the summary so the cog
+        can delete the salons. The tournament itself only moves through
+        the registry's machine (D-PONG-038): a running tournament walks
+        close -> finalize -> purge (the purge drops the roster and the
+        registry's rounds, the tombstone stays, D-PONG-048), a draft
+        deletes outright; from the enrollment states the machine
+        exposes no teardown door yet (#505) and the live tournament is
+        kept — reusable, never blocked.
+        """
+        prefix = f"tournament:{self._guild_id}:"
+        channels: list[str] = []
+        names: list[str] = []
+        rounds = 0
+        tournament_ids: set[str] = set()
+        for document in await self._all_rounds():
+            tournament_id = str(document.get("tournament_id") or "")
+            if not tournament_id.startswith(prefix):
+                continue
+            tournament_ids.add(tournament_id)
+            for table in document.get("tables") or ():
+                channel_id = str(table.get("channel_id") or "")
+                if channel_id:
+                    channels.append(channel_id)
+                name = str(table.get("name") or "")
+                if name:
+                    names.append(name)
+        for tournament_id in sorted(tournament_ids):
+            rounds += await self._delete_rounds(tournament_id)
+        live = await self.live_tournament()
+        outcome = "none"
+        roster = 0
+        if live is not None:
+            tournament_id = str(live["_id"])
+            state = str(live.get("state") or "")
+            roster = len(await self._registry.roster(tournament_id))
+            if state == TOURNAMENT_STATE_DRAFT:
+                await self._registry.delete_tournament(tournament_id)
+                outcome = "deleted"
+            elif state in (TOURNAMENT_STATE_RUNNING, TOURNAMENT_STATE_CLOSING, TOURNAMENT_STATE_CLOSED):
+                chain = {
+                    TOURNAMENT_STATE_RUNNING: ("close", "finalize", "purge"),
+                    TOURNAMENT_STATE_CLOSING: ("finalize", "purge"),
+                    TOURNAMENT_STATE_CLOSED: ("purge",),
+                }[state]
+                for action in chain:
+                    await self._registry.transition(tournament_id, action, now)
+                outcome = "purged"
+            else:
+                outcome = "kept"
+        return {
+            "tournament": outcome,
+            "roster": roster,
+            "rounds": rounds,
+            "channels": channels,
+            "names": names,
+        }
+
+        def _rounds(self) -> Any:
         """The round documents' collection (the mod's storage seam, R8)."""
         return ModStorage(self._database, "pong").collection("rounds")
 
@@ -171,3 +237,14 @@ class PongSeasonEngine:
         """Every stored round of one tournament."""
         cursor = self._rounds().find({"tournament_id": tournament_id})
         return [dict(item) async for item in cursor]
+
+
+    async def _all_rounds(self) -> list[dict[str, Any]]:
+        """Every stored round document (all of the mod's tournaments)."""
+        cursor = self._rounds().find({})
+        return [dict(item) async for item in cursor]
+
+    async def _delete_rounds(self, tournament_id: str) -> int:
+        """Delete one tournament's round documents; return the count."""
+        result = await self._rounds().delete_many({"tournament_id": tournament_id})
+        return int(getattr(result, "deleted_count", 0))

@@ -77,6 +77,7 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
             "engine_validate",
             "engine_start",
             "engine_round",
+            "engine_reset",
         ]
         assert any(button.sync for button in admin.buttons)
         home = get_view("menu:mod:pong")

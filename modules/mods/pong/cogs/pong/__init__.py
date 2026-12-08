@@ -13,15 +13,19 @@ renders from the mod's own i18n catalog (no raw UI strings). The service
 is reached the §7 way only: mod_service("pong") (the contract, never the
 domain internals).
 
-The v0 season engine adds four single-step ADMIN actions on
+The v0 season engine adds five ADMIN actions on
 menu:mod:pong:admin — setup (the live tournament plus the test roster's
 bulk import, D-PONG-052), validate (the candidates' deliberate
-enrollment), start (the registry freezes and seeds, D-PONG-038) and
+enrollment), start (the registry freezes and seeds, D-PONG-038),
 round (seed-adjacent pairs, the neutral table salons through the
-platform's channels seam, the presets, the announcements publication).
-Each action is storage-backed and single-step; the multi-step flows
-(round options, results) ride the wizard engine with the next ingest
-(D-PONG-028). The player-facing registration stays on the platform's
+platform's channels seam, the presets, the announcements publication)
+and reset (a confirmed teardown of the test env: the rounds, the table
+salons, the season panel's applications, the tournament itself through
+the registry's machine — kept from the enrollment states until the
+platform grows a teardown door, #505). The four engine steps are
+storage-backed and single-step, the reset confirms before it deletes;
+the multi-step flows (round options, results) ride the wizard engine
+with the next ingest (D-PONG-028). The player-facing registration stays on the platform's
 seasonal panels (P3): the imported roster is mirrored onto the season
 stack so the panels' candidate/participant counts stay the truth.
 """
@@ -538,6 +542,159 @@ def _engine_action(bot: Any, service: Any, step: Any, label: str) -> Any:
     return handler
 
 
+_RESET_OUTCOME_KEYS = {
+    "none": "pong.engine.reset_tournament_none",
+    "deleted": "pong.engine.reset_tournament_deleted",
+    "purged": "pong.engine.reset_tournament_purged",
+    "kept": "pong.engine.reset_tournament_kept",
+}
+
+
+async def _existing_tables_category(guild: discord.Guild) -> discord.CategoryChannel | None:
+    """Resolve the tables category WITHOUT creating it (the reset's lookup)."""
+    from botforge.discord.ui.panels_provisioning import stored_channel_id
+
+    group_name = _tables_group_name()
+    if not group_name:
+        return None
+    stored = str(await stored_channel_id(str(guild.id), "mod/pong", f"cat:{group_name}") or "")
+    if stored.isdigit():
+        channel = guild.get_channel(int(stored))
+        if isinstance(channel, discord.CategoryChannel):
+            return channel
+    for category in guild.categories:
+        if category.name == group_name:
+            return category
+    return None
+
+
+async def _delete_test_salons(
+    guild: discord.Guild, channel_ids: set[str], slugs: set[str]
+) -> tuple[int, int]:
+    """Delete the round salons and the tables category (the test teardown).
+
+    Everything the rounds ever provisioned goes: the salons the round
+    documents remember (by id and by slug, the guild-root strays of
+    the pre-category rounds included) and every channel under the
+    tables category; the category itself goes last. One failure never
+    blocks the batch (best-effort per channel, logged).
+    """
+    category = await _existing_tables_category(guild)
+    salons = 0
+    for channel in list(guild.channels):
+        if isinstance(channel, discord.TextChannel) and (
+            str(channel.id) in channel_ids
+            or channel.name in slugs
+            or (category is not None and channel.category_id == category.id)
+        ):
+            try:
+                await channel.delete(reason="pong test reset")
+                salons += 1
+            except discord.HTTPException:
+                logger.warning("PONG RESET: the salon %s undeletable", channel.id, exc_info=True)
+    categories = 0
+    if category is not None:
+        try:
+            await category.delete(reason="pong test reset")
+            categories = 1
+        except discord.HTTPException:
+            logger.warning("PONG RESET: the tables category undeletable", exc_info=True)
+    return salons, categories
+
+
+async def _wipe_season_applications(bot: Any, guild_id: str) -> int:
+    """Wipe the season panel's applications through the platform's seam.
+
+    The stack exposes the raw enrollment service; its reset empties
+    the applications (the panel's candidate/participant counts are
+    the player-facing truth, P3). Best-effort: a failure logs and
+    the reset keeps going.
+    """
+    enrollment = getattr(_season_stack(bot, guild_id), "enrollment", None)
+    reset = getattr(enrollment, "reset", None)
+    if reset is None:
+        logger.warning("PONG RESET: no enrollment wired on guild %s", guild_id)
+        return 0
+    try:
+        return int(await reset(guild_id))
+    except Exception:  # noqa: BLE001 - the panel wipe degrades, the reset continues
+        logger.warning("PONG RESET: the applications wipe failed", exc_info=True)
+        return 0
+
+
+def _reset_handler(bot: Any, service: Any) -> Any:
+    """Build the reset action handler: confirm first, then tear down."""
+
+    async def handler(interaction: discord.Interaction) -> None:
+        """The confirmed teardown of the mod's test data (ephemeral)."""
+        locale = _locale(interaction)
+        if interaction.guild is None or not _is_admin(interaction):
+            await interaction.response.send_message(
+                _tr("pong.engine.admin_only", locale), ephemeral=True
+            )
+            return
+        guild = interaction.guild
+
+        async def on_confirm(click: discord.Interaction) -> None:
+            try:
+                summary = await service.engine_reset(str(guild.id), int(time.time()))
+                salons, categories = await _delete_test_salons(
+                    guild,
+                    {str(item) for item in summary.get("channels") or ()},
+                    {_slug(str(item)) for item in summary.get("names") or ()},
+                )
+                applications = await _wipe_season_applications(bot, str(guild.id))
+            except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+                reason = str(exc).split("\n")[0][:180]
+                logger.warning(
+                    "PONG ENGINE reset failed on guild %s: %s", guild.id, reason, exc_info=True
+                )
+                await click.response.edit_message(
+                    content=_tr("pong.engine.error", locale, reason=reason), view=None
+                )
+                return
+            outcome = str(summary.get("tournament") or "none")
+            del categories
+            logger.info(
+                "PONG ENGINE reset guild=%s outcome=%s rounds=%s salons=%s applications=%s",
+                guild.id,
+                outcome,
+                summary.get("rounds"),
+                salons,
+                applications,
+            )
+            if outcome == "none" and not summary.get("rounds") and not salons and not applications:
+                await click.response.edit_message(
+                    content=_tr("pong.engine.reset_nothing", locale), view=None
+                )
+                return
+            lines = [
+                _tr("pong.engine.reset_done", locale),
+                _tr(_RESET_OUTCOME_KEYS[outcome], locale),
+                _tr("pong.engine.reset_rounds", locale, count=int(summary.get("rounds") or 0)),
+                _tr("pong.engine.reset_salons", locale, count=salons),
+                _tr("pong.engine.reset_applications", locale, count=applications),
+            ]
+            await click.response.edit_message(content="\n".join(lines), view=None)
+
+        async def on_cancel(click: discord.Interaction) -> None:
+            await click.response.edit_message(
+                content=_tr("pong.engine.reset_cancelled", locale), view=None
+            )
+
+        view = ConfirmationView(
+            mod="pong",
+            confirm_label=_tr("pong.engine.reset_confirm_label", locale),
+            cancel_label=_tr("pong.engine.reset_cancel_label", locale),
+            on_confirm=on_confirm,
+            on_cancel=on_cancel,
+        )
+        await interaction.response.send_message(
+            content=_tr("pong.engine.reset_confirm", locale), view=view, ephemeral=True
+        )
+
+    return handler
+
 def register(bot: Any, config: Any) -> None:
     """Wire the cog onto the bot: the declared actions, nothing else.
 
@@ -558,6 +715,7 @@ def register(bot: Any, config: Any) -> None:
         ("engine_round", _step_round),
     ):
         wire_action("menu:mod:pong:admin", action_id, _engine_action(bot, service, step, action_id))
+    wire_action("menu:mod:pong:admin", "engine_reset", _reset_handler(bot, service))
 
 
 def _home_view_decl() -> ViewDecl:
@@ -592,6 +750,7 @@ def _admin_view_decl() -> ViewDecl:
             ButtonDecl(label_key="ui.views.menu.mod.pong.admin.validate", action="engine_validate"),
             ButtonDecl(label_key="ui.views.menu.mod.pong.admin.start", action="engine_start"),
             ButtonDecl(label_key="ui.views.menu.mod.pong.admin.round", action="engine_round"),
+            ButtonDecl(label_key="ui.views.menu.mod.pong.admin.reset", action="engine_reset"),
         ),
     )
 

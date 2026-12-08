@@ -173,3 +173,24 @@ async def test_open_round_requires_a_running_tournament() -> None:
     tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000)
     with pytest.raises(TournamentStateError):
         await engine.open_round(str(tournament["_id"]), now=1001)
+
+
+async def test_reset_tears_the_test_env_down() -> None:
+    """A full cycle then reset: rounds wiped, roster dropped, no live tournament."""
+    engine = PongSeasonEngine(guild_id="guild-3", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000)
+    tournament_id = str(tournament["_id"])
+    await engine.import_roster(tournament_id, players=import_players(), now=1001)
+    await engine.validate_candidates(tournament_id, now=1002)
+    await engine.start(tournament_id, now=1003)
+    round_document = await engine.open_round(tournament_id, now=1004)
+    names = [str(table["name"]) for table in round_document["tables"]]
+    await engine.record_channels(str(round_document["_id"]), {names[0]: "555"})
+    summary = await engine.reset(now=1005)
+    assert summary["tournament"] == "purged"
+    assert summary["rounds"] == 1
+    assert summary["roster"] == 10
+    assert "555" in summary["channels"]
+    assert await engine.live_tournament() is None
+    fresh = await engine.ensure_tournament(name="Test", locale="en", now=1006)
+    assert str(fresh["_id"]) != tournament_id

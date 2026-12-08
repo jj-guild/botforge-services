@@ -677,6 +677,7 @@ fr:
         validate: "Valider les candidats"
         start: "Démarrer le tournoi"
         round: "Ouvrir la ronde"
+        reset: "Nettoyer les données de test"
     mods:
       homes:
         ladder: Ladder
