@@ -37,13 +37,101 @@ from tests.mocks.discord_mock import (
 
 CONFIG_DIR = str(Path(__file__).resolve().parents[3] / "config")
 
-# probe: trivial scope constants (ruff bisect, pytest expected red this round)
-ROOT_SCOPE = ScopeSpec(scope="root", category_key="", channels=())
-BOT_SCOPE = ScopeSpec(scope="bot", category_key="ui.panels.categories.bot", category_admin_only=True, position=10)
-GAMES_SCOPE = ScopeSpec(scope="games", category_key="ui.panels.categories.games", category_admin_only=True, position=20)
-AOE2_SCOPE = ScopeSpec(scope="games/aoe2", category_key="ui.panels.categories.games_aoe2", position=30)
-MODS_SCOPE = ScopeSpec(scope="mods", category_key="ui.panels.categories.mods", category_admin_only=True, position=40)
+# scopes-kingdom-seuls-v1 (Drasah 08/12): the platform folders are no
+# longer declared in config/views.yaml on this branch — the fixtures
+# below rebuild the RETIRED declarations inline so the provisioning
+# contract keeps its coverage (the shapes are the 2026-12-08 removals).
 
+
+def _decl(
+    key: str,
+    label_key: str,
+    kind: str = "text",
+    access: str = "admin",
+    position: int | None = None,
+) -> ChannelDecl:
+    return ChannelDecl(
+        key=key, label_key=label_key, kind=kind, access=access, position=position
+    )
+
+
+def _scope(
+    scope: str,
+    category_key: str,
+    *,
+    read: tuple[str, ...] = ("bot-admins",),
+    write: tuple[str, ...] = ("bot-admins",),
+    position: int = 10,
+    channels: tuple[ChannelDecl, ...] = (),
+) -> ScopeSpec:
+    return ScopeSpec(
+        scope=scope,
+        category_key=category_key,
+        category_read=read,
+        category_write=write,
+        category_admin_only="all" not in read and bool(category_key),
+        position=position,
+        channels=channels,
+    )
+
+
+ROOT_SCOPE = ScopeSpec(
+    scope="root",
+    # the old config's root folder: no category — its channels live
+    # uncategorised at the guild root (the parser renders the same
+    # empty category_key)
+    category_key="",
+    channels=(
+        _decl("general", "ui.panels.channels.general", access="readonly", position=0),
+        _decl("discussions", "ui.panels.channels.discussions", access="public", position=1),
+    ),
+)
+BOT_SCOPE = _scope(
+    "bot",
+    "ui.panels.categories.bot",
+    position=10,
+    channels=(
+        _decl("general", "ui.panels.channels.general", position=0),
+        _decl("logs", "ui.panels.channels.logs", position=1),
+        _decl("decisions", "ui.panels.channels.decisions", position=2),
+        _decl("admin", "ui.panels.channels.admin", position=3),
+    ),
+)
+GAMES_SCOPE = _scope(
+    "games",
+    "ui.panels.categories.games",
+    position=20,
+    channels=(
+        _decl("general", "ui.panels.channels.general", position=0),
+        _decl("admin", "ui.panels.channels.admin", position=1),
+        _decl("catalog", "ui.panels.channels.catalog", kind="forum", position=2),
+    ),
+)
+AOE2_SCOPE = _scope(
+    "games/aoe2",
+    "ui.panels.categories.games_aoe2",
+    read=("all",),
+    write=("all",),
+    position=30,
+    channels=(
+        _decl("general", "ui.panels.channels.general", access="readonly", position=0),
+        _decl("joueurs", "ui.panels.channels.joueurs", kind="forum", access="public", position=1),
+        _decl("civs", "ui.panels.channels.civs", kind="forum", access="readonly", position=2),
+        _decl("maps", "ui.panels.channels.maps", kind="forum", access="readonly", position=3),
+        _decl("map-pools", "ui.panels.channels.map_pools", kind="forum", access="readonly", position=4),
+        _decl("admin", "ui.panels.channels.admin", position=5),
+    ),
+)
+MODS_SCOPE = _scope(
+    "mods",
+    "ui.panels.categories.mods",
+    position=40,
+    channels=(
+        _decl("general", "ui.panels.channels.general", position=0),
+        _decl("admin", "ui.panels.channels.admin", position=1),
+        _decl("catalog", "ui.panels.channels.mods_catalog", kind="forum", position=2),
+    ),
+)
 
 _STORED: dict[str, str] = {}
 
@@ -142,13 +230,19 @@ class TestProvisioning:
 
 class TestPlatformScopes:
     def test_registration_is_idempotent(self) -> None:
-        register_platform_scopes()
-        register_platform_scopes()
-        from botforge.discord.ui.panels import registered_scopes
-
+        register_scope(BOT_SCOPE)
+        register_scope(AOE2_SCOPE)
+        register_scope(BOT_SCOPE)
+        register_scope(AOE2_SCOPE)
         keys = [spec.scope for spec in registered_scopes()]
         assert keys.count("bot") == 1
         assert keys.count("games/aoe2") == 1
+
+    def test_the_branch_config_declares_no_platform_scopes(self) -> None:
+        # scopes-kingdom-seuls-v1 (Drasah 08/12): the platform folders
+        # are retired from this branch's config — the Kingdom install
+        # exposes the mod's declared surfaces only
+        assert scopes_from_config(CONFIG_DIR) == {}
 
     def test_every_decl_carries_a_label_key(self) -> None:
         for spec in (BOT_SCOPE, AOE2_SCOPE):
@@ -306,9 +400,9 @@ class TestCategoryGate:
         category (bot allow with manage_channels + @everyone deny); the
         uninstall of the last mod restores the normal (public) rights."""
         from botforge.discord.ui.panels_provisioning import set_platform_categories_private
-        from botforge.discord.ui.panels_scopes import register_platform_scopes
 
-        register_platform_scopes(CONFIG_DIR)
+        register_scope(BOT_SCOPE)
+        register_scope(GAMES_SCOPE)
         guild = MockGuild()
         await provision_scope(guild, BOT_SCOPE, "fr", _translate)
         await provision_scope(guild, GAMES_SCOPE, "fr", _translate)
@@ -334,9 +428,8 @@ class TestCategoryGate:
         name (the fr/en renders of the declared category key) when the
         stored id is missing (the Kingdoms - Tests guild case)."""
         from botforge.discord.ui.panels_provisioning import set_platform_categories_private
-        from botforge.discord.ui.panels_scopes import register_platform_scopes
 
-        register_platform_scopes(CONFIG_DIR)
+        register_scope(BOT_SCOPE)
         guild = MockGuild()
         await provision_scope(guild, BOT_SCOPE, "fr", _translate)
         assert _STORED == {}, "no stored id: the resolution was never persisted"
@@ -428,15 +521,12 @@ class TestCategoryGate:
         pierced-bands era): gating the categories re-reads the live
         door and re-writes each room's band gated; the uninstall
         restore writes the plain bands back."""
+        from botforge.discord.ui.panels import register_scope
         from botforge.discord.ui.panels_provisioning import set_platform_categories_private
-        from botforge.discord.ui.panels_scopes import register_platform_scopes
 
-        register_platform_scopes(CONFIG_DIR)
         # main's platform games scope carries no readonly room anymore -
         # the fixture overrides the registry so the heal pass re-bands
         # OUR readonly room, not the platform's admin one
-        from botforge.discord.ui.panels import register_scope
-
         register_scope(_READONLY_ROOM_SCOPE)
         guild = MockGuild()
         await provision_scope(guild, _READONLY_ROOM_SCOPE, "fr", _translate)
