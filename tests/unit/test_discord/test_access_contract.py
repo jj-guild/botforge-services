@@ -25,19 +25,15 @@ def _clean_registry() -> None:
 
 
 def test_the_platform_scopes_declare_the_contract() -> None:
-    """views.yaml speaks the one vocabulary: position + read/write/deny."""
-    scopes = scopes_from_config("config")
-    bot = scopes["bot"]
-    assert bot.position == 10
-    assert bot.category_read == ("bot-admins",)
-    assert bot.category_write == ("bot-admins",)
-    assert bot.category_admin_only is True
-    aoe2 = scopes["games/aoe2"]
-    assert aoe2.position == 30
-    assert aoe2.category_read == ("all",)
-    assert aoe2.category_admin_only is False
-    # the root folder has no front door to hide — never gated
-    assert scopes["root"].category_admin_only is False
+    """views.yaml speaks the one vocabulary: position + read/write/deny.
+
+    scopes-kingdom-seuls-v1 (Drasah 08/12): the platform folders are
+    RETIRED from this branch's config (the Kingdom install exposes the
+    mod's declared surfaces only) — the parser's contract keeps its
+    coverage through the legacy-spelling test below, and the config
+    itself stays empty.
+    """
+    assert scopes_from_config("config") == {}
 
 
 def test_the_legacy_spellings_map_onto_the_contract(tmp_path: Path) -> None:
@@ -225,16 +221,18 @@ async def test_the_active_mod_overrides_the_platform_scopes() -> None:
     assert "id-kingdom_admin" in spec.category_view_role_ids
 
 
-def test_the_kingdom_declaration_carries_the_scope_overrides() -> None:
-    """The real mod.yaml parses: the aoe2 machine-room override."""
+def test_the_kingdom_declaration_retired_the_scope_overrides() -> None:
+    """The real mod.yaml parses: the override is RETIRED, as data.
+
+    scopes-kingdom-seuls-v1 (Drasah 08/12): the aoe2 machine-room
+    override left with the platform folders it used to reshape — a
+    kingdom install exposes the mod's declared surfaces only. The
+    parser keeps its coverage through the self-contained override test
+    above; re-adding the key to mod.yaml re-activates it with no code.
+    """
     from botforge.core.services.mod_registry import _load_declaration
 
     declaration = _load_declaration(
         Path(__file__).resolve().parents[3] / "modules/mods/kingdom/conf/mod.yaml"
     )
-    overrides = declaration.scope_overrides
-    assert len(overrides) == 1
-    assert overrides[0].scope == "games/aoe2"
-    assert overrides[0].position == 90
-    assert "bot-admins" in overrides[0].read
-    assert "kingdom_admin" in overrides[0].read
+    assert declaration.scope_overrides == ()

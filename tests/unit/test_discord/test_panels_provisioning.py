@@ -230,19 +230,13 @@ class TestProvisioning:
 
 class TestPlatformScopes:
     def test_registration_is_idempotent(self) -> None:
-        register_scope(BOT_SCOPE)
-        register_scope(AOE2_SCOPE)
-        register_scope(BOT_SCOPE)
-        register_scope(AOE2_SCOPE)
+        register_platform_scopes()
+        register_platform_scopes()
+        from botforge.discord.ui.panels import registered_scopes
+
         keys = [spec.scope for spec in registered_scopes()]
         assert keys.count("bot") == 1
         assert keys.count("games/aoe2") == 1
-
-    def test_the_branch_config_declares_no_platform_scopes(self) -> None:
-        # scopes-kingdom-seuls-v1 (Drasah 08/12): the platform folders
-        # are retired from this branch's config — the Kingdom install
-        # exposes the mod's declared surfaces only
-        assert scopes_from_config(CONFIG_DIR) == {}
 
     def test_every_decl_carries_a_label_key(self) -> None:
         for spec in (BOT_SCOPE, AOE2_SCOPE):
@@ -400,9 +394,9 @@ class TestCategoryGate:
         category (bot allow with manage_channels + @everyone deny); the
         uninstall of the last mod restores the normal (public) rights."""
         from botforge.discord.ui.panels_provisioning import set_platform_categories_private
+        from botforge.discord.ui.panels_scopes import register_platform_scopes
 
-        register_scope(BOT_SCOPE)
-        register_scope(GAMES_SCOPE)
+        register_platform_scopes(CONFIG_DIR)
         guild = MockGuild()
         await provision_scope(guild, BOT_SCOPE, "fr", _translate)
         await provision_scope(guild, GAMES_SCOPE, "fr", _translate)
@@ -428,8 +422,9 @@ class TestCategoryGate:
         name (the fr/en renders of the declared category key) when the
         stored id is missing (the Kingdoms - Tests guild case)."""
         from botforge.discord.ui.panels_provisioning import set_platform_categories_private
+        from botforge.discord.ui.panels_scopes import register_platform_scopes
 
-        register_scope(BOT_SCOPE)
+        register_platform_scopes(CONFIG_DIR)
         guild = MockGuild()
         await provision_scope(guild, BOT_SCOPE, "fr", _translate)
         assert _STORED == {}, "no stored id: the resolution was never persisted"
@@ -522,7 +517,9 @@ class TestCategoryGate:
         door and re-writes each room's band gated; the uninstall
         restore writes the plain bands back."""
         from botforge.discord.ui.panels_provisioning import set_platform_categories_private
+        from botforge.discord.ui.panels_scopes import register_platform_scopes
 
+        register_platform_scopes(CONFIG_DIR)
         # main's platform games scope carries no readonly room anymore -
         # the fixture overrides the registry so the heal pass re-bands
         # OUR readonly room, not the platform's admin one
