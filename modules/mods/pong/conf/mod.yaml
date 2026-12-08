@@ -50,6 +50,8 @@ settings:
   open_stream: true              # open stream, "AOE Pong" in the title
   patch_policy: admin_decides
   close_tables: true
+  salon_retention_days: 7         # D-PONG-033 - an archived table salon is swept this many
+                                # days after its result
   planning_requirement: "two 3h consecutive slots in 17h-23h (FR tz)"
   # records_provider (D-PONG-010, phase 2): auto rec-zip via replaypacker (no-spoiler BO5)
 channel_groups:

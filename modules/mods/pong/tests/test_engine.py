@@ -340,8 +340,8 @@ async def test_table_result_contest_waits_for_the_admin() -> None:
     )
     assert repeat["already_contested"] is True
 
-async def test_the_admin_arbitration_settles_and_discards_the_result() -> None:
-    """Confirm settles the contested result; discard returns the clean slate."""
+async def test_the_admin_override_forces_the_result_on_a_silent_table() -> None:
+    """The admin's single arbitration move: force the final score (RG-RES-2)."""
     engine, players = await _table_with_channel("guild-r3", "557")
     first_id = str(players[0]["discord_id"])
     second_id = str(players[1]["discord_id"])
@@ -349,29 +349,75 @@ async def test_the_admin_arbitration_settles_and_discards_the_result() -> None:
     context = await engine.peek_table(channel_id="557")
     assert [str(player["discord_id"]) for player in context["players"]] == [first_id, second_id]
 
-    with pytest.raises(NoPendingResult):
-        await engine.confirm_table_result(channel_id="557", admin_id="admin", now=1005)
+    with pytest.raises(TableNotFound):
+        await engine.override_table_result(
+            channel_id="999", admin_id="admin", score="3-0", now=1005
+        )
+    with pytest.raises(BadScoreFormat):
+        await engine.override_table_result(
+            channel_id="557", admin_id="admin", score="31", now=1005
+        )
+
+    # a table that declares nothing settles the same way (the forfeit door)
+    forced = await engine.override_table_result(
+        channel_id="557", admin_id="admin", score="3-0", now=1005
+    )
+    assert forced["forced"] is True
+    assert forced["result"]["status"] == "validated"
+    assert forced["result"]["score"] == "3-0"
+    assert forced["result"]["winner"] == first_id
+    assert forced["result"]["reporter"] == ""
+
+    # the admin owns the final word: a fresh forced score over a validated one
+    again = await engine.override_table_result(
+        channel_id="557", admin_id="admin", score="0-3", now=1006
+    )
+    assert again["result"]["score"] == "0-3"
+    assert again["result"]["winner"] == second_id
+
+
+async def test_the_admin_override_settles_a_contested_result() -> None:
+    """A contested result settles through the admin's forced score (RG-RES-2)."""
+    engine, players = await _table_with_channel("guild-r4", "558")
+    first_id = str(players[0]["discord_id"])
+    second_id = str(players[1]["discord_id"])
 
     await engine.submit_table_result(
-        channel_id="557", reporter_id=first_id, score="3-1", now=1005
+        channel_id="558", reporter_id=first_id, score="3-1", now=1005
     )
-    await engine.contest_table_result(channel_id="557", contestant_id=second_id, now=1006)
-
-    confirmed = await engine.confirm_table_result(channel_id="557", admin_id="admin", now=1007)
-    assert confirmed["result"]["status"] == "validated"
-    assert confirmed["result"]["validator"] == "admin"
-    repeat = await engine.confirm_table_result(channel_id="557", admin_id="admin", now=1008)
-    assert repeat["already_validated"] is True
-
-    discarded = await engine.discard_table_result(channel_id="557", admin_id="admin", now=1009)
-    assert discarded["discarded"]["status"] == "discarded"
-    assert discarded["discarded"]["score"] == "3-1"
-    with pytest.raises(NoPendingResult):
-        await engine.discard_table_result(channel_id="557", admin_id="admin", now=1010)
-
-    redeclared = await engine.submit_table_result(
-        channel_id="557", reporter_id=second_id, score="3-2", now=1011
+    await engine.contest_table_result(
+        channel_id="558", contestant_id=second_id, now=1006
     )
-    assert redeclared["result"]["status"] == "pending"
-    assert redeclared["result"]["winner"] == second_id
 
+    forced = await engine.override_table_result(
+        channel_id="558", admin_id="admin", score="1-3", now=1007
+    )
+    assert forced["forced"] is True
+    assert forced["result"]["status"] == "validated"
+    assert forced["result"]["winner"] == second_id
+    assert forced["result"]["reporter"] == first_id
+    assert forced["result"]["contested_by"] == second_id
+    assert forced["result"]["validator"] == "admin"
+    with pytest.raises(AlreadyValidated):
+        await engine.submit_table_result(
+            channel_id="558", reporter_id=first_id, score="3-2", now=1008
+        )
+
+
+async def test_the_archived_salons_sweep_after_the_retention() -> None:
+    """Validation archives the salon; the sweeper deletes past retention."""
+    engine, _players = await _table_with_channel("guild-r5", "559")
+
+    assert await engine.sweepable_salons(now=2000) == []
+
+    archived = await engine.archive_salon(channel_id="559", now=1005)
+    assert archived["retention_days"] == 7
+    assert archived["result"] == {}
+
+    # inside the retention window: nothing to sweep
+    assert await engine.sweepable_salons(now=1005 + 6 * 86400) == []
+    due = await engine.sweepable_salons(now=1005 + 8 * 86400)
+    assert [item["channel_id"] for item in due] == ["559"]
+
+    await engine.mark_salon_deleted(channel_id="559", now=2000)
+    assert await engine.sweepable_salons(now=1005 + 8 * 86400) == []

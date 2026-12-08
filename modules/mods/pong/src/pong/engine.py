@@ -64,6 +64,11 @@ def _declared_settings() -> dict[str, Any]:
     return dict(data.get("settings") or {})
 
 
+def _salon_retention_days() -> int:
+    """The declared salon retention (mod.yaml's settings; 7 by default)."""
+    return int(_declared_settings().get("salon_retention_days") or 7)
+
+
 _SCORE_RE = re.compile(r"^([0-9]+)-([0-9]+)$")
 
 
@@ -237,8 +242,8 @@ class PongSeasonEngine:
         The declarer must be one of the table's two players and the
         score must fit the BO format. A fresh declaration replaces
         a PENDING result (each declaration faces its own validation,
-        RG-RES-2); a VALIDATED one refuses the change (the admin
-        arbitration rides with the admin mirror view).
+        RG-RES-2); a VALIDATED one refuses the change (the admin's
+        edit - the forced score - settles any change, RG-RES-2).
         """
         document, table = await self._table_by_channel(channel_id)
         players = list(table.get("players") or ())
@@ -340,56 +345,95 @@ class PongSeasonEngine:
         document, table = await self._table_by_channel(channel_id)
         return _result_payload(document, table)
 
-    async def confirm_table_result(
-        self, *, channel_id: str, admin_id: str, now: int
+    async def override_table_result(
+        self, *, channel_id: str, admin_id: str, score: str, now: int
     ) -> dict[str, Any]:
-        """Settle the table's result as validated (the admin arbitration).
+        """Force the table's final score (the admin arbitration, RG-RES-2).
 
-        A pending or contested result lands validated whoever
-        declared it (RG-RES-2: a contested result waits for the
-        admin); confirming a validated result changes nothing
-        (idempotent, RG-RES-3). The admin guard is the cog's (R6:
-        the engine never sees Discord permissions).
+        The admin's SINGLE arbitration move: the players own the
+        validation (confirming their own declaration is theirs), so
+        the admin never confirms - the admin SETS the final score.
+        Whatever sits on the table - a pending result, a contested
+        one, a validated one or nothing at all (the forfeit door
+        rides here too, D-PONG-011) - the forced score lands
+        validated, the provenance stays (the original reporter and
+        the contestation ride along) and the table settles.
         """
         document, table = await self._table_by_channel(channel_id)
+        left, right = _parse_score(score, bo_format=int(document.get("bo_format") or 5))
+        players = list(table.get("players") or ())
+        winner = str((players[0] if left > right else players[1]).get("discord_id") or "")
         existing = dict(table.get("result") or {})
-        if not existing:
-            raise NoPendingResult("the table declares no result")
-        if str(existing.get("status") or "") == "validated":
-            return _result_payload(document, table, already_validated=True)
         table["result"] = {
-            **existing,
+            "score": f"{left}-{right}",
+            "reporter": str(existing.get("reporter") or ""),
             "status": "validated",
+            "winner": winner,
+            "submitted_at": int(existing.get("submitted_at") or 0) or now,
             "validated_at": now,
             "validator": str(admin_id),
+            "contested_at": existing.get("contested_at"),
+            "contested_by": str(existing.get("contested_by") or ""),
+            "forced": True,
+            "forced_by": str(admin_id),
+            "forced_at": now,
         }
         await self._save_round(document)
-        return _result_payload(document, table)
+        return _result_payload(document, table, forced=True)
 
-    async def discard_table_result(
-        self, *, channel_id: str, admin_id: str, now: int
-    ) -> dict[str, Any]:
-        """Discard the table's result (the admin arbitration).
+    # --- the salon lifecycle: archived at validation, swept on retention --
 
-        Whatever the status - a validated result settles the same
-        way (the admin owns the final word, AlreadyValidated's
-        promise) - the result goes and the table returns to a clean
-        slate: the players declare again (RG-RES-1). The discarded
-        shape rides the answer so the cog publishes what went.
+    async def archive_salon(self, *, channel_id: str, now: int) -> dict[str, Any]:
+        """Pin the salon's archival (the cog locked the writes first).
+
+        A validated or forced result closes the table (D-PONG-033):
+        the cog locks the salon's writes, this method pins the moment
+        on the round document and the retention sweep below owns the
+        deletion. The declared retention rides the answer so the cog
+        publishes the honest deadline.
         """
         document, table = await self._table_by_channel(channel_id)
-        existing = dict(table.get("result") or {})
-        if not existing:
-            raise NoPendingResult("the table declares no result")
-        discarded = {
-            **existing,
-            "status": "discarded",
-            "discarded_at": now,
-            "discarded_by": str(admin_id),
-        }
-        table["result"] = None
+        table["salon_archived_at"] = now
         await self._save_round(document)
-        return _result_payload(document, table, discarded=discarded)
+        return _result_payload(document, table, retention_days=_salon_retention_days())
+
+    async def sweepable_salons(self, *, now: int) -> list[dict[str, Any]]:
+        """The guild's archived salons past their retention (the sweeper's list).
+
+        The sweep is the engine's data side: every archived salon of
+        this guild whose retention window passed and whose deletion
+        is not pinned yet rides the list; the cog owns the Discord
+        side (the channel deletion) and books it below.
+        """
+        cutoff = now - _salon_retention_days() * 86400
+        prefix = f"tournament:{self._guild_id}:"
+        swept: list[dict[str, Any]] = []
+        for document in await self._all_rounds():
+            if not str(document.get("tournament_id") or "").startswith(prefix):
+                continue
+            for table in document.get("tables") or ():
+                archived_at = int(table.get("salon_archived_at") or 0)
+                channel_id = str(table.get("channel_id") or "")
+                if not archived_at or archived_at > cutoff:
+                    continue
+                if table.get("salon_deleted_at") or not channel_id:
+                    continue
+                swept.append(
+                    {
+                        "round": int(document.get("round") or 0),
+                        "table": str(table.get("name") or ""),
+                        "channel_id": channel_id,
+                        "archived_at": archived_at,
+                    }
+                )
+        return swept
+
+    async def mark_salon_deleted(self, *, channel_id: str, now: int) -> dict[str, Any]:
+        """Pin the salon's deletion (the sweeper's bookkeeping)."""
+        document, table = await self._table_by_channel(channel_id)
+        table["salon_deleted_at"] = now
+        await self._save_round(document)
+        return _result_payload(document, table)
 
     async def reset( self, *, now: int) -> dict[str, Any]:
         """Tear down the guild's test data (the admin's cleanup door).

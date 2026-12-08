@@ -119,18 +119,22 @@ class PongServiceImpl(PongContract):
         """Return the table riding one salon (the score modal's context)."""
         return await self._engine(guild_id).peek_table(channel_id=channel_id)
 
-    async def engine_confirm_result(
-        self, guild_id: str, channel_id: str, admin_id: str, now: int
+    async def engine_override_result(
+        self, guild_id: str, channel_id: str, admin_id: str, score: str, now: int
     ) -> dict[str, Any]:
-        """Settle the table's result as validated (the admin arbitration)."""
-        return await self._engine(guild_id).confirm_table_result(
-            channel_id=channel_id, admin_id=admin_id, now=now
+        """Force the table's final score (the admin arbitration)."""
+        return await self._engine(guild_id).override_table_result(
+            channel_id=channel_id, admin_id=admin_id, score=score, now=now
         )
 
-    async def engine_discard_result(
-        self, guild_id: str, channel_id: str, admin_id: str, now: int
-    ) -> dict[str, Any]:
-        """Discard the table's result (the admin arbitration)."""
-        return await self._engine(guild_id).discard_table_result(
-            channel_id=channel_id, admin_id=admin_id, now=now
-        )
+    async def engine_archive_salon(self, guild_id: str, channel_id: str, now: int) -> dict[str, Any]:
+        """Pin the salon's archival (the cog locked the writes)."""
+        return await self._engine(guild_id).archive_salon(channel_id=channel_id, now=now)
+
+    async def engine_sweepable_salons(self, guild_id: str, now: int) -> list[dict[str, Any]]:
+        """The archived salons past their retention (the sweeper's list)."""
+        return await self._engine(guild_id).sweepable_salons(now=now)
+
+    async def engine_mark_salon_deleted(self, guild_id: str, channel_id: str, now: int) -> dict[str, Any]:
+        """Pin the salon's deletion (the sweeper's bookkeeping)."""
+        return await self._engine(guild_id).mark_salon_deleted(channel_id=channel_id, now=now)

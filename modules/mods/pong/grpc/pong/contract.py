@@ -81,14 +81,20 @@ class PongContract(Protocol):
         """Return the table riding one salon (the score modal's context)."""
         ...
 
-    async def engine_confirm_result(
-        self, guild_id: str, channel_id: str, admin_id: str, now: int
+    async def engine_override_result(
+        self, guild_id: str, channel_id: str, admin_id: str, score: str, now: int
     ) -> dict[str, Any]:
-        """Settle the table's result as validated (the admin arbitration)."""
+        """Force the table's final score (the admin arbitration)."""
         ...
 
-    async def engine_discard_result(
-        self, guild_id: str, channel_id: str, admin_id: str, now: int
-    ) -> dict[str, Any]:
-        """Discard the table's result (the admin arbitration)."""
+    async def engine_archive_salon(self, guild_id: str, channel_id: str, now: int) -> dict[str, Any]:
+        """Pin the salon's archival (the cog locked the writes)."""
+        ...
+
+    async def engine_sweepable_salons(self, guild_id: str, now: int) -> list[dict[str, Any]]:
+        """The archived salons past their retention (the sweeper's list)."""
+        ...
+
+    async def engine_mark_salon_deleted(self, guild_id: str, channel_id: str, now: int) -> dict[str, Any]:
+        """Pin the salon's deletion (the sweeper's bookkeeping)."""
         ...
