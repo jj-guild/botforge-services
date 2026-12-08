@@ -1,3 +1,4 @@
+
 # en strings for the pong mod (i18n-first: no raw UI strings, ever).
 # The register keys document the registration front door (SC-PONG-001/002,
 # consent gate RG-REG-1); the engine keys carry the v0 season engine's
@@ -33,6 +34,7 @@ pong:
     validate_enrolled: "Enrolled: {count}"
     validate_participants: "Participants: {count}"
     validate_bridged: "Accepted on the season panel: {count}"
+    bridge_failed: "Season panel sync failure: {reason}"
     start_done: "Tournament running - roster frozen and seeded (players): {count}"
     round_opened: "Round opened: {round}"
     round_tables: "Tables: {count}"

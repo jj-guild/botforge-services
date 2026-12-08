@@ -1,4 +1,5 @@
 
+
 """The pong mod's Discord cog (§7 cogs): the mod's only Discord layer.
 
 Owner direction 2026-11-24 (D-PONG-037): the mod ships NO slash command —
@@ -26,6 +27,7 @@ stack so the panels' candidate/participant counts stay the truth.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import time
 from pathlib import Path
@@ -39,6 +41,8 @@ from botforge.core.services.mod_layout import default_repo_root
 from botforge.discord.locales import interaction_locale, stored_guild_locale
 from botforge.discord.ui import ConfirmationView
 from botforge.discord.views_routing import wire_action
+
+logger = logging.getLogger("botforge.mods.pong")
 
 _CATALOG: MessageCatalog | None = None
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -133,18 +137,23 @@ async def _active_season_name(bot: Any, guild_id: str) -> str:
 
 async def _bridge_applications(
     bot: Any, guild_id: str, players: list[dict[str, Any]], *, accept: bool
-) -> int:
+) -> tuple[int, str]:
     """Mirror the imported roster onto the platform's season panel.
 
     The panels' candidate/participant counts are the player-facing truth
     (P3): every imported player lands a pending application, and the
     validation accepts them. Both sides are idempotent; one bad entry
-    never blocks the batch (best-effort, never a crash).
+    never blocks the batch. Returns the bridged count and the first
+    failure's reason (empty when everything landed): the failures never
+    crash the run, but they surface in the reply and the logs.
     """
     enrollment = getattr(_season_stack(bot, guild_id), "enrollment", None)
     if enrollment is None:
-        return 0
+        logger.warning("PONG BRIDGE: no enrollment wired on guild %s", guild_id)
+        return 0, "no enrollment service"
     bridged = 0
+    first_reason = ""
+    now = int(time.time())
     for player in players:
         profile = dict(player.get("profile") or {})
         profile_id = str(profile.get("profile_id") or "")
@@ -153,14 +162,22 @@ async def _bridge_applications(
                 guild_id,
                 str(player["discord_id"]),
                 str(player["display_name"]),
+                now=now,
                 profiles=[profile_id] if profile_id else None,
             )
             if accept and str(getattr(application, "state", "")) == "pending":
-                await enrollment.accept(str(getattr(application, "application_id", "")))
-        except Exception:  # noqa: BLE001 - the panels degrade, the engine keeps going
+                await enrollment.accept(str(getattr(application, "application_id", "")), now=now)
+        except Exception as exc:  # noqa: BLE001 - the panels degrade, the engine keeps going
+            reason = str(exc).split("\n")[0][:160]
+            if not first_reason:
+                first_reason = reason
+            logger.warning(
+                "PONG BRIDGE: %s not bridged (%s)", player.get("discord_id"), reason, exc_info=True
+            )
             continue
         bridged += 1
-    return bridged
+    logger.info("PONG BRIDGE: %s/%s bridged on guild %s", bridged, len(players), guild_id)
+    return bridged, first_reason
 
 
 def _player_label(player: dict[str, Any]) -> str:
@@ -181,15 +198,24 @@ async def _step_setup(bot: Any, service: Any, interaction: discord.Interaction, 
     name = await _active_season_name(bot, guild_id) or "Test"
     players = await service.engine_roster()
     result = await service.engine_setup(guild_id, name, locale, now=int(time.time()))
-    bridged = await _bridge_applications(bot, guild_id, players, accept=False)
-    return "\n".join(
-        (
-            _tr("pong.engine.setup_name", locale, name=name),
-            _tr("pong.engine.setup_imported", locale, count=result["imported"]),
-            _tr("pong.engine.setup_kept", locale, count=result["kept"]),
-            _tr("pong.engine.setup_bridged", locale, count=bridged),
-        )
+    bridged, bridge_reason = await _bridge_applications(bot, guild_id, players, accept=False)
+    logger.info(
+        "PONG ENGINE setup guild=%s tournament=%s imported=%s kept=%s bridged=%s",
+        guild_id,
+        result.get("tournament_id"),
+        result.get("imported"),
+        result.get("kept"),
+        bridged,
     )
+    lines = [
+        _tr("pong.engine.setup_name", locale, name=name),
+        _tr("pong.engine.setup_imported", locale, count=result["imported"]),
+        _tr("pong.engine.setup_kept", locale, count=result["kept"]),
+        _tr("pong.engine.setup_bridged", locale, count=bridged),
+    ]
+    if bridge_reason:
+        lines.append(_tr("pong.engine.bridge_failed", locale, reason=bridge_reason))
+    return "\n".join(lines)
 
 
 async def _step_validate(bot: Any, service: Any, interaction: discord.Interaction, locale: str) -> str:
@@ -199,14 +225,24 @@ async def _step_validate(bot: Any, service: Any, interaction: discord.Interactio
     if live is None:
         return _tr("pong.engine.setup_first", locale)
     result = await service.engine_validate(guild_id, str(live["_id"]), now=int(time.time()))
-    bridged = await _bridge_applications(bot, guild_id, await service.engine_roster(), accept=True)
-    return "\n".join(
-        (
-            _tr("pong.engine.validate_enrolled", locale, count=result["enrolled"]),
-            _tr("pong.engine.validate_participants", locale, count=result["participants"]),
-            _tr("pong.engine.validate_bridged", locale, count=bridged),
-        )
+    bridged, bridge_reason = await _bridge_applications(
+        bot, guild_id, await service.engine_roster(), accept=True
     )
+    logger.info(
+        "PONG ENGINE validate guild=%s enrolled=%s participants=%s bridged=%s",
+        guild_id,
+        result.get("enrolled"),
+        result.get("participants"),
+        bridged,
+    )
+    lines = [
+        _tr("pong.engine.validate_enrolled", locale, count=result["enrolled"]),
+        _tr("pong.engine.validate_participants", locale, count=result["participants"]),
+        _tr("pong.engine.validate_bridged", locale, count=bridged),
+    ]
+    if bridge_reason:
+        lines.append(_tr("pong.engine.bridge_failed", locale, reason=bridge_reason))
+    return "\n".join(lines)
 
 
 async def _step_start(bot: Any, service: Any, interaction: discord.Interaction, locale: str) -> str:
