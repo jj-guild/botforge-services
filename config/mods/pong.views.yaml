@@ -15,6 +15,12 @@
 # generation (the CI pytest views fixtures). The engine's four admin
 # actions (setup/validate/start/round, wired in the cog) live here next
 # to the sync flip; validate_registry() stays empty everywhere.
+#
+# NOTE (2026-12-08): the platform's config merge (_load_mod_views) misses a
+# modular §7 mod today (it resolves the declarations without the repo root),
+# so this file stays dormant in deployed containers; the cog's setup_hook
+# re-declares the same two views at boot (the registry is last-wins) until the
+# platform fix lands. Keep this file the source of truth for the declarations.
 views:
   menu:mod:pong:
     kind: menu

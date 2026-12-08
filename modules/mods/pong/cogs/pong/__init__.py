@@ -6,7 +6,9 @@ Owner direction 2026-11-24 (D-PONG-037): the mod ships NO slash command —
 the Discord surface is the core commands (/home + /admin) plus the
 platform's auto-generated menus (menu:mod:pong / menu:mod:pong:admin,
 botforge-services#377). The mod's declared actions (config/mods/pong.views.yaml)
-are wired here at boot through wire_action; every player-facing string
+are wired here at boot through wire_action (the views themselves re-declare
+through the cog's setup_hook: the platform's config merge misses a modular
+mod's views file today, and the registry is last-wins); every player-facing string
 renders from the mod's own i18n catalog (no raw UI strings). The service
 is reached the §7 way only: mod_service("pong") (the contract, never the
 domain internals).
@@ -40,6 +42,7 @@ from botforge.core.services.mod_entrypoint import mod_service
 from botforge.core.services.mod_layout import default_repo_root
 from botforge.discord.locales import interaction_locale, stored_guild_locale
 from botforge.discord.ui import ConfirmationView
+from botforge.discord.views_registry import ButtonDecl, ViewDecl, register_view
 from botforge.discord.views_routing import wire_action
 
 logger = logging.getLogger("botforge.mods.pong")
@@ -466,8 +469,59 @@ def register(bot: Any, config: Any) -> None:
         wire_action("menu:mod:pong:admin", action_id, _engine_action(bot, service, step))
 
 
+def _home_view_decl() -> ViewDecl:
+    """The mod's home declaration (the config/mods/pong.views.yaml mirror).
+
+    The registry is last-wins: this mirror carries the register action next
+    to the standard admin flip, where the boot-time generated home carries
+    the flip alone.
+    """
+    return ViewDecl(
+        id="menu:mod:pong",
+        kind="menu",
+        scope="mods/general",
+        buttons=(
+            ButtonDecl(label_key="ui.views.menu.mod.pong.register", action="register"),
+            ButtonDecl(target="menu:mod:pong:admin", label_key="ui.homes.btn_admin", admin=True),
+        ),
+    )
+
+
+def _admin_view_decl() -> ViewDecl:
+    """The mod's admin declaration: the repair flip plus the engine's four actions."""
+    return ViewDecl(
+        id="menu:mod:pong:admin",
+        kind="menu",
+        scope="mods/admin",
+        admin_surface=True,
+        title_emoji="🔓",
+        buttons=(
+            ButtonDecl(label_key="ui.homes.btn_sync", sync=True),
+            ButtonDecl(label_key="ui.views.menu.mod.pong.admin.setup", action="engine_setup"),
+            ButtonDecl(label_key="ui.views.menu.mod.pong.admin.validate", action="engine_validate"),
+            ButtonDecl(label_key="ui.views.menu.mod.pong.admin.start", action="engine_start"),
+            ButtonDecl(label_key="ui.views.menu.mod.pong.admin.round", action="engine_round"),
+        ),
+    )
+
+
 def setup_hook(bot: Any) -> None:
-    """Re-register persistent UI after a restart (the action re-wires at register)."""
+    """Re-declare the mod's views after the platform's config pass.
+
+    The platform's config merge (views_declared) misses a modular mod's
+    config/mods/<mod>.views.yaml today: the loader resolves the mod
+    declarations without the repo root, finds no §7 mod and merges nothing,
+    so the boot-time generated menus (the standard buttons only) survive the
+    config pass. This hook runs after it (the factory runs the mods' setup
+    hooks last) and re-declares the same two views as the yaml file: the
+    registry is last-wins, the mirror becomes the live declaration and the
+    cog's wired actions render. Idempotent: once the platform's merge sees
+    §7 mods, the file and this hook declare the same thing twice and either
+    may win.
+    """
+    del bot  # the registry is process-global; no bot surface is needed here
+    register_view(_home_view_decl())
+    register_view(_admin_view_decl())
 
 
 def close(bot: Any) -> None:

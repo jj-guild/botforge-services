@@ -12,6 +12,7 @@ from typing import Any
 
 from botforge.core.services.mod_entrypoint import load_mod_package
 from botforge.core.services.mod_layout import default_repo_root
+from botforge.discord.views_registry import ButtonDecl, ViewDecl, get_view, register_view
 from botforge.discord.views_routing import action_is_wired
 
 
@@ -34,3 +35,54 @@ def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
     cogs.register(_Bot(), None)  # type: ignore[arg-type]
     assert not added
     assert action_is_wired("menu:mod:pong", "register")
+
+
+def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> None:
+    """The cog's setup_hook re-declares menu:mod:pong(:admin) with the mod's own
+
+    buttons: the platform's config merge misses a modular §7 mod's views
+    file (the loader resolves the declarations without the repo root), so
+    the boot-time generated menus (the standard buttons only) would win
+    without the hook's last-wins re-declaration.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs
+
+    generated = (
+        ViewDecl(
+            id="menu:mod:pong",
+            kind="menu",
+            scope="mods/general",
+            buttons=(
+                ButtonDecl(target="menu:mod:pong:admin", label_key="ui.homes.btn_admin", admin=True),
+            ),
+        ),
+        ViewDecl(
+            id="menu:mod:pong:admin",
+            kind="menu",
+            scope="mods/admin",
+            admin_surface=True,
+            title_emoji="🔓",
+            buttons=(ButtonDecl(label_key="ui.homes.btn_sync", sync=True),),
+        ),
+    )
+    for decl in generated:
+        register_view(decl)
+    try:
+        cogs.setup_hook(None)
+        admin = get_view("menu:mod:pong:admin")
+        assert admin is not None
+        assert [button.action for button in admin.buttons if button.action] == [
+            "engine_setup",
+            "engine_validate",
+            "engine_start",
+            "engine_round",
+        ]
+        assert any(button.sync for button in admin.buttons)
+        home = get_view("menu:mod:pong")
+        assert home is not None
+        assert [button.action for button in home.buttons if button.action] == ["register"]
+        assert any(button.admin for button in home.buttons)
+    finally:
+        for decl in generated:
+            register_view(decl)
