@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from botforge.core.services.tournament_registry import TournamentStateError
+from botforge.core.services.tournament_registry import TournamentStateError, tournament_seed
 from botforge.mods.pong.engine import PongSeasonEngine
 from botforge.mods.pong.pairing import NEUTRAL_TABLE_NAMES, neutral_table_names, pair_seed_adjacent
 from botforge.mods.pong.roster import import_players
@@ -96,14 +96,46 @@ class FakeDatabase:
 
 
 def test_import_players_returns_the_dumped_roster() -> None:
-    """Ten players, the aoe2 profile id riding every entry."""
+    """Ten players, the aoe2 profile id and the live elo on every entry."""
     players = import_players()
     assert len(players) == 10
     assert players[0]["discord_id"] == "273150953233055744"
     assert players[0]["display_name"] == "APM | Aramatu"
     assert players[0]["profile"]["profile_id"] == "76561197960547142"
-    assert all(player["profile"]["current_elo"] == 0 for player in players)
+    assert players[0]["profile"]["current_elo"] == 1778
+    assert all(player["profile"]["current_elo"] > 0 for player in players)
     assert len({player["discord_id"] for player in players}) == 10
+
+
+def test_the_roster_seeds_from_the_live_elo() -> None:
+    """The live rm1v1 elo drives the registry's seed (D-PONG-007)."""
+    seeded = sorted(
+        (
+            (
+                tournament_seed(
+                    {
+                        "tournament_elo": player["profile"]["current_elo"],
+                        "tournament_elo_max": player["profile"]["max_elo"],
+                    }
+                ),
+                player["display_name"],
+            )
+            for player in import_players()
+        ),
+        reverse=True,
+    )
+    assert seeded == [
+        (2415, "ATH | Lighty"),
+        (2381, "Sharky aoe"),
+        (2354, "TabA_Leonidas"),
+        (1955, "AOKI_Baobab"),
+        (1950, "Mr.smeagoul"),
+        (1826, "APM | Aramatu"),
+        (1761, "Luldo"),
+        (1730, "Lylzor"),
+        (1654, "TabA_Pas Charmant"),
+        (1575, "TabA_Falcostrix"),
+    ]
 
 
 def test_pair_seed_adjacent_sorts_then_pairs() -> None:
