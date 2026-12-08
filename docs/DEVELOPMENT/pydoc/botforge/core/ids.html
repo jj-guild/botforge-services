@@ -21,6 +21,9 @@ name):<br>
 -&nbsp;season:&nbsp;``&lt;ladder&nbsp;id&gt;:&lt;index&gt;``&nbsp;(index&nbsp;incremental&nbsp;from&nbsp;1)<br>
 -&nbsp;mod&nbsp;season&nbsp;scope:&nbsp;``&lt;mod&nbsp;key&gt;:&lt;game&nbsp;key&gt;:&lt;guild&nbsp;id&gt;``<br>
 -&nbsp;territory:&nbsp;``territory:&lt;season&nbsp;id&gt;:&lt;map&nbsp;key&gt;``<br>
+-&nbsp;tournament&nbsp;scope:&nbsp;``tournament:&lt;guild&nbsp;id&gt;``<br>
+-&nbsp;tournament:&nbsp;``tournament:&lt;guild&nbsp;id&gt;:&lt;type&gt;:&lt;index&gt;``&nbsp;(index&nbsp;incremental&nbsp;from&nbsp;1,&nbsp;per&nbsp;type)<br>
+-&nbsp;roster&nbsp;entry:&nbsp;``&lt;tournament&nbsp;id&gt;:&lt;discord&nbsp;id&gt;``<br>
 &nbsp;<br>
 Footers&nbsp;surface&nbsp;these&nbsp;ids&nbsp;on&nbsp;Discord&nbsp;panels:&nbsp;one&nbsp;small-text&nbsp;line<br>
 (``-#``)&nbsp;so&nbsp;designers&nbsp;can&nbsp;quote&nbsp;an&nbsp;id&nbsp;to&nbsp;the&nbsp;bot&nbsp;in&nbsp;seeding&nbsp;and&nbsp;admin<br>
@@ -68,6 +71,10 @@ spec&nbsp;2026-11-16)&nbsp;—&nbsp;the&nbsp;game&nbsp;key&nbsp;never&nbsp;rides
 ``pool:&lt;game_key&gt;:public:&lt;name-slug&gt;``&nbsp;for&nbsp;a&nbsp;platform-wide&nbsp;one.<br>
 Same&nbsp;convention&nbsp;as&nbsp;``map_entry_id``&nbsp;—&nbsp;the&nbsp;id&nbsp;carries&nbsp;the&nbsp;game&nbsp;and<br>
 the&nbsp;visibility&nbsp;scope.</span></dd></dl>
+ <dl><dt><a name="-roster_entry_id"><strong>roster_entry_id</strong></a>(tournament_id: 'str', discord_id: 'str') -&gt; 'str'</dt><dd><span class="code">Build&nbsp;a&nbsp;roster&nbsp;entry's&nbsp;id:&nbsp;``&lt;tournament&nbsp;id&gt;:&lt;discord&nbsp;id&gt;``.<br>
+&nbsp;<br>
+The&nbsp;embedded&nbsp;pair&nbsp;IS&nbsp;the&nbsp;uniqueness:&nbsp;one&nbsp;player&nbsp;holds&nbsp;at&nbsp;most&nbsp;one<br>
+entry&nbsp;per&nbsp;tournament&nbsp;(a&nbsp;departure&nbsp;reopens&nbsp;the&nbsp;same&nbsp;entry).</span></dd></dl>
  <dl><dt><a name="-scope_view_key"><strong>scope_view_key</strong></a>(scope: 'str', slug: 'str') -&gt; 'str'</dt><dd><span class="code">Build&nbsp;a&nbsp;scope's&nbsp;view&nbsp;id:&nbsp;``view:&lt;short&nbsp;scope&gt;:&lt;slug&gt;``.<br>
 &nbsp;<br>
 The&nbsp;short&nbsp;scope&nbsp;is&nbsp;the&nbsp;scope's&nbsp;**last**&nbsp;segment&nbsp;—&nbsp;``games/aoe2``<br>
@@ -81,6 +88,16 @@ Lowercase,&nbsp;every&nbsp;non-alphanumeric&nbsp;run&nbsp;collapsed&nbsp;to&nbsp
 ``coast_to_mountain``.&nbsp;Uniform&nbsp;across&nbsp;the&nbsp;catalog,&nbsp;the&nbsp;content<br>
 store&nbsp;and&nbsp;the&nbsp;Discord&nbsp;footers.</span></dd></dl>
  <dl><dt><a name="-territory_id"><strong>territory_id</strong></a>(season_id: 'str', map_key: 'str') -&gt; 'str'</dt><dd><span class="code">Build&nbsp;the&nbsp;visible&nbsp;territory&nbsp;id:&nbsp;``territory:&lt;season&nbsp;id&gt;:&lt;map&nbsp;key&gt;``.</span></dd></dl>
+ <dl><dt><a name="-tournament_id"><strong>tournament_id</strong></a>(guild_id: 'str', tournament_type: 'str', index: 'int') -&gt; 'str'</dt><dd><span class="code">Build&nbsp;the&nbsp;visible&nbsp;tournament&nbsp;id:&nbsp;``tournament:&lt;guild&nbsp;id&gt;:&lt;type&gt;:&lt;index&gt;``.<br>
+&nbsp;<br>
+The&nbsp;index&nbsp;is&nbsp;incremental&nbsp;from&nbsp;1,&nbsp;**per&nbsp;type**&nbsp;—&nbsp;the&nbsp;pong&nbsp;#1&nbsp;and&nbsp;the<br>
+bracket&nbsp;#1&nbsp;coexist&nbsp;on&nbsp;one&nbsp;guild;&nbsp;uniqueness&nbsp;is&nbsp;the&nbsp;embedded<br>
+(guild,&nbsp;type,&nbsp;index)&nbsp;key,&nbsp;never&nbsp;the&nbsp;name.</span></dd></dl>
+ <dl><dt><a name="-tournament_scope"><strong>tournament_scope</strong></a>(guild_id: 'str') -&gt; 'str'</dt><dd><span class="code">Build&nbsp;a&nbsp;guild's&nbsp;tournament&nbsp;namespace:&nbsp;``tournament:&lt;guild&nbsp;id&gt;``.<br>
+&nbsp;<br>
+One&nbsp;scope&nbsp;one&nbsp;namespace&nbsp;(R8):&nbsp;the&nbsp;tournaments,&nbsp;the&nbsp;rosters,&nbsp;the<br>
+rounds&nbsp;and&nbsp;the&nbsp;hidden&nbsp;ratings&nbsp;all&nbsp;live&nbsp;under&nbsp;it,&nbsp;so&nbsp;the&nbsp;wipe&nbsp;stays<br>
+surgical.</span></dd></dl>
  <dl><dt><a name="-view_key"><strong>view_key</strong></a>(scope: 'str', slug: 'str', legacy: 'str' = '') -&gt; 'tuple[str, str]'</dt><dd><span class="code">Return&nbsp;a&nbsp;persistent&nbsp;view's&nbsp;registry&nbsp;key&nbsp;pair:&nbsp;(current,&nbsp;legacy).<br>
 &nbsp;<br>
 The&nbsp;convention&nbsp;is&nbsp;``view:&lt;scope&gt;:&lt;slug&gt;``&nbsp;—&nbsp;the&nbsp;scope&nbsp;is&nbsp;the<br>
@@ -97,5 +114,6 @@ when&nbsp;there&nbsp;was&nbsp;none;&nbsp;callers&nbsp;resolve&nbsp;the&nbsp;curr
     
 <tr><td class="decor data-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
 <td class="singlecolumn"><strong>LADDER_PREFIX</strong> = 'ladder'<br>
-<strong>TERRITORY_PREFIX</strong> = 'territory'</td></tr></table>
+<strong>TERRITORY_PREFIX</strong> = 'territory'<br>
+<strong>TOURNAMENT_PREFIX</strong> = 'tournament'</td></tr></table>
 </body></html>
