@@ -59,6 +59,10 @@ channel_groups:
     display_name: 🏓 ᴀᴏᴇ ᴘᴏɴɢ
   - key: tables
     display_name: 🏓 ᴛᴀʙʟᴇs
+  # the archived table salons ride the archives group (D-PONG-033): the
+  # settling moves the salon there, the retention sweeper deletes it
+  - key: archives
+    display_name: 🗄️ ᴀʀᴄʜɪᴠᴇs
   - key: admin
     display_name: ⚙️ ᴘᴏɴɢ-ꜱᴛᴀꜰꜰ
     admin_only: true

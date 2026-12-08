@@ -329,36 +329,34 @@ async def _step_round(bot: Any, service: Any, interaction: discord.Interaction, 
     return "\n".join(lines)
 
 
-def _tables_group_name() -> str:
-    """The tables group's display name (the mod's declaration is the data)."""
+def _group_display_name(key: str) -> str:
+    """A channel group's display name (the mod's declaration is the data)."""
     repo_root = default_repo_root()
     base = repo_root if repo_root is not None else Path.cwd()
     conf = base / "modules" / "mods" / "pong" / "conf" / "mod.yaml"
     data = yaml.safe_load(conf.read_text(encoding="utf-8")) or {}
     for group in data.get("channel_groups") or ():
-        if isinstance(group, dict) and str(group.get("key") or "") == "tables":
+        if isinstance(group, dict) and str(group.get("key") or "") == key:
             return str(group.get("display_name") or "")
     return ""
 
 
-async def _tables_category_id(guild_id: str, platform: Any) -> str:
-    """Resolve the tables category, creating it lazily through the seam.
+async def _group_category_id(guild_id: str, platform: Any, key: str) -> str:
+    """Resolve a generated group's category, creating it lazily (the seam).
 
     The platform provisions a group's category only when a declared
-    channel rides it; the table salons are generated per round and
-    never statically declared (D-PONG-014), so the round provisioning
-    owns the category's lifecycle: the platform's own storage key
-    (cat:<group display name>), a find-or-create through the channels
-    seam, the id persisted so the platform's repair and heal adopt
-    the category as their own.
+    channel rides it; the generated salons (the tables per round, the
+    archives at settling) are never statically declared (D-PONG-014),
+    so the caller owns the category's lifecycle: the platform's own
+    storage key (cat:<group display name>), a find-or-create through
+    the channels seam, the id persisted so the platform's repair and
+    heal adopt the category as their own.
     """
     from botforge.discord.ui.panels_provisioning import persist_resolutions, stored_channel_id
 
-    group_name = _tables_group_name()
+    group_name = _group_display_name(key)
     if not group_name:
-        logger.warning(
-            "PONG ROUND: the tables group is not declared — salons land at the guild root"
-        )
+        logger.warning("PONG: the %s group is not declared", key)
         return ""
     storage_key = f"cat:{group_name}"
     stored = str(await stored_channel_id(guild_id, "mod/pong", storage_key) or "")
@@ -409,7 +407,7 @@ async def _provision_table_salons(
     platform = DiscordChannelsPlatform(bot)
     failed = 0
     try:
-        category_id = await _tables_category_id(guild_id, platform)
+        category_id = await _group_category_id(guild_id, platform, "tables")
     except Exception:  # noqa: BLE001 - the salons land at the guild root
         logger.warning("PONG ROUND: the tables category failed - root fallback", exc_info=True)
         category_id = ""
@@ -631,8 +629,44 @@ async def _post_admin_journal(bot: Any, guild_id: str, lines: tuple[str, ...]) -
     return True
 
 
+async def _move_salon_to_archives(
+    bot: Any, guild: discord.Guild, channel: discord.TextChannel
+) -> None:
+    """Ride the settled salon to the archives category (best-effort).
+
+    The guild's live rounds stay clean: the archived salons gather
+    under the archives group (D-PONG-033) until the retention
+    sweeper deletes them; the move never undoes the archival.
+    """
+    from botforge.discord.channels_platform import DiscordChannelsPlatform
+
+    category_id = await _group_category_id(
+        str(guild.id), DiscordChannelsPlatform(bot), "archives"
+    )
+    if not category_id.isdigit():
+        return
+    category: discord.CategoryChannel | None = None
+    candidate = guild.get_channel(int(category_id))
+    if isinstance(candidate, discord.CategoryChannel):
+        category = candidate
+    else:
+        try:
+            fetched = await guild.fetch_channel(int(category_id))
+        except discord.HTTPException:
+            logger.warning("PONG TABLE: the archives category unreadable", exc_info=True)
+            return
+        category = fetched if isinstance(fetched, discord.CategoryChannel) else None
+    if category is None:
+        return
+    try:
+        await channel.edit(category=category)
+    except discord.HTTPException:
+        logger.warning("PONG TABLE: the archive move failed for %s", channel.id, exc_info=True)
+
+
 async def _archive_table_salon(
     service: Any,
+    bot: Any,
     guild: discord.Guild,
     channel: discord.TextChannel,
     payload: dict[str, Any],
@@ -665,6 +699,7 @@ async def _archive_table_salon(
             )
     summary = await service.engine_archive_salon(str(guild.id), str(channel.id), now)
     days = int(summary.get("retention_days") or 0)
+    await _move_salon_to_archives(bot, guild, channel)
     try:
         await channel.send(
             "\n".join(
@@ -882,7 +917,7 @@ def _table_validate_handler(bot: Any, service: Any) -> Any:
         )
         if interaction.guild is not None and isinstance(channel, discord.TextChannel):
             await _archive_table_salon(
-                service, interaction.guild, channel, payload, guild_locale, int(time.time())
+                service, bot, interaction.guild, channel, payload, guild_locale,
             )
             await _post_admin_journal(
                 bot,
@@ -1047,7 +1082,7 @@ class _OverrideModal(discord.ui.Modal):
             )
         )
         await _archive_table_salon(
-            self._service, interaction.guild, channel, payload, guild_locale, int(time.time())
+            self._service,
         )
         await _post_admin_journal(
             self._bot,
@@ -1141,11 +1176,13 @@ _RESET_OUTCOME_KEYS = {
 }
 
 
-async def _existing_tables_category(guild: discord.Guild) -> discord.CategoryChannel | None:
-    """Resolve the tables category WITHOUT creating it (the reset's lookup)."""
+async def _existing_group_category(
+    guild: discord.Guild, key: str
+) -> discord.CategoryChannel | None:
+    """Resolve a generated group's category WITHOUT creating it (the reset)."""
     from botforge.discord.ui.panels_provisioning import stored_channel_id
 
-    group_name = _tables_group_name()
+    group_name = _group_display_name(key)
     if not group_name:
         return None
     stored = str(await stored_channel_id(str(guild.id), "mod/pong", f"cat:{group_name}") or "")
@@ -1162,35 +1199,44 @@ async def _existing_tables_category(guild: discord.Guild) -> discord.CategoryCha
 async def _delete_test_salons(
     guild: discord.Guild, channel_ids: set[str], slugs: set[str]
 ) -> tuple[int, int]:
-    """Delete the round salons and the tables category (the test teardown).
+    """Delete the round salons and the generated categories (the teardown).
 
     Everything the rounds ever provisioned goes: the salons the round
     documents remember (by id and by slug, the guild-root strays of
     the pre-category rounds included) and every channel under the
-    tables category; the category itself goes last. One failure never
-    blocks the batch (best-effort per channel, logged).
+    tables or archives categories; the categories themselves go last.
+    One failure never blocks the batch (best-effort per channel,
+    logged).
     """
-    category = await _existing_tables_category(guild)
+    categories = [
+        await _existing_group_category(guild, "tables"),
+        await _existing_group_category(guild, "archives"),
+    ]
     salons = 0
     for channel in list(guild.channels):
         if isinstance(channel, discord.TextChannel) and (
             str(channel.id) in channel_ids
             or channel.name in slugs
-            or (category is not None and channel.category_id == category.id)
+            or any(
+                category is not None and channel.category_id == category.id
+                for category in categories
+            )
         ):
             try:
                 await channel.delete(reason="pong test reset")
                 salons += 1
             except discord.HTTPException:
                 logger.warning("PONG RESET: the salon %s undeletable", channel.id, exc_info=True)
-    categories = 0
-    if category is not None:
+    deleted = 0
+    for category in categories:
+        if category is None:
+            continue
         try:
             await category.delete(reason="pong test reset")
-            categories = 1
+            deleted += 1
         except discord.HTTPException:
-            logger.warning("PONG RESET: the tables category undeletable", exc_info=True)
-    return salons, categories
+            logger.warning("PONG RESET: a category undeletable", exc_info=True)
+    return salons, deleted
 
 
 async def _wipe_season_applications(bot: Any, guild_id: str) -> int:
