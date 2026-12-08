@@ -27,13 +27,31 @@ def _clean_registry() -> None:
 def test_the_platform_scopes_declare_the_contract() -> None:
     """views.yaml speaks the one vocabulary: position + read/write/deny.
 
-    scopes-kingdom-seuls-v1 (Drasah 08/12): the platform folders are
-    RETIRED from this branch's config (the Kingdom install exposes the
-    mod's declared surfaces only) — the parser's contract keeps its
-    coverage through the legacy-spelling test below, and the config
-    itself stays empty.
+    scopes-kingdom-seuls-v1 (Drasah 08/12) retired the platform folders
+    from this branch's config (the Kingdom install exposes the mod's
+    declared surfaces only). aoe2-retour-testing-v1 (Drasah 08/12)
+    restores the ONE game folder the testing guild still runs — sunk to
+    the machine-room tail (position 90) and per-guild by construction:
+    the tree provisions a games/<game> scope only where the game is
+    granted to that guild (botforge-services #507 interim — the config
+    never provisions branch-wide).
     """
-    assert scopes_from_config("config") == {}
+    scopes = scopes_from_config("config")
+    assert set(scopes) == {"games/aoe2"}
+    aoe2 = scopes["games/aoe2"]
+    assert aoe2.category_key == "ui.panels.categories.games_aoe2"
+    assert aoe2.position == 90
+    assert aoe2.category_bottom is True
+    assert aoe2.category_read == ("all",)
+    assert aoe2.category_admin_only is False
+    assert {c.key for c in aoe2.channels} == {
+        "general",
+        "joueurs",
+        "civs",
+        "maps",
+        "map-pools",
+        "admin",
+    }
 
 
 def test_the_legacy_spellings_map_onto_the_contract(tmp_path: Path) -> None:

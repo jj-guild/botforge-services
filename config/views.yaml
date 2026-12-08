@@ -139,13 +139,63 @@ views:
 # provision on this branch's deployments — the Kingdom install exposes
 # the MOD's declared surfaces only (the Discord is the players'
 # interface; the machine rooms live in the service, never in salons).
-# The previous declarations (root, bot, games, games/aoe2, mods) are
-# preserved below, commented, for re-integration once the per-guild
-# scope activation seam lands (core issue). NOTE: this is the
-# vibe/mod-kingdom-v3 branch shape for the drasah environment — it
-# must NOT merge to main as-is, the per-guild seam replaces it.
-scopes: {}
-# --- the preserved declarations (retired 2026-12-08) ---
+# aoe2-retour-testing-v1 (Drasah, 2026-12-08): the ONE platform folder
+# this branch still declares — the testing guild runs the aoe2 game
+# surfaces (the players forum, the civs/maps/pools catalogs). The
+# declaration is per-guild by construction: the tree provisions a
+# games/<game> scope only where the game is GRANTED to that guild
+# (guild-access data) and the console's category convergence lists it
+# (botforge-services #507 interim — the main Kingdoms guild, aoe2 not
+# granted, never sees the folder). The position sinks it to the
+# machine-room tail (position 90, the owner's sidebar ruling).
+# NOTE: this is the vibe/mod-kingdom-v3 branch shape for the drasah
+# environment — it must NOT merge to main as-is, the per-guild seam
+# (#507) replaces it.
+scopes:
+  games/aoe2:
+    category: ui.panels.categories.games_aoe2
+    position: 90
+    access:
+      read: [all]
+      write: [all]
+    channels:
+    - key: general
+      label: ui.panels.channels.general
+      kind: text
+      access: readonly
+      description: ui.panels.channels.general_description
+    # the players forum (botforge-services#405): a FORUM, one post per
+    # BOT USER, the user's matches as cards (owner 2026-11-26: the
+    # match feed became the players' forum, "#matchs" renamed into
+    # "#joueurs" - a match with several known players lands in each
+    # one's post, the duplicates are assumed). Public: the feed is
+    # the point
+    - key: joueurs
+      label: ui.panels.channels.joueurs
+      kind: forum
+      access: public
+      description: ui.panels.channels.joueurs_description
+    - key: civs
+      label: ui.panels.channels.civs
+      kind: forum
+      access: readonly
+      description: ui.panels.channels.civs_description
+    - key: maps
+      label: ui.panels.channels.maps
+      kind: forum
+      access: readonly
+      description: ui.panels.channels.maps_description
+    - key: map-pools
+      label: ui.panels.channels.map_pools
+      kind: forum
+      access: readonly
+      description: ui.panels.channels.map_pools_description
+    - key: admin
+      label: ui.panels.channels.admin
+      kind: text
+      access: admin
+      description: ui.panels.channels.admin_description
+# --- the other preserved declarations (retired 2026-12-08) ---
 # scopes:
 #   root:
 #     channels:
@@ -210,49 +260,6 @@ scopes: {}
 #       kind: forum
 #       access: admin
 #       description: ui.panels.channels.catalog_description
-#   games/aoe2:
-#     category: ui.panels.categories.games_aoe2
-#     position: 30
-#     access:
-#       read: [all]
-#       write: [all]
-#     channels:
-#     - key: general
-#       label: ui.panels.channels.general
-#       kind: text
-#       access: readonly
-#       description: ui.panels.channels.general_description
-#     # the players forum (botforge-services#405): a FORUM, one post per
-#     # BOT USER, the user's matches as cards (owner 2026-11-26: the
-#     # match feed became the players' forum, "#matchs" renamed into
-#     # "#joueurs" - a match with several known players lands in each
-#     # one's post, the duplicates are assumed). Public: the feed is
-#     # the point
-#     - key: joueurs
-#       label: ui.panels.channels.joueurs
-#       kind: forum
-#       access: public
-#       description: ui.panels.channels.joueurs_description
-#     - key: civs
-#       label: ui.panels.channels.civs
-#       kind: forum
-#       access: readonly
-#       description: ui.panels.channels.civs_description
-#     - key: maps
-#       label: ui.panels.channels.maps
-#       kind: forum
-#       access: readonly
-#       description: ui.panels.channels.maps_description
-#     - key: map-pools
-#       label: ui.panels.channels.map_pools
-#       kind: forum
-#       access: readonly
-#       description: ui.panels.channels.map_pools_description
-#     - key: admin
-#       label: ui.panels.channels.admin
-#       kind: text
-#       access: admin
-#       description: ui.panels.channels.admin_description
 #   mods:
 #     category: ui.panels.categories.mods
 #     position: 40
