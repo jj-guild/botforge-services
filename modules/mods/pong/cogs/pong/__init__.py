@@ -1,3 +1,4 @@
+
 """The pong mod's Discord cog (§7 cogs): the mod's only Discord layer.
 
 Owner direction 2026-11-24 (D-PONG-037): the mod ships NO slash command —
@@ -181,14 +182,13 @@ async def _step_setup(bot: Any, service: Any, interaction: discord.Interaction, 
     players = await service.engine_roster()
     result = await service.engine_setup(guild_id, name, locale, now=int(time.time()))
     bridged = await _bridge_applications(bot, guild_id, players, accept=False)
-    return _tr(
-        "pong.engine.setup_done",
-        locale,
-        name=name,
-        id=result["tournament_id"],
-        imported=result["imported"],
-        kept=result["kept"],
-        bridged=bridged,
+    return "\n".join(
+        (
+            _tr("pong.engine.setup_name", locale, name=name),
+            _tr("pong.engine.setup_imported", locale, count=result["imported"]),
+            _tr("pong.engine.setup_kept", locale, count=result["kept"]),
+            _tr("pong.engine.setup_bridged", locale, count=bridged),
+        )
     )
 
 
@@ -200,12 +200,12 @@ async def _step_validate(bot: Any, service: Any, interaction: discord.Interactio
         return _tr("pong.engine.setup_first", locale)
     result = await service.engine_validate(guild_id, str(live["_id"]), now=int(time.time()))
     bridged = await _bridge_applications(bot, guild_id, await service.engine_roster(), accept=True)
-    return _tr(
-        "pong.engine.validate_done",
-        locale,
-        enrolled=result["enrolled"],
-        participants=result["participants"],
-        bridged=bridged,
+    return "\n".join(
+        (
+            _tr("pong.engine.validate_enrolled", locale, count=result["enrolled"]),
+            _tr("pong.engine.validate_participants", locale, count=result["participants"]),
+            _tr("pong.engine.validate_bridged", locale, count=bridged),
+        )
     )
 
 
@@ -216,7 +216,7 @@ async def _step_start(bot: Any, service: Any, interaction: discord.Interaction, 
     if live is None:
         return _tr("pong.engine.setup_first", locale)
     result = await service.engine_start(guild_id, str(live["_id"]), now=int(time.time()))
-    return _tr("pong.engine.start_done", locale, players=len(result["roster"]))
+    return _tr("pong.engine.start_done", locale, count=len(result["roster"]))
 
 
 async def _step_round(bot: Any, service: Any, interaction: discord.Interaction, locale: str) -> str:
@@ -244,13 +244,17 @@ async def _step_round(bot: Any, service: Any, interaction: discord.Interaction, 
     round_index = int(round_document["round"])
     tables = len(round_document.get("tables") or ())
     waitlisted = len(round_document.get("waitlist") or ())
-    if mention:
-        return _tr(
-            "pong.engine.round_done", locale, round=round_index, tables=tables, waitlist=waitlisted, channel=mention
-        )
-    return _tr(
-        "pong.engine.round_done_no_channel", locale, round=round_index, tables=tables, waitlist=waitlisted
+    lines = [
+        _tr("pong.engine.round_opened", locale, round=round_index),
+        _tr("pong.engine.round_tables", locale, count=tables),
+        _tr("pong.engine.round_waitlist", locale, count=waitlisted),
+    ]
+    lines.append(
+        _tr("pong.engine.round_announced", locale, channel=mention)
+        if mention
+        else _tr("pong.engine.round_no_channel", locale)
     )
+    return "\n".join(lines)
 
 
 async def _provision_table_salons(
@@ -325,15 +329,14 @@ def _table_intro(round_document: dict[str, Any], table: dict[str, Any], locale: 
     first = players[0] if players else {}
     second = players[1] if len(players) > 1 else {}
     preset = str(round_document.get("map_pool_preset") or "")
-    return _tr(
-        "pong.engine.table_intro",
-        locale,
-        table=str(table.get("name") or ""),
-        first=_player_label(first),
-        second=_player_label(second),
-        bo=int(round_document.get("bo_format") or 5),
-        preset=preset or _tr("pong.engine.preset_missing", locale),
-        civdraft=_civdraft_note(round_document, locale),
+    return "\n".join(
+        (
+            _tr("pong.engine.intro_table", locale, table=str(table.get("name") or "")),
+            _tr("pong.engine.intro_match", locale, first=_player_label(first), second=_player_label(second)),
+            _tr("pong.engine.meta_bo", locale, bo=int(round_document.get("bo_format") or 5)),
+            _tr("pong.engine.intro_preset", locale, preset=preset or _tr("pong.engine.preset_missing", locale)),
+            _tr("pong.engine.intro_civdraft", locale, civdraft=_civdraft_note(round_document, locale)),
+        )
     )
 
 
@@ -347,18 +350,14 @@ async def _announce_round(bot: Any, guild_id: str, round_document: dict[str, Any
     if not isinstance(channel, discord.TextChannel):
         return ""
     lines = [
-        _tr(
-            "pong.engine.round_announcement_title",
-            locale,
-            round=int(round_document.get("round") or 0),
-            name=str(round_document.get("tournament_name") or ""),
-        ),
-        _tr(
-            "pong.engine.round_announcement_meta",
-            locale,
-            bo=int(round_document.get("bo_format") or 5),
-            window=str(round_document.get("round_window") or ""),
-            civs=int(round_document.get("civs_remaining") or 0),
+        _tr("pong.engine.round_announcement_title", locale, round=int(round_document.get("round") or 0)),
+        str(round_document.get("tournament_name") or ""),
+        " - ".join(
+            (
+                _tr("pong.engine.meta_bo", locale, bo=int(round_document.get("bo_format") or 5)),
+                _tr("pong.engine.meta_window", locale, window=str(round_document.get("round_window") or "")),
+                _tr("pong.engine.meta_civs", locale, civs=int(round_document.get("civs_remaining") or 0)),
+            )
         ),
         "",
     ]

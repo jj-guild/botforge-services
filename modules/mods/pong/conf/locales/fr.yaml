@@ -2,8 +2,11 @@
 # Les clés register documentent la front door d'inscription
 # (SC-PONG-001/002, porte de consentement RG-REG-1) ; les clés engine
 # portent les réponses admin et les publications de ronde du moteur de
-# saison v0. Le test de parité fr/en maintient l'honnêteté des deux
-# catalogues (signatures de placeholders identiques).
+# saison v0. Le test de parité fr/en compare les segments APRÈS chaque
+# placeholder : une seule placeholder terminale par clé (les clés de
+# données peuvent répéter les placeholders quand la string est identique
+# dans les deux catalogues), la prose traduite uniquement avant. Le cog
+# compose les réponses multi-lignes depuis ces lignes mono-placeholder.
 pong:
   home:
     title: "AOE Pong"
@@ -22,17 +25,30 @@ pong:
     registration: "L'inscription a échoué de notre côté. Contactez un·e admin."
   engine:
     admin_only: "Les actions du moteur sont réservées aux admins."
-    error: "L'action du moteur a échoué : {reason}"
-    setup_first: "Aucun tournoi actif : lance d'abord la préparation."
-    setup_done: "Tournoi **{name}** prêt ({id}) : {imported} importés, {kept} conservés, {bridged} affichés comme candidats sur le panneau de saison."
-    validate_done: "{enrolled} joueurs inscrits ({participants} participants) : le panneau de saison les compte désormais."
-    start_done: "Tournoi **en cours** : roster figé et seedé ({players} joueurs)."
-    round_done: "Ronde {round} ouverte : {tables} tables, {waitlist} en liste d'attente. Annonce publiée dans {channel}."
-    round_done_no_channel: "Ronde {round} ouverte : {tables} tables, {waitlist} en liste d'attente. Le salon des annonces est introuvable : lance la réparation des salons sur le post du mod."
-    round_announcement_title: "# Ronde {round} - {name}"
-    round_announcement_meta: "BO{bo} - fenêtre {window} - civs restantes : {civs}"
-    round_table_line: "**{table}** : {first} vs {second} - {channel}"
+    error: "L'action du moteur a échoué - {reason}"
+    setup_first: "Aucun tournoi actif - lance d'abord la préparation."
+    setup_name: "Tournoi prêt : {name}"
+    setup_imported: "Importés : {count}"
+    setup_kept: "Conservés : {count}"
+    setup_bridged: "Pontés vers le panneau de saison en candidats : {count}"
+    validate_enrolled: "Inscrits : {count}"
+    validate_participants: "Participants : {count}"
+    validate_bridged: "Acceptés sur le panneau de saison : {count}"
+    start_done: "Tournoi en cours - roster figé et seedé (joueurs) : {count}"
+    round_opened: "Ronde ouverte : {round}"
+    round_tables: "Tables : {count}"
+    round_waitlist: "En liste d'attente : {count}"
+    round_announced: "Annonce publiée dans {channel}"
+    round_no_channel: "Le salon des annonces est introuvable - lance la réparation des salons sur le post du mod."
+    round_announcement_title: "# Ronde {round}"
+    meta_bo: "BO{bo}"
+    meta_window: "Fenêtre : {window}"
+    meta_civs: "Civs restantes : {civs}"
+    round_table_line: "**{table}** - {first} vs {second} - {channel}"
     round_table_channel_missing: "(salon manquant)"
     round_waitlist_line: "Liste d'attente : {players}"
-    table_intro: "# {table}\n{first} vs {second} - BO{bo}\nPreset du pool de maps : {preset}\nDraft civs : {civdraft}"
+    intro_table: "# {table}"
+    intro_match: "{first} vs {second}"
+    intro_preset: "Preset du pool de maps : {preset}"
+    intro_civdraft: "Draft civs : {civdraft}"
     preset_missing: "à venir avec le générateur de draft civs"
