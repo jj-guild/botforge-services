@@ -132,9 +132,13 @@ async def _apply_action(
     elif action == "ensure-tree":
         print(await apply_ensure_tree_for_guild(guild, lang, categories))
     elif action == "adm-audit":
-        from botforge.discord.adm_audit import adm_audit_json, build_adm_audit
+        from botforge.discord.adm_audit import _audit_parts, adm_audit_json, build_adm_audit
 
-        print(adm_audit_json(await build_adm_audit(guild, getattr(guild, "client", None))))
+        audit = await build_adm_audit(guild, getattr(guild, "client", None))
+        parts = _audit_parts(audit)
+        for index, part in enumerate(parts, start=1):
+            print(f"--- adm-audit part {index}/{len(parts)} ---")
+            print(adm_audit_json(part))
     elif action == "discord-init":
         await _apply_discord_init(guild, mods, games, propagate, lang, categories)
 

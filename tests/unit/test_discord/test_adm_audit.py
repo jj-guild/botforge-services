@@ -1,14 +1,16 @@
-"""adm-audit-v1 — the ADM's machine dump: faithful, ordered, read-only.
+"""adm-audit-v2 — the ADM's machine dump: faithful, ordered, read-only.
 
 Drasah 09/12, la règle d'or de l'ADM : le simulateur n'invente rien —
 chaque salon, rôle et gate affiché doit venir du dump machine du
 Discord déployé. Ce test verrouille la promesse : ordre réel (les
-positions), gates résolues (les overwrites par cible), et strictement
-AUCUNE écriture sur la guilde.
+positions), gates résolues (les overwrites par cible), le CONTENU
+(messages, embeds, composants, forums) et strictement AUCUNE écriture
+sur la guilde.
 """
 
 from __future__ import annotations
 
+import datetime
 from typing import Any
 
 import pytest
@@ -101,6 +103,122 @@ def _gates(entries: list[dict[str, Any]]) -> dict[tuple[str, str], Any]:
     return {(o["kind"], o["name"]): o["view_channel"] for o in entries}
 
 
+class _AsyncIter:
+    """A minimal async iterator over a fixed list."""
+
+    def __init__(self, items: list[Any]) -> None:
+        self._items = items
+        self._index = 0
+
+    def __aiter__(self) -> "_AsyncIter":
+        return self
+
+    async def __anext__(self) -> Any:
+        if self._index >= len(self._items):
+            raise StopAsyncIteration
+        item = self._items[self._index]
+        self._index += 1
+        return item
+
+
+class _FakeAuthor:
+    def __init__(self, name: str, cid: int, bot: bool = False) -> None:
+        self.name = name
+        self.id = cid
+        self.bot = bot
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class _FakeComponentItem:
+    def __init__(self, label: str, disabled: bool = False) -> None:
+        self.type = "Button"
+        self.label = label
+        self.disabled = disabled
+        self.custom_id = f"console:{label}"
+        self.emoji = "🔎"
+
+
+class _FakeRow:
+    def __init__(self, items: list[Any]) -> None:
+        self.type = "ActionRow"
+        self.children = items
+
+
+class _FakeMessage:
+    def __init__(self, cid: int, content: str, *, pinned: bool = False) -> None:
+        self.id = cid
+        self.content = content
+        self.author = _FakeAuthor("Drasah-Kingdoms", 9001, bot=True)
+        self.created_at = datetime.datetime(2026, 12, 9, 3, 45, 9, tzinfo=datetime.UTC)
+        self.pinned = pinned
+        self.type = "default"
+        self.edited_at = None
+        self.embeds = []
+        self.components = []
+        self.attachments = []
+        self.reactions = []
+
+
+class _FakeChannel:
+    """A content-bearing channel: history, tags and forum posts."""
+
+    def __init__(
+        self,
+        name: str,
+        cid: int,
+        messages: list[Any] | None = None,
+        *,
+        ctype: str = "text",
+        tags: list[Any] | None = None,
+        threads: list[Any] | None = None,
+    ) -> None:
+        self.id = cid
+        self.name = name
+        self.type = ctype
+        self.position = 0
+        self.category_id = None
+        self.topic = "the pinned panels live here"
+        self.nsfw = False
+        self.description = "" if ctype != "forum" else "the forum's description"
+        self.overwrites = {}
+        self._messages = list(messages or [])
+        self.available_tags = list(tags or [])
+        self.threads = list(threads or [])
+
+    def history(self, limit: int | None = None, oldest_first: bool = True) -> _AsyncIter:
+        del limit, oldest_first
+        return _AsyncIter(self._messages)
+
+
+class _FakeTag:
+    def __init__(self, name: str, cid: int) -> None:
+        self.name = name
+        self.id = cid
+        self.emoji = "🏷️"
+
+
+class _FakeThread:
+    def __init__(self, name: str, cid: int, messages: list[Any]) -> None:
+        self.id = cid
+        self.name = name
+        self.type = "public_thread"
+        self.position = 0
+        self.topic = ""
+        self.nsfw = False
+        self.description = ""
+        self.overwrites = {}
+        self.archived = False
+        self.locked = False
+        self.owner_id = 9001
+        self._messages = messages
+
+    def history(self, limit: int | None = None, oldest_first: bool = True) -> _AsyncIter:
+        del limit, oldest_first
+        return _AsyncIter(self._messages)
+
+
 class TestTheDump:
     @pytest.mark.asyncio
     async def test_the_dump_orders_channels_and_resolves_the_gates(self) -> None:
@@ -122,9 +240,12 @@ class TestTheDump:
         channel_gates = _gates(aoe2["channels"][0]["overwrites"])
         assert channel_gates[("everyone", "@everyone")] is False
         assert channel_gates[("member", "drasah")] is True
+        assert audit["meta"]["source"] == "adm-audit-v2"
         assert audit["meta"]["installed_mods"] == ["kingdom"]
         assert audit["meta"]["machine_room"] == {"id": 3002, "name": "Kingdom"}
         assert [r["name"] for r in audit["roles"]] == ["bot-admins", "kingdom"]
+        assert all("color" in role for role in audit["roles"])
+        assert audit["meta"]["emojis"] == []
 
     @pytest.mark.asyncio
     async def test_the_dump_is_strictly_read_only(self) -> None:
@@ -163,6 +284,149 @@ class TestTheDump:
         audit = await build_adm_audit(guild, bot)  # type: ignore[arg-type]
 
         assert json.loads(adm_audit_json(audit)) == audit
+
+    @pytest.mark.asyncio
+    async def test_the_dump_carries_the_channel_content(self) -> None:
+        from botforge.discord.adm_audit import build_adm_audit
+
+        pinned = _FakeMessage(6001, "🍺 La Taverne — le panneau épinglé", pinned=True)
+        pinned.components = [_FakeRow([_FakeComponentItem("Boire une bière")])]
+        plain = _FakeMessage(6002, "un simple message")
+        guild = await _build_guild()
+        guild._channels[4002] = _FakeChannel(  # type: ignore[assignment]
+            "general", 4002, [pinned, plain]
+        )
+        bot = _Bot(guild, mods=("kingdom",))
+
+        audit = await build_adm_audit(guild, bot)  # type: ignore[arg-type]
+
+        [root] = audit["root_channels"]
+        assert root["topic"] == "the pinned panels live here"
+        messages = root["messages"]
+        assert [m["id"] for m in messages] == [6001, 6002]
+        assert messages[0]["pinned"] is True
+        assert messages[0]["author"] == {"id": 9001, "name": "Drasah-Kingdoms", "bot": True}
+        assert messages[0]["components"] == [
+            {
+                "type": "ActionRow",
+                "items": [
+                    {
+                        "type": "Button",
+                        "label": "Boire une bière",
+                        "emoji": "🔎",
+                        "custom_id": "console:Boire une bière",
+                    }
+                ],
+            }
+        ]
+        assert messages[1]["pinned"] is False
+        assert "embeds" not in messages[1]
+
+    @pytest.mark.asyncio
+    async def test_the_dump_carries_the_forum_tags_and_posts(self) -> None:
+        from botforge.discord.adm_audit import build_adm_audit
+
+        post_message = _FakeMessage(7001, "le premier message du post")
+        thread = _FakeThread("un post épinglé", 8001, [post_message])
+        forum = _FakeChannel(
+            "joueurs-forum", 4101, [], ctype="forum", tags=[_FakeTag("saison-1", 11)], threads=[thread]
+        )
+        guild = await _build_guild()
+        guild._channels[4002] = forum  # type: ignore[assignment]
+        bot = _Bot(guild, mods=("kingdom",))
+
+        audit = await build_adm_audit(guild, bot)  # type: ignore[arg-type]
+
+        [root] = audit["root_channels"]
+        assert root["type"] == "forum"
+        assert root["description"] == "the forum's description"
+        assert root["tags"] == [{"id": 11, "name": "saison-1", "emoji": "🏷️"}]
+        [dumped_post] = root["threads"]
+        assert dumped_post["id"] == 8001
+        assert dumped_post["thread_meta"] == {"archived": False, "locked": False, "owner_id": 9001}
+        assert [m["id"] for m in dumped_post["messages"]] == [7001]
+
+
+class TestTheParts:
+    def test_one_small_dump_stays_a_single_part(self) -> None:
+        from botforge.discord.adm_audit import _audit_parts
+
+        audit = {
+            "meta": {"source": "adm-audit-v2", "guild_name": "g"},
+            "roles": [{"id": 1, "name": "r"}],
+            "categories": [
+                {"id": 3001, "name": "AoE2", "channels": [{"id": 4001, "name": "joueurs"}]}
+            ],
+            "root_channels": [],
+        }
+        [part] = _audit_parts(audit)
+        assert part["meta"]["part"] == 1
+        assert part["meta"]["of"] == 1
+        assert part["roles"] == [{"id": 1, "name": "r"}]
+        assert part["categories"] == audit["categories"]
+
+    def test_an_oversized_dump_splits_without_losing_a_channel(self, monkeypatch: Any) -> None:
+        from botforge.discord import adm_audit as mod
+
+        monkeypatch.setattr(mod, "_PART_MAX_BYTES", 900)
+        big_channel = {
+            "id": 4001,
+            "name": "joueurs",
+            "messages": [{"id": i, "content": "x" * 60} for i in range(20)],
+        }
+        audit = {
+            "meta": {"source": "adm-audit-v2", "guild_name": "g"},
+            "roles": [{"id": 1, "name": "r"}],
+            "categories": [
+                {"id": 3001, "name": "AoE2", "channels": [dict(big_channel)]},
+                {"id": 3002, "name": "Kingdom", "channels": [{**dict(big_channel), "id": 4002}]},
+            ],
+            "root_channels": [],
+        }
+        parts = mod._audit_parts(audit)
+        assert len(parts) >= 2
+        total = parts[0]["meta"]["of"]
+        assert total == len(parts)
+        assert [p["meta"]["part"] for p in parts] == list(range(1, total + 1))
+        for part in parts:
+            assert len(mod.adm_audit_json(part).encode("utf-8")) <= 900
+            assert part["meta"]["of"] == total
+        assert parts[0]["roles"] == [{"id": 1, "name": "r"}]
+        assert all("roles" not in p for p in parts[1:])
+        dumped_channels = [
+            channel["id"]
+            for part in parts
+            for category in part["categories"]
+            for channel in category["channels"]
+        ]
+        assert sorted(dumped_channels) == [4001, 4002]
+
+    def test_a_single_giant_channel_splits_its_messages(self, monkeypatch: Any) -> None:
+        from botforge.discord import adm_audit as mod
+
+        monkeypatch.setattr(mod, "_PART_MAX_BYTES", 700)
+        audit = {
+            "meta": {"source": "adm-audit-v2", "guild_name": "g"},
+            "roles": [],
+            "categories": [],
+            "root_channels": [
+                {
+                    "id": 4002,
+                    "name": "general",
+                    "messages": [{"id": i, "content": "y" * 80} for i in range(10)],
+                }
+            ],
+        }
+        parts = mod._audit_parts(audit)
+        assert len(parts) >= 2
+        chunks = [root.get("messages_chunk") for p in parts for root in p["root_channels"]]
+        assert all(chunk is not None for chunk in chunks)
+        assert [chunk[0] for chunk in chunks] == list(range(1, len(chunks) + 1))
+        assert {chunk[1] for chunk in chunks} == {len(chunks)}
+        for part in parts:
+            assert len(mod.adm_audit_json(part).encode("utf-8")) <= 700
+        dumped = [m["id"] for p in parts for root in p["root_channels"] for m in root["messages"]]
+        assert dumped == list(range(10))
 
 
 class TestTheConsoleAction:

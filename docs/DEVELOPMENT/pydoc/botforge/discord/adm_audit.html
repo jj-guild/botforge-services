@@ -9,17 +9,18 @@
 <tr class="heading-text decor">
 <td class="title">&nbsp;<br><strong class="title"><a href="botforge.html" class="white">botforge</a>.<a href="botforge.discord.html" class="white">discord</a>.adm_audit</strong></td>
 <td class="extra"><a href=".">index</a><br><a href="file:SOURCE_ROOT/discord/adm_audit.py">SOURCE_ROOT/discord/adm_audit.py</a></td></tr></table>
-    <p><span class="code">adm-audit-v1&nbsp;—&nbsp;the&nbsp;ADM's&nbsp;machine&nbsp;dump&nbsp;of&nbsp;the&nbsp;guild's&nbsp;live&nbsp;architecture.<br>
+    <p><span class="code">adm-audit-v2&nbsp;—&nbsp;the&nbsp;ADM's&nbsp;machine&nbsp;dump&nbsp;of&nbsp;the&nbsp;guild's&nbsp;live&nbsp;architecture.<br>
 &nbsp;<br>
 The&nbsp;ADM&nbsp;(Drasah's&nbsp;simulator&nbsp;canvas)&nbsp;never&nbsp;invents:&nbsp;every&nbsp;salon,&nbsp;role<br>
 and&nbsp;gate&nbsp;it&nbsp;renders&nbsp;must&nbsp;come&nbsp;from&nbsp;a&nbsp;machine-readable&nbsp;dump&nbsp;of&nbsp;the<br>
 DEPLOYED&nbsp;Discord&nbsp;—&nbsp;zero&nbsp;human&nbsp;transcription.&nbsp;This&nbsp;module&nbsp;produces&nbsp;that<br>
-dump:&nbsp;roles&nbsp;(real&nbsp;order),&nbsp;categories&nbsp;with&nbsp;their&nbsp;children&nbsp;(real<br>
-positions),&nbsp;per-target&nbsp;overwrites&nbsp;(the&nbsp;gates),&nbsp;the&nbsp;installed&nbsp;mods&nbsp;and<br>
-the&nbsp;machine&nbsp;room.&nbsp;READ-ONLY&nbsp;by&nbsp;construction:&nbsp;no&nbsp;edit,&nbsp;no<br>
-set_permissions,&nbsp;no&nbsp;delete.&nbsp;Two&nbsp;entry&nbsp;points&nbsp;share&nbsp;it&nbsp;—&nbsp;the&nbsp;console<br>
-button&nbsp;(a&nbsp;registered&nbsp;console&nbsp;action)&nbsp;and&nbsp;the&nbsp;headless&nbsp;CLI<br>
-(botforge.cli.console_ops&nbsp;adm-audit).</span></p>
+dump:&nbsp;roles&nbsp;(real&nbsp;order,&nbsp;colors),&nbsp;categories&nbsp;with&nbsp;their&nbsp;children&nbsp;(real<br>
+positions),&nbsp;per-target&nbsp;overwrites&nbsp;(the&nbsp;gates),&nbsp;the&nbsp;installed&nbsp;mods,&nbsp;the<br>
+machine&nbsp;room,&nbsp;and&nbsp;the&nbsp;CONTENT&nbsp;—&nbsp;pinned&nbsp;and&nbsp;history&nbsp;messages,&nbsp;embeds,<br>
+components,&nbsp;reactions,&nbsp;attachments&nbsp;(URLs)&nbsp;and&nbsp;forum&nbsp;tags.&nbsp;READ-ONLY&nbsp;by<br>
+construction:&nbsp;no&nbsp;edit,&nbsp;no&nbsp;set_permissions,&nbsp;no&nbsp;delete.&nbsp;Two&nbsp;entry&nbsp;points<br>
+share&nbsp;it&nbsp;—&nbsp;the&nbsp;console&nbsp;button&nbsp;(a&nbsp;registered&nbsp;console&nbsp;action)&nbsp;and&nbsp;the<br>
+headless&nbsp;CLI&nbsp;(botforge.cli.console_ops&nbsp;adm-audit).(botforge.cli.console_ops&nbsp;adm-audit).</span></p>
 <p>
 <table class="section">
 <tr class="decor pkg-content-decor heading-text">
