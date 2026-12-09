@@ -112,7 +112,7 @@ def build_console_wirings(client: discord.Client) -> dict[str, Any] | None:
         state = StateService(redis_uri=os.environ["REDIS_URI"])
         identity_service = IdentityService(MongoIdentityDatabase(database), state)
         admin_channel_service = AdminChannelService(
-            platform=DiscordAdminChannelPlatform(client),
+            platform=DiscordAdminChannelPlatform(_RegistryClient(client, registry)),
             database=MongoLogsDatabase(database),
             roles_service=RolesService(platform=DiscordRolesPlatform(client), cache=state),
             state=state,
@@ -209,7 +209,7 @@ async def apply_install_for_guild(
     if categories is not None:
         lines.append(await converge_tree_categories_for_guild(guild, categories, lang))
     lines.append(await _ensure_admin_surface(wirings, guild_id))
-    lines.append(await _fold_machine_room_surfaces(guild))
+    lines.append(await _fold_machine_room_surfaces(guild, wirings.get("registry")))
     return "\n".join(lines)
 
 
@@ -273,7 +273,7 @@ async def apply_ensure_tree_for_guild(
         if spec.scope == "games/aoe2":
             lines.append(await _seed_players_forum(pin_seam, str(guild.id)))
     lines.append(await _ensure_admin_surface(wirings, str(guild.id)))
-    lines.append(await _fold_machine_room_surfaces(guild))
+    lines.append(await _fold_machine_room_surfaces(guild, wirings.get("registry")))
     return "\n".join(lines)
 
 
@@ -407,39 +407,75 @@ async def _ensure_admin_surface(wirings: dict[str, Any], guild_id: str) -> str:
         return "admin surface: failed (see the logs)."
 
 
-async def _fold_machine_room_surfaces(guild: discord.Guild) -> str:
+async def _fold_machine_room_surfaces(guild: discord.Guild, registry: Any = None) -> str:
     """Fold the service channels into the machine room after provisioning.
 
     machine-room-v1 completion (Drasah 09/12): the provisioning pass
     just persisted the installed mod's home category — the machine
-    room resolves now. The admin surface folds through its own
-    resolution (``_ensure_admin_surface``); the logs and home surfaces
-    fold here, by their STORED channel documents only (this pass never
-    adopts, never creates — a surface without a routed channel keeps
-    degrading until an operator provisions it).
+    room resolves now. The bare console client carries NO registry, so
+    the seam reads it from the wirings (``_RegistryClient``): without
+    it the room resolves as None in every headless run and the folds
+    no-op (the 09/12 incident). The admin surface folds through its
+    own resolution (``_ensure_admin_surface``); the logs and home
+    surfaces fold here. The home surface folds by its STORED document
+    only; the logs surface folds by its document too — and when the
+    document is missing (the legacy ``🤖-bot-logs`` orphaned by a lost
+    routing) the pass ADOPTS the live channel by its platform-declared
+    name (never a creation) and re-routes the LogService onto it, so
+    the lifecycle events resume and every later resolution folds it.
     """
+    import os
+
     from botforge.core.models.db import get_async_database
     from botforge.discord.logs_platform import MongoLogsDatabase
     from botforge.discord.machine_room import fold_into_machine_room, machine_room_category
 
     try:
-        client = _client_of(guild)
+        client = _RegistryClient(_client_of(guild), registry)
         room = await machine_room_category(client, guild)
         if room is None:
             return "machine room: no installed mod home — nothing folded."
         database = MongoLogsDatabase(get_async_database())
         guild_id = str(guild.id)
         folded: list[str] = []
-        for category, label in (("bot_logs", "logs"), ("bot_home", "home")):
-            document = await database.find_channel(guild_id, category)
-            channel_id = str(getattr(document, "channel_id", "") or "")
-            if document is None or not channel_id.isdigit():
-                continue
-            channel = guild.get_channel(int(channel_id))
-            if channel is None:
-                continue
-            if await fold_into_machine_room(client, guild, channel):
-                folded.append(label)
+        # the home surface: by its stored document only
+        home_document = await database.find_channel(guild_id, "bot_home")
+        home_id = str(getattr(home_document, "channel_id", "") or "")
+        if home_document is not None and home_id.isdigit():
+            home_channel = guild.get_channel(int(home_id))
+            if home_channel is not None and await fold_into_machine_room(client, guild, home_channel):
+                folded.append("home")
+        # the logs surface: the stored document, else the declared name's
+        # live channel adopted and re-routed (the lost-routing heal)
+        logs_id = ""
+        logs_document = await database.find_channel(guild_id, "bot_logs")
+        logs_id = str(getattr(logs_document, "channel_id", "") or "")
+        adopted = False
+        if logs_document is None or not logs_id.isdigit():
+            from botforge.core.services.logs import BOT_LOGS_CHANNEL_NAME
+
+            live = discord.utils.get(guild.text_channels, name=BOT_LOGS_CHANNEL_NAME)
+            if live is not None:
+                logs_id = str(live.id)
+                adopted = True
+                from botforge.core.services.logs import LogService
+                from botforge.discord.logs_platform import DiscordLogsPlatform
+
+                state = None
+                redis_uri = os.environ.get("REDIS_URI")
+                if redis_uri:
+                    from botforge.core.services.state import StateService
+
+                    state = StateService(redis_uri=redis_uri)
+                LogService(
+                    database=database,
+                    platform=DiscordLogsPlatform(client),
+                    state=state,
+                ).set_channel(guild_id, logs_id, by="machine-room fold (adopt the declared logs channel)")
+        if logs_id.isdigit():
+            logs_channel = guild.get_channel(int(logs_id))
+            if logs_channel is not None and await fold_into_machine_room(client, guild, logs_channel):
+                folded.append("logs (adopted+folded)" if adopted else "logs")
         if folded:
             return f"machine room: folded the {', '.join(folded)} surface(s) into the mod's home."
         return "machine room: the service channels already sit in the mod's home."
@@ -683,6 +719,24 @@ def _tree_translate(key: str, locale: str) -> str:
 def _client_of(guild: discord.Guild) -> discord.Client:
     """Recover the client from a guild object (discord.py state seam)."""
     return guild._state._get_client()
+
+
+class _RegistryClient:
+    """A bare console client carrying the mod registry.
+
+    The machine-room seam reads ``bot.registry`` to resolve the
+    installed mod's home category — a bare ``discord.Client`` carries
+    none, so every headless fold resolved the room as None (the 09/12
+    incident: install ran, nothing folded). This proxy attaches the
+    registry and delegates everything else to the real client.
+    """
+
+    def __init__(self, client: discord.Client, registry: Any) -> None:
+        self._client = client
+        self.registry = registry
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._client, name)
 
 
 class _ProvisioningSeam:

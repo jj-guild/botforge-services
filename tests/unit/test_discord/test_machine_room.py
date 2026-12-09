@@ -153,8 +153,9 @@ class TestTheFold:
 
 class TestTheConsoleFold:
     """The console's machine-room pass: after provisioning persisted the
-    home category, the routed logs and home surfaces fold back in —
-    by their STORED documents only, never adopting, never creating."""
+    home category, the routed logs and home surfaces fold back in. The bare
+    console client carries NO registry — the pass attaches it (the 09/12
+    incident: install ran, the room resolved as None, nothing folded)."""
 
     @pytest.fixture
     def documents(self, monkeypatch: Any) -> dict[str, Any]:
@@ -163,6 +164,18 @@ class TestTheConsoleFold:
         class _FakeDatabase:
             async def find_channel(self, guild_id: str, category: str) -> Any:
                 return docs.get(f"{guild_id}:{category}")
+
+            async def get_policy(self, guild_id: str, category: str) -> Any:
+                return None
+
+            async def set_policy(self, guild_id: str, category: str, policy: Any) -> None:
+                return None
+
+            async def upsert_channel(self, channel: Any) -> None:
+                docs[channel.id] = channel
+
+            async def delete_channel(self, guild_id: str, category: str) -> bool:
+                return docs.pop(f"{guild_id}:{category}", None) is not None
 
         monkeypatch.setattr("botforge.core.models.db.get_async_database", lambda: object())
         monkeypatch.setattr(
@@ -203,10 +216,29 @@ class TestTheConsoleFold:
             str(guild.id), "bot_home", str(home_channel.id), "🏛-kingdoms-home"
         )
 
-        report = await _fold_machine_room_surfaces(guild)
+        report = await _fold_machine_room_surfaces(guild, bot.registry)
         assert logs.category is home
         assert home_channel.category is home
         assert "logs" in report and "home" in report
+
+    @pytest.mark.asyncio
+    async def test_a_lost_logs_routing_adopts_the_declared_channel(self, documents: dict[str, Any]) -> None:
+        """The orphaned 🤖-bot-logs (no stored document) is adopted by its
+        platform-declared name, re-routed onto the LogService, then folded."""
+        from botforge.discord.console_ops_runner import _fold_machine_room_surfaces
+
+        guild = MockGuild()
+        home = MockCategoryChannel(name="Kingdom", guild=guild)
+        guild._channels[home.id] = home
+        orphan = MockTextChannel(name="🤖-bot-logs", guild=guild, category=None)
+        guild._channels[orphan.id] = orphan
+        bot = _Bot(guild, mods=("kingdom",))
+        _STORED["mod/kingdom:category"] = str(home.id)
+        guild._state = types.SimpleNamespace(_get_client=lambda: bot)  # type: ignore[assignment]
+
+        report = await _fold_machine_room_surfaces(guild, bot.registry)
+        assert orphan.category is home
+        assert "adopted" in report
 
     @pytest.mark.asyncio
     async def test_without_a_machine_room_nothing_folds(self, documents: dict[str, Any]) -> None:
@@ -221,6 +253,6 @@ class TestTheConsoleFold:
             str(guild.id), "bot_logs", str(logs.id), "🤖-bot-logs"
         )
 
-        report = await _fold_machine_room_surfaces(guild)
+        report = await _fold_machine_room_surfaces(guild, bot.registry)
         assert logs.category is None
         assert "nothing folded" in report
