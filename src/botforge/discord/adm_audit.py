@@ -206,41 +206,43 @@ def _message_entry(message: Any) -> dict[str, Any]:
     return entry
 
 
-async def _channel_content(guild: discord.Guild, channel: Any) -> dict[str, Any]:
-    """Dump one channel's content: history, forum tags and forum posts."""
-    content: dict[str, Any] = {}
+async def _channel_history(channel: Any) -> tuple[list[dict[str, Any]] | None, str | None]:
+    """Read a channel's whole history (None when it has no history)."""
     history = getattr(channel, "history", None)
-    if history is not None:
-        messages: list[dict[str, Any]] = []
-        try:
-            async for message in history(limit=None, oldest_first=True):
-                messages.append(_message_entry(message))
-        except Exception as exc:
-            logger.warning(
-                "adm audit: the history read failed for %s — best-effort", channel, exc_info=True
-            )
-            content["messages_error"] = str(exc)
-        content["messages"] = messages
+    if history is None:
+        return None, None
+    messages: list[dict[str, Any]] = []
+    try:
+        async for message in history(limit=None, oldest_first=True):
+            messages.append(_message_entry(message))
+    except Exception as exc:
+        logger.warning("adm audit: the history read failed for %s (%s) — best-effort", channel, exc)
+        return messages, str(exc)
+    return messages, None
+
+
+def _channel_tags(channel: Any) -> list[dict[str, Any]] | None:
+    """Read a forum's available tags (None when there are none)."""
     tags = getattr(channel, "available_tags", None)
-    if tags:
-        try:
-            content["tags"] = [
-                {
-                    "id": int(tag.id),
-                    "name": str(getattr(tag, "name", "")),
-                    "emoji": str(getattr(tag, "emoji", "") or ""),
-                }
-                for tag in list(tags)
-            ]
-        except Exception as exc:
-            logger.warning(
-                "adm audit: the tags read failed for %s — best-effort", channel, exc_info=True
-            )
-            content["tags_error"] = str(exc)
+    if not tags:
+        return None
+    return [
+        {
+            "id": int(tag.id),
+            "name": str(getattr(tag, "name", "")),
+            "emoji": str(getattr(tag, "emoji", "") or ""),
+        }
+        for tag in list(tags)
+    ]
+
+
+async def _channel_threads(guild: discord.Guild, channel: Any) -> list[dict[str, Any]]:
+    """Dump a forum's posts (active then archived), best-effort."""
     posts: list[dict[str, Any]] = []
     seen: set[int] = set()
 
     async def _dump_thread(thread: Any) -> None:
+        """Dump one post (id-deduped)."""
         if int(thread.id) in seen:
             return
         seen.add(int(thread.id))
@@ -259,9 +261,8 @@ async def _channel_content(guild: discord.Guild, channel: Any) -> dict[str, Any]
                 await _dump_thread(thread)
         except Exception as exc:
             logger.warning(
-                "adm audit: the threads read failed for %s — best-effort", channel, exc_info=True
+                "adm audit: the threads read failed for %s (%s) — best-effort", channel, exc
             )
-            content["threads_error"] = str(exc)
     archived_threads = getattr(channel, "archived_threads", None)
     if archived_threads is not None:
         try:
@@ -269,14 +270,32 @@ async def _channel_content(guild: discord.Guild, channel: Any) -> dict[str, Any]
                 await _dump_thread(thread)
         except Exception as exc:
             logger.warning(
-                "adm audit: the archived threads read failed for %s — best-effort",
+                "adm audit: the archived threads read failed for %s (%s) — best-effort",
                 channel,
-                exc_info=True,
+                exc,
             )
+    return posts
+
+
+async def _channel_content(guild: discord.Guild, channel: Any) -> dict[str, Any]:
+    """Dump one channel's content: history, forum tags and forum posts."""
+    content: dict[str, Any] = {}
+    messages, error = await _channel_history(channel)
+    if messages is not None:
+        content["messages"] = messages
+    if error is not None:
+        content["messages_error"] = error
+    try:
+        tags = _channel_tags(channel)
+    except Exception as exc:
+        logger.warning("adm audit: the tags read failed for %s (%s) — best-effort", channel, exc)
+        tags = None
+    if tags is not None:
+        content["tags"] = tags
+    posts = await _channel_threads(guild, channel)
     if posts:
         content["threads"] = posts
     return content
-
 
 async def _channel_entry(
     guild: discord.Guild,
@@ -406,18 +425,20 @@ def _part_meta(meta: dict[str, Any], index: int, total: int) -> dict[str, Any]:
 
 
 def _with(part: dict[str, Any], key: str, unit: dict[str, Any]) -> dict[str, Any]:
-    """One candidate part: the current part plus one more unit."""
+    """Return one candidate part: the current part plus one more unit."""
     candidate = dict(part)
-    candidate[key] = list(part.get(key) or []) + [unit]
+    candidate[key] = [*(part.get(key) or []), unit]
     return candidate
 
 
 def _part_size(part: dict[str, Any]) -> int:
-    """The serialized size of one candidate part."""
+    """Return the serialized size of one candidate part."""
     return len(adm_audit_json(part).encode("utf-8"))
 
 
-def _split_messages(channel: dict[str, Any]) -> list[dict[str, Any]]:
+def _split_channel_messages(
+    channel: dict[str, Any], limit: int, probe: Any
+) -> list[dict[str, Any]]:
     """Split one oversized channel: its messages packed into chunks."""
     messages = list(channel.get("messages") or [])
     if not messages:
@@ -426,40 +447,101 @@ def _split_messages(channel: dict[str, Any]) -> list[dict[str, Any]]:
     chunks: list[list[dict[str, Any]]] = []
     current: list[dict[str, Any]] = []
     for message in messages:
-        if current and _part_size({**base, "messages": current + [message]}) > _PART_MAX_BYTES:
-            chunks.append(current)
-            current = []
+        if current:
+            trial = {**base, "messages": [*current, message]}
+            trial["messages_chunk"] = [999999, 999999]
+            if probe(trial) > limit:
+                chunks.append(current)
+                current = []
         current.append(message)
     if current:
         chunks.append(current)
-    total = len(chunks)
     return [
-        {**base, "messages": chunk, "messages_chunk": [index, total]}
+        {**base, "messages": chunk, "messages_chunk": [index, len(chunks)]}
         for index, chunk in enumerate(chunks, start=1)
     ]
 
 
-def _split_unit(key: str, unit: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
-    """Split one oversized unit into part-sized units (never truncate)."""
+def _probe(head: dict[str, Any], category: dict[str, Any] | None) -> Any:
+    """Measure one channel chunk nested in its final part position."""
+
+    def measure(chunk: dict[str, Any]) -> int:
+        """Size the chunk alone under the active head (over-estimate)."""
+        if category is None:
+            return _part_size({**head, "categories": [], "root_channels": [chunk]})
+        return _part_size(
+            {**head, "categories": [{**category, "channels": [chunk]}], "root_channels": []}
+        )
+
+    return measure
+
+
+def _split_unit(
+    key: str, unit: dict[str, Any], limit: int, head: dict[str, Any]
+) -> list[tuple[str, dict[str, Any]]]:
+    """Split one oversized unit into single-part-sized units (never truncate)."""
     if key == "root_channels":
-        return [(key, part) for part in _split_messages(unit)]
-    children = list(unit.get("channels") or [])
-    if not children:
-        return [(key, unit)]
+        probe = _probe(head, category=None)
+        return [(key, part) for part in _split_channel_messages(unit, limit, probe)]
     shell = {k: value for k, value in unit.items() if k != "channels"}
+    probe = _probe(head, category=shell)
+
+    def _shell_size(channels: list[dict[str, Any]]) -> int:
+        """Size one category shell (and its channels) alone under the head."""
+        return _part_size(
+            {**head, "categories": [{**shell, "channels": channels}], "root_channels": []}
+        )
+
     split_children: list[dict[str, Any]] = []
-    for child in children:
-        split_children.extend(_split_messages(child))
+    for child in unit.get("channels") or []:
+        split_children.extend(_split_channel_messages(child, limit, probe))
     chunks: list[list[dict[str, Any]]] = []
     current: list[dict[str, Any]] = []
     for child in split_children:
-        if current and _part_size({**shell, "channels": current + [child]}) > _PART_MAX_BYTES:
+        if current and _shell_size([*current, child]) > limit:
             chunks.append(current)
             current = []
         current.append(child)
     if current:
         chunks.append(current)
+    if not chunks:
+        return [(key, unit)]
     return [(key, {**shell, "channels": chunk}) for chunk in chunks]
+
+
+def _pack_units(
+    units: list[tuple[str, dict[str, Any]]], head_first: dict[str, Any], head_later: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Pack units greedily into raw bodies; split the oversized ones."""
+    raw: list[dict[str, Any]] = []
+    head = head_first
+    current: dict[str, Any] = {"categories": [], "root_channels": []}
+
+    def _measure(body: dict[str, Any]) -> int:
+        """Size one candidate body under the active head."""
+        return _part_size({**head, **body})
+
+    def _flush() -> None:
+        """Close the current body and open a fresh one."""
+        nonlocal current, head
+        if current["categories"] or current["root_channels"]:
+            raw.append(current)
+        current = {"categories": [], "root_channels": []}
+        head = head_later
+
+    for key, unit in units:
+        candidates = [(key, unit)]
+        if _measure(_with({"categories": [], "root_channels": []}, key, unit)) > _PART_MAX_BYTES:
+            candidates = _split_unit(key, unit, _PART_MAX_BYTES, head)
+        for sub_key, sub_unit in candidates:
+            candidate = _with(current, sub_key, sub_unit)
+            if _measure(candidate) <= _PART_MAX_BYTES:
+                current = candidate
+            else:
+                _flush()
+                current = _with(current, sub_key, sub_unit)
+    _flush()
+    return raw
 
 
 def _audit_parts(audit: dict[str, Any]) -> list[dict[str, Any]]:
@@ -470,37 +552,15 @@ def _audit_parts(audit: dict[str, Any]) -> list[dict[str, Any]]:
     if not categories and not roots:
         return [dict(audit, meta=_part_meta(meta, 1, 1))]
     units: list[tuple[str, dict[str, Any]]] = [("categories", unit) for unit in categories]
-    units += [("root_channels", unit) for unit in roots]
-    current: dict[str, Any] = {"categories": [], "root_channels": []}
-    parts: list[dict[str, Any]] = []
-
-    def _flush() -> None:
-        nonlocal current
-        if current["categories"] or current["root_channels"]:
-            parts.append(current)
-        current = {"categories": [], "root_channels": []}
-
-    for key, unit in units:
-        candidate = _with(current, key, unit)
-        if _part_size(candidate) <= _PART_MAX_BYTES:
-            current = candidate
-            continue
-        _flush()
-        candidate = _with(current, key, unit)
-        if _part_size(candidate) <= _PART_MAX_BYTES:
-            current = candidate
-            continue
-        for sub_key, sub_unit in _split_unit(key, unit):
-            candidate = _with(current, sub_key, sub_unit)
-            if _part_size(candidate) <= _PART_MAX_BYTES:
-                current = candidate
-                continue
-            _flush()
-            current = _with(current, sub_key, sub_unit)
-    _flush()
-    total = len(parts)
+    units.extend(("root_channels", unit) for unit in roots)
+    head_later: dict[str, Any] = {"meta": _part_meta(meta, 999999, 999999)}
+    head_first = dict(head_later, roles=audit.get("roles") or [])
+    if audit.get("emojis") is not None:
+        head_first["emojis"] = audit["emojis"]
+    raw = _pack_units(units, head_first, head_later)
+    total = len(raw)
     out: list[dict[str, Any]] = []
-    for index, part in enumerate(parts, start=1):
+    for index, part in enumerate(raw, start=1):
         entry: dict[str, Any] = {"meta": _part_meta(meta, index, total)}
         if index == 1:
             entry["roles"] = audit.get("roles") or []
@@ -509,7 +569,6 @@ def _audit_parts(audit: dict[str, Any]) -> list[dict[str, Any]]:
         entry.update(part)
         out.append(entry)
     return out
-
 
 def _part_filename(guild_id: int, index: int, total: int) -> str:
     """One part's filename: the v1 name alone, or part-stamped when split."""

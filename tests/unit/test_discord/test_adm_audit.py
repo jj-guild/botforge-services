@@ -110,7 +110,7 @@ class _AsyncIter:
         self._items = items
         self._index = 0
 
-    def __aiter__(self) -> "_AsyncIter":
+    def __aiter__(self) -> _AsyncIter:
         return self
 
     async def __anext__(self) -> Any:
@@ -393,13 +393,15 @@ class TestTheParts:
             assert part["meta"]["of"] == total
         assert parts[0]["roles"] == [{"id": 1, "name": "r"}]
         assert all("roles" not in p for p in parts[1:])
-        dumped_channels = [
-            channel["id"]
-            for part in parts
-            for category in part["categories"]
-            for channel in category["channels"]
-        ]
-        assert sorted(dumped_channels) == [4001, 4002]
+        by_channel: dict[int, list[int]] = {}
+        for part in parts:
+            for category in part["categories"]:
+                for channel in category["channels"]:
+                    by_channel.setdefault(channel["id"], []).extend(
+                        message["id"] for message in channel.get("messages") or []
+                    )
+        assert set(by_channel) == {4001, 4002}
+        assert all(sorted(ids) == list(range(20)) for ids in by_channel.values())
 
     def test_a_single_giant_channel_splits_its_messages(self, monkeypatch: Any) -> None:
         from botforge.discord import adm_audit as mod
