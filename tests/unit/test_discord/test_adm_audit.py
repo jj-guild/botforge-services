@@ -325,6 +325,65 @@ class TestTheDump:
         assert "embeds" not in messages[1]
 
     @pytest.mark.asyncio
+    async def test_the_dump_carries_the_component_v2_layout(self) -> None:
+        from botforge.discord.adm_audit import build_adm_audit
+
+        class _Media:
+            def __init__(self, url: str) -> None:
+                self.url = url
+
+        class _GalleryItem:
+            def __init__(self, url: str) -> None:
+                self.type = "media_gallery_item"
+                self.media = _Media(url)
+
+        class _Gallery:
+            def __init__(self, url: str) -> None:
+                self.type = "media_gallery"
+                self.items = [_GalleryItem(url)]
+
+        class _Text:
+            def __init__(self, content: str) -> None:
+                self.type = "text_display"
+                self.content = content
+
+        class _Container:
+            def __init__(self, children: list[Any]) -> None:
+                self.type = "container"
+                self.children = children
+                self.accent_color = 0x2F3136
+
+        panel = _FakeMessage(6003, "")
+        panel.components = [
+            _Container(
+                [
+                    _Gallery("https://cdn.example/lieux.png"),
+                    _Text("⚔️ Devenez seigneur"),
+                    _FakeRow([_FakeComponentItem("Postuler")]),
+                ]
+            )
+        ]
+        guild = await _build_guild()
+        guild._channels[4002] = _FakeChannel(  # type: ignore[assignment]
+            "general", 4002, [panel]
+        )
+        bot = _Bot(guild, mods=("kingdom",))
+
+        audit = await build_adm_audit(guild, bot)  # type: ignore[arg-type]
+
+        [root] = audit["root_channels"]
+        [container] = root["messages"][0]["components"]
+        assert container["type"] == "container"
+        assert container["accent_color"] == 0x2F3136
+        gallery, text, row = container["items"]
+        assert gallery["type"] == "media_gallery"
+        assert gallery["items"][0]["media"]["url"] == "https://cdn.example/lieux.png"
+        assert text["type"] == "text_display"
+        assert text["content"] == "⚔️ Devenez seigneur"
+        assert row["items"][0]["label"] == "Postuler"
+        assert row["items"][0]["custom_id"] == "console:Postuler"
+
+    @pytest.mark.asyncio
     async def test_the_dump_carries_the_forum_tags_and_posts(self) -> None:
         from botforge.discord.adm_audit import build_adm_audit
 

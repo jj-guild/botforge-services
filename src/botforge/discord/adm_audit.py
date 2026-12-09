@@ -62,9 +62,10 @@ AUDIT_USAGE: dict[str, Any] = {
         ),
         (
             "Content: per channel, messages is the full readable history"
-            " (author, text, embeds, components with labels and states,"
-            " reactions, attachments as URLs), pinned flags mark pinned"
-            " panels, forums add tags and threads."
+            " (author, text, embeds, full component trees with their"
+            " texts, images, labels and states, reactions, attachments"
+            " as URLs), pinned flags mark pinned panels, forums add"
+            " tags and threads."
         ),
         (
             "Split dumps: when the whole dump exceeds Discord's upload"
@@ -146,8 +147,8 @@ def _component_type(component: Any) -> str:
 
 
 def _component_item_entry(item: Any) -> dict[str, Any]:
-    """Serialize one button or select menu (label, emoji, options)."""
-    entry: dict[str, Any] = {"type": _component_type(item)}
+    """Serialize one component's interactive fields (label, emoji, options)."""
+    entry: dict[str, Any] = {}
     label = getattr(item, "label", None)
     if label:
         entry["label"] = str(label)
@@ -175,15 +176,39 @@ def _component_item_entry(item: Any) -> dict[str, Any]:
     return entry
 
 
+def _media_entry(media: Any) -> dict[str, Any]:
+    """Serialize one media reference (the URL above all)."""
+    out: dict[str, Any] = {}
+    url = getattr(media, "url", None)
+    if url:
+        out["url"] = str(url)
+    return out
+
+
 def _component_entry(component: Any) -> dict[str, Any]:
-    """Serialize one component: a row (its items) or a lone menu."""
+    """Serialize one component tree node (rows, containers, layouts)."""
+    entry: dict[str, Any] = {"type": _component_type(component)}
+    entry.update(_component_item_entry(component))
+    content = getattr(component, "content", None)
+    if content:
+        entry["content"] = str(content)
+    accent = getattr(component, "accent_color", None)
+    if accent is not None:
+        entry["accent_color"] = int(accent)
     children = getattr(component, "children", None)
     if children is not None:
-        return {
-            "type": _component_type(component),
-            "items": [_component_item_entry(child) for child in children],
-        }
-    return _component_item_entry(component)
+        entry["items"] = [_component_entry(child) for child in children]
+    else:
+        gallery = getattr(component, "items", None)
+        if gallery and not entry.get("options"):
+            entry["items"] = [_component_entry(item) for item in gallery]
+    accessory = getattr(component, "accessory", None)
+    if accessory is not None and not isinstance(accessory, (str, int)):
+        entry["accessory"] = _component_entry(accessory)
+    media = getattr(component, "media", None)
+    if media is not None:
+        entry["media"] = _media_entry(media)
+    return entry
 
 
 def _embed_entry(embed: Any) -> dict[str, Any]:
