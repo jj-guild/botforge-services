@@ -40,8 +40,8 @@ jobs:
             done < /tmp/pydoc-diff.txt
             grep -E '^Files' /tmp/pydoc-diff.txt | while read -r _ gen _ com _; do
               if [ -f "$com" ]; then
-                diff -u "$com" "$gen" | grep -E '^[+@]' | head -20 | while IFS= read -r dl; do
-                  echo "::error::EXPECTED ${com##*/} ${dl}"
+                diff -u "$com" "$gen" | tail -n +3 | grep -v '^-' | paste -d '?' -s - | fold -w 380 | while IFS= read -r chunk; do
+                  echo "::error::RAW ${com##*/} $chunk"
                 done
               fi
             done
