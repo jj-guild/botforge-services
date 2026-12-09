@@ -95,3 +95,9 @@ class AlreadyValidated(PongError):
 
     code = "RESULT_ALREADY_VALIDATED"
     user_key = "pong.table.already_validated"
+
+class NoLiveTournament(PongError):
+    """The action needs a live tournament and none rides the guild."""
+
+    code = "NO_LIVE_TOURNAMENT"
+    user_key = "pong.engine.setup_first"

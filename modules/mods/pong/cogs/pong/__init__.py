@@ -1271,6 +1271,189 @@ async def _wipe_season_applications(bot: Any, guild_id: str) -> int:
         return 0
 
 
+def _update_elo_handler(bot: Any, service: Any) -> Any:
+    """Build the update-elo action: the seeds follow the live provider.
+
+    The cog is the mod's only network-touching layer (R6/R7): it reads
+    the roster through the engine, fetches the live rm-1v1 elo per
+    profile through the stats seam (the same account_elo_by_profile
+    board), and hands the pairs to the engine - the registry ratchets
+    the hidden ratings and reseeds the roster (D-PONG-007/013), so
+    the next draw pairs on the refreshed level.
+    """
+
+    async def handler(interaction: discord.Interaction) -> None:
+        """Fetch the roster's live elo, re-ratchet the ratings (ephemeral)."""
+        locale = _locale(interaction)
+        guild_id = str(interaction.guild_id or "")
+        if interaction.guild is None or not _is_admin(interaction):
+            await interaction.response.send_message(
+                _tr("pong.engine.admin_only", locale), ephemeral=True
+            )
+            return
+        await interaction.response.defer(ephemeral=True)
+        try:
+            roster = await service.engine_live_roster(guild_id)
+            if not roster:
+                await interaction.followup.send(
+                    _tr("pong.engine.setup_first", locale), ephemeral=True
+                )
+                return
+            from botforge.discord.stats_views import stats_client
+
+            client = stats_client()
+            if client is None:
+                await interaction.followup.send(
+                    _tr("pong.engine.update_elo_unavailable", locale), ephemeral=True
+                )
+                return
+            by_profile = {
+                str((entry.get("profile") or {}).get("profile_id") or ""): entry
+                for entry in roster
+                if str((entry.get("profile") or {}).get("profile_id") or "")
+            }
+            accounts = await client.get_account_stats(list(by_profile))
+            ratings: list[dict[str, Any]] = []
+            for account in accounts:
+                entry = by_profile.get(str(account.profile_id or ""))
+                if entry is None or not account.known:
+                    continue
+                board = next(
+                    (item for item in account.leaderboards or () if str(item.name) == "rm_1v1"),
+                    None,
+                )
+                if board is None or not int(board.current):
+                    continue
+                ratings.append(
+                    {
+                        "discord_id": str(entry.get("discord_id") or ""),
+                        "current_elo": int(board.current),
+                        "max_elo": int(board.max),
+                    }
+                )
+            result = await service.engine_update_elo(guild_id, ratings, int(time.time()))
+        except PongError as exc:
+            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
+            return
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning(
+                "PONG ENGINE update-elo failed on guild %s: %s", guild_id, reason, exc_info=True
+            )
+            await interaction.followup.send(
+                _tr("pong.engine.error", locale, reason=reason), ephemeral=True
+            )
+            return
+        ordered = sorted(
+            result.get("roster") or (),
+            key=lambda item: -int(item.get("current_elo") or 0),
+        )
+        lines = [
+            _tr("pong.engine.update_elo_updated", locale, count=int(result.get("updated") or 0)),
+            _tr(
+                "pong.engine.update_elo_unchanged", locale, count=int(result.get("unchanged") or 0)
+            ),
+            _tr("pong.engine.update_elo_unknown", locale, count=int(result.get("unknown") or 0)),
+            _tr("pong.engine.update_elo_roster", locale),
+        ]
+        lines.extend(
+            f"- **{str(item.get('display_name') or '')}** {int(item.get('current_elo') or 0)}"
+            f" (max {int(item.get('max_elo') or 0)})"
+            for item in ordered
+        )
+        await interaction.followup.send("\n".join(lines), ephemeral=True)
+        logger.info(
+            "PONG ENGINE update-elo guild=%s updated=%s unchanged=%s unknown=%s",
+            guild_id,
+            result.get("updated"),
+            result.get("unchanged"),
+            result.get("unknown"),
+        )
+        await _post_admin_journal(
+            bot,
+            guild_id,
+            (
+                _tr(
+                    "pong.journal.action", locale, action=_tr("pong.journal.step_update_elo", locale)
+                ),
+                _tr("pong.journal.by", locale, player=f"<@{interaction.user.id}>"),
+                _tr(
+                    "pong.engine.update_elo_updated", locale, count=int(result.get("updated") or 0)
+                ),
+                _tr(
+                    "pong.engine.update_elo_unknown", locale, count=int(result.get("unknown") or 0)
+                ),
+                _tr("pong.journal.at", locale, time=_utc_stamp()),
+            ),
+        )
+
+    return handler
+
+
+def _preview_handler(bot: Any, service: Any) -> Any:
+    """Build the preview action: the next round's projection (read-only)."""
+
+    async def handler(interaction: discord.Interaction) -> None:
+        """Project the next round's draw without persisting (ephemeral)."""
+        locale = _locale(interaction)
+        guild_id = str(interaction.guild_id or "")
+        if interaction.guild is None or not _is_admin(interaction):
+            await interaction.response.send_message(
+                _tr("pong.engine.admin_only", locale), ephemeral=True
+            )
+            return
+        await interaction.response.defer(ephemeral=True)
+        try:
+            payload = await service.engine_preview(guild_id)
+        except PongError as exc:
+            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
+            return
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning(
+                "PONG ENGINE preview failed on guild %s: %s", guild_id, reason, exc_info=True
+            )
+            await interaction.followup.send(
+                _tr("pong.engine.error", locale, reason=reason), ephemeral=True
+            )
+            return
+        lines = [
+            _tr(
+                "pong.engine.preview_title", locale, tournament=str(payload.get("tournament") or "")
+            ),
+            _tr("pong.engine.preview_round", locale, count=int(payload.get("round") or 0)),
+        ]
+        for table in payload.get("tables") or ():
+            players = list(table.get("players") or ())
+            name = str(table.get("name") or "")
+            if len(players) == 2:
+                lines.append(
+                    f"- **{name}** {str(players[0].get('display_name') or '')}"
+                    f" ({int(players[0].get('current_elo') or 0)}) vs"
+                    f" {str(players[1].get('display_name') or '')}"
+                    f" ({int(players[1].get('current_elo') or 0)})"
+                )
+            else:
+                lines.append(f"- **{name}**")
+        waiting = [str(item.get("display_name") or "") for item in payload.get("waitlist") or ()]
+        if waiting:
+            lines.append(_tr("pong.engine.preview_waitlist", locale, names=", ".join(waiting)))
+        lines.append(_tr("pong.engine.preview_note", locale))
+        await interaction.followup.send("\n".join(lines), ephemeral=True)
+        logger.info("PONG ENGINE preview guild=%s round=%s", guild_id, payload.get("round"))
+        await _post_admin_journal(
+            bot,
+            guild_id,
+            (
+                _tr("pong.journal.action", locale, action=_tr("pong.journal.step_preview", locale)),
+                _tr("pong.journal.by", locale, player=f"<@{interaction.user.id}>"),
+                _tr("pong.journal.at", locale, time=_utc_stamp()),
+            ),
+        )
+
+    return handler
+
+
 def _reset_handler(bot: Any, service: Any) -> Any:
     """Build the reset action handler: confirm first, then tear down."""
 
@@ -1450,6 +1633,11 @@ def register(bot: Any, config: Any) -> None:
     ):
         wire_action("menu:mod:pong:admin", action_id, _engine_action(bot, service, step, action_id))
     wire_action("menu:mod:pong:admin", "engine_reset", _reset_handler(bot, service))
+    # the season's management surface (D-PONG-007/013): the live elo
+    # refresh and the read-only draw projection - the admin menu is full
+    # (five buttons on one row, platform #506), the manage menu carries them
+    wire_action("menu:mod:pong:manage", "engine_update_elo", _update_elo_handler(bot, service))
+    wire_action("menu:mod:pong:manage", "engine_preview", _preview_handler(bot, service))
     # the table salons' results panel (D-PONG-032/033): declare, validate, contest,
     # the admin edit (the forced score), then the retention sweeper
     wire_action(_TABLE_VIEW_ID, "table_result", _table_result_handler(bot, service))
@@ -1463,8 +1651,9 @@ def _home_view_decl() -> ViewDecl:
     """The mod's home declaration (the config/mods/pong.views.yaml mirror).
 
     The registry is last-wins: this mirror carries the register action next
-    to the standard admin flip, where the boot-time generated home carries
-    the flip alone.
+    to the standard admin flip plus the manage menu's target (the elo
+    refresh and the draw preview ride their own admin menu, #506's cap),
+    where the boot-time generated home carries the flip alone.
     """
     return ViewDecl(
         id="menu:mod:pong",
@@ -1473,6 +1662,11 @@ def _home_view_decl() -> ViewDecl:
         buttons=(
             ButtonDecl(label_key="ui.views.menu.mod.pong.register", action="register"),
             ButtonDecl(target="menu:mod:pong:admin", label_key="ui.homes.btn_admin", admin=True),
+            ButtonDecl(
+                target="menu:mod:pong:manage",
+                label_key="ui.views.menu.mod.pong.manage_target",
+                admin=True,
+            ),
         ),
     )
 
@@ -1531,6 +1725,32 @@ def _table_view_decl() -> ViewDecl:
     )
 
 
+def _manage_view_decl() -> ViewDecl:
+    """The season's management declaration: the elo refresh and the draw preview.
+
+    The engine's admin menu is FULL (five buttons on one row - the
+    platform's #506 cap), so the two management actions ride their own
+    admin menu: the live elo refresh (the seeds follow the provider,
+    D-PONG-007) and the next round's read-only projection (the admin
+    checks the level spread before the draw, D-PONG-013).
+    """
+    return ViewDecl(
+        id="menu:mod:pong:manage",
+        kind="menu",
+        scope="mods/admin",
+        admin_surface=True,
+        title_emoji="📊",
+        buttons=(
+            ButtonDecl(
+                label_key="ui.views.menu.mod.pong.manage.update", action="engine_update_elo"
+            ),
+            ButtonDecl(
+                label_key="ui.views.menu.mod.pong.manage.preview", action="engine_preview"
+            ),
+        ),
+    )
+
+
 def setup_hook(bot: Any) -> None:
     """Re-declare the mod's views after the platform's config pass.
 
@@ -1549,6 +1769,7 @@ def setup_hook(bot: Any) -> None:
     register_view(_home_view_decl())
     register_view(_admin_view_decl())
     register_view(_table_view_decl())
+    register_view(_manage_view_decl())
 
 
 def close(bot: Any) -> None:

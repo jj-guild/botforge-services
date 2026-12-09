@@ -22,7 +22,7 @@
 # NOTE (2026-12-08): the platform's config merge (_load_mod_views) misses a
 # modular §7 mod today (it resolves the declarations without the repo root),
 # so this file stays dormant in deployed containers; the cog's setup_hook
-# re-declares the same two views at boot (the registry is last-wins) until the
+# re-declares the same views at boot (the registry is last-wins) until the
 # platform fix lands. Keep this file the source of truth for the declarations.
 views:
   menu:mod:pong:
@@ -33,6 +33,9 @@ views:
         action: register
       - target: menu:mod:pong:admin
         label: ui.homes.btn_admin
+        admin: true
+      - target: menu:mod:pong:manage
+        label: ui.views.menu.mod.pong.manage_target
         admin: true
   menu:mod:pong:admin:
     kind: menu
@@ -50,6 +53,17 @@ views:
         action: engine_round
       - label: ui.views.menu.mod.pong.admin.reset
         action: engine_reset
+  menu:mod:pong:manage:
+    kind: menu
+    scope: mods/admin
+    admin_surface: true
+    title_emoji: 📊
+    buttons:
+      - label: ui.views.menu.mod.pong.manage.update
+        action: engine_update_elo
+      - label: ui.views.menu.mod.pong.manage.preview
+        action: engine_preview
+
   # The table salons' results panel (D-PONG-032/033, RG-RES): four
   # actions, one row (Discord caps five children), sent by the round
   # provisioning with each salon's intro (the salons are generated

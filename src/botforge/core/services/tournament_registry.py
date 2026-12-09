@@ -557,6 +557,62 @@ class TournamentRegistry:
         )
         return {"imported": imported, "kept": kept}
 
+    async def refresh_roster_elo(
+        self, tournament_id: str, *, ratings: list[dict[str, Any]], now: int
+    ) -> dict[str, int]:
+        """Re-ratchet the enrolled roster's ratings and reseed it (D-PONG-007/013).
+
+        The between-rounds refresh door: the caller fetched the live
+        snapshot through the provider seam and hands the pairs over
+        (discord_id + current_elo + max_elo). The ratings ratchet
+        (never backwards, D-PONG-051), the seed lands back on the
+        roster entry exactly like the freeze's - the next draw pairs on
+        the refreshed level. Roster players without a pair count
+        unknown; the counts return for the reply.
+        """
+        updated = 0
+        unchanged = 0
+        unknown = 0
+        by_id = {str(item.get("discord_id") or ""): item for item in ratings or ()}
+        for entry in await self._db.list_roster(tournament_id, state=ROSTER_STATE_ENROLLED):
+            discord_id = str(entry.get("discord_id") or "")
+            snapshot = by_id.get(discord_id)
+            current_elo = int((snapshot or {}).get("current_elo") or 0)
+            if snapshot is None or current_elo <= 0:
+                unknown += 1
+                continue
+            prior = await self._db.find_rating(discord_id)
+            rating = await self._ratings.ratchet(
+                discord_id, current_elo, int(snapshot.get("max_elo") or current_elo), now
+            )
+            profile = dict(entry.get("profile") or {})
+            profile["current_elo"] = current_elo
+            profile["max_elo"] = max(
+                int(profile.get("max_elo") or 0), int(snapshot.get("max_elo") or 0)
+            )
+            await self._db.upsert_roster_entry(
+                {
+                    **entry,
+                    "profile": profile,
+                    "seed": tournament_seed(rating),
+                    "seeded_at": now,
+                }
+            )
+            if int((prior or {}).get("tournament_elo") or 0) < int(rating["tournament_elo"]):
+                updated += 1
+            else:
+                unchanged += 1
+        await self._audit_record(
+            "tournament.ratings",
+            {
+                "tournament_id": tournament_id,
+                "updated": updated,
+                "unchanged": unchanged,
+                "unknown": unknown,
+            },
+        )
+        return {"updated": updated, "unchanged": unchanged, "unknown": unknown}
+
     # --- helpers -------------------------------------------------------------
 
     async def _freeze_roster(self, document: dict[str, Any], now: int) -> None:

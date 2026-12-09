@@ -138,3 +138,17 @@ class PongServiceImpl(PongContract):
     async def engine_mark_salon_deleted(self, guild_id: str, channel_id: str, now: int) -> dict[str, Any]:
         """Pin the salon's deletion (the sweeper's bookkeeping)."""
         return await self._engine(guild_id).mark_salon_deleted(channel_id=channel_id, now=now)
+
+    async def engine_live_roster(self, guild_id: str) -> list[dict[str, Any]]:
+        """The live tournament's enrolled roster (the refresh's fetch list)."""
+        return await self._engine(guild_id).live_roster()
+
+    async def engine_update_elo(
+        self, guild_id: str, ratings: list[dict[str, Any]], now: int
+    ) -> dict[str, Any]:
+        """Re-ratchet the roster's ratings from a live snapshot (D-PONG-007)."""
+        return await self._engine(guild_id).update_roster_elo(ratings, now=now)
+
+    async def engine_preview(self, guild_id: str) -> dict[str, Any]:
+        """Project the next round's draw without persisting (D-PONG-013)."""
+        return await self._engine(guild_id).pairing_preview()

@@ -17,6 +17,7 @@ from botforge.mods.pong.engine import PongSeasonEngine
 from botforge.mods.pong.errors import (
     AlreadyValidated,
     BadScoreFormat,
+    NoLiveTournament,
     NoPendingResult,
     NotTablePlayer,
     ResultContested,
@@ -430,3 +431,96 @@ async def test_the_archived_salons_sweep_after_the_retention() -> None:
 
     await engine.mark_salon_deleted(channel_id="559", now=2000)
     assert await engine.sweepable_salons(now=1005 + 8 * 86400) == []
+
+
+async def test_the_elo_refresh_ratchets_and_reseeds_the_roster() -> None:
+    """update_roster_elo: the ratings ratchet, the seeds follow (D-PONG-007/013)."""
+    engine, players = await _table_with_channel("guild-r6", "560")
+    first_id = str(players[0]["discord_id"])
+    roster = await engine.live_roster()
+    assert len(roster) == 10
+    entry = next(item for item in roster if str(item.get("discord_id")) == first_id)
+    prior_elo = int((entry.get("profile") or {}).get("current_elo") or 0)
+    prior_seed = int(entry.get("seed") or 0)
+
+    # no live tournament on a fresh engine: the typed door
+    fresh = PongSeasonEngine(guild_id="guild-r6-fresh", database=FakeDatabase())
+    with pytest.raises(NoLiveTournament):
+        await fresh.update_roster_elo([], now=1010)
+
+    summary = await engine.update_roster_elo(
+        [
+            {
+                "discord_id": first_id,
+                "current_elo": prior_elo + 300,
+                "max_elo": prior_elo + 300,
+            }
+        ],
+        now=1010,
+    )
+    assert summary["updated"] == 1
+    assert summary["unchanged"] == 0
+    assert summary["unknown"] == 9
+    refreshed = next(item for item in summary["roster"] if str(item.get("discord_id")) == first_id)
+    assert refreshed["current_elo"] == prior_elo + 300
+    assert refreshed["max_elo"] == prior_elo + 300
+    assert refreshed["seed"] > prior_seed
+
+    # the ratchet never walks backwards (D-PONG-051): the same snapshot
+    # changes nothing on a second pass
+    again = await engine.update_roster_elo(
+        [
+            {
+                "discord_id": first_id,
+                "current_elo": prior_elo + 300,
+                "max_elo": prior_elo + 300,
+            }
+        ],
+        now=1011,
+    )
+    assert again["updated"] == 0
+    assert again["unchanged"] == 1
+    assert again["unknown"] == 9
+
+
+async def test_the_pairing_preview_projects_the_next_round_without_persisting() -> None:
+    """pairing_preview: the draw the next opening would make, stored nowhere."""
+    engine, _players = await _table_with_channel("guild-r7", "561")
+    tournament = await engine.live_tournament()
+    assert tournament is not None
+    tournament_id = str(tournament["_id"])
+    assert len(await engine._load_rounds(tournament_id)) == 1
+
+    preview = await engine.pairing_preview()
+    assert preview["round"] == 2
+    assert len(preview["tables"]) == 5
+    assert all(len(table["players"]) == 2 for table in preview["tables"])
+    assert preview["waitlist"] == []
+    assert all(
+        int(player.get("current_elo") or 0) > 0
+        for table in preview["tables"]
+        for player in table["players"]
+    )
+
+    # nothing persisted: the rounds collection still carries the one round
+    assert len(await engine._load_rounds(tournament_id)) == 1
+
+    # the projection matches the real opening's pairs (seed-adjacent)
+    opened = await engine.open_round(tournament_id, now=1006)
+    assert [
+        [player["display_name"] for player in table["players"]] for table in opened["tables"]
+    ] == [
+        [player["display_name"] for player in table["players"]] for table in preview["tables"]
+    ]
+
+
+async def test_the_preview_needs_a_running_tournament() -> None:
+    """The projection door stays shut until the season actually runs."""
+    fresh = PongSeasonEngine(guild_id="guild-r8-fresh", database=FakeDatabase())
+    with pytest.raises(NoLiveTournament):
+        await fresh.pairing_preview()
+
+    engine = PongSeasonEngine(guild_id="guild-r8", database=FakeDatabase())
+    await engine.ensure_tournament(name="Test", locale="en", now=1000)
+    with pytest.raises(TournamentStateError):
+        await engine.pairing_preview()

@@ -36,6 +36,7 @@ from botforge.core.services.tournament_registry import (
 from botforge.mods.pong.errors import (
     AlreadyValidated,
     BadScoreFormat,
+    NoLiveTournament,
     NoPendingResult,
     NotTablePlayer,
     ResultContested,
@@ -54,6 +55,17 @@ def _table_player(entry: dict[str, Any]) -> dict[str, Any]:
         "display_name": str(entry.get("display_name") or ""),
         "profile_id": str(profile.get("profile_id") or ""),
         "seed": int(entry.get("seed") or 0),
+    }
+
+
+def _preview_player(entry: dict[str, Any]) -> dict[str, Any]:
+    """Project one roster entry onto the preview's player shape (with elo)."""
+    profile = dict(entry.get("profile") or {})
+    return {
+        "discord_id": str(entry.get("discord_id") or ""),
+        "display_name": str(entry.get("display_name") or ""),
+        "current_elo": int(profile.get("current_elo") or 0),
+        "max_elo": int(profile.get("max_elo") or 0),
     }
 
 
@@ -336,6 +348,86 @@ class PongSeasonEngine:
         }
         await self._save_round(document)
         return _result_payload(document, table)
+
+    async def live_roster(self) -> list[dict[str, Any]]:
+        """The live tournament's enrolled roster ([] when none rides)."""
+        document = await self.live_tournament()
+        if document is None:
+            return []
+        return await self._registry.roster(str(document["_id"]), state=ROSTER_STATE_ENROLLED)
+
+    async def update_roster_elo(
+        self, ratings: list[dict[str, Any]], *, now: int
+    ) -> dict[str, Any]:
+        """Re-ratchet the roster's ratings from a live provider snapshot.
+
+        The cog fetched the snapshot through the stats seam (the live
+        rm-1v1 elo per profile, R7: no network in the engine); the
+        registry ratchets the hidden ratings and reseeds the roster
+        (D-PONG-007/013), and the reply carries the projected roster
+        for the ephemeral confirmation.
+        """
+        document = await self.live_tournament()
+        if document is None:
+            raise NoLiveTournament("no live tournament rides the guild")
+        tournament_id = str(document["_id"])
+        counts = await self._registry.refresh_roster_elo(
+            tournament_id, ratings=ratings, now=now
+        )
+        roster = await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED)
+        return {
+            "tournament": str(document.get("name") or ""),
+            **counts,
+            "roster": [
+                {
+                    "discord_id": str(entry.get("discord_id") or ""),
+                    "display_name": str(entry.get("display_name") or ""),
+                    "current_elo": int((entry.get("profile") or {}).get("current_elo") or 0),
+                    "max_elo": int((entry.get("profile") or {}).get("max_elo") or 0),
+                    "seed": int(entry.get("seed") or 0),
+                }
+                for entry in roster
+            ],
+        }
+
+    async def pairing_preview(self) -> dict[str, Any]:
+        """Project the next round's draw WITHOUT persisting it (D-PONG-013).
+
+        The admin checks the level spread (the seeds follow the elo
+        refresh) before the round actually opens: the pairs come from
+        the SAME seed-adjacent pairing as open_round, the names from
+        the same neutral generator with the round the next opening
+        would take - nothing lands in storage until the real opening.
+        """
+        document = await self.live_tournament()
+        if document is None:
+            raise NoLiveTournament("no live tournament rides the guild")
+        state = str(document.get("state") or "")
+        if state != "running":
+            raise TournamentStateError(
+                f"tournament {document['_id']!r} is {state!r} - start it before previewing a round"
+            )
+        tournament_id = str(document["_id"])
+        roster = await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED)
+        if not roster:
+            raise ValueError(f"tournament {tournament_id!r} has no enrolled player")
+        rounds = await self._load_rounds(tournament_id)
+        round_index = max((int(item.get("round") or 0) for item in rounds), default=0) + 1
+        pairs, waitlist = pair_seed_adjacent(roster)
+        names = neutral_table_names(len(pairs), tournament_id=tournament_id, round_index=round_index)
+        return {
+            "tournament": str(document.get("name") or ""),
+            "round": round_index,
+            "tables": [
+                {
+                    "index": index,
+                    "name": names[index],
+                    "players": [_preview_player(entry) for entry in pair],
+                }
+                for index, pair in enumerate(pairs)
+            ],
+            "waitlist": [_preview_player(entry) for entry in waitlist],
+        }
 
     async def peek_table(self, *, channel_id: str) -> dict[str, Any]:
         """The table riding one salon (the score modal's context).

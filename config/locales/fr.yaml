@@ -670,6 +670,7 @@ fr:
         title: 🏓 Pong
         description: "L'accueil AOE Pong — inscription à la saison (consentement requis)"
         register: "S'inscrire au tournoi"
+        manage_target: "📊 Elo & tirage"
       menu.mod.pong.admin:
         title: 🏓 Pong
         description: "La surface admin AOE Pong — le panneau de saison arrive avec le moteur"
@@ -678,6 +679,11 @@ fr:
         start: "Démarrer le tournoi"
         round: "Ouvrir la ronde"
         reset: "Nettoyer les données de test"
+      menu.mod.pong.manage:
+        title: 📊 Pong
+        description: "La gestion AOE Pong - l'actualisation de l'elo en direct et la projection de la prochaine ronde"
+        update: "Actualiser les elo"
+        preview: "Aperçu du tirage"
       menu.mod.pong.table:
         result: "Déclarer le résultat"
         validate: "Valider le résultat"

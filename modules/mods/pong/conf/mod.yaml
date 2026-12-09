@@ -109,6 +109,31 @@ channels:
     access:
       everyone_view: true
       view: [pong_caster, admin]
+  # the platform's seasonal pins (season_panels.py): the lifecycle pins
+  # resolve their channels through these logical keys - without them the
+  # pins land nowhere (the empty "paramètres" of 2026-12-09)
+  - key: seasons
+    display_name: 📅 saisons
+    description: The seasonal lifecycle pins (the admin rides the ephemeral bars)
+    group: ladder
+    access:
+      everyone_view: true
+      view: [candidate, pong_waitlist, member, pong_caster, admin]
+  - key: candidates
+    display_name: 🧡 candidats
+    description: The season's candidate applications (the validation's input)
+    group: admin
+    admin_only: true
+    access:
+      everyone_view: false
+      view: [admin]
+  - key: participants
+    display_name: 👥 inscrits
+    description: The enrolled roster with the live elo lines (the season's pin)
+    group: ladder
+    access:
+      everyone_view: true
+      view: [candidate, member, admin]
   # table salons (pong:table_<slug>) are GENERATED per round (open_round op) with
   # neutral names — never statically declared here (D-PONG-014)
   - key: settings

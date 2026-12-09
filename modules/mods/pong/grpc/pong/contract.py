@@ -98,3 +98,17 @@ class PongContract(Protocol):
     async def engine_mark_salon_deleted(self, guild_id: str, channel_id: str, now: int) -> dict[str, Any]:
         """Pin the salon's deletion (the sweeper's bookkeeping)."""
         ...
+
+    async def engine_live_roster(self, guild_id: str) -> list[dict[str, Any]]:
+        """The live tournament's enrolled roster (the refresh's fetch list)."""
+        ...
+
+    async def engine_update_elo(
+        self, guild_id: str, ratings: list[dict[str, Any]], now: int
+    ) -> dict[str, Any]:
+        """Re-ratchet the roster's ratings from a live snapshot (D-PONG-007)."""
+        ...
+
+    async def engine_preview(self, guild_id: str) -> dict[str, Any]:
+        """Project the next round's draw without persisting (D-PONG-013)."""
+        ...
