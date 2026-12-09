@@ -36,14 +36,7 @@ jobs:
       - name: Run ruff
         run: |
           uv sync
-          uv run ruff check src/ tests/ > /tmp/ruff.txt 2>&1 || {
-            n=0
-            paste -d '?' -s /tmp/ruff.txt | fold -w 500 | while IFS= read -r chunk; do
-              n=$((n+1)); [ $n -le 8 ] && echo "::error::RUFF $n $chunk" || true
-            done
-            cat /tmp/ruff.txt
-            exit 1
-          }
+          uv run ruff check src/ tests/
 
   typecheck:
     name: Typecheck (mypy strict)
@@ -69,14 +62,7 @@ jobs:
       - name: Run pytest
         run: |
           uv sync
-          uv run pytest > /tmp/pytest.txt 2>&1 || {
-            n=0
-            tail -n 80 /tmp/pytest.txt | paste -d '?' -s - | fold -w 500 | while IFS= read -r chunk; do
-              n=$((n+1)); [ $n -le 8 ] && echo "::error::PYTEST $n $chunk" || true
-            done
-            cat /tmp/pytest.txt
-            exit 1
-          }
+          uv run pytest
 
   cli-doctor:
     # botforge-services#188: the `botforge` CLI is the front door for
