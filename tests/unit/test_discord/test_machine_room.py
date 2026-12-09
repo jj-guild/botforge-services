@@ -9,10 +9,12 @@ fallback racine d'avant le seam reste la loi.
 
 from __future__ import annotations
 
+import types
 from typing import Any
 
 import pytest
 
+from botforge.core.models.channel import ChannelModel
 from tests.mocks.discord_mock import MockCategoryChannel, MockGuild, MockTextChannel
 
 _STORED: dict[str, str] = {}
@@ -147,3 +149,78 @@ class TestTheFold:
         channel_id = await platform.create_channel(str(guild.id), "🛖-home", "test")
         channel = guild.get_channel(int(channel_id))
         assert channel is not None and channel.category is home
+
+
+class TestTheConsoleFold:
+    """The console's machine-room pass: after provisioning persisted the
+    home category, the routed logs and home surfaces fold back in —
+    by their STORED documents only, never adopting, never creating."""
+
+    @pytest.fixture
+    def documents(self, monkeypatch: Any) -> dict[str, Any]:
+        docs: dict[str, Any] = {}
+
+        class _FakeDatabase:
+            async def find_channel(self, guild_id: str, category: str) -> Any:
+                return docs.get(f"{guild_id}:{category}")
+
+        monkeypatch.setattr("botforge.core.models.db.get_async_database", lambda: object())
+        monkeypatch.setattr(
+            "botforge.discord.logs_platform.MongoLogsDatabase", lambda database: _FakeDatabase()
+        )
+        return docs
+
+    @staticmethod
+    def _doc(guild_id: str, category: str, channel_id: str, name: str) -> ChannelModel:
+        return ChannelModel(
+            _id=f"{guild_id}:{category}",
+            guild_id=guild_id,
+            platform="discord",
+            category=category,
+            channel_id=channel_id,
+            name=name,
+        )
+
+    @pytest.mark.asyncio
+    async def test_the_routed_logs_and_home_surfaces_fold(self, documents: dict[str, Any]) -> None:
+        from botforge.discord.console_ops_runner import _fold_machine_room_surfaces
+
+        guild = MockGuild()
+        home = MockCategoryChannel(name="Kingdom", guild=guild)
+        guild._channels[home.id] = home
+        logs = MockTextChannel(name="🤖-bot-logs", guild=guild, category=None)
+        home_channel = MockTextChannel(name="🏛-kingdoms-home", guild=guild, category=None)
+        guild._channels[logs.id] = logs
+        guild._channels[home_channel.id] = home_channel
+        bot = _Bot(guild, mods=("kingdom",))
+        _STORED["mod/kingdom:category"] = str(home.id)
+        guild._state = types.SimpleNamespace(_get_client=lambda: bot)  # type: ignore[assignment]
+
+        documents[str(guild.id) + ":bot_logs"] = self._doc(
+            str(guild.id), "bot_logs", str(logs.id), "🤖-bot-logs"
+        )
+        documents[str(guild.id) + ":bot_home"] = self._doc(
+            str(guild.id), "bot_home", str(home_channel.id), "🏛-kingdoms-home"
+        )
+
+        report = await _fold_machine_room_surfaces(guild)
+        assert logs.category is home
+        assert home_channel.category is home
+        assert "logs" in report and "home" in report
+
+    @pytest.mark.asyncio
+    async def test_without_a_machine_room_nothing_folds(self, documents: dict[str, Any]) -> None:
+        from botforge.discord.console_ops_runner import _fold_machine_room_surfaces
+
+        guild = MockGuild()
+        logs = MockTextChannel(name="🤖-bot-logs", guild=guild, category=None)
+        guild._channels[logs.id] = logs
+        bot = _Bot(guild, mods=())
+        guild._state = types.SimpleNamespace(_get_client=lambda: bot)  # type: ignore[assignment]
+        documents[str(guild.id) + ":bot_logs"] = self._doc(
+            str(guild.id), "bot_logs", str(logs.id), "🤖-bot-logs"
+        )
+
+        report = await _fold_machine_room_surfaces(guild)
+        assert logs.category is None
+        assert "nothing folded" in report

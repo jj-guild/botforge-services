@@ -81,6 +81,7 @@ class FakeLogsPlatform:
         self.next_message_id = 5000
         self.pinned: list[tuple[str, str]] = []
         self.unpinned: list[tuple[str, str]] = []
+        self.folded: list[tuple[str, str]] = []
 
     async def apply_default_policy(self, guild_id: str, channel_id: str) -> None:
         self.default_policy_applied.append(channel_id)
@@ -121,6 +122,9 @@ class FakeLogsPlatform:
     async def channel_exists(self, guild_id: str, channel_id: str) -> bool:
         self.exists_calls += 1
         return channel_id in self.live_channels
+
+    async def fold_into_machine_room(self, guild_id: str, channel_id: str) -> None:
+        self.folded.append((guild_id, channel_id))
 
 
 @pytest.fixture
@@ -471,3 +475,58 @@ async def test_ensure_user_locale_seeds_the_detected_default(
     assert await service.get_user_locale("777") == "fr", "seeding never overwrites a stored value"
     await service.ensure_user_locale("888", "ja")
     assert await service.get_user_locale("888") == "en", "unsupported detected value seeds English"
+
+
+@pytest.mark.asyncio
+async def test_resolution_folds_the_channel_into_the_machine_room(
+    service: LogService, platform: FakeLogsPlatform
+) -> None:
+    """machine-room-v1 parity: every resolution heals the logs channel home."""
+    platform.live_channels.add("777")
+    await service.set_channel(GUILD, "777", by="test")
+    assert await service.resolve_channel(GUILD) == "777"
+    assert platform.folded == [(GUILD, "777")]
+
+
+@pytest.mark.asyncio
+async def test_a_cached_resolution_folds_too(
+    service: LogService, platform: FakeLogsPlatform
+) -> None:
+    """The cache hit is still a resolution — the fold runs on every read."""
+    platform.live_channels.add("777")
+    await service.set_channel(GUILD, "777", by="test")
+    platform.folded.clear()
+    await service.resolve_channel(GUILD)
+    await service.resolve_channel(GUILD)
+    assert platform.folded == [(GUILD, "777"), (GUILD, "777")]
+
+
+@pytest.mark.asyncio
+async def test_a_platform_without_the_fold_still_resolves(
+    store: InMemoryStateStore, database: FakeLogsDatabase
+) -> None:
+    """The fold is an optional heal: an older platform seam keeps working."""
+
+    class _NoFoldPlatform(FakeLogsPlatform):
+        fold_into_machine_room = None  # type: ignore[assignment]
+
+    platform = _NoFoldPlatform()
+    platform.live_channels.add("777")
+    service = LogService(database=database, platform=platform, state=StateService(store=store))  # type: ignore[arg-type]
+    await service.set_channel(GUILD, "777", by="test")
+    assert await service.resolve_channel(GUILD) == "777"
+
+
+@pytest.mark.asyncio
+async def test_a_failing_fold_never_breaks_the_resolution(
+    service: LogService, platform: FakeLogsPlatform
+) -> None:
+    """Best-effort heal: a folded failure logs, the resolution survives."""
+
+    async def _boom(guild_id: str, channel_id: str) -> None:
+        raise RuntimeError("machine room unreachable")
+
+    platform.fold_into_machine_room = _boom  # type: ignore[assignment]
+    platform.live_channels.add("777")
+    await service.set_channel(GUILD, "777", by="test")
+    assert await service.resolve_channel(GUILD) == "777"

@@ -209,6 +209,7 @@ async def apply_install_for_guild(
     if categories is not None:
         lines.append(await converge_tree_categories_for_guild(guild, categories, lang))
     lines.append(await _ensure_admin_surface(wirings, guild_id))
+    lines.append(await _fold_machine_room_surfaces(guild))
     return "\n".join(lines)
 
 
@@ -272,6 +273,7 @@ async def apply_ensure_tree_for_guild(
         if spec.scope == "games/aoe2":
             lines.append(await _seed_players_forum(pin_seam, str(guild.id)))
     lines.append(await _ensure_admin_surface(wirings, str(guild.id)))
+    lines.append(await _fold_machine_room_surfaces(guild))
     return "\n".join(lines)
 
 
@@ -403,6 +405,47 @@ async def _ensure_admin_surface(wirings: dict[str, Any], guild_id: str) -> str:
     except Exception:
         logger.warning("CONSOLE OPS admin surface ensure failed", exc_info=True)
         return "admin surface: failed (see the logs)."
+
+
+async def _fold_machine_room_surfaces(guild: discord.Guild) -> str:
+    """Fold the service channels into the machine room after provisioning.
+
+    machine-room-v1 completion (Drasah 09/12): the provisioning pass
+    just persisted the installed mod's home category — the machine
+    room resolves now. The admin surface folds through its own
+    resolution (``_ensure_admin_surface``); the logs and home surfaces
+    fold here, by their STORED channel documents only (this pass never
+    adopts, never creates — a surface without a routed channel keeps
+    degrading until an operator provisions it).
+    """
+    from botforge.core.models.db import get_async_database
+    from botforge.discord.logs_platform import MongoLogsDatabase
+    from botforge.discord.machine_room import fold_into_machine_room, machine_room_category
+
+    try:
+        client = _client_of(guild)
+        room = await machine_room_category(client, guild)
+        if room is None:
+            return "machine room: no installed mod home — nothing folded."
+        database = MongoLogsDatabase(get_async_database())
+        guild_id = str(guild.id)
+        folded: list[str] = []
+        for category, label in (("bot_logs", "logs"), ("bot_home", "home")):
+            document = await database.find_channel(guild_id, category)
+            channel_id = str(getattr(document, "channel_id", "") or "")
+            if document is None or not channel_id.isdigit():
+                continue
+            channel = guild.get_channel(int(channel_id))
+            if channel is None:
+                continue
+            if await fold_into_machine_room(client, guild, channel):
+                folded.append(label)
+        if folded:
+            return f"machine room: folded the {', '.join(folded)} surface(s) into the mod's home."
+        return "machine room: the service channels already sit in the mod's home."
+    except Exception:
+        logger.warning("CONSOLE OPS machine-room fold failed", exc_info=True)
+        return "machine room: fold failed (see the logs)."
 
 
 async def apply_nuke_language_for_guild(guild: discord.Guild, lang: str | None) -> str:
