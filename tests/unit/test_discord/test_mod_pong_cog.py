@@ -133,12 +133,16 @@ def test_every_archive_call_carries_the_full_seven_argument_contract() -> None:
     salons stop archiving silently).
     """
     load_mod_package("pong", default_repo_root())
-    from botforge.mods.pong.cogs import pong as pong_cog
+    # §7: cogs/<mod>/ loads AS botforge.mods.<mod>.cogs (mod_entrypoint's
+    # _load_package_at) - the cog module IS the cogs import, no submodule.
+    from botforge.mods.pong import cogs as pong_cog
 
     source = Path(pong_cog.__file__ or "")
     if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the archive guard needs the repo checkout"
         source = (
-            default_repo_root() / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+            root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
         )
     tree = ast.parse(source.read_text(encoding="utf-8"))
     calls = [
