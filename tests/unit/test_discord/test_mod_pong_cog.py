@@ -135,7 +135,12 @@ def test_every_archive_call_carries_the_full_seven_argument_contract() -> None:
     load_mod_package("pong", default_repo_root())
     from botforge.mods.pong.cogs import pong as pong_cog
 
-    tree = ast.parse(Path(pong_cog.__file__).read_text(encoding="utf-8"))
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        source = (
+            default_repo_root() / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+        )
+    tree = ast.parse(source.read_text(encoding="utf-8"))
     calls = [
         node
         for node in ast.walk(tree)

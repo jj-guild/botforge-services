@@ -340,8 +340,12 @@ async def test_table_result_contest_waits_for_the_admin() -> None:
         await engine.validate_table_result(
             channel_id="556", validator_id=second_id, now=1007
         )
+    with pytest.raises(SelfContest):
+        await engine.contest_table_result(
+            channel_id="556", contestant_id=first_id, now=1007
+        )
     repeat = await engine.contest_table_result(
-        channel_id="556", contestant_id=first_id, now=1007
+        channel_id="556", contestant_id=second_id, now=1007
     )
     assert repeat["already_contested"] is True
 
