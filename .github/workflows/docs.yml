@@ -34,6 +34,13 @@ jobs:
           else
             echo "::error::docs/DEVELOPMENT/pydoc is stale — regenerate with 'make docs' and commit"
             cat /tmp/pydoc-diff.txt
+            # TEMPORARY PROBE (revert me): raw expected-side diff as chunked annotations
+            grep -E '^Files' /tmp/pydoc-diff.txt | while read -r _ gen _ com _; do
+              if [ -f "$com" ]; then
+                diff -u "$com" "$gen" | tail -n +3 | grep -v '^-' | paste -d '?' -s - | fold -w 380 | while IFS= read -r chunk; do
+                  echo "::error::RAW ${com##*/} $chunk"
+                done
+              fi
             done
             exit 1
           fi
