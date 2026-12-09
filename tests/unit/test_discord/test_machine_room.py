@@ -256,3 +256,56 @@ class TestTheConsoleFold:
         report = await _fold_machine_room_surfaces(guild, bot.registry)
         assert logs.category is None
         assert "nothing folded" in report
+
+    @pytest.mark.asyncio
+    async def test_a_stale_logs_document_adopts_the_live_declared_channel(
+        self, documents: dict[str, Any]
+    ) -> None:
+        """A routing document pointing at a DEAD channel (the salon was
+        recreated around a reinit) heals like a lost one: the live channel
+        carrying the declared name is adopted and re-routed."""
+        from botforge.discord.console_ops_runner import _fold_machine_room_surfaces
+
+        guild = MockGuild()
+        home = MockCategoryChannel(name="Kingdom", guild=guild)
+        guild._channels[home.id] = home
+        live = MockTextChannel(name="🤖-bot-logs", guild=guild, category=None)
+        guild._channels[live.id] = live
+        bot = _Bot(guild, mods=("kingdom",))
+        _STORED["mod/kingdom:category"] = str(home.id)
+        guild._state = types.SimpleNamespace(_get_client=lambda: bot)  # type: ignore[assignment]
+
+        documents[str(guild.id) + ":bot_logs"] = self._doc(
+            str(guild.id), "bot_logs", "999000999", "🤖-bot-logs"
+        )
+
+        report = await _fold_machine_room_surfaces(guild, bot.registry)
+        assert live.category is home
+        assert "adopted" in report
+        assert documents[str(guild.id) + ":bot_logs"].channel_id == str(live.id)
+
+    @pytest.mark.asyncio
+    async def test_a_stale_home_document_re_routes_onto_the_live_name(
+        self, documents: dict[str, Any]
+    ) -> None:
+        """The home surface heals the same way: the stale document re-routes
+        onto the live channel carrying the STORED name (never a creation)."""
+        from botforge.discord.console_ops_runner import _fold_machine_room_surfaces
+
+        guild = MockGuild()
+        home = MockCategoryChannel(name="Kingdom", guild=guild)
+        guild._channels[home.id] = home
+        live = MockTextChannel(name="🏛-kingdoms-home", guild=guild, category=None)
+        guild._channels[live.id] = live
+        bot = _Bot(guild, mods=("kingdom",))
+        _STORED["mod/kingdom:category"] = str(home.id)
+        guild._state = types.SimpleNamespace(_get_client=lambda: bot)  # type: ignore[assignment]
+
+        documents[str(guild.id) + ":bot_home"] = self._doc(
+            str(guild.id), "bot_home", "999000999", "🏛-kingdoms-home"
+        )
+
+        report = await _fold_machine_room_surfaces(guild, bot.registry)
+        assert live.category is home
+        assert "home" in report
+        assert documents[str(guild.id) + ":bot_home"].channel_id == str(live.id)

@@ -397,7 +397,17 @@ async def _ensure_admin_surface(wirings: dict[str, Any], guild_id: str) -> str:
 
         scope_admin = await stored_channel_id(guild_id, "bot", "admin")
         if scope_admin and scope_admin.isdigit():
-            await service.set_channel(guild_id, scope_admin, admin_ids)
+            try:
+                await service.set_channel(guild_id, scope_admin, admin_ids)
+            except ValueError:
+                # the scope-declared salon died around a reinit: the
+                # resolution seam (adopt the declared name, else
+                # re-provision) keeps the surface operational — the
+                # operator never loses the admin channel.
+                logger.info(
+                    "CONSOLE OPS the scope-declared admin salon %s is dead — the resolution seam heals",
+                    scope_admin,
+                )
         channel_id = await service.resolve_channel(guild_id, admin_ids)
         if channel_id is None:
             return "admin surface: failed to resolve the admin channel."
@@ -414,9 +424,10 @@ async def _fold_logs_surface(
 ) -> str | None:
     """Fold the logs surface; the label to report, None when nothing moved.
 
-    The stored document routes the channel; when the routing document
-    is lost (the legacy ``🤖-bot-logs`` orphaned by a nuke or a
-    retired tree) the live channel carrying the platform-declared name
+    The stored document routes the channel; a LOST routing (no document,
+    or a document pointing at a channel that died around a reinit — the
+    legacy ``🤖-bot-logs`` orphaned by a nuke or a retired tree) heals
+    the same way: the live channel carrying the platform-declared name
     is ADOPTED (never a creation) and the LogService is re-routed onto
     it — the lifecycle events resume and every later resolution folds
     it again.
@@ -431,7 +442,11 @@ async def _fold_logs_surface(
     document = await database.find_channel(guild_id, "bot_logs")
     channel_id = str(getattr(document, "channel_id", "") or "")
     adopted = False
-    if document is None or not channel_id.isdigit():
+    if (
+        document is None
+        or not channel_id.isdigit()
+        or guild.get_channel(int(channel_id)) is None
+    ):
         live = discord.utils.get(guild.text_channels, name=BOT_LOGS_CHANNEL_NAME)
         if live is None:
             return None
@@ -467,8 +482,10 @@ async def _fold_machine_room_surfaces(guild: discord.Guild, registry: Any = None
     it the room resolves as None in every headless run and the folds
     no-op (the 09/12 incident). The admin surface folds through its
     own resolution (``_ensure_admin_surface``); the home surface folds
-    here by its STORED document, and the logs surface through the
-    lost-routing heal of ``_fold_logs_surface``.
+    here by its STORED document (a stale one — the routed salon died
+    around a reinit — re-routes onto the live channel carrying the
+    stored name first), and the logs surface through the lost-routing
+    heal of ``_fold_logs_surface``.
     """
     from botforge.core.models.db import get_async_database
     from botforge.discord.logs_platform import MongoLogsDatabase
@@ -484,10 +501,19 @@ async def _fold_machine_room_surfaces(guild: discord.Guild, registry: Any = None
         folded: list[str] = []
         home_document = await database.find_channel(guild_id, "bot_home")
         home_id = str(getattr(home_document, "channel_id", "") or "")
-        if home_document is not None and home_id.isdigit():
-            home_channel = guild.get_channel(int(home_id))
-            if home_channel is not None and await fold_into_machine_room(client, guild, home_channel):
-                folded.append("home")
+        home_channel = guild.get_channel(int(home_id)) if home_id.isdigit() else None
+        if home_document is not None and home_channel is None:
+            # the stale-document heal: the routed salon died around a
+            # reinit — adopt the live channel carrying the STORED name
+            # (never a creation), re-route the document, fold it home.
+            home_channel = discord.utils.get(
+                guild.text_channels, name=str(getattr(home_document, "name", "") or "")
+            )
+            if home_channel is not None:
+                home_document.channel_id = str(home_channel.id)
+                await database.upsert_channel(home_document)
+        if home_channel is not None and await fold_into_machine_room(client, guild, home_channel):
+            folded.append("home")
         logs_label = await _fold_logs_surface(client, guild, database)
         if logs_label is not None:
             folded.append(logs_label)
