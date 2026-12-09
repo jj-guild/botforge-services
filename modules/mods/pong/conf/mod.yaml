@@ -44,9 +44,10 @@ settings:
     season_close: dm               # full recap DM'd at season close (and on departure)
                                  # standings/leaderboard ever published
   draft_map_preset: https://aoe2cm.net/preset/pGWoJ     # the S5 map-pool preset
-  civ_draft_base_preset: null    # D-PONG-009 — aoe2cm base_preset to derive per-table
-                                 # civ drafts (Python generator to port — owner's
-                                 # code lands with the cogs PR)
+  civ_draft_base_preset: https://cm.aoe2.se/preset/AWLvw  # D-PONG-009 — the beta
+                                 # base pool (45 DE civs, verified live 2026-12-09):
+                                 # the ext_aoe2cm adapter draws the per-table civ
+                                 # drafts from it; the prod base rides the same seam
   open_stream: true              # open stream, "AOE Pong" in the title
   patch_policy: admin_decides
   close_tables: true

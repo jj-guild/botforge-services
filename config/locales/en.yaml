@@ -682,9 +682,10 @@ en:
         reset: "Clean up the test data"
       menu.mod.pong.manage:
         title: 📊 Pong
-        description: "The AOE Pong management - the live elo refresh and the next round's projection"
+        description: "The AOE Pong management - the elo refresh, the draw preview and the civ draft preset"
         update: "Refresh the elo"
         preview: "Preview the draw"
+        civ_preset: "Generate a test preset"
       menu.mod.pong.table:
         result: "Declare the result"
         validate: "Validate the result"

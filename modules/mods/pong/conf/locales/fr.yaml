@@ -83,6 +83,9 @@ fr:
       preview_round: "Le tirage que la prochaine ouverture ferait - ronde {count}"
       preview_waitlist: "Liste d'attente : {names}"
       preview_note: "Une projection seule - rien n'est enregistré avant l'ouverture de la ronde."
+      civ_preset_done: "Preset de draft civs de test : {link}"
+      civ_preset_count: "Civs tirées : {count}"
+      civ_preset_seed: "Seed : {seed}"
     table:
       panel_hint: "Une fois le match joué, déclarez le résultat avec les boutons ci-dessous."
       btn_result: "Déclarer le résultat"
@@ -129,6 +132,7 @@ fr:
       step_reset: "nettoyage de test"
       step_update_elo: "l'actualisation elo"
       step_preview: "l'aperçu du tirage"
+      step_civ_preset: "le preset de draft civs de test"
       action: "Action admin : {action}"
       by: "par {player}"
       at: "à {time}"

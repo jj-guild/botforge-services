@@ -429,6 +429,15 @@ class PongSeasonEngine:
             "waitlist": [_preview_player(entry) for entry in waitlist],
         }
 
+    def civ_draft_base_preset(self) -> str:
+        """The declared civ-draft base preset URL ("" when unset).
+
+        D-PONG-009: the test draw and the per-table civ drafts read
+        the SAME declared base (mod.yaml's setting) - the ext_aoe2cm
+        adapter draws the pools, the engine only hands the data.
+        """
+        return str(_declared_settings().get("civ_draft_base_preset") or "")
+
     async def peek_table(self, *, channel_id: str) -> dict[str, Any]:
         """The table riding one salon (the score modal's context).
 

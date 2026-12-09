@@ -43,9 +43,10 @@ def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
     assert action_is_wired("panel:mod:pong:table", "table_validate")
     assert action_is_wired("panel:mod:pong:table", "table_contest")
     assert action_is_wired("panel:mod:pong:table", "table_override")
-    # the manage menu's two actions (the admin menu is full, platform #506)
+    # the manage menu's three actions (the admin menu is full, platform #506)
     assert action_is_wired("menu:mod:pong:manage", "engine_update_elo")
     assert action_is_wired("menu:mod:pong:manage", "engine_preview")
+    assert action_is_wired("menu:mod:pong:manage", "engine_civ_preset")
 
 
 def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> None:
@@ -106,8 +107,9 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
         assert [button.action for button in manage.buttons if button.action] == [
             "engine_update_elo",
             "engine_preview",
+            "engine_civ_preset",
         ]
-        assert len(manage.buttons) == 2, "the manage menu rides one row under Discord's cap"
+        assert len(manage.buttons) == 3, "the manage menu rides one row under Discord's cap"
         table = get_view("panel:mod:pong:table")
         assert table is not None
         assert [button.action for button in table.buttons if button.action] == [

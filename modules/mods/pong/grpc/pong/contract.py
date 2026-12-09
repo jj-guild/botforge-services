@@ -112,3 +112,7 @@ class PongContract(Protocol):
     async def engine_preview(self, guild_id: str) -> dict[str, Any]:
         """Project the next round's draw without persisting (D-PONG-013)."""
         ...
+
+    async def engine_civ_draft_base(self, guild_id: str) -> str:
+        """Return the declared civ-draft base preset URL (D-PONG-009)."""
+        ...

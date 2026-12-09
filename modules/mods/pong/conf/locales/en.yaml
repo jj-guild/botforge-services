@@ -82,6 +82,9 @@ en:
       preview_round: "The draw the next opening would make - round {count}"
       preview_waitlist: "Waitlist: {names}"
       preview_note: "A projection only - nothing is stored until the round opens."
+      civ_preset_done: "Civ draft test preset: {link}"
+      civ_preset_count: "Civs drawn: {count}"
+      civ_preset_seed: "Seed: {seed}"
     table:
       panel_hint: "Once the match is played, declare the result with the buttons below."
       btn_result: "Declare the result"
@@ -128,6 +131,7 @@ en:
       step_reset: "test cleanup"
       step_update_elo: "the elo refresh"
       step_preview: "the draw preview"
+      step_civ_preset: "the civ draft test preset"
       action: "Admin action: {action}"
       by: "by {player}"
       at: "at {time}"

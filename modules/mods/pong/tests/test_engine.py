@@ -524,3 +524,11 @@ async def test_the_preview_needs_a_running_tournament() -> None:
     await engine.ensure_tournament(name="Test", locale="en", now=1000)
     with pytest.raises(TournamentStateError):
         await engine.pairing_preview()
+
+
+async def test_the_civ_draft_base_preset_reads_the_declared_setting() -> None:
+    """civ_draft_base_preset: the declared base (mod.yaml) the drafts draw from."""
+    engine = PongSeasonEngine(guild_id="guild-r9", database=FakeDatabase())
+    base = engine.civ_draft_base_preset()
+    assert base.startswith("https://"), "the declared base must carry its protocol"
+    assert "/preset/" in base, "the declared base must point at one preset"

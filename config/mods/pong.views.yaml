@@ -63,6 +63,8 @@ views:
         action: engine_update_elo
       - label: ui.views.menu.mod.pong.manage.preview
         action: engine_preview
+      - label: ui.views.menu.mod.pong.manage.civ_preset
+        action: engine_civ_preset
 
   # The table salons' results panel (D-PONG-032/033, RG-RES): four
   # actions, one row (Discord caps five children), sent by the round

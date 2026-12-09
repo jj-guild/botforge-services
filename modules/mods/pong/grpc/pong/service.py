@@ -152,3 +152,8 @@ class PongServiceImpl(PongContract):
     async def engine_preview(self, guild_id: str) -> dict[str, Any]:
         """Project the next round's draw without persisting (D-PONG-013)."""
         return await self._engine(guild_id).pairing_preview()
+
+    async def engine_civ_draft_base(self, guild_id: str) -> str:
+        """Return the declared civ-draft base preset URL (D-PONG-009)."""
+        del guild_id  # the declared setting is guild-independent
+        return self._engine(guild_id).civ_draft_base_preset()

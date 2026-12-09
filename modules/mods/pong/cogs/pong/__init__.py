@@ -426,8 +426,9 @@ async def _provision_table_salons(
         if channel is not None:
             try:
                 await _apply_table_overwrites(guild, channel, table)
+                civdraft = await _table_civdraft(round_document, table)
                 await channel.send(
-                    _table_intro(round_document, table, locale),
+                    _table_intro(round_document, table, locale, civdraft),
                     view=_table_panel_view(locale),
                 )
                 sent = True
@@ -476,14 +477,58 @@ async def _apply_table_overwrites(
         )
 
 
+async def _table_civdraft(
+    round_document: dict[str, Any], table: dict[str, Any]
+) -> str | None:
+    """Draw the table's civ draft preset through the provider seam.
+
+    The base preset rides the round document (D-PONG-009); the pool is
+    drawn REPRODUCIBLY per table (the seed carries the round and the
+    table, so the same table replays the same pool) through the
+    aoe2cm adapter - the provider seam (R7: no mod opens a socket, the
+    adapter is the door). Best-effort: any failure degrades to the
+    base note, the table stands.
+    """
+    base = str(round_document.get("civ_draft_base_preset") or "")
+    if not base:
+        return None
+    try:
+        from botforge.ext_aoe2cm.adapter import Aoe2cmAdapter
+
+        result = await Aoe2cmAdapter().generate_pool_preset(
+            base,
+            civ_count=int(round_document.get("civs_remaining") or 15),
+            name=f"AOE Pong - {str(table.get('name') or 'table')}",
+            seed=f"{str(round_document.get('_id') or '')}:{str(table.get('name') or '')}",
+        )
+    except Exception:  # noqa: BLE001 - the civ draft never blocks the table
+        logger.warning(
+            "PONG ROUND: table %s civ draft failed - the base note stands",
+            table.get("name"),
+            exc_info=True,
+        )
+        return None
+    return str(result.get("url") or "") or None
+
+
 def _civdraft_note(round_document: dict[str, Any], locale: str) -> str:
     """The civ draft line: the base preset, or the generator's ETA note."""
     base = round_document.get("civ_draft_base_preset")
     return str(base) if base else _tr("pong.engine.preset_missing", locale)
 
 
-def _table_intro(round_document: dict[str, Any], table: dict[str, Any], locale: str) -> str:
-    """The table salon's opening message (i18n, the mod's catalog)."""
+def _table_intro(
+    round_document: dict[str, Any],
+    table: dict[str, Any],
+    locale: str,
+    civdraft: str | None = None,
+) -> str:
+    """The table salon's opening message (i18n, the mod's catalog).
+
+    ``civdraft`` carries the table's DRAWN pool preset when the
+    provisioning generated one (the provider seam); None falls back
+    to the declared base note.
+    """
     players = list(table.get("players") or ())
     first = players[0] if players else {}
     second = players[1] if len(players) > 1 else {}
@@ -494,7 +539,11 @@ def _table_intro(round_document: dict[str, Any], table: dict[str, Any], locale: 
             _tr("pong.engine.intro_match", locale, first=_player_label(first), second=_player_label(second)),
             _tr("pong.engine.meta_bo", locale, bo=int(round_document.get("bo_format") or 5)),
             _tr("pong.engine.intro_preset", locale, preset=preset or _tr("pong.engine.preset_missing", locale)),
-            _tr("pong.engine.intro_civdraft", locale, civdraft=_civdraft_note(round_document, locale)),
+            _tr(
+                "pong.engine.intro_civdraft",
+                locale,
+                civdraft=civdraft if civdraft is not None else _civdraft_note(round_document, locale),
+            ),
             _tr("pong.table.panel_hint", locale),
         )
     )
@@ -1454,6 +1503,83 @@ def _preview_handler(bot: Any, service: Any) -> Any:
     return handler
 
 
+def _civ_preset_handler(bot: Any, service: Any) -> Any:
+    """Build the civ-preset action: a test draw through the provider seam.
+
+    The admin's live probe (D-PONG-009): the adapter draws a pool from
+    the DECLARED base preset (mod.yaml's setting, handed by the
+    engine - the engine reads the data, the cog carries the network,
+    R6/R7) and answers the new preset's link with the seed that
+    replays it.
+    """
+
+    async def handler(interaction: discord.Interaction) -> None:
+        """Generate a test civ draft preset (ephemeral)."""
+        locale = _locale(interaction)
+        guild_id = str(interaction.guild_id or "")
+        if interaction.guild is None or not _is_admin(interaction):
+            await interaction.response.send_message(
+                _tr("pong.engine.admin_only", locale), ephemeral=True
+            )
+            return
+        await interaction.response.defer(ephemeral=True)
+        try:
+            base = await service.engine_civ_draft_base(guild_id)
+            if not base:
+                await interaction.followup.send(
+                    _tr("pong.engine.preset_missing", locale), ephemeral=True
+                )
+                return
+            from botforge.ext_aoe2cm.adapter import Aoe2cmAdapter
+
+            result = await Aoe2cmAdapter().generate_pool_preset(base, name="AOE Pong - test")
+        except PongError as exc:
+            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
+            return
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning(
+                "PONG ENGINE civ-preset failed on guild %s: %s", guild_id, reason, exc_info=True
+            )
+            await interaction.followup.send(
+                _tr("pong.engine.error", locale, reason=reason), ephemeral=True
+            )
+            return
+        link = str(result.get("url") or "")
+        await interaction.followup.send(
+            "\n".join(
+                (
+                    _tr("pong.engine.civ_preset_done", locale, link=link),
+                    _tr("pong.engine.civ_preset_count", locale, count=len(result.get("civs") or ())),
+                    _tr("pong.engine.civ_preset_seed", locale, seed=str(result.get("seed") or "")),
+                )
+            ),
+            ephemeral=True,
+        )
+        logger.info(
+            "PONG ENGINE civ-preset guild=%s preset=%s civs=%s",
+            guild_id,
+            str(result.get("preset_id") or ""),
+            len(result.get("civs") or ()),
+        )
+        await _post_admin_journal(
+            bot,
+            guild_id,
+            (
+                _tr(
+                    "pong.journal.action",
+                    locale,
+                    action=_tr("pong.journal.step_civ_preset", locale),
+                ),
+                _tr("pong.journal.by", locale, player=f"<@{interaction.user.id}>"),
+                link,
+                _tr("pong.journal.at", locale, time=_utc_stamp()),
+            ),
+        )
+
+    return handler
+
+
 def _reset_handler(bot: Any, service: Any) -> Any:
     """Build the reset action handler: confirm first, then tear down."""
 
@@ -1638,6 +1764,7 @@ def register(bot: Any, config: Any) -> None:
     # (five buttons on one row, platform #506), the manage menu carries them
     wire_action("menu:mod:pong:manage", "engine_update_elo", _update_elo_handler(bot, service))
     wire_action("menu:mod:pong:manage", "engine_preview", _preview_handler(bot, service))
+    wire_action("menu:mod:pong:manage", "engine_civ_preset", _civ_preset_handler(bot, service))
     # the table salons' results panel (D-PONG-032/033): declare, validate, contest,
     # the admin edit (the forced score), then the retention sweeper
     wire_action(_TABLE_VIEW_ID, "table_result", _table_result_handler(bot, service))
@@ -1726,13 +1853,14 @@ def _table_view_decl() -> ViewDecl:
 
 
 def _manage_view_decl() -> ViewDecl:
-    """The season's management declaration: the elo refresh and the draw preview.
+    """The season's management declaration: the elo, the draw, the civs.
 
     The engine's admin menu is FULL (five buttons on one row - the
-    platform's #506 cap), so the two management actions ride their own
+    platform's #506 cap), so the management actions ride their own
     admin menu: the live elo refresh (the seeds follow the provider,
-    D-PONG-007) and the next round's read-only projection (the admin
-    checks the level spread before the draw, D-PONG-013).
+    D-PONG-007), the next round's read-only projection (the admin
+    checks the level spread before the draw, D-PONG-013) and the civ
+    draft test draw (the aoe2cm provider seam, D-PONG-009).
     """
     return ViewDecl(
         id="menu:mod:pong:manage",
@@ -1746,6 +1874,9 @@ def _manage_view_decl() -> ViewDecl:
             ),
             ButtonDecl(
                 label_key="ui.views.menu.mod.pong.manage.preview", action="engine_preview"
+            ),
+            ButtonDecl(
+                label_key="ui.views.menu.mod.pong.manage.civ_preset", action="engine_civ_preset"
             ),
         ),
     )
