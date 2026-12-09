@@ -30,19 +30,19 @@ jobs:
             echo "### Diagnostics — ruff / mypy / pytest output"
             echo
             echo "#### ruff"
-            echo '```"
+            echo '```'
             head -c 5000 /tmp/ruff.out
-            echo '```"
+            echo '```'
             echo
             echo "#### mypy"
-            echo '```"
+            echo '```'
             head -c 5000 /tmp/mypy.out
-            echo '```"
+            echo '```'
             echo
             echo "#### pytest"
-            echo '```"
+            echo '```'
             head -c 5000 /tmp/pytest.out
-            echo '```"
+            echo '```'
           } > /tmp/comment.md
           gh pr comment 497 --body-file /tmp/comment.md
         env:
