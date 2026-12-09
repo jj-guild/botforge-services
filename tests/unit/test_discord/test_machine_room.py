@@ -309,3 +309,24 @@ class TestTheConsoleFold:
         assert live.category is home
         assert "home" in report
         assert documents[str(guild.id) + ":bot_home"].channel_id == str(live.id)
+
+    @pytest.mark.asyncio
+    async def test_a_missing_home_document_reports_the_degradation(
+        self, documents: dict[str, Any]
+    ) -> None:
+        """A home surface without a routing document never folds silently:
+        the console operator gets the WHY in the report."""
+        from botforge.discord.console_ops_runner import _fold_machine_room_surfaces
+
+        guild = MockGuild()
+        home = MockCategoryChannel(name="Kingdom", guild=guild)
+        guild._channels[home.id] = home
+        logs = MockTextChannel(name="🤖-bot-logs", guild=guild, category=None)
+        guild._channels[logs.id] = logs
+        bot = _Bot(guild, mods=("kingdom",))
+        _STORED["mod/kingdom:category"] = str(home.id)
+        guild._state = types.SimpleNamespace(_get_client=lambda: bot)  # type: ignore[assignment]
+
+        report = await _fold_machine_room_surfaces(guild, bot.registry)
+        assert "no routing document" in report
+        assert "folded the logs (adopted+folded)" in report

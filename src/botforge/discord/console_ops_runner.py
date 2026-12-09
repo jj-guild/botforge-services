@@ -499,6 +499,7 @@ async def _fold_machine_room_surfaces(guild: discord.Guild, registry: Any = None
         database = MongoLogsDatabase(get_async_database())
         guild_id = str(guild.id)
         folded: list[str] = []
+        notes: list[str] = []
         home_document = await database.find_channel(guild_id, "bot_home")
         home_id = str(getattr(home_document, "channel_id", "") or "")
         home_channel = guild.get_channel(int(home_id)) if home_id.isdigit() else None
@@ -514,12 +515,25 @@ async def _fold_machine_room_surfaces(guild: discord.Guild, registry: Any = None
                 await database.upsert_channel(home_document)
         if home_channel is not None and await fold_into_machine_room(client, guild, home_channel):
             folded.append("home")
+        elif home_channel is None:
+            # the console operator deserves the WHY, not a silent skip:
+            # the surface degrades until an operator routes it again
+            if home_document is None:
+                notes.append("the home surface has no routing document (degraded until provisioned)")
+            else:
+                notes.append(
+                    f"the home surface's stored salon {home_id} is dead and no live channel carries its name"
+                )
         logs_label = await _fold_logs_surface(client, guild, database)
         if logs_label is not None:
             folded.append(logs_label)
         if folded:
-            return f"machine room: folded the {', '.join(folded)} surface(s) into the mod's home."
-        return "machine room: the service channels already sit in the mod's home."
+            report = f"machine room: folded the {', '.join(folded)} surface(s) into the mod's home."
+        else:
+            report = "machine room: the service channels already sit in the mod's home."
+        if notes:
+            report += " — " + "; ".join(notes) + "."
+        return report
     except Exception:
         logger.warning("CONSOLE OPS machine-room fold failed", exc_info=True)
         return "machine room: fold failed (see the logs)."
