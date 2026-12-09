@@ -1,0 +1,251 @@
+"""ext-aoe2cm live adapter: the aoe2cm preset API (civ draft pools).
+
+The civ draft pool generator over the community aoe2cm service
+(``https://cm.aoe2.se`` beta, ``https://aoe2cm.net`` prod): ONE
+operation — ``generate_pool_preset`` — which draws a random civ pool
+from a base preset's pool and publishes it as a new preset the two
+players draft from (aoe2cm renders the draft room itself; the room's
+ownership stays with the players, no socket rides here).
+
+The pool rides the preset's ``encodedCivilisations`` hex bitmask over
+the aoe2cm civ order (verified live 2026-12-09: the beta base AWLvw
+decodes to the 45 DE civs minus Indians — bit 12 — plus Armenians and
+Georgians at bits 44/45; the Chronicles civs sit at bits 46+ and never
+enter a pool whose mask does not carry them). Beta or prod is DATA:
+the base preset URL carries the host, never the code.
+
+Typed errors (the caller degrades, the adapter never retries):
+``Aoe2cmUnreachable`` (transport), ``Aoe2cmPresetNotFound`` (404),
+``Aoe2cmPoolTooSmall`` (the draw exceeds the pool),
+``Aoe2cmUnsupportedShape`` (multi-pool or undecodable presets),
+``Aoe2cmCreationRefused`` (the POST answer).
+"""
+
+from __future__ import annotations
+
+import logging
+import random
+import re
+import secrets
+from typing import Any
+from urllib.parse import urlparse
+
+import httpx
+
+from botforge.core_process.provider_endpoints import provider_url
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_BASE_URL = provider_url("aoe2cm", "api_url")
+PRESET_PATH = "/api/preset/"
+PRESET_NEW_PATH = "/api/preset/new"
+DEFAULT_CIV_COUNT = 15
+
+_PRESET_ID_RE = re.compile(r"/preset/([^/?#]+)")
+
+
+class Aoe2cmError(Exception):
+    """Base of the adapter's typed errors (the caller degrades)."""
+
+    code = "AOE2CM_ERROR"
+
+
+class Aoe2cmUnreachable(Aoe2cmError):
+    """The upstream transport failed (network, DNS, timeout)."""
+
+    code = "AOE2CM_UNREACHABLE"
+
+
+class Aoe2cmPresetNotFound(Aoe2cmError):
+    """The base preset does not exist on the host the URL carries."""
+
+    code = "AOE2CM_PRESET_NOT_FOUND"
+
+
+class Aoe2cmPoolTooSmall(Aoe2cmError):
+    """The draw exceeds the base pool (fewer civs than civ_count)."""
+
+    code = "AOE2CM_POOL_TOO_SMALL"
+
+
+class Aoe2cmUnsupportedShape(Aoe2cmError):
+    """The preset's pool shape is not one the generator reads."""
+
+    code = "AOE2CM_UNSUPPORTED_SHAPE"
+
+
+class Aoe2cmCreationRefused(Aoe2cmError):
+    """The upstream refused the new preset (status or answer)."""
+
+    code = "AOE2CM_CREATION_REFUSED"
+
+
+def decode_pool_mask(encoded: str) -> int:
+    """Decode the pool's hex bitmask (``"3fffffffefff"`` -> the int)."""
+    try:
+        return int(str(encoded).strip(), 16)
+    except ValueError as exc:
+        raise Aoe2cmUnsupportedShape(f"the pool mask {encoded!r} is not hex") from exc
+
+
+def encode_pool_mask(mask: int) -> str:
+    """Encode the pool's bitmask back to the upstream's hex string."""
+    return format(int(mask), "x")
+
+
+def parse_preset_url(url: str, default_base: str = DEFAULT_BASE_URL) -> tuple[str, str]:
+    """Split a preset reference into ``(host, preset_id)``.
+
+    A full URL (``https://cm.aoe2.se/preset/AWLvw``) carries its host —
+    beta or prod is data, never code; a bare preset id resolves against
+    the declared default host.
+    """
+    text = str(url or "").strip()
+    if "://" not in text:
+        return str(default_base or DEFAULT_BASE_URL).rstrip("/"), text
+    parsed = urlparse(text)
+    match = _PRESET_ID_RE.search(parsed.path or "")
+    return f"{parsed.scheme}://{parsed.netloc}", match.group(1) if match else ""
+
+
+def _pool_mask_of(preset: dict[str, Any]) -> tuple[str, int]:
+    """Read the pool mask: the legacy key or the single default pool.
+
+    Returns ``(carrier, mask)`` — the carrier names where the mask
+    rides (``"legacy"`` or ``"pools"``) so the write path restores the
+    drawn mask where it was read from; a multi-pool preset is
+    unsupported (the draft room draws one flat pool).
+    """
+    encoded = preset.get("encodedCivilisations")
+    if isinstance(encoded, str) and encoded.strip():
+        return "legacy", decode_pool_mask(encoded)
+    pools = preset.get("pools")
+    if isinstance(pools, list) and len(pools) == 1 and isinstance(pools[0], dict):
+        encoded = pools[0].get("encodedCivilisations")
+        if isinstance(encoded, str) and encoded.strip():
+            return "pools", decode_pool_mask(encoded)
+    raise Aoe2cmUnsupportedShape(
+        "only the legacy mask and the single default pool are supported"
+    )
+
+
+class Aoe2cmAdapter:
+    """HTTP client for the aoe2cm preset API (civ draft pools).
+
+    The provider seam's aoe2cm door: the callers hand data (the base
+    preset URL), the adapter draws and publishes the pool preset and
+    answers plain data — ``{preset_id, url, civs, seed}`` — with typed
+    errors when the upstream fails. The drawn ``civs`` ride the aoe2cm
+    civ order (indices; the display names land with the verified name
+    table).
+    """
+
+    def __init__(
+        self,
+        base_url: str = DEFAULT_BASE_URL,
+        timeout_s: float = 10.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self._base_url = (base_url or DEFAULT_BASE_URL).rstrip("/")
+        self._timeout_s = timeout_s
+        self._transport = transport
+
+    def _client(self) -> httpx.AsyncClient:
+        """One identified HTTP client (custom User-Agent, #277)."""
+        from botforge.core.upstream_identity import project_user_agent
+
+        return httpx.AsyncClient(
+            timeout=self._timeout_s,
+            transport=self._transport,
+            headers={"User-Agent": project_user_agent()},
+        )
+
+    async def fetch_preset(self, host: str, preset_id: str) -> dict[str, Any]:
+        """GET ``/api/preset/<id>`` — the base preset's payload."""
+        async with self._client() as client:
+            try:
+                reply = await client.get(
+                    f"{(host or self._base_url).rstrip('/')}{PRESET_PATH}{preset_id}"
+                )
+            except httpx.HTTPError as exc:
+                raise Aoe2cmUnreachable(f"the aoe2cm fetch failed: {exc}") from exc
+        if reply.status_code == 404:
+            raise Aoe2cmPresetNotFound(f"preset {preset_id!r} does not exist")
+        if reply.status_code >= 400:
+            raise Aoe2cmUnreachable(f"the aoe2cm fetch failed: status {reply.status_code}")
+        try:
+            payload = reply.json()
+        except ValueError as exc:
+            raise Aoe2cmUnsupportedShape("the preset answer is not JSON") from exc
+        if not isinstance(payload, dict):
+            raise Aoe2cmUnsupportedShape("the preset answer is not an object")
+        return payload
+
+    async def create_preset(self, host: str, preset: dict[str, Any]) -> str:
+        """POST ``/api/preset/new`` — publish the drawn preset."""
+        async with self._client() as client:
+            try:
+                reply = await client.post(
+                    f"{(host or self._base_url).rstrip('/')}{PRESET_NEW_PATH}",
+                    json={"preset": preset},
+                )
+            except httpx.HTTPError as exc:
+                raise Aoe2cmUnreachable(f"the aoe2cm creation failed: {exc}") from exc
+        if reply.status_code >= 400:
+            raise Aoe2cmCreationRefused(f"the aoe2cm creation failed: status {reply.status_code}")
+        try:
+            payload = reply.json()
+        except ValueError as exc:
+            raise Aoe2cmCreationRefused("the creation answer is not JSON") from exc
+        block = payload if isinstance(payload, dict) else {}
+        preset_id = str(block.get("presetId") or "")
+        if not preset_id:
+            raise Aoe2cmCreationRefused("the creation answer carries no preset id")
+        return preset_id
+
+    async def generate_pool_preset(
+        self,
+        base_preset_url: str,
+        *,
+        civ_count: int = DEFAULT_CIV_COUNT,
+        name: str,
+        seed: str | None = None,
+    ) -> dict[str, Any]:
+        """Draw ``civ_count`` civs from the base pool, publish the preset.
+
+        The draw is uniform over the base pool's set bits; the RNG is
+        seeded (a fixed seed replays the same pool, and the answer's
+        seed records the draw). ``turns`` and ``categoryLimits`` ride
+        the new preset verbatim — only the pool mask and the name
+        change. The answer: ``{"preset_id", "url", "civs" (indices over
+        the aoe2cm civ order), "seed"}``.
+        """
+        host, preset_id = parse_preset_url(base_preset_url, self._base_url)
+        if not preset_id:
+            raise Aoe2cmPresetNotFound(f"the URL {base_preset_url!r} carries no preset id")
+        preset = await self.fetch_preset(host, preset_id)
+        carrier, mask = _pool_mask_of(preset)
+        pool = [index for index in range(mask.bit_length()) if (mask >> index) & 1]
+        if len(pool) < civ_count:
+            raise Aoe2cmPoolTooSmall(
+                f"the pool holds {len(pool)} civs - fewer than the {civ_count} drawn"
+            )
+        draw_seed = str(seed) if seed else secrets.token_hex(8)
+        drawn = sorted(random.Random(draw_seed).sample(pool, civ_count))
+        drawn_mask = sum(1 << index for index in drawn)
+        new_preset = dict(preset)
+        new_preset.pop("presetId", None)
+        new_preset["name"] = name
+        if carrier == "legacy":
+            new_preset["encodedCivilisations"] = encode_pool_mask(drawn_mask)
+        else:
+            pools = [dict(item) for item in (new_preset.get("pools") or ())]
+            pools[0]["encodedCivilisations"] = encode_pool_mask(drawn_mask)
+            new_preset["pools"] = pools
+        new_id = await self.create_preset(host, new_preset)
+        return {
+            "preset_id": new_id,
+            "url": f"{host.rstrip('/')}/preset/{new_id}",
+            "civs": drawn,
+            "seed": draw_seed,
+        }

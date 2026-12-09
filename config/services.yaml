@@ -9,6 +9,8 @@
 providers:
   librematch:
     api_url: https://aoe-api.worldsedgelink.com
+  aoe2cm:
+    api_url: https://cm.aoe2.se
 
 # The Discord HTTP admission policy (owner direction 2026-11-06): the
 # buckets' remaining tokens are OUR budget — a request goes through
