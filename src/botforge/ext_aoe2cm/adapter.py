@@ -165,7 +165,7 @@ class Aoe2cmAdapter:
         async with self._client() as client:
             try:
                 reply = await client.get(
-                    f"{(host or self._base_url).rstrip('/')}{PRESET_PATH}{preset_id}"
+                    f"{(host or self._base_url).rstrip("/")}{PRESET_PATH}{preset_id}"
                 )
             except httpx.HTTPError as exc:
                 raise Aoe2cmUnreachable(f"the aoe2cm fetch failed: {exc}") from exc
@@ -186,7 +186,7 @@ class Aoe2cmAdapter:
         async with self._client() as client:
             try:
                 reply = await client.post(
-                    f"{(host or self._base_url).rstrip('/')}{PRESET_NEW_PATH}",
+                    f"{(host or self._base_url).rstrip("/")}{PRESET_NEW_PATH}",
                     json={"preset": preset},
                 )
             except httpx.HTTPError as exc:
@@ -245,7 +245,7 @@ class Aoe2cmAdapter:
         new_id = await self.create_preset(host, new_preset)
         return {
             "preset_id": new_id,
-            "url": f"{host.rstrip('/')}/preset/{new_id}",
+            "url": f"{host.rstrip("/")}/preset/{new_id}",
             "civs": drawn,
             "seed": draw_seed,
         }
