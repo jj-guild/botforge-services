@@ -4,7 +4,7 @@ The Discord ``/console`` install modal and this runner are the same
 action (replace the grants, clean the uninstalled mods' channels and
 roles, provision the installed ones through the standard seams). The
 modal rides the running bot's wirings; this runner rebuilds them from a
-bare ``discord.Client`` \\u2014 the CLI (botforge.cli.console_ops) and the
+bare ``discord.Client`` \u2014 the CLI (botforge.cli.console_ops) and the
 env-console workflow use it on the environment's botforge-core
 container, where the code and the Mongo network are both available
 (same execution model as the seed CLIs).
@@ -472,6 +472,42 @@ async def _fold_logs_surface(
     return None
 
 
+async def _fold_home_surface(
+    client: discord.Client,
+    guild: discord.Guild,
+    database: Any,
+) -> tuple[str, list[str]]:
+    """Fold the home surface; the folded label, plus the degradation notes.
+
+    The stored document routes the salon; a STALE one (the routed salon
+    died around a reinit) re-routes onto the live channel carrying the
+    STORED name first (an adoption, never a creation). A missing
+    document — or a dead one whose name no live channel carries —
+    degrades LOUDLY: the console operator gets the why, never a silent
+    skip (the surface stays degraded until an operator routes it).
+    """
+    from botforge.discord.machine_room import fold_into_machine_room
+
+    guild_id = str(guild.id)
+    document = await database.find_channel(guild_id, "bot_home")
+    home_id = str(getattr(document, "channel_id", "") or "")
+    home_channel = guild.get_channel(int(home_id)) if home_id.isdigit() else None
+    if document is not None and home_channel is None:
+        home_channel = discord.utils.get(
+            guild.text_channels, name=str(getattr(document, "name", "") or "")
+        )
+        if home_channel is not None:
+            document.channel_id = str(home_channel.id)
+            await database.upsert_channel(document)
+    if home_channel is not None:
+        if await fold_into_machine_room(client, guild, home_channel):
+            return "home", []
+        return "", []
+    if document is None:
+        return "", ["the home surface has no routing document (degraded until provisioned)"]
+    return "", [f"the home surface's stored salon {home_id} is dead and no live channel carries its name"]
+
+
 async def _fold_machine_room_surfaces(guild: discord.Guild, registry: Any = None) -> str:
     """Fold the service channels into the machine room after provisioning.
 
@@ -482,14 +518,13 @@ async def _fold_machine_room_surfaces(guild: discord.Guild, registry: Any = None
     it the room resolves as None in every headless run and the folds
     no-op (the 09/12 incident). The admin surface folds through its
     own resolution (``_ensure_admin_surface``); the home surface folds
-    here by its STORED document (a stale one — the routed salon died
-    around a reinit — re-routes onto the live channel carrying the
-    stored name first), and the logs surface through the lost-routing
+    here through ``_fold_home_surface`` (stored document, stale heal,
+    loud degradation), and the logs surface through the lost-routing
     heal of ``_fold_logs_surface``.
     """
     from botforge.core.models.db import get_async_database
     from botforge.discord.logs_platform import MongoLogsDatabase
-    from botforge.discord.machine_room import fold_into_machine_room, machine_room_category
+    from botforge.discord.machine_room import machine_room_category
 
     try:
         client = cast("discord.Client", _RegistryClient(_client_of(guild), registry))
@@ -497,33 +532,12 @@ async def _fold_machine_room_surfaces(guild: discord.Guild, registry: Any = None
         if room is None:
             return "machine room: no installed mod home — nothing folded."
         database = MongoLogsDatabase(get_async_database())
-        guild_id = str(guild.id)
         folded: list[str] = []
         notes: list[str] = []
-        home_document = await database.find_channel(guild_id, "bot_home")
-        home_id = str(getattr(home_document, "channel_id", "") or "")
-        home_channel = guild.get_channel(int(home_id)) if home_id.isdigit() else None
-        if home_document is not None and home_channel is None:
-            # the stale-document heal: the routed salon died around a
-            # reinit — adopt the live channel carrying the STORED name
-            # (never a creation), re-route the document, fold it home.
-            home_channel = discord.utils.get(
-                guild.text_channels, name=str(getattr(home_document, "name", "") or "")
-            )
-            if home_channel is not None:
-                home_document.channel_id = str(home_channel.id)
-                await database.upsert_channel(home_document)
-        if home_channel is not None and await fold_into_machine_room(client, guild, home_channel):
-            folded.append("home")
-        elif home_channel is None:
-            # the console operator deserves the WHY, not a silent skip:
-            # the surface degrades until an operator routes it again
-            if home_document is None:
-                notes.append("the home surface has no routing document (degraded until provisioned)")
-            else:
-                notes.append(
-                    f"the home surface's stored salon {home_id} is dead and no live channel carries its name"
-                )
+        home_label, home_notes = await _fold_home_surface(client, guild, database)
+        if home_label:
+            folded.append(home_label)
+        notes.extend(home_notes)
         logs_label = await _fold_logs_surface(client, guild, database)
         if logs_label is not None:
             folded.append(logs_label)
