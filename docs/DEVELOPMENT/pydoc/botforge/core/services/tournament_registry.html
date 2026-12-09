@@ -618,6 +618,16 @@ before&nbsp;the&nbsp;real&nbsp;call.&nbsp;One&nbsp;batch,&nbsp;one&nbsp;audit&nb
 
 <dl><dt>async <a name="TournamentRegistry-live_tournaments"><strong>live_tournaments</strong></a>(self) -&gt; 'list[dict[str, Any]]'</dt><dd><span class="code">List&nbsp;the&nbsp;guild's&nbsp;live&nbsp;tournaments&nbsp;(everything&nbsp;not&nbsp;closed/purged).</span></dd></dl>
 
+<dl><dt>async <a name="TournamentRegistry-refresh_roster_elo"><strong>refresh_roster_elo</strong></a>(self, tournament_id: 'str', *, ratings: 'list[dict[str, Any]]', now: 'int') -&gt; 'dict[str, int]'</dt><dd><span class="code">Re-ratchet&nbsp;the&nbsp;enrolled&nbsp;roster's&nbsp;ratings&nbsp;and&nbsp;reseed&nbsp;it&nbsp;(D-PONG-007/013).<br>
+&nbsp;<br>
+The&nbsp;between-rounds&nbsp;refresh&nbsp;door:&nbsp;the&nbsp;caller&nbsp;fetched&nbsp;the&nbsp;live<br>
+snapshot&nbsp;through&nbsp;the&nbsp;provider&nbsp;seam&nbsp;and&nbsp;hands&nbsp;the&nbsp;pairs&nbsp;over<br>
+(discord_id&nbsp;+&nbsp;current_elo&nbsp;+&nbsp;max_elo).&nbsp;The&nbsp;ratings&nbsp;ratchet<br>
+(never&nbsp;backwards,&nbsp;D-PONG-051),&nbsp;the&nbsp;seed&nbsp;lands&nbsp;back&nbsp;on&nbsp;the<br>
+roster&nbsp;entry&nbsp;exactly&nbsp;like&nbsp;the&nbsp;freeze's&nbsp;-&nbsp;the&nbsp;next&nbsp;draw&nbsp;pairs&nbsp;on<br>
+the&nbsp;refreshed&nbsp;level.&nbsp;Roster&nbsp;players&nbsp;without&nbsp;a&nbsp;pair&nbsp;count<br>
+unknown;&nbsp;the&nbsp;counts&nbsp;return&nbsp;for&nbsp;the&nbsp;reply.</span></dd></dl>
+
 <dl><dt>async <a name="TournamentRegistry-roster"><strong>roster</strong></a>(self, tournament_id: 'str', state: 'str | None' = None) -&gt; 'list[dict[str, Any]]'</dt><dd><span class="code">List&nbsp;one&nbsp;tournament's&nbsp;roster&nbsp;entries&nbsp;(optionally&nbsp;by&nbsp;state).</span></dd></dl>
 
 <dl><dt>async <a name="TournamentRegistry-transition"><strong>transition</strong></a>(self, tournament_id: 'str', action: 'str', now: 'int') -&gt; 'dict[str, Any]'</dt><dd><span class="code">Apply&nbsp;one&nbsp;validated&nbsp;machine&nbsp;move;&nbsp;the&nbsp;only&nbsp;door&nbsp;(D-PONG-038).<br>
