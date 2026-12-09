@@ -20,6 +20,7 @@ from botforge.mods.pong.errors import (
     NoPendingResult,
     NotTablePlayer,
     ResultContested,
+    SelfContest,
     SelfValidation,
     TableNotFound,
 )
@@ -327,6 +328,10 @@ async def test_table_result_contest_waits_for_the_admin() -> None:
         channel_id="556", reporter_id=first_id, score="2-3", now=1005
     )
     assert payload["result"]["winner"] == second_id
+    with pytest.raises(SelfContest):
+        await engine.contest_table_result(
+            channel_id="556", contestant_id=first_id, now=1006
+        )
     contested = await engine.contest_table_result(
         channel_id="556", contestant_id=second_id, now=1006
     )

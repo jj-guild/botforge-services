@@ -8,6 +8,8 @@ modules/mods/pong/tests (botforge-services#440).
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
 from typing import Any
 
 from botforge.core.services.mod_entrypoint import load_mod_package
@@ -121,3 +123,29 @@ def test_the_generated_category_keys_follow_the_platform_group_contract() -> Non
     assert tables and tables != "tables"
     archives = cogs._group_display_name("archives")
     assert archives and archives != "archives"
+
+
+def test_every_archive_call_carries_the_full_seven_argument_contract() -> None:
+    """The archive helper takes SEVEN positional arguments (2ca7c40's
+    regression: a truncated call never reaches CI - py_compile passes,
+    nothing exercises the click path - so a structural guard watches the
+    wiring: every call site must carry the whole contract or the settled
+    salons stop archiving silently).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong.cogs import pong as pong_cog
+
+    tree = ast.parse(Path(pong_cog.__file__).read_text(encoding="utf-8"))
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "_archive_table_salon"
+    ]
+    assert calls, "the cog must archive the settled salons (validate + override)"
+    for call in calls:
+        assert len(call.args) == 7 and not call.keywords, (
+            f"_archive_table_salon at line {call.lineno}: the seven positional "
+            "arguments (service, bot, guild, channel, payload, locale, now)"
+        )

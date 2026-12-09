@@ -39,6 +39,7 @@ from botforge.mods.pong.errors import (
     NoPendingResult,
     NotTablePlayer,
     ResultContested,
+    SelfContest,
     SelfValidation,
     TableNotFound,
 )
@@ -323,6 +324,8 @@ class PongSeasonEngine:
             raise NoPendingResult("the table declares no result")
         if status == "validated":
             raise AlreadyValidated("the table's result is already validated")
+        if str(existing.get("reporter") or "") == str(contestant_id):
+            raise SelfContest("the declaring player re-declares instead of contesting")
         if status == "contested":
             return _result_payload(document, table, already_contested=True)
         table["result"] = {

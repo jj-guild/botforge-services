@@ -87,6 +87,7 @@ fr:
       bad_score: "Le score doit être X-Y (ex. 3-1) : un côté à 3 victoires, 5 parties jouées au maximum (BO5)."
       no_pending: "Aucun résultat en attente sur cette table."
       self_validate: "La personne qui a déclaré le résultat ne peut pas le valider elle-même."
+      self_contest: "La personne qui a déclaré le résultat doit le re-déclarer plutôt que le contester."
       contested_admin: "Ce résultat est contesté - un·e admin tranche."
       already_validated: "Le résultat de cette table est déjà validé."
       already_contested: "Ce résultat est déjà contesté - un·e admin tranche."

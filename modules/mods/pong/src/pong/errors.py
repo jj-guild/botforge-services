@@ -76,6 +76,13 @@ class SelfValidation(PongError):
     user_key = "pong.table.self_validate"
 
 
+class SelfContest(PongError):
+    """The declaring player re-declares instead of contesting (RG-RES-2)."""
+
+    code = "SELF_CONTEST"
+    user_key = "pong.table.self_contest"
+
+
 class ResultContested(PongError):
     """The result is contested; an admin settles it (RG-RES-2)."""
 

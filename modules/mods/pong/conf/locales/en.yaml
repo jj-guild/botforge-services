@@ -86,6 +86,7 @@ en:
       bad_score: "The score must be X-Y (e.g. 3-1): one side at 3 wins, at most 5 games played (BO5)."
       no_pending: "No result is waiting on this table."
       self_validate: "The declaring player cannot validate their own result."
+      self_contest: "The declaring player re-declares their own result instead of contesting it."
       contested_admin: "This result is contested - an admin settles it."
       already_validated: "This table's result is already validated."
       already_contested: "This result is already contested - an admin settles it."

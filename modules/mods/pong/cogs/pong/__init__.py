@@ -917,7 +917,13 @@ def _table_validate_handler(bot: Any, service: Any) -> Any:
         )
         if interaction.guild is not None and isinstance(channel, discord.TextChannel):
             await _archive_table_salon(
-                service, bot, interaction.guild, channel, payload, guild_locale,
+                service,
+                bot,
+                interaction.guild,
+                channel,
+                payload,
+                guild_locale,
+                int(time.time()),
             )
             await _post_admin_journal(
                 bot,
@@ -1083,6 +1089,12 @@ class _OverrideModal(discord.ui.Modal):
         )
         await _archive_table_salon(
             self._service,
+            self._bot,
+            interaction.guild,
+            channel,
+            payload,
+            guild_locale,
+            int(time.time()),
         )
         await _post_admin_journal(
             self._bot,
@@ -1273,6 +1285,7 @@ def _reset_handler(bot: Any, service: Any) -> Any:
         guild = interaction.guild
 
         async def on_confirm(click: discord.Interaction) -> None:
+            await click.response.defer()
             try:
                 summary = await service.engine_reset(str(guild.id), int(time.time()))
                 salons, categories = await _delete_test_salons(
@@ -1286,8 +1299,10 @@ def _reset_handler(bot: Any, service: Any) -> Any:
                 logger.warning(
                     "PONG ENGINE reset failed on guild %s: %s", guild.id, reason, exc_info=True
                 )
-                await click.response.edit_message(
-                    content=_tr("pong.engine.error", locale, reason=reason), view=None
+                await click.followup.edit_message(
+                    click.message.id,
+                    content=_tr("pong.engine.error", locale, reason=reason),
+                    view=None,
                 )
                 return
             outcome = str(summary.get("tournament") or "none")
@@ -1301,7 +1316,8 @@ def _reset_handler(bot: Any, service: Any) -> Any:
                 applications,
             )
             if outcome == "none" and not summary.get("rounds") and not salons and not applications:
-                await click.response.edit_message(
+                await click.followup.edit_message(
+                    click.message.id,
                     content=_tr("pong.engine.reset_nothing", locale), view=None
                 )
                 return
@@ -1312,7 +1328,9 @@ def _reset_handler(bot: Any, service: Any) -> Any:
                 _tr("pong.engine.reset_salons", locale, count=salons),
                 _tr("pong.engine.reset_applications", locale, count=applications),
             ]
-            await click.response.edit_message(content="\n".join(lines), view=None)
+            await click.followup.edit_message(
+                click.message.id, content="\n".join(lines), view=None
+            )
             await _post_admin_journal(
                 bot,
                 str(guild.id),
@@ -1518,24 +1536,3 @@ def setup_hook(bot: Any) -> None:
 
     The platform's config merge (views_declared) misses a modular mod's
     config/mods/<mod>.views.yaml today: the loader resolves the mod
-    declarations without the repo root, finds no §7 mod and merges nothing,
-    so the boot-time generated menus (the standard buttons only) survive the
-    config pass. This hook runs after it (the factory runs the mods' setup
-    hooks last) and re-declares the same views as the yaml file: the
-    registry is last-wins, the mirror becomes the live declaration and the
-    cog's wired actions render. Idempotent: once the platform's merge sees
-    §7 mods, the file and this hook declare the same thing twice and either
-    may win.
-    """
-    del bot  # the registry is process-global; no bot surface is needed here
-    register_view(_home_view_decl())
-    register_view(_admin_view_decl())
-    register_view(_table_view_decl())
-
-
-def close(bot: Any) -> None:
-    """Stop the mod's background tasks (the salon sweeper)."""
-    global _SALON_SWEEPER
-    if _SALON_SWEEPER is not None:
-        _SALON_SWEEPER.cancel()
-        _SALON_SWEEPER = None
