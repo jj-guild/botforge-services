@@ -28,6 +28,59 @@ logger = logging.getLogger("botforge.discord.adm_audit")
 
 AUDIT_SOURCE = "adm-audit-v2"
 
+# The dump's self-describing usage block: it travels in meta (so in EVERY
+# part of a split dump) and tells any receiving AI what this file IS and
+# what to do with it — the dump must be consumable alone, with zero
+# human context around the upload.
+AUDIT_USAGE: dict[str, Any] = {
+    "purpose": (
+        "Read-only machine dump of a live Discord guild, produced by one"
+        " click of the ADM audit console button. Intended use: feed this"
+        " JSON to an AI or renderer to reconstruct a faithful simulation"
+        " (a mirror) of the guild — structure, roles, visibility gates,"
+        " pinned and history content — with zero human transcription."
+    ),
+    "how_to_read": [
+        (
+            "meta carries identity: guild id/name/icon/banner, deploy"
+            " env, installed mods, machine room, server emojis."
+        ),
+        (
+            "roles[] lists the roles in their real order with colors and"
+            " permissions — the palette of the simulation's viewers."
+        ),
+        (
+            "categories[] and root_channels[] mirror the sidebar: same"
+            " order, each category listing its child channels in"
+            " position order; root_channels live outside any category."
+        ),
+        (
+            "Visibility: each channel's overwrites list per-target gates"
+            " (kind/name/id + view/send/read_history flags, null ="
+            " inherit) layered over role permissions — a viewer sees a"
+            " channel only when the resolution grants view_channel."
+        ),
+        (
+            "Content: per channel, messages is the full readable history"
+            " (author, text, embeds, components with labels and states,"
+            " reactions, attachments as URLs), pinned flags mark pinned"
+            " panels, forums add tags and threads."
+        ),
+        (
+            "Split dumps: when the whole dump exceeds Discord's upload"
+            " limit it is split into several files numbered by"
+            " meta.part/meta.of — merge categories and root_channels"
+            " across parts; a channel split mid-history repeats with"
+            " messages_chunk [index, total]: concatenate its messages"
+            " in chunk order."
+        ),
+        (
+            "Read-only by construction: producing this dump mutated"
+            " nothing on the server."
+        ),
+    ],
+}
+
 _NS = "console"
 
 # Discord caps one upload at 8 MB — the dump splits into parts under
@@ -394,6 +447,7 @@ async def build_adm_audit(guild: discord.Guild, bot: discord.Client | None = Non
     return {
         "meta": {
             "source": AUDIT_SOURCE,
+            "usage": AUDIT_USAGE,
             "generated_at": datetime.datetime.now(datetime.UTC).isoformat(),
             "deploy_env": os.environ.get("BOTFORGE_DEPLOY_ENV", ""),
             "guild_id": int(guild.id),

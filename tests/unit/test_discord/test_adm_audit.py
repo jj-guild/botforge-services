@@ -241,6 +241,8 @@ class TestTheDump:
         assert channel_gates[("everyone", "@everyone")] is False
         assert channel_gates[("member", "drasah")] is True
         assert audit["meta"]["source"] == "adm-audit-v2"
+        assert "simulation" in audit["meta"]["usage"]["purpose"]
+        assert any("merge categories" in line for line in audit["meta"]["usage"]["how_to_read"])
         assert audit["meta"]["installed_mods"] == ["kingdom"]
         assert audit["meta"]["machine_room"] == {"id": 3002, "name": "Kingdom"}
         assert [r["name"] for r in audit["roles"]] == ["bot-admins", "kingdom"]
