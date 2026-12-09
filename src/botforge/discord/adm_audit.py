@@ -81,9 +81,20 @@ def _iso(moment: Any) -> str:
     return moment.isoformat() if moment is not None else ""
 
 
+def _component_type(component: Any) -> str:
+    """Return one component's readable type (declared first, class last)."""
+    declared = getattr(component, "type", None)
+    if isinstance(declared, str):
+        return declared
+    enum_name = getattr(declared, "name", None)
+    if isinstance(enum_name, str):
+        return enum_name
+    return type(component).__name__
+
+
 def _component_item_entry(item: Any) -> dict[str, Any]:
     """Serialize one button or select menu (label, emoji, options)."""
-    entry: dict[str, Any] = {"type": type(item).__name__}
+    entry: dict[str, Any] = {"type": _component_type(item)}
     label = getattr(item, "label", None)
     if label:
         entry["label"] = str(label)
@@ -116,7 +127,7 @@ def _component_entry(component: Any) -> dict[str, Any]:
     children = getattr(component, "children", None)
     if children is not None:
         return {
-            "type": type(component).__name__,
+            "type": _component_type(component),
             "items": [_component_item_entry(child) for child in children],
         }
     return _component_item_entry(component)
