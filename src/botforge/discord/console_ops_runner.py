@@ -472,7 +472,7 @@ async def _fold_machine_room_surfaces(guild: discord.Guild, registry: Any = None
     """
     from botforge.core.models.db import get_async_database
     from botforge.discord.logs_platform import MongoLogsDatabase
-    from botforge.discord.machine_room import machine_room_category
+    from botforge.discord.machine_room import fold_into_machine_room, machine_room_category
 
     try:
         client = cast("discord.Client", _RegistryClient(_client_of(guild), registry))
