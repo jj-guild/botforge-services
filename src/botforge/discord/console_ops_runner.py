@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import discord
 
@@ -112,7 +112,7 @@ def build_console_wirings(client: discord.Client) -> dict[str, Any] | None:
         state = StateService(redis_uri=os.environ["REDIS_URI"])
         identity_service = IdentityService(MongoIdentityDatabase(database), state)
         admin_channel_service = AdminChannelService(
-            platform=DiscordAdminChannelPlatform(_RegistryClient(client, registry)),
+            platform=DiscordAdminChannelPlatform(cast("discord.Client", _RegistryClient(client, registry))),
             database=MongoLogsDatabase(database),
             roles_service=RolesService(platform=DiscordRolesPlatform(client), cache=state),
             state=state,
@@ -407,6 +407,53 @@ async def _ensure_admin_surface(wirings: dict[str, Any], guild_id: str) -> str:
         return "admin surface: failed (see the logs)."
 
 
+async def _fold_logs_surface(
+    client: "discord.Client",
+    guild: discord.Guild,
+    database: Any,
+) -> str | None:
+    """Fold the logs surface; the label to report, None when nothing moved.
+
+    The stored document routes the channel; when the routing document
+    is lost (the legacy ``🤖-bot-logs`` orphaned by a nuke or a
+    retired tree) the live channel carrying the platform-declared name
+    is ADOPTED (never a creation) and the LogService is re-routed onto
+    it — the lifecycle events resume and every later resolution folds
+    it again.
+    """
+    import os
+
+    from botforge.core.services.logs import BOT_LOGS_CHANNEL_NAME, LogService
+    from botforge.discord.logs_platform import DiscordLogsPlatform
+    from botforge.discord.machine_room import fold_into_machine_room
+
+    guild_id = str(guild.id)
+    document = await database.find_channel(guild_id, "bot_logs")
+    channel_id = str(getattr(document, "channel_id", "") or "")
+    adopted = False
+    if document is None or not channel_id.isdigit():
+        live = discord.utils.get(guild.text_channels, name=BOT_LOGS_CHANNEL_NAME)
+        if live is None:
+            return None
+        channel_id = str(live.id)
+        adopted = True
+        state = None
+        redis_uri = os.environ.get("REDIS_URI")
+        if redis_uri:
+            from botforge.core.services.state import StateService
+
+            state = StateService(redis_uri=redis_uri)
+        LogService(
+            database=database,
+            platform=DiscordLogsPlatform(client),
+            state=state,
+        ).set_channel(guild_id, channel_id, by="machine-room fold (adopt the declared logs channel)")
+    channel = guild.get_channel(int(channel_id)) if channel_id.isdigit() else None
+    if channel is not None and await fold_into_machine_room(client, guild, channel):
+        return "logs (adopted+folded)" if adopted else "logs"
+    return None
+
+
 async def _fold_machine_room_surfaces(guild: discord.Guild, registry: Any = None) -> str:
     """Fold the service channels into the machine room after provisioning.
 
@@ -416,66 +463,31 @@ async def _fold_machine_room_surfaces(guild: discord.Guild, registry: Any = None
     the seam reads it from the wirings (``_RegistryClient``): without
     it the room resolves as None in every headless run and the folds
     no-op (the 09/12 incident). The admin surface folds through its
-    own resolution (``_ensure_admin_surface``); the logs and home
-    surfaces fold here. The home surface folds by its STORED document
-    only; the logs surface folds by its document too — and when the
-    document is missing (the legacy ``🤖-bot-logs`` orphaned by a lost
-    routing) the pass ADOPTS the live channel by its platform-declared
-    name (never a creation) and re-routes the LogService onto it, so
-    the lifecycle events resume and every later resolution folds it.
+    own resolution (``_ensure_admin_surface``); the home surface folds
+    here by its STORED document, and the logs surface through the
+    lost-routing heal of ``_fold_logs_surface``.
     """
-    import os
-
     from botforge.core.models.db import get_async_database
     from botforge.discord.logs_platform import MongoLogsDatabase
-    from botforge.discord.machine_room import fold_into_machine_room, machine_room_category
+    from botforge.discord.machine_room import machine_room_category
 
     try:
-        client = _RegistryClient(_client_of(guild), registry)
+        client = cast("discord.Client", _RegistryClient(_client_of(guild), registry))
         room = await machine_room_category(client, guild)
         if room is None:
             return "machine room: no installed mod home — nothing folded."
         database = MongoLogsDatabase(get_async_database())
         guild_id = str(guild.id)
         folded: list[str] = []
-        # the home surface: by its stored document only
         home_document = await database.find_channel(guild_id, "bot_home")
         home_id = str(getattr(home_document, "channel_id", "") or "")
         if home_document is not None and home_id.isdigit():
             home_channel = guild.get_channel(int(home_id))
             if home_channel is not None and await fold_into_machine_room(client, guild, home_channel):
                 folded.append("home")
-        # the logs surface: the stored document, else the declared name's
-        # live channel adopted and re-routed (the lost-routing heal)
-        logs_id = ""
-        logs_document = await database.find_channel(guild_id, "bot_logs")
-        logs_id = str(getattr(logs_document, "channel_id", "") or "")
-        adopted = False
-        if logs_document is None or not logs_id.isdigit():
-            from botforge.core.services.logs import BOT_LOGS_CHANNEL_NAME
-
-            live = discord.utils.get(guild.text_channels, name=BOT_LOGS_CHANNEL_NAME)
-            if live is not None:
-                logs_id = str(live.id)
-                adopted = True
-                from botforge.core.services.logs import LogService
-                from botforge.discord.logs_platform import DiscordLogsPlatform
-
-                state = None
-                redis_uri = os.environ.get("REDIS_URI")
-                if redis_uri:
-                    from botforge.core.services.state import StateService
-
-                    state = StateService(redis_uri=redis_uri)
-                LogService(
-                    database=database,
-                    platform=DiscordLogsPlatform(client),
-                    state=state,
-                ).set_channel(guild_id, logs_id, by="machine-room fold (adopt the declared logs channel)")
-        if logs_id.isdigit():
-            logs_channel = guild.get_channel(int(logs_id))
-            if logs_channel is not None and await fold_into_machine_room(client, guild, logs_channel):
-                folded.append("logs (adopted+folded)" if adopted else "logs")
+        logs_label = await _fold_logs_surface(client, guild, database)
+        if logs_label is not None:
+            folded.append(logs_label)
         if folded:
             return f"machine room: folded the {', '.join(folded)} surface(s) into the mod's home."
         return "machine room: the service channels already sit in the mod's home."
