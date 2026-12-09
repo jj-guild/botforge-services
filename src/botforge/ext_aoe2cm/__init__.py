@@ -11,14 +11,4 @@ utils; R7: no mod opens a socket — this adapter is the door).
 
 from __future__ import annotations
 
-from botforge.ext_aoe2cm.adapter import (
-    Aoe2cmAdapter,
-    Aoe2cmCreationRefused,
-    Aoe2cmError,
-    Aoe2cmPoolTooSmall,
-    Aoe2cmPresetNotFound,
-    Aoe2cmUnreachable,
-    Aoe2cmUnsupportedShape,
-)
-
 PROVIDER_ID = "ext-aoe2cm"
