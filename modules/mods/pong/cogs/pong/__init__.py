@@ -1536,3 +1536,24 @@ def setup_hook(bot: Any) -> None:
 
     The platform's config merge (views_declared) misses a modular mod's
     config/mods/<mod>.views.yaml today: the loader resolves the mod
+    declarations without the repo root, finds no §7 mod and merges nothing,
+    so the boot-time generated menus (the standard buttons only) survive the
+    config pass. This hook runs after it (the factory runs the mods' setup
+    hooks last) and re-declares the same views as the yaml file: the
+    registry is last-wins, the mirror becomes the live declaration and the
+    cog's wired actions render. Idempotent: once the platform's merge sees
+    §7 mods, the file and this hook declare the same thing twice and either
+    may win.
+    """
+    del bot  # the registry is process-global; no bot surface is needed here
+    register_view(_home_view_decl())
+    register_view(_admin_view_decl())
+    register_view(_table_view_decl())
+
+
+def close(bot: Any) -> None:
+    """Stop the mod's background tasks (the salon sweeper)."""
+    global _SALON_SWEEPER
+    if _SALON_SWEEPER is not None:
+        _SALON_SWEEPER.cancel()
+        _SALON_SWEEPER = None
