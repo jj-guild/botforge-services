@@ -40,8 +40,8 @@ jobs:
             done < /tmp/pydoc-diff.txt
             grep -E '^Files' /tmp/pydoc-diff.txt | while read -r _ gen _ com _; do
               if [ -f "$com" ]; then
-                diff -u "$com" "$gen" | head -90 | while IFS= read -r dl; do
-                  echo "::error::DIFF ${com##*/} ${dl}"
+                diff -u "$com" "$gen" | grep -E '^[+@]' | head -20 | while IFS= read -r dl; do
+                  echo "::error::EXPECTED ${com##*/} ${dl}"
                 done
               fi
             done
