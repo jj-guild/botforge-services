@@ -24,6 +24,7 @@ Usage (inside the env's botforge-core container, by env-console.yml):
     python -m botforge.cli.console_ops nuke            --guild <id|all>
     python -m botforge.cli.console_ops reset-data      --guild <id|all>
     python -m botforge.cli.console_ops ensure-tree    --guild <id|all>
+    python -m botforge.cli.console_ops adm-audit      --guild <id|all>
     python -m botforge.cli.console_ops discord-init  --guild <id|all> \
         --confirm REINIT [--mods mod1] [--games game1] [--lang fr] [--categories a,b]
     python -m botforge.cli.console_ops install --guild <id|all> \\
@@ -130,6 +131,10 @@ async def _apply_action(
         print(await apply_install_for_guild(guild, mods, games, propagate, lang, categories))
     elif action == "ensure-tree":
         print(await apply_ensure_tree_for_guild(guild, lang, categories))
+    elif action == "adm-audit":
+        from botforge.discord.adm_audit import adm_audit_json, build_adm_audit
+
+        print(adm_audit_json(await build_adm_audit(guild, getattr(guild, "client", None))))
     elif action == "discord-init":
         await _apply_discord_init(guild, mods, games, propagate, lang, categories)
 
@@ -273,6 +278,7 @@ def main(argv: list[str] | None = None) -> int:
         ("reset-data", "wipe the target guild(s) persisted data — isolated, nothing global"),
         ("install", "set the mods/games grants, clean uninstalled, provision installed"),
         ("ensure-tree", "re-provision the guild's declared platform tree (the reset-data inverse)"),
+        ("adm-audit", "read-only dump of the guild's live architecture (JSON)"),
         (
             "discord-init",
             "ONE run: nuke + reset-data + install + ensure-tree (needs --confirm REINIT; idempotent, resumable)",

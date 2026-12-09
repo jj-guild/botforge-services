@@ -881,6 +881,9 @@ def register_console_items(bot: discord.Client) -> None:
     The registered actions' item classes ride along \u2014 an extension
     action registers its button once and the boot wiring follows.
     """
+    from botforge.discord.adm_audit import register_console_audit
+
+    register_console_audit()
     bot.add_dynamic_items(AdminConsoleButton, DevDangerButton)
     for action in registered_console_actions():
         bot.add_dynamic_items(action.item_cls)

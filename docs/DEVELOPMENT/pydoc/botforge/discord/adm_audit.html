@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Python: botforge.discord.adm_audit</title>
+</head><body>
+
+<table class="heading">
+<tr class="heading-text decor">
+<td class="title">&nbsp;<br><strong class="title"><a href="botforge.html" class="white">botforge</a>.<a href="botforge.discord.html" class="white">discord</a>.adm_audit</strong></td>
+<td class="extra"><a href=".">index</a><br><a href="file:SOURCE_ROOT/discord/adm_audit.py">SOURCE_ROOT/discord/adm_audit.py</a></td></tr></table>
+    <p><span class="code">adm-audit-v1&nbsp;—&nbsp;the&nbsp;ADM's&nbsp;machine&nbsp;dump&nbsp;of&nbsp;the&nbsp;guild's&nbsp;live&nbsp;architecture.<br>
+&nbsp;<br>
+The&nbsp;ADM&nbsp;(Drasah's&nbsp;simulator&nbsp;canvas)&nbsp;never&nbsp;invents:&nbsp;every&nbsp;salon,&nbsp;role<br>
+and&nbsp;gate&nbsp;it&nbsp;renders&nbsp;must&nbsp;come&nbsp;from&nbsp;a&nbsp;machine-readable&nbsp;dump&nbsp;of&nbsp;the<br>
+DEPLOYED&nbsp;Discord&nbsp;—&nbsp;zero&nbsp;human&nbsp;transcription.&nbsp;This&nbsp;module&nbsp;produces&nbsp;that<br>
+dump:&nbsp;roles&nbsp;(real&nbsp;order),&nbsp;categories&nbsp;with&nbsp;their&nbsp;children&nbsp;(real<br>
+positions),&nbsp;per-target&nbsp;overwrites&nbsp;(the&nbsp;gates),&nbsp;the&nbsp;installed&nbsp;mods&nbsp;and<br>
+the&nbsp;machine&nbsp;room.&nbsp;READ-ONLY&nbsp;by&nbsp;construction:&nbsp;no&nbsp;edit,&nbsp;no<br>
+set_permissions,&nbsp;no&nbsp;delete.&nbsp;Two&nbsp;entry&nbsp;points&nbsp;share&nbsp;it&nbsp;—&nbsp;the&nbsp;console<br>
+button&nbsp;(a&nbsp;registered&nbsp;console&nbsp;action)&nbsp;and&nbsp;the&nbsp;headless&nbsp;CLI<br>
+(botforge.cli.console_ops&nbsp;adm-audit).</span></p>
+<p>
+<table class="section">
+<tr class="decor pkg-content-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Modules</strong></td></tr>
+    
+<tr><td class="decor pkg-content-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><table><tr><td class="multicolumn"><a href="datetime.html">datetime</a><br>
+<a href="discord.html">discord</a><br>
+</td><td class="multicolumn"><a href="io.html">io</a><br>
+<a href="json.html">json</a><br>
+</td><td class="multicolumn"><a href="logging.html">logging</a><br>
+<a href="os.html">os</a><br>
+</td><td class="multicolumn"><a href="re.html">re</a><br>
+</td></tr></table></td></tr></table><p>
+<table class="section">
+<tr class="decor index-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Classes</strong></td></tr>
+    
+<tr><td class="decor index-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><dl>
+<dt class="heading-text"><a href="discord.ui.dynamic.html#DynamicItem">discord.ui.dynamic.DynamicItem</a>(<a href="discord.ui.item.html#Item">discord.ui.item.Item</a>)
+</dt><dd>
+<dl>
+<dt class="heading-text"><a href="botforge.discord.adm_audit.html#AdmAuditButton">AdmAuditButton</a>
+</dt></dl>
+</dd>
+</dl>
+ <p>
+<table class="section">
+<tr class="decor title-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><a name="AdmAuditButton">class <strong>AdmAuditButton</strong></a>(<a href="discord.ui.dynamic.html#DynamicItem">discord.ui.dynamic.DynamicItem</a>)</td></tr>
+    
+<tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#AdmAuditButton">AdmAuditButton</a>(disabled:&nbsp;'bool'&nbsp;=&nbsp;False)&nbsp;-&amp;gt;&nbsp;'None'<br>
+&nbsp;<br>
+The&nbsp;console's&nbsp;ADM&nbsp;audit&nbsp;button&nbsp;—&nbsp;a&nbsp;read-only&nbsp;dump,&nbsp;no&nbsp;destruction.<br>
+&nbsp;<br>
+Rendered&nbsp;by&nbsp;the&nbsp;console&nbsp;home&nbsp;as&nbsp;a&nbsp;registered&nbsp;action<br>
+(register_console_audit);&nbsp;the&nbsp;click&nbsp;re-runs&nbsp;the&nbsp;full&nbsp;console&nbsp;guard<br>
+(bot&nbsp;admin,&nbsp;never&nbsp;prod,&nbsp;allowlist)&nbsp;and&nbsp;answers&nbsp;with&nbsp;the&nbsp;guild's&nbsp;live<br>
+architecture&nbsp;as&nbsp;an&nbsp;ephemeral&nbsp;JSON&nbsp;FILE&nbsp;—&nbsp;the&nbsp;machine&nbsp;dump&nbsp;the&nbsp;ADM<br>
+canvas&nbsp;consumes,&nbsp;zero&nbsp;human&nbsp;transcription.<br>
+&nbsp;</span></td></tr></span></td></tr>
+<tr><td>&nbsp;</td>
+<td class="singlecolumn"><dl><dt>Method resolution order:</dt>
+<dd><a href="botforge.discord.adm_audit.html#AdmAuditButton">AdmAuditButton</a></dd>
+<dd><a href="discord.ui.dynamic.html#DynamicItem">discord.ui.dynamic.DynamicItem</a></dd>
+<dd><a href="discord.ui.item.html#Item">discord.ui.item.Item</a></dd>
+<dd><a href="typing.html#Generic">typing.Generic</a></dd>
+<dd><a href="builtins.html#object">builtins.object</a></dd>
+</dl>
+<hr>
+Methods defined here:<br>
+<dl><dt><a name="AdmAuditButton-__init__"><strong>__init__</strong></a>(self, disabled: 'bool' = False) -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(<a href="#AdmAuditButton-type">type</a>(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<dl><dt>async <a name="AdmAuditButton-callback"><strong>callback</strong></a>(self, interaction: 'discord.Interaction') -&gt; 'None'</dt><dd><span class="code">Guard&nbsp;the&nbsp;click,&nbsp;then&nbsp;post&nbsp;the&nbsp;audit&nbsp;as&nbsp;an&nbsp;ephemeral&nbsp;JSON&nbsp;file.</span></dd></dl>
+
+<hr>
+Class methods defined here:<br>
+<dl><dt>async <a name="AdmAuditButton-from_custom_id"><strong>from_custom_id</strong></a>(interaction: 'discord.Interaction', item: 'discord.ui.Item[Any]', match: 're.Match[str]', /) -&gt; 'AdmAuditButton'</dt><dd><span class="code">Rebuild&nbsp;the&nbsp;item&nbsp;from&nbsp;the&nbsp;wire.</span></dd></dl>
+
+<hr>
+Data and other attributes defined here:<br>
+<dl><dt><strong>__annotations__</strong> = {}</dl>
+
+<dl><dt><strong>__discord_ui_compiled_template__</strong> = re.compile('console:adm-audit')</dl>
+
+<dl><dt><strong>__orig_bases__</strong> = (discord.ui.dynamic.DynamicItem[discord.ui.button.Button[typing.Any]],)</dl>
+
+<dl><dt><strong>__parameters__</strong> = ()</dl>
+
+<hr>
+Methods inherited from <a href="discord.ui.dynamic.html#DynamicItem">discord.ui.dynamic.DynamicItem</a>:<br>
+<dl><dt>async <a name="AdmAuditButton-interaction_check"><strong>interaction_check</strong></a>(self, interaction: 'Interaction[ClientT]', /) -&gt; 'bool'</dt><dd><span class="code">|coro|<br>
+&nbsp;<br>
+A&nbsp;callback&nbsp;that&nbsp;is&nbsp;called&nbsp;when&nbsp;an&nbsp;interaction&nbsp;happens&nbsp;within&nbsp;this&nbsp;item<br>
+that&nbsp;checks&nbsp;whether&nbsp;the&nbsp;callback&nbsp;should&nbsp;be&nbsp;processed.<br>
+&nbsp;<br>
+This&nbsp;is&nbsp;useful&nbsp;to&nbsp;override&nbsp;if,&nbsp;for&nbsp;example,&nbsp;you&nbsp;want&nbsp;to&nbsp;ensure&nbsp;that&nbsp;the<br>
+interaction&nbsp;author&nbsp;is&nbsp;a&nbsp;given&nbsp;user.<br>
+&nbsp;<br>
+The&nbsp;default&nbsp;implementation&nbsp;of&nbsp;this&nbsp;returns&nbsp;``True``.<br>
+&nbsp;<br>
+..&nbsp;note::<br>
+&nbsp;<br>
+&nbsp;&nbsp;&nbsp;&nbsp;If&nbsp;an&nbsp;exception&nbsp;occurs&nbsp;within&nbsp;the&nbsp;body&nbsp;then&nbsp;the&nbsp;check<br>
+&nbsp;&nbsp;&nbsp;&nbsp;is&nbsp;considered&nbsp;a&nbsp;failure&nbsp;and&nbsp;:meth:`View.on_error`<br>
+&nbsp;&nbsp;&nbsp;&nbsp;(or&nbsp;:meth:`LayoutView.on_error`)&nbsp;is&nbsp;called.<br>
+&nbsp;<br>
+&nbsp;&nbsp;&nbsp;&nbsp;For&nbsp;:class:`~discord.ui.<a href="discord.ui.dynamic.html#DynamicItem">DynamicItem</a>`&nbsp;this&nbsp;does&nbsp;not&nbsp;call&nbsp;the&nbsp;``on_error``<br>
+&nbsp;&nbsp;&nbsp;&nbsp;handler.<br>
+&nbsp;<br>
+..&nbsp;versionadded::&nbsp;2.4<br>
+&nbsp;<br>
+Parameters<br>
+-----------<br>
+interaction:&nbsp;:class:`~discord.Interaction`<br>
+&nbsp;&nbsp;&nbsp;&nbsp;The&nbsp;interaction&nbsp;that&nbsp;occurred.<br>
+&nbsp;<br>
+Returns<br>
+---------<br>
+:class:`bool`<br>
+&nbsp;&nbsp;&nbsp;&nbsp;Whether&nbsp;the&nbsp;callback&nbsp;should&nbsp;be&nbsp;called.</span></dd></dl>
+
+<dl><dt><a name="AdmAuditButton-is_dispatchable"><strong>is_dispatchable</strong></a>(self) -&gt; 'bool'</dt></dl>
+
+<dl><dt><a name="AdmAuditButton-is_persistent"><strong>is_persistent</strong></a>(self) -&gt; 'bool'</dt></dl>
+
+<dl><dt><a name="AdmAuditButton-to_component_dict"><strong>to_component_dict</strong></a>(self) -&gt; 'Dict[str, Any]'</dt></dl>
+
+<hr>
+Class methods inherited from <a href="discord.ui.dynamic.html#DynamicItem">discord.ui.dynamic.DynamicItem</a>:<br>
+<dl><dt><a name="AdmAuditButton-__init_subclass__"><strong>__init_subclass__</strong></a>(*, template: 'Union[str, re.Pattern[str]]') -&gt; 'None'</dt><dd><span class="code">Function&nbsp;to&nbsp;initialize&nbsp;subclasses.</span></dd></dl>
+
+<dl><dt><a name="AdmAuditButton-from_component"><strong>from_component</strong></a>(component: 'Component') -&gt; 'Self'</dt></dl>
+
+<hr>
+Readonly properties inherited from <a href="discord.ui.dynamic.html#DynamicItem">discord.ui.dynamic.DynamicItem</a>:<br>
+<dl><dt><strong>template</strong></dt>
+<dd><span class="code">``re.Pattern``:&nbsp;The&nbsp;compiled&nbsp;regular&nbsp;expression&nbsp;that&nbsp;is&nbsp;used&nbsp;to&nbsp;parse&nbsp;the&nbsp;``custom_id``.</span></dd>
+</dl>
+<dl><dt><strong>type</strong></dt>
+</dl>
+<dl><dt><strong>width</strong></dt>
+</dl>
+<hr>
+Data descriptors inherited from <a href="discord.ui.dynamic.html#DynamicItem">discord.ui.dynamic.DynamicItem</a>:<br>
+<dl><dt><strong>custom_id</strong></dt>
+<dd><span class="code">:class:`str`:&nbsp;The&nbsp;ID&nbsp;of&nbsp;the&nbsp;dynamic&nbsp;item&nbsp;that&nbsp;gets&nbsp;received&nbsp;during&nbsp;an&nbsp;interaction.</span></dd>
+</dl>
+<dl><dt><strong>row</strong></dt>
+</dl>
+<hr>
+Data and other attributes inherited from <a href="discord.ui.dynamic.html#DynamicItem">discord.ui.dynamic.DynamicItem</a>:<br>
+<dl><dt><strong>__item_repr_attributes__</strong> = ('item', 'template')</dl>
+
+<hr>
+Methods inherited from <a href="discord.ui.item.html#Item">discord.ui.item.Item</a>:<br>
+<dl><dt><a name="AdmAuditButton-__repr__"><strong>__repr__</strong></a>(self) -&gt; 'str'</dt><dd><span class="code">Return&nbsp;repr(self).</span></dd></dl>
+
+<dl><dt><a name="AdmAuditButton-copy"><strong>copy</strong></a>(self) -&gt; 'Self'</dt></dl>
+
+<hr>
+Readonly properties inherited from <a href="discord.ui.item.html#Item">discord.ui.item.Item</a>:<br>
+<dl><dt><strong>parent</strong></dt>
+<dd><span class="code">Optional[:class:`Item`]:&nbsp;This&nbsp;item's&nbsp;parent,&nbsp;if&nbsp;applicable.&nbsp;Only&nbsp;available&nbsp;on&nbsp;items&nbsp;with&nbsp;children.<br>
+&nbsp;<br>
+..&nbsp;versionadded::&nbsp;2.6</span></dd>
+</dl>
+<dl><dt><strong>view</strong></dt>
+<dd><span class="code">Optional[Union[:class:`View`,&nbsp;:class:`LayoutView`]]:&nbsp;The&nbsp;underlying&nbsp;view&nbsp;for&nbsp;this&nbsp;item.</span></dd>
+</dl>
+<hr>
+Data descriptors inherited from <a href="discord.ui.item.html#Item">discord.ui.item.Item</a>:<br>
+<dl><dt><strong>__dict__</strong></dt>
+<dd><span class="code">dictionary&nbsp;for&nbsp;instance&nbsp;variables</span></dd>
+</dl>
+<dl><dt><strong>__weakref__</strong></dt>
+<dd><span class="code">list&nbsp;of&nbsp;weak&nbsp;references&nbsp;to&nbsp;the&nbsp;object</span></dd>
+</dl>
+<dl><dt><strong>id</strong></dt>
+<dd><span class="code">Optional[:class:`int`]:&nbsp;The&nbsp;ID&nbsp;of&nbsp;this&nbsp;component.</span></dd>
+</dl>
+<hr>
+Class methods inherited from <a href="typing.html#Generic">typing.Generic</a>:<br>
+<dl><dt><a name="AdmAuditButton-__class_getitem__"><strong>__class_getitem__</strong></a>(...)</dt><dd><span class="code">Parameterizes&nbsp;a&nbsp;generic&nbsp;class.<br>
+&nbsp;<br>
+At&nbsp;least,&nbsp;parameterizing&nbsp;a&nbsp;generic&nbsp;class&nbsp;is&nbsp;the&nbsp;*main*&nbsp;thing&nbsp;this<br>
+method&nbsp;does.&nbsp;For&nbsp;example,&nbsp;for&nbsp;some&nbsp;generic&nbsp;class&nbsp;`Foo`,&nbsp;this&nbsp;is&nbsp;called<br>
+when&nbsp;we&nbsp;do&nbsp;`Foo[int]`&nbsp;-&nbsp;there,&nbsp;with&nbsp;`cls=Foo`&nbsp;and&nbsp;`params=int`.<br>
+&nbsp;<br>
+However,&nbsp;note&nbsp;that&nbsp;this&nbsp;method&nbsp;is&nbsp;also&nbsp;called&nbsp;when&nbsp;defining&nbsp;generic<br>
+classes&nbsp;in&nbsp;the&nbsp;first&nbsp;place&nbsp;with&nbsp;`class&nbsp;Foo[T]:&nbsp;...`.</span></dd></dl>
+
+</td></tr></table> <p>
+<table class="section">
+<tr class="decor title-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><a name="ConsoleAction">class <strong>ConsoleAction</strong></a>(<a href="builtins.html#object">builtins.object</a>)</td></tr>
+    
+<tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#ConsoleAction">ConsoleAction</a>(key:&nbsp;'str',&nbsp;item_cls:&nbsp;'type[discord.ui.<a href="discord.ui.dynamic.html#DynamicItem">DynamicItem</a>[Any]]',&nbsp;build:&nbsp;'Callable[[bool],&nbsp;discord.ui.<a href="discord.ui.dynamic.html#DynamicItem">DynamicItem</a>[Any]]',&nbsp;description:&nbsp;'str',&nbsp;mod:&nbsp;'str'&nbsp;=&nbsp;'')&nbsp;-&amp;gt;&nbsp;None<br>
+&nbsp;<br>
+One&nbsp;console&nbsp;action:&nbsp;a&nbsp;button&nbsp;the&nbsp;console&nbsp;home&nbsp;renders&nbsp;dynamically.<br>
+&nbsp;<br>
+The&nbsp;console&nbsp;is&nbsp;extensible&nbsp;(the&nbsp;mods-init&nbsp;platform):&nbsp;a&nbsp;mod&nbsp;(or&nbsp;the<br>
+core)&nbsp;registers&nbsp;its&nbsp;action&nbsp;—&nbsp;a&nbsp;stable&nbsp;key,&nbsp;the&nbsp;<a href="discord.ui.dynamic.html#DynamicItem">DynamicItem</a>&nbsp;class<br>
+to&nbsp;re-register&nbsp;at&nbsp;every&nbsp;startup,&nbsp;a&nbsp;builder&nbsp;taking&nbsp;the&nbsp;``disabled``<br>
+flag,&nbsp;and&nbsp;one&nbsp;description&nbsp;line&nbsp;for&nbsp;the&nbsp;home's&nbsp;intro.&nbsp;The&nbsp;same<br>
+three&nbsp;gates&nbsp;(test&nbsp;guild,&nbsp;never&nbsp;prod,&nbsp;bot&nbsp;admin)&nbsp;guard&nbsp;every<br>
+registered&nbsp;action's&nbsp;click&nbsp;—&nbsp;an&nbsp;action&nbsp;never&nbsp;re-implements&nbsp;them.<br>
+&nbsp;<br>
+-&nbsp;``key``&nbsp;—&nbsp;stable&nbsp;action&nbsp;id&nbsp;(e.g.&nbsp;``clean-managed``);&nbsp;unique,&nbsp;and<br>
+must&nbsp;not&nbsp;collide&nbsp;with&nbsp;another&nbsp;registered&nbsp;action;<br>
+-&nbsp;``item_cls``&nbsp;—&nbsp;the&nbsp;<a href="discord.ui.dynamic.html#DynamicItem">DynamicItem</a>&nbsp;subclass&nbsp;(re-registered&nbsp;at&nbsp;boot);<br>
+-&nbsp;``build``&nbsp;—&nbsp;``build(disabled)``&nbsp;returns&nbsp;the&nbsp;button&nbsp;instance;<br>
+-&nbsp;``description``&nbsp;—&nbsp;one&nbsp;line&nbsp;of&nbsp;the&nbsp;home's&nbsp;intro&nbsp;text.<br>&nbsp;</span></td></tr>
+<tr><td>&nbsp;</td>
+<td class="singlecolumn">Methods defined here:<br>
+<dl><dt><a name="ConsoleAction-__delattr__"><strong>__delattr__</strong></a>(self, name)</dt><dd><span class="code">Implement&nbsp;delattr(self,&nbsp;name).</span></dd></dl>
+
+<dl><dt><a name="ConsoleAction-__eq__"><strong>__eq__</strong></a>(self, other)</dt><dd><span class="code">Return&nbsp;self==value.</span></dd></dl>
+
+<dl><dt><a name="ConsoleAction-__hash__"><strong>__hash__</strong></a>(self)</dt><dd><span class="code">Return&nbsp;hash(self).</span></dd></dl>
+
+<dl><dt><a name="ConsoleAction-__init__"><strong>__init__</strong></a>(self, key: 'str', item_cls: 'type[discord.ui.DynamicItem[Any]]', build: 'Callable[[bool], discord.ui.DynamicItem[Any]]', description: 'str', mod: 'str' = '') -&gt; None</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<dl><dt><a name="ConsoleAction-__repr__"><strong>__repr__</strong></a>(self)</dt><dd><span class="code">Return&nbsp;repr(self).</span></dd></dl>
+
+<dl><dt><a name="ConsoleAction-__setattr__"><strong>__setattr__</strong></a>(self, name, value)</dt><dd><span class="code">Implement&nbsp;setattr(self,&nbsp;name,&nbsp;value).</span></dd></dl>
+
+<hr>
+Data descriptors defined here:<br>
+<dl><dt><strong>__dict__</strong></dt>
+<dd><span class="code">dictionary&nbsp;for&nbsp;instance&nbsp;variables</span></dd>
+</dl>
+<dl><dt><strong>__weakref__</strong></dt>
+<dd><span class="code">list&nbsp;of&nbsp;weak&nbsp;references&nbsp;to&nbsp;the&nbsp;object</span></dd>
+</dl>
+<hr>
+Data and other attributes defined here:<br>
+<dl><dt><strong>__annotations__</strong> = {'build': 'Callable[[bool], discord.ui.DynamicItem[Any]]', 'description': 'str', 'item_cls': 'type[discord.ui.DynamicItem[Any]]', 'key': 'str', 'mod': 'str'}</dl>
+
+<dl><dt><strong>__dataclass_fields__</strong> = {'build': Field(name='build',type='Callable[[bool], discor...appingproxy({}),kw_only=False,_field_type=_FIELD), 'description': Field(name='description',type='str',default=&lt;dat...appingproxy({}),kw_only=False,_field_type=_FIELD), 'item_cls': Field(name='item_cls',type='type[discord.ui.Dyna...appingproxy({}),kw_only=False,_field_type=_FIELD), 'key': Field(name='key',type='str',default=&lt;dataclasses...appingproxy({}),kw_only=False,_field_type=_FIELD), 'mod': Field(name='mod',type='str',default='',default_f...appingproxy({}),kw_only=False,_field_type=_FIELD)}</dl>
+
+<dl><dt><strong>__dataclass_params__</strong> = _DataclassParams(init=True,repr=True,eq=True,ord...rue,kw_only=False,slots=False,weakref_slot=False)</dl>
+
+<dl><dt><strong>__match_args__</strong> = ('key', 'item_cls', 'build', 'description', 'mod')</dl>
+
+<dl><dt><strong>mod</strong> = ''</dl>
+
+</td></tr></table> <p>
+<table class="section">
+<tr class="decor functions-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Functions</strong></td></tr>
+    
+<tr><td class="decor functions-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><dl><dt><a name="-adm_audit_json"><strong>adm_audit_json</strong></a>(audit: 'dict[str, Any]') -&gt; 'str'</dt><dd><span class="code">Serialize&nbsp;one&nbsp;audit&nbsp;dump&nbsp;(stable&nbsp;keys,&nbsp;readable,&nbsp;unicode-true).</span></dd></dl>
+ <dl><dt>async <a name="-build_adm_audit"><strong>build_adm_audit</strong></a>(guild: 'discord.Guild', bot: 'discord.Client | None' = None) -&gt; 'dict[str, Any]'</dt><dd><span class="code">Dump&nbsp;the&nbsp;guild's&nbsp;live&nbsp;architecture&nbsp;—&nbsp;strictly&nbsp;read-only.<br>
+&nbsp;<br>
+Everything&nbsp;the&nbsp;ADM&nbsp;canvas&nbsp;renders&nbsp;comes&nbsp;from&nbsp;here:&nbsp;the&nbsp;machine<br>
+room,&nbsp;the&nbsp;installed&nbsp;mods,&nbsp;the&nbsp;roles&nbsp;in&nbsp;their&nbsp;real&nbsp;order,&nbsp;the<br>
+categories&nbsp;and&nbsp;channels&nbsp;in&nbsp;their&nbsp;real&nbsp;positions,&nbsp;and&nbsp;every&nbsp;gate<br>
+(per-target&nbsp;overwrites).&nbsp;No&nbsp;write&nbsp;ever&nbsp;happens&nbsp;—&nbsp;a&nbsp;second&nbsp;call<br>
+returns&nbsp;the&nbsp;same&nbsp;guild&nbsp;unchanged.</span></dd></dl>
+ <dl><dt><a name="-register_console_audit"><strong>register_console_audit</strong></a>() -&gt; 'None'</dt><dd><span class="code">Register&nbsp;the&nbsp;ADM&nbsp;audit&nbsp;console&nbsp;action&nbsp;(idempotent,&nbsp;global&nbsp;console).</span></dd></dl>
+</td></tr></table><p>
+<table class="section">
+<tr class="decor data-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Data</strong></td></tr>
+    
+<tr><td class="decor data-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><strong>AUDIT_SOURCE</strong> = 'adm-audit-v1'<br>
+<strong>logger</strong> = &lt;Logger botforge.discord.adm_audit (INFO)&gt;</td></tr></table>
+</body></html>
