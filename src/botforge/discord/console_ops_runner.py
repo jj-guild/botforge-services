@@ -408,7 +408,7 @@ async def _ensure_admin_surface(wirings: dict[str, Any], guild_id: str) -> str:
 
 
 async def _fold_logs_surface(
-    client: "discord.Client",
+    client: discord.Client,
     guild: discord.Guild,
     database: Any,
 ) -> str | None:
@@ -437,17 +437,20 @@ async def _fold_logs_surface(
             return None
         channel_id = str(live.id)
         adopted = True
-        state = None
+        state: Any = _NoCacheState()
         redis_uri = os.environ.get("REDIS_URI")
         if redis_uri:
             from botforge.core.services.state import StateService
 
             state = StateService(redis_uri=redis_uri)
-        LogService(
+        logs_service = LogService(
             database=database,
             platform=DiscordLogsPlatform(client),
             state=state,
-        ).set_channel(guild_id, channel_id, by="machine-room fold (adopt the declared logs channel)")
+        )
+        await logs_service.set_channel(
+            guild_id, channel_id, by="machine-room fold (adopt the declared logs channel)"
+        )
     channel = guild.get_channel(int(channel_id)) if channel_id.isdigit() else None
     if channel is not None and await fold_into_machine_room(client, guild, channel):
         return "logs (adopted+folded)" if adopted else "logs"
@@ -749,6 +752,30 @@ class _RegistryClient:
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._client, name)
+
+
+class _NoCacheState:
+    """A no-op state cache: the console heal survives a missing Redis.
+
+    The state seam is cache-aside: a ``None`` would crash it at the
+    first ``set_state`` (the 09/12 orphan-adoption heal died there in
+    the headless tests), so the Redis-less fold degrades to the store.
+    """
+
+    async def get_state(self, namespace: str, key: str) -> None:
+        """Answer a miss: the store (MongoDB) stays the only truth."""
+        del namespace, key
+        return None
+
+    async def set_state(self, namespace: str, key: str, value: Any, ttl: int = 0) -> None:
+        """Swallow the write: nothing to cache without a Redis."""
+        del namespace, key, value, ttl
+        return None
+
+    async def delete_state(self, namespace: str, key: str) -> None:
+        """Swallow the delete: no cache was ever written."""
+        del namespace, key
+        return None
 
 
 class _ProvisioningSeam:
