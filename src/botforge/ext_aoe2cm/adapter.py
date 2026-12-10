@@ -15,10 +15,10 @@ enter a pool whose mask does not carry them). Beta or prod is DATA:
 the base preset URL carries the host, never the code.
 
 Typed errors (the caller degrades, the adapter never retries):
-``Aoe2cmUnreachable`` (transport), ``Aoe2cmPresetNotFound`` (404),
-``Aoe2cmPoolTooSmall`` (the draw exceeds the pool),
-``Aoe2cmUnsupportedShape`` (multi-pool or undecodable presets),
-``Aoe2cmCreationRefused`` (the POST answer).
+``Aoe2cmUnreachableError`` (transport), ``Aoe2cmPresetNotFoundError`` (404),
+``Aoe2cmPoolTooSmallError`` (the draw exceeds the pool),
+``Aoe2cmUnsupportedShapeError`` (multi-pool or undecodable presets),
+``Aoe2cmCreationRefusedError`` (the POST answer).
 """
 
 from __future__ import annotations
@@ -50,31 +50,31 @@ class Aoe2cmError(Exception):
     code = "AOE2CM_ERROR"
 
 
-class Aoe2cmUnreachable(Aoe2cmError):
+class Aoe2cmUnreachableError(Aoe2cmError):
     """The upstream transport failed (network, DNS, timeout)."""
 
     code = "AOE2CM_UNREACHABLE"
 
 
-class Aoe2cmPresetNotFound(Aoe2cmError):
+class Aoe2cmPresetNotFoundError(Aoe2cmError):
     """The base preset does not exist on the host the URL carries."""
 
     code = "AOE2CM_PRESET_NOT_FOUND"
 
 
-class Aoe2cmPoolTooSmall(Aoe2cmError):
+class Aoe2cmPoolTooSmallError(Aoe2cmError):
     """The draw exceeds the base pool (fewer civs than civ_count)."""
 
     code = "AOE2CM_POOL_TOO_SMALL"
 
 
-class Aoe2cmUnsupportedShape(Aoe2cmError):
+class Aoe2cmUnsupportedShapeError(Aoe2cmError):
     """The preset's pool shape is not one the generator reads."""
 
     code = "AOE2CM_UNSUPPORTED_SHAPE"
 
 
-class Aoe2cmCreationRefused(Aoe2cmError):
+class Aoe2cmCreationRefusedError(Aoe2cmError):
     """The upstream refused the new preset (status or answer)."""
 
     code = "AOE2CM_CREATION_REFUSED"
@@ -85,7 +85,7 @@ def decode_pool_mask(encoded: str) -> int:
     try:
         return int(str(encoded).strip(), 16)
     except ValueError as exc:
-        raise Aoe2cmUnsupportedShape(f"the pool mask {encoded!r} is not hex") from exc
+        raise Aoe2cmUnsupportedShapeError(f"the pool mask {encoded!r} is not hex") from exc
 
 
 def encode_pool_mask(mask: int) -> str:
@@ -124,7 +124,7 @@ def _pool_mask_of(preset: dict[str, Any]) -> tuple[str, int]:
         encoded = pools[0].get("encodedCivilisations")
         if isinstance(encoded, str) and encoded.strip():
             return "pools", decode_pool_mask(encoded)
-    raise Aoe2cmUnsupportedShape(
+    raise Aoe2cmUnsupportedShapeError(
         "only the legacy mask and the single default pool are supported"
     )
 
@@ -168,17 +168,17 @@ class Aoe2cmAdapter:
                     f"{(host or self._base_url).rstrip("/")}{PRESET_PATH}{preset_id}"
                 )
             except httpx.HTTPError as exc:
-                raise Aoe2cmUnreachable(f"the aoe2cm fetch failed: {exc}") from exc
+                raise Aoe2cmUnreachableError(f"the aoe2cm fetch failed: {exc}") from exc
         if reply.status_code == 404:
-            raise Aoe2cmPresetNotFound(f"preset {preset_id!r} does not exist")
+            raise Aoe2cmPresetNotFoundError(f"preset {preset_id!r} does not exist")
         if reply.status_code >= 400:
-            raise Aoe2cmUnreachable(f"the aoe2cm fetch failed: status {reply.status_code}")
+            raise Aoe2cmUnreachableError(f"the aoe2cm fetch failed: status {reply.status_code}")
         try:
             payload = reply.json()
         except ValueError as exc:
-            raise Aoe2cmUnsupportedShape("the preset answer is not JSON") from exc
+            raise Aoe2cmUnsupportedShapeError("the preset answer is not JSON") from exc
         if not isinstance(payload, dict):
-            raise Aoe2cmUnsupportedShape("the preset answer is not an object")
+            raise Aoe2cmUnsupportedShapeError("the preset answer is not an object")
         return payload
 
     async def create_preset(self, host: str, preset: dict[str, Any]) -> str:
@@ -190,17 +190,17 @@ class Aoe2cmAdapter:
                     json={"preset": preset},
                 )
             except httpx.HTTPError as exc:
-                raise Aoe2cmUnreachable(f"the aoe2cm creation failed: {exc}") from exc
+                raise Aoe2cmUnreachableError(f"the aoe2cm creation failed: {exc}") from exc
         if reply.status_code >= 400:
-            raise Aoe2cmCreationRefused(f"the aoe2cm creation failed: status {reply.status_code}")
+            raise Aoe2cmCreationRefusedError(f"the aoe2cm creation failed: status {reply.status_code}")
         try:
             payload = reply.json()
         except ValueError as exc:
-            raise Aoe2cmCreationRefused("the creation answer is not JSON") from exc
+            raise Aoe2cmCreationRefusedError("the creation answer is not JSON") from exc
         block = payload if isinstance(payload, dict) else {}
         preset_id = str(block.get("presetId") or "")
         if not preset_id:
-            raise Aoe2cmCreationRefused("the creation answer carries no preset id")
+            raise Aoe2cmCreationRefusedError("the creation answer carries no preset id")
         return preset_id
 
     async def generate_pool_preset(
@@ -222,16 +222,18 @@ class Aoe2cmAdapter:
         """
         host, preset_id = parse_preset_url(base_preset_url, self._base_url)
         if not preset_id:
-            raise Aoe2cmPresetNotFound(f"the URL {base_preset_url!r} carries no preset id")
+            raise Aoe2cmPresetNotFoundError(f"the URL {base_preset_url!r} carries no preset id")
         preset = await self.fetch_preset(host, preset_id)
         carrier, mask = _pool_mask_of(preset)
         pool = [index for index in range(mask.bit_length()) if (mask >> index) & 1]
         if len(pool) < civ_count:
-            raise Aoe2cmPoolTooSmall(
+            raise Aoe2cmPoolTooSmallError(
                 f"the pool holds {len(pool)} civs - fewer than the {civ_count} drawn"
             )
         draw_seed = str(seed) if seed else secrets.token_hex(8)
-        drawn = sorted(random.Random(draw_seed).sample(pool, civ_count))
+        # S311 is waived on purpose: the draw rides a recorded seed for replay,
+        # the seed itself is the crypto-random part (secrets.token_hex above).
+        drawn = sorted(random.Random(draw_seed).sample(pool, civ_count))  # noqa: S311
         drawn_mask = sum(1 << index for index in drawn)
         new_preset = dict(preset)
         new_preset.pop("presetId", None)

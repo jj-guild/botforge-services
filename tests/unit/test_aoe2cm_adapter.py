@@ -15,11 +15,11 @@ import pytest
 
 from botforge.ext_aoe2cm.adapter import (
     Aoe2cmAdapter,
-    Aoe2cmCreationRefused,
-    Aoe2cmPoolTooSmall,
-    Aoe2cmPresetNotFound,
-    Aoe2cmUnreachable,
-    Aoe2cmUnsupportedShape,
+    Aoe2cmCreationRefusedError,
+    Aoe2cmPoolTooSmallError,
+    Aoe2cmPresetNotFoundError,
+    Aoe2cmUnreachableError,
+    Aoe2cmUnsupportedShapeError,
     decode_pool_mask,
     encode_pool_mask,
     parse_preset_url,
@@ -113,8 +113,8 @@ async def test_the_mask_round_trip_survives_the_upstream_format() -> None:
     """decode/encode mirror the upstream's bare lowercase hex."""
     assert decode_pool_mask("3fffffffefff") == 0x3FFFFFFFEFFF
     assert encode_pool_mask(0x3FFFFFFFEFFF) == "3fffffffefff"
-    assert encode_pool_mask(sum(1 << i for i in (0, 3, 44, 45))) == "300000001009"
-    with pytest.raises(Aoe2cmUnsupportedShape):
+    assert encode_pool_mask(sum(1 << i for i in (0, 3, 44, 45))) == "300000000009"
+    with pytest.raises(Aoe2cmUnsupportedShapeError):
         decode_pool_mask("not-hex")
 
 
@@ -193,7 +193,7 @@ async def test_two_undirected_calls_draw_two_different_pools() -> None:
 async def test_a_pool_smaller_than_the_draw_refuses() -> None:
     """Fewer pool civs than the draw: the typed door, never a short draw."""
     small = dict(CANNED_PRESET, encodedCivilisations="f")  # 4 civs
-    with pytest.raises(Aoe2cmPoolTooSmall):
+    with pytest.raises(Aoe2cmPoolTooSmallError):
         await _adapter(_PresetTransport(small)).generate_pool_preset(
             BASE_PRESET_URL, civ_count=15, name="too small"
         )
@@ -210,7 +210,7 @@ async def test_a_multi_pool_preset_is_unsupported() -> None:
         ],
     )
     multi.pop("encodedCivilisations", None)
-    with pytest.raises(Aoe2cmUnsupportedShape):
+    with pytest.raises(Aoe2cmUnsupportedShapeError):
         await _adapter(_PresetTransport(multi)).generate_pool_preset(
             BASE_PRESET_URL, civ_count=15, name="multi"
         )
@@ -241,7 +241,7 @@ async def test_the_single_default_pool_shape_is_supported() -> None:
 @pytest.mark.asyncio
 async def test_a_missing_base_preset_answers_not_found() -> None:
     """A 404 on the base fetch: the typed not-found door."""
-    with pytest.raises(Aoe2cmPresetNotFound):
+    with pytest.raises(Aoe2cmPresetNotFoundError):
         await _adapter(_PresetTransport(CANNED_PRESET, get_status=404)).generate_pool_preset(
             BASE_PRESET_URL, civ_count=15, name="missing"
         )
@@ -250,7 +250,7 @@ async def test_a_missing_base_preset_answers_not_found() -> None:
 @pytest.mark.asyncio
 async def test_an_unreachable_upstream_answers_unreachable() -> None:
     """A dead transport: the typed unreachable door, never a crash."""
-    with pytest.raises(Aoe2cmUnreachable):
+    with pytest.raises(Aoe2cmUnreachableError):
         await _adapter(_FailingTransport()).generate_pool_preset(
             BASE_PRESET_URL, civ_count=15, name="down"
         )
@@ -259,11 +259,11 @@ async def test_an_unreachable_upstream_answers_unreachable() -> None:
 @pytest.mark.asyncio
 async def test_a_refused_creation_answers_creation_refused() -> None:
     """A non-ok creation answer (status or shape): the typed refusal."""
-    with pytest.raises(Aoe2cmCreationRefused):
+    with pytest.raises(Aoe2cmCreationRefusedError):
         await _adapter(_PresetTransport(CANNED_PRESET, create_status=500)).generate_pool_preset(
             BASE_PRESET_URL, civ_count=15, name="refused"
         )
-    with pytest.raises(Aoe2cmCreationRefused):
+    with pytest.raises(Aoe2cmCreationRefusedError):
         await _adapter(
             _PresetTransport(CANNED_PRESET, create_answer={"status": "error"})
         ).generate_pool_preset(BASE_PRESET_URL, civ_count=15, name="refused")
