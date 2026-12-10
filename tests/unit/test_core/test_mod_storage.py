@@ -97,6 +97,58 @@ async def test_wipe_deletes_only_the_mods_namespace() -> None:
     assert db["channels"].docs == {"e": {}}
 
 
+async def test_wipe_report_counts_each_collection_no_survivors() -> None:
+    """reset-mod-data (Drasah 10/12): the nuke data step empties the
+    mod own collections and REPORTS each count — while never touching
+    anything outside the mod namespace."""
+    db = FakeDatabase()
+    db["kingdom:kingdoms_kingdoms"].docs = {"hen": {}, "aegis": {}}
+    db["kingdom:kingdoms_lords"].docs = {"l1": {}}
+    db["kingdom:kingdoms_realms"].docs = {"r1": {}}
+    db["channels"].docs = {"e": {}}
+    db["ladder:matches"].docs = {"d": {}}
+    storage = ModStorage(db, "kingdom")
+    report = await storage.wipe_report()
+    assert report == {
+        "kingdom:kingdoms_kingdoms": 2,
+        "kingdom:kingdoms_lords": 1,
+        "kingdom:kingdoms_realms": 1,
+    }
+    assert db["kingdom:kingdoms_kingdoms"].docs == {}
+    assert db["kingdom:kingdoms_lords"].docs == {}
+    assert db["kingdom:kingdoms_realms"].docs == {}
+    # rien hors namespace mod, jamais
+    assert db["channels"].docs == {"e": {}}
+    assert db["ladder:matches"].docs == {"d": {}}
+
+
+async def test_purge_scope_deletes_the_mod_scope_and_reports_loudly() -> None:
+    """StateService.purge_scope: the mod:<mod>: scope dies, and a store
+    without prefix support reports -1 (loud, never silent)."""
+    from botforge.core.services.state import StateService
+
+    class FakePrefixStore(FakeState):
+        async def delete_prefix(self, prefix: str) -> int:
+            keys = [k for k in self.store if k.startswith(prefix)]
+            for key in keys:
+                self.store.pop(key, None)
+            return len(keys)
+
+    store = FakePrefixStore()
+    store.store = {
+        "botforge:mod:kingdom:1556380699282636850:beta": "{}",
+        "botforge:mod:kingdom:other:beta": "{}",
+        "botforge:mod:other:beta": "{}",
+    }
+    service = StateService(store)  # type: ignore[arg-type]
+    assert await service.purge_scope("mod:kingdom") == 1
+    assert "botforge:mod:other:beta" in store.store
+    assert "botforge:mod:kingdom:other:beta" not in store.store
+    # a store without delete_prefix reports -1 — the miss surfaces
+    bare = StateService(FakeState())  # type: ignore[arg-type]
+    assert await bare.purge_scope("mod:kingdom") == -1
+
+
 class FakeStateService:
     """A StateService double over the fake store (scoped, JSON like the real one)."""
 

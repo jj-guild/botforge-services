@@ -95,6 +95,57 @@ def _parse_list(raw: str | None) -> list[str]:
     return [item.strip() for item in (raw or "").split(",") if item.strip()]
 
 
+async def _reset_mod_data() -> dict[str, int]:
+    """Wipe every ENABLED mod namespaced data + its Redis scope.
+
+    reset-mod-data (Drasah 10/12, no survivors) : le reset-data
+    historique ne vidait que les collections core — les données des
+    mods vivent dans des collections namespacées ``<mod>:<name>``
+    (ModStorage), vidées uniquement à l uninstall-with-data. Le nuke
+    d une guilde de test doit les emporter : chaque mod ENABLED est
+    vidé par SON namespace (rien hors ``<mod>:``, jamais) et son
+    scope Redis ``mod:<mod>:`` est purgé.
+    """
+    import os
+
+    from botforge.core.models.db import get_async_database
+    from botforge.core.services.mod_registry import ModRegistry, load_mod_definitions
+    from botforge.core.services.mod_storage import ModStorage
+    from botforge.core.services.state import StateService
+
+    from botforge.discord.console_ops_runner import CONFIG_DIR, _REPO_ROOT
+
+    deleted: dict[str, int] = {}
+    registry = ModRegistry(load_mod_definitions(CONFIG_DIR, _REPO_ROOT))
+    mods = list(registry.enabled())
+    database = get_async_database()
+    for name in mods:
+        try:
+            deleted.update(await ModStorage(database, name).wipe_report())
+        except Exception:
+            print(f"::error::reset-data mod wipe failed ({name})")
+            deleted[f"{name}:wipe"] = -1
+    redis_uri = os.environ.get("REDIS_URI")
+    if redis_uri and mods:
+        state = StateService(redis_uri=redis_uri)
+        try:
+            await state.start()
+            for name in mods:
+                deleted[f"redis:mod:{name}"] = await state.purge_scope(f"mod:{name}")
+        except Exception:
+            print("::error::reset-data redis purge failed")
+        finally:
+            await state.close()
+    return deleted
+
+
+async def _wipe_all_data(guild: discord.Guild) -> dict[str, int]:
+    """The guild FULL data: the core collections, then every mod own."""
+    deleted = await _reset_guild_data(str(guild.id))
+    deleted.update(await _reset_mod_data())
+    return deleted
+
+
 async def _apply_action(
     guild: discord.Guild,
     action: str,
@@ -124,7 +175,7 @@ async def _apply_action(
         print(f"nuke done: {channels} channel(s), {roles} role(s) deleted")
         print(await apply_nuke_language_for_guild(guild, lang))
     elif action == "reset-data":
-        deleted = await _reset_guild_data(str(guild.id))
+        deleted = await _wipe_all_data(guild)
         for name, count in sorted(deleted.items()):
             print(f"reset-data {name}: {count} document(s)")
     elif action == "install":
@@ -165,7 +216,7 @@ async def _apply_discord_init(
         clear_reinit_guard,
         set_reinit_guard,
     )
-    from botforge.discord.console import _nuke_everything_for_guild, _reset_guild_data
+    from botforge.discord.console import _nuke_everything_for_guild
     from botforge.discord.console_ops_runner import (
         apply_ensure_tree_for_guild,
         apply_install_for_guild,
@@ -179,7 +230,7 @@ async def _apply_discord_init(
     await set_reinit_guard(str(guild.id))
     steps: tuple[tuple[str, Any], ...] = (
         ("nuke", lambda: _nuke_everything_for_guild(guild)),
-        ("reset-data", lambda: _reset_guild_data(str(guild.id))),
+        ("reset-data", lambda: _wipe_all_data(guild)),
         ("install", lambda: apply_install_for_guild(guild, mods, games, propagate, lang, categories)),
         ("ensure-tree", lambda: apply_ensure_tree_for_guild(guild, lang, categories)),
     )
