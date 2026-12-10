@@ -112,8 +112,7 @@ async def _reset_mod_data() -> dict[str, int]:
     from botforge.core.services.mod_registry import ModRegistry, load_mod_definitions
     from botforge.core.services.mod_storage import ModStorage
     from botforge.core.services.state import StateService
-
-    from botforge.discord.console_ops_runner import CONFIG_DIR, _REPO_ROOT
+    from botforge.discord.console_ops_runner import _REPO_ROOT, CONFIG_DIR
 
     deleted: dict[str, int] = {}
     registry = ModRegistry(load_mod_definitions(CONFIG_DIR, _REPO_ROOT))
@@ -140,8 +139,11 @@ async def _reset_mod_data() -> dict[str, int]:
 
 
 async def _wipe_all_data(guild: discord.Guild) -> dict[str, int]:
-    """The guild FULL data: the core collections, then every mod own."""
-    deleted = await _reset_guild_data(str(guild.id))
+    """Wipe the guild's full data: the core collections, then every mod's own."""
+    from botforge.discord.console import _reset_guild_data
+
+    deleted: dict[str, int] = {}
+    deleted.update(await _reset_guild_data(str(guild.id)))
     deleted.update(await _reset_mod_data())
     return deleted
 
@@ -159,7 +161,6 @@ async def _apply_action(
     from botforge.discord.console import (
         _delete_managed_for_guild,
         _nuke_everything_for_guild,
-        _reset_guild_data,
     )
     from botforge.discord.console_ops_runner import (
         apply_ensure_tree_for_guild,
