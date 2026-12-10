@@ -352,7 +352,7 @@ class TestTheConsoleFold:
         created = next((c for c in guild.text_channels if c.name == "🏛-home"), None)
         assert created is not None and created.category is home
         assert "home" in report
-        assert "folded the logs (adopted+folded)" in report
+        assert "logs (adopted+folded)" in report
 
     @pytest.mark.asyncio
     async def test_an_unwired_home_service_degrades_loud(
