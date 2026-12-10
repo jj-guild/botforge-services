@@ -219,7 +219,7 @@ class TestTheConsoleFold:
         home = MockCategoryChannel(name="Kingdom", guild=guild)
         guild._channels[home.id] = home
         logs = MockTextChannel(name="🤖-bot-logs", guild=guild, category=None)
-        home_channel = MockTextChannel(name="🏛-kingdoms-home", guild=guild, category=None)
+        home_channel = MockTextChannel(name="🏛-home", guild=guild, category=None)
         guild._channels[logs.id] = logs
         guild._channels[home_channel.id] = home_channel
         bot = _Bot(guild, mods=("kingdom",))
@@ -230,7 +230,7 @@ class TestTheConsoleFold:
             str(guild.id), "bot_logs", str(logs.id), "🤖-bot-logs"
         )
         documents[str(guild.id) + ":bot_home"] = self._doc(
-            str(guild.id), "bot_home", str(home_channel.id), "🏛-kingdoms-home"
+            str(guild.id), "bot_home", str(home_channel.id), "🏛-home"
         )
 
         report = await _fold_machine_room_surfaces(guild, bot.registry, self._home_service(bot))
@@ -314,14 +314,14 @@ class TestTheConsoleFold:
         guild = MockGuild()
         home = MockCategoryChannel(name="Kingdom", guild=guild)
         guild._channels[home.id] = home
-        live = MockTextChannel(name="🏛-kingdoms-home", guild=guild, category=None)
+        live = MockTextChannel(name="🏛-botforge-home", guild=guild, category=None)
         guild._channels[live.id] = live
         bot = _Bot(guild, mods=("kingdom",))
         _STORED["mod/kingdom:category"] = str(home.id)
         guild._state = types.SimpleNamespace(_get_client=lambda: bot)  # type: ignore[assignment]
 
         documents[str(guild.id) + ":bot_home"] = self._doc(
-            str(guild.id), "bot_home", "999000999", "🏛-kingdoms-home"
+            str(guild.id), "bot_home", "999000999", "🏛-botforge-home"
         )
 
         report = await _fold_machine_room_surfaces(guild, bot.registry, self._home_service(bot))

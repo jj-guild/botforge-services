@@ -32,10 +32,11 @@ class DiscordHomeChannelPlatform:
         return guild
 
     # The legacy names a live home channel may still carry (pre-seam
-    # deployments, the mod's own 🏛-kingdoms-home): declared CORE-side,
-    # never guessed from a stored document — a same-named stranger is
-    # never adopted, the channel is renamed in place instead.
-    HOME_LEGACY_CHANNEL_NAMES = ("🏛-botforge-home", "🏛-kingdoms-home")
+    # deployments): declared CORE-side, never guessed from a stored
+    # document — a same-named stranger is never adopted, the channel
+    # is renamed in place instead. A mod's own legacy names live in the
+    # MOD's config (or a one-off manual rename), never as a core string.
+    HOME_LEGACY_CHANNEL_NAMES = ("🏛-botforge-home",)
 
     async def find_channel_by_name(self, guild_id: str, name: str) -> str | None:
         """Find a guild channel id by its exact name; None when absent.
