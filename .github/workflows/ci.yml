@@ -36,20 +36,7 @@ jobs:
       - name: Run ruff
         run: |
           uv sync
-          set +e
-          uv run ruff check --output-format=concise src/ tests/ 2>&1 | tee ruff-findings.txt
-          status=${PIPESTATUS[0]}
-          set -e
-          while IFS= read -r line; do
-            case "$line" in
-              *.py:*)
-                f="${line%%:*}"
-                msg="${line#*:}"
-                echo "::error file=${f}::${msg}"
-                ;;
-            esac
-          done < ruff-findings.txt
-          exit $status
+          uv run ruff check src/ tests/
 
   typecheck:
     name: Typecheck (mypy strict)
@@ -75,17 +62,7 @@ jobs:
       - name: Run pytest
         run: |
           uv sync
-          set +e
-          uv run pytest 2>&1 | tee pytest-findings.txt
-          status=${PIPESTATUS[0]}
-          set -e
-          while IFS= read -r line; do
-            case "$line" in
-              "FAILED "*) echo "::error::${line}" ;;
-              "ERROR "*) echo "::error::${line}" ;;
-            esac
-          done < pytest-findings.txt
-          exit $status
+          uv run pytest
 
   cli-doctor:
     # botforge-services#188: the `botforge` CLI is the front door for
