@@ -131,8 +131,19 @@ def build_console_wirings(client: discord.Client) -> dict[str, Any] | None:
             cache=state,
         )
         _wire_guild_access_platform(registry)
+        from botforge.core.services.managed_channel import ManagedChannelService
+        from botforge.discord.home_platform import DiscordHomeChannelPlatform
+
+        home_channel_service = ManagedChannelService(
+            platform=DiscordHomeChannelPlatform(cast("discord.Client", _RegistryClient(client, registry))),
+            database=MongoLogsDatabase(database),
+            category="bot_home",
+            name="🏛-home",
+            state=state,
+        )
         return {
             "registry": registry,
+            "home_channel_service": home_channel_service,
             "channel_service": channel_service,
             "mod_roles_service": mod_roles_service,
             "registration_service": registration_service,
@@ -209,7 +220,7 @@ async def apply_install_for_guild(
     if categories is not None:
         lines.append(await converge_tree_categories_for_guild(guild, categories, lang))
     lines.append(await _ensure_admin_surface(wirings, guild_id))
-    lines.append(await _fold_machine_room_surfaces(guild, wirings.get("registry")))
+    lines.append(await _fold_machine_room_surfaces(guild, wirings.get("registry"), wirings.get("home_channel_service")))
     return "\n".join(lines)
 
 
@@ -273,7 +284,7 @@ async def apply_ensure_tree_for_guild(
         if spec.scope == "games/aoe2":
             lines.append(await _seed_players_forum(pin_seam, str(guild.id)))
     lines.append(await _ensure_admin_surface(wirings, str(guild.id)))
-    lines.append(await _fold_machine_room_surfaces(guild, wirings.get("registry")))
+    lines.append(await _fold_machine_room_surfaces(guild, wirings.get("registry"), wirings.get("home_channel_service")))
     return "\n".join(lines)
 
 
@@ -472,43 +483,29 @@ async def _fold_logs_surface(
     return None
 
 
-async def _fold_home_surface(
-    client: discord.Client,
-    guild: discord.Guild,
-    database: Any,
-) -> tuple[str, list[str]]:
-    """Fold the home surface; the folded label, plus the degradation notes.
+async def _fold_home_surface(guild: discord.Guild, home_service: Any) -> tuple[str, list[str]]:
+    """Fold the home surface through its OWN managed-channel seam.
 
-    The stored document routes the salon; a STALE one (the routed salon
-    died around a reinit) re-routes onto the live channel carrying the
-    STORED name first (an adoption, never a creation). A missing
-    document — or a dead one whose name no live channel carries —
-    degrades LOUDLY: the console operator gets the why, never a silent
-    skip (the surface stays degraded until an operator routes it).
+    The home resolves exactly like the admin surface — cache → stored
+    document → adoption by the DECLARED name (the LEGACY names are
+    declared core-side and renamed in place; a same-named stranger is
+    never adopted) → creation inside the machine room — and the seam's
+    apply_policy folds it. The console never re-implements a weaker
+    heal; an unwired seam degrades LOUDLY, never a silent skip.
     """
-    from botforge.discord.machine_room import fold_into_machine_room
-
-    guild_id = str(guild.id)
-    document = await database.find_channel(guild_id, "bot_home")
-    home_id = str(getattr(document, "channel_id", "") or "")
-    home_channel = guild.get_channel(int(home_id)) if home_id.isdigit() else None
-    if document is not None and home_channel is None:
-        home_channel = discord.utils.get(
-            guild.text_channels, name=str(getattr(document, "name", "") or "")
-        )
-        if home_channel is not None:
-            document.channel_id = str(home_channel.id)
-            await database.upsert_channel(document)
-    if home_channel is not None:
-        if await fold_into_machine_room(client, guild, home_channel):
-            return "home", []
-        return "", []
-    if document is None:
-        return "", ["the home surface has no routing document (degraded until provisioned)"]
-    return "", [f"the home surface's stored salon {home_id} is dead and no live channel carries its name"]
+    if home_service is None:
+        return "", ["the home surface is unwired (degraded until the seam lands)"]
+    channel_id = await home_service.resolve_channel(str(guild.id))
+    if not channel_id or not str(channel_id).isdigit():
+        return "", ["the home surface failed to resolve a channel (degraded)"]
+    if guild.get_channel(int(str(channel_id))) is None:
+        return "", [f"the home surface resolved to {channel_id} but the channel is not reachable"]
+    return "home", []
 
 
-async def _fold_machine_room_surfaces(guild: discord.Guild, registry: Any = None) -> str:
+async def _fold_machine_room_surfaces(
+    guild: discord.Guild, registry: Any = None, home_service: Any = None
+) -> str:
     """Fold the service channels into the machine room after provisioning.
 
     machine-room-v1 completion (Drasah 09/12): the provisioning pass
@@ -518,9 +515,10 @@ async def _fold_machine_room_surfaces(guild: discord.Guild, registry: Any = None
     it the room resolves as None in every headless run and the folds
     no-op (the 09/12 incident). The admin surface folds through its
     own resolution (``_ensure_admin_surface``); the home surface folds
-    here through ``_fold_home_surface`` (stored document, stale heal,
-    loud degradation), and the logs surface through the lost-routing
-    heal of ``_fold_logs_surface``.
+    here through ``_fold_home_surface`` (its OWN managed-channel seam:
+    adoption by the declared name, creation in the room, apply_policy
+    fold), and the logs surface through the lost-routing heal of
+    ``_fold_logs_surface``.
     """
     from botforge.core.models.db import get_async_database
     from botforge.discord.logs_platform import MongoLogsDatabase
@@ -534,7 +532,7 @@ async def _fold_machine_room_surfaces(guild: discord.Guild, registry: Any = None
         database = MongoLogsDatabase(get_async_database())
         folded: list[str] = []
         notes: list[str] = []
-        home_label, home_notes = await _fold_home_surface(client, guild, database)
+        home_label, home_notes = await _fold_home_surface(guild, home_service)
         if home_label:
             folded.append(home_label)
         notes.extend(home_notes)

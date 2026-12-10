@@ -155,7 +155,10 @@ class TestTheConsoleFold:
     """The console's machine-room pass: after provisioning persisted the
     home category, the routed logs and home surfaces fold back in. The bare
     console client carries NO registry — the pass attaches it (the 09/12
-    incident: install ran, the room resolved as None, nothing folded)."""
+    incident: install ran, the room resolved as None, nothing folded). The
+    home folds through ITS OWN managed-channel seam (adoption by the
+    declared name, creation in the room, apply_policy fold) — the
+    console never re-implements a weaker heal."""
 
     @pytest.fixture
     def documents(self, monkeypatch: Any) -> dict[str, Any]:
@@ -194,6 +197,20 @@ class TestTheConsoleFold:
             name=name,
         )
 
+    def _home_service(self, bot: Any) -> Any:
+        """The home's OWN managed-channel seam, wired on the mocks."""
+        from botforge.core.services.managed_channel import ManagedChannelService
+        from botforge.discord.home_platform import DiscordHomeChannelPlatform
+        from botforge.discord.logs_platform import MongoLogsDatabase
+
+        return ManagedChannelService(
+            platform=DiscordHomeChannelPlatform(bot),
+            database=MongoLogsDatabase(object()),
+            category="bot_home",
+            name="🏛-home",
+            state=None,
+        )
+
     @pytest.mark.asyncio
     async def test_the_routed_logs_and_home_surfaces_fold(self, documents: dict[str, Any]) -> None:
         from botforge.discord.console_ops_runner import _fold_machine_room_surfaces
@@ -216,7 +233,7 @@ class TestTheConsoleFold:
             str(guild.id), "bot_home", str(home_channel.id), "🏛-kingdoms-home"
         )
 
-        report = await _fold_machine_room_surfaces(guild, bot.registry)
+        report = await _fold_machine_room_surfaces(guild, bot.registry, self._home_service(bot))
         assert logs.category is home
         assert home_channel.category is home
         assert "logs" in report and "home" in report
@@ -285,11 +302,13 @@ class TestTheConsoleFold:
         assert documents[str(guild.id) + ":bot_logs"].channel_id == str(live.id)
 
     @pytest.mark.asyncio
-    async def test_a_stale_home_document_re_routes_onto_the_live_name(
+    async def test_a_stale_home_document_adopts_the_legacy_channel_and_renames_it(
         self, documents: dict[str, Any]
     ) -> None:
-        """The home surface heals the same way: the stale document re-routes
-        onto the live channel carrying the STORED name (never a creation)."""
+        """The home heals through its OWN seam: the stale document dies, the
+        live channel carrying a DECLARED legacy name is adopted and renamed
+        to the declared name in place (the pin survives), then folded —
+        never an adoption by the document's stored name."""
         from botforge.discord.console_ops_runner import _fold_machine_room_surfaces
 
         guild = MockGuild()
@@ -305,17 +324,42 @@ class TestTheConsoleFold:
             str(guild.id), "bot_home", "999000999", "🏛-kingdoms-home"
         )
 
-        report = await _fold_machine_room_surfaces(guild, bot.registry)
+        report = await _fold_machine_room_surfaces(guild, bot.registry, self._home_service(bot))
         assert live.category is home
-        assert "home" in report
+        assert live.name == "🏛-home"
         assert documents[str(guild.id) + ":bot_home"].channel_id == str(live.id)
+        assert "home" in report
 
     @pytest.mark.asyncio
-    async def test_a_missing_home_document_reports_the_degradation(
+    async def test_a_missing_home_document_creates_the_home_in_the_room(
         self, documents: dict[str, Any]
     ) -> None:
-        """A home surface without a routing document never folds silently:
-        the console operator gets the WHY in the report."""
+        """No document, no legacy: the seam CREATES the home inside the
+        machine room (its declared law) — the fold reports it, nothing
+        degrades silently."""
+        from botforge.discord.console_ops_runner import _fold_machine_room_surfaces
+
+        guild = MockGuild()
+        home = MockCategoryChannel(name="Kingdom", guild=guild)
+        guild._channels[home.id] = home
+        logs = MockTextChannel(name="🤖-bot-logs", guild=guild, category=None)
+        guild._channels[logs.id] = logs
+        bot = _Bot(guild, mods=("kingdom",))
+        _STORED["mod/kingdom:category"] = str(home.id)
+        guild._state = types.SimpleNamespace(_get_client=lambda: bot)  # type: ignore[assignment]
+
+        report = await _fold_machine_room_surfaces(guild, bot.registry, self._home_service(bot))
+        created = next((c for c in guild.text_channels if c.name == "🏛-home"), None)
+        assert created is not None and created.category is home
+        assert "home" in report
+        assert "folded the logs (adopted+folded)" in report
+
+    @pytest.mark.asyncio
+    async def test_an_unwired_home_service_degrades_loud(
+        self, documents: dict[str, Any]
+    ) -> None:
+        """Without the home seam the pass never skips silently: the console
+        operator gets the WHY (the logs still fold)."""
         from botforge.discord.console_ops_runner import _fold_machine_room_surfaces
 
         guild = MockGuild()
@@ -328,5 +372,5 @@ class TestTheConsoleFold:
         guild._state = types.SimpleNamespace(_get_client=lambda: bot)  # type: ignore[assignment]
 
         report = await _fold_machine_room_surfaces(guild, bot.registry)
-        assert "no routing document" in report
-        assert "folded the logs (adopted+folded)" in report
+        assert logs.category is home
+        assert "unwired" in report

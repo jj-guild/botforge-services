@@ -31,14 +31,18 @@ class DiscordHomeChannelPlatform:
                 return None
         return guild
 
-    HOME_LEGACY_CHANNEL_NAME = "🏛-botforge-home"
+    # The legacy names a live home channel may still carry (pre-seam
+    # deployments, the mod's own 🏛-kingdoms-home): declared CORE-side,
+    # never guessed from a stored document — a same-named stranger is
+    # never adopted, the channel is renamed in place instead.
+    HOME_LEGACY_CHANNEL_NAMES = ("🏛-botforge-home", "🏛-kingdoms-home")
 
     async def find_channel_by_name(self, guild_id: str, name: str) -> str | None:
         """Find a guild channel id by its exact name; None when absent.
 
-        A legacy ``botforge-home`` channel is renamed in place — the
-        stored channel id keeps pointing at the same channel, so the
-        pinned home menu survives the rename.
+        A live channel carrying one of the DECLARED legacy names is
+        renamed in place — the stored channel id keeps pointing at the
+        same channel, so the pinned home menu survives the rename.
         """
         guild = await self._guild(guild_id)
         if guild is None:
@@ -46,12 +50,14 @@ class DiscordHomeChannelPlatform:
         channel = discord.utils.get(guild.text_channels, name=name)
         if channel is not None:
             return str(channel.id)
-        legacy = discord.utils.get(guild.text_channels, name=self.HOME_LEGACY_CHANNEL_NAME)
-        if legacy is not None:
-            await legacy.edit(
-                name=name, reason="BotForge: rename the home channel (botforge-home -> home)"
-            )
-            return str(legacy.id)
+        for legacy_name in self.HOME_LEGACY_CHANNEL_NAMES:
+            legacy = discord.utils.get(guild.text_channels, name=legacy_name)
+            if legacy is not None:
+                await legacy.edit(
+                    name=name,
+                    reason=f"BotForge: rename the home channel ({legacy_name} -> home)",
+                )
+                return str(legacy.id)
         return None
 
     async def create_channel(self, guild_id: str, name: str, reason: str) -> str:
