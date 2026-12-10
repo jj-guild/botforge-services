@@ -173,9 +173,13 @@ class RealmService:
         """A player joins a persistent realm as a MEMBER (the picker's op).
 
         console-etats-regie-v1 (Drasah 21/11): the players' life is
-        permanent — « rejoindre un royaume » without any season. A
-        player belongs to ONE realm ; the Roi cannot "join" his own
-        realm (he is already its crown).
+        permanent — « rejoindre un royaume » without any season. The
+        Roi cannot "join" his own realm (he is already its crown).
+
+        couronne-unique-v1 (Drasah 10/12) : le Roi PEUT servir un autre
+        royaume — sa couronne ne l'enferme pas, sa maison dort. Mais un
+        SEIGNEUR ne porte qu'UN fief actif à la fois : il le quitte
+        (🚪, ses paramètres utilisateur) avant d'en rejoindre un autre.
         """
         realm = await self._get(realm_id)
         if getattr(realm, "archived_at", 0):
@@ -185,8 +189,15 @@ class RealmService:
             raise RealmError("join-archived", realm_id=realm_id)
         if member_id == realm.king_id or member_id in realm.member_ids:
             raise RealmError("already-in-realm", realm_id=realm_id)
-        if await self.realm_of_member(member_id) is not None:
-            raise RealmError("already-in-realm", realm_id=realm_id)
+        for other in await self._all():
+            # seul un FIEF ACTIF bloque (archivé = la boîte vit) ; une
+            # couronne ailleurs n'a jamais enfermé son porteur
+            if str(other.id) == str(realm.id) or getattr(other, "archived_at", 0):
+                continue
+            if member_id == other.king_id:
+                continue
+            if member_id in other.member_ids:
+                raise RealmError("already-in-realm", realm_id=realm_id)
         realm.member_ids = list(realm.member_ids) + [str(member_id)]
         await self._store.upsert_realm(realm.to_mongo())
         return realm

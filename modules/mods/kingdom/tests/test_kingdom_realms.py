@@ -155,6 +155,30 @@ def test_leave_transfer_presentation_join_request_rules() -> None:
     assert stored.king_name == "Roi"
 
 
+def test_couronne_unique_join_rules() -> None:
+    """couronne-unique-v1 (Drasah 10/12) : une couronne n'enferme pas son
+    porteur (le Roi peut servir ailleurs), mais un SEIGNEUR ne porte
+    qu'UN fief actif à la fois — il le quitte (🚪) avant de bouger."""
+    from botforge.mods.kingdom.realms import RealmError
+
+    import asyncio
+
+    service = _service()
+    roc = asyncio.run(service.found_realm("1", "Roi", "Roc"))
+    aegis = asyncio.run(service.found_realm("2", "Blanc", "Aegis"))
+    # le ROI de Roc sert Aegis : sa couronne ne l'enferme pas
+    joined = asyncio.run(service.join_realm(aegis.id, "1"))
+    assert "1" in joined.member_ids
+    # un fief ACTIF bloque l'adhésion ailleurs
+    asyncio.run(service.join_realm(roc.id, "3"))
+    with pytest.raises(RealmError):
+        asyncio.run(service.join_realm(aegis.id, "3"))
+    # parti de Roc, le seigneur peut rejoindre Aegis
+    asyncio.run(service.leave_realm(roc.id, "3"))
+    moved = asyncio.run(service.join_realm(aegis.id, "3"))
+    assert "3" in moved.member_ids
+
+
 # ---------------------------------------------------------------------------
 # The declared surfaces (#381) — every realm window is in views.yaml
 # ---------------------------------------------------------------------------

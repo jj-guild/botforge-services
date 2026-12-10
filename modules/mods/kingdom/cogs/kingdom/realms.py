@@ -800,13 +800,12 @@ def hub_layout(
     blocks.append(discord.ui.Separator())
     blocks.append(discord.ui.TextDisplay(str(strings["realm_hors_jeu_zone"])))
     settings_row: Any = discord.ui.ActionRow()
+    # user-settings-v1 (Drasah 10/12) : la porte vivante — le joueur lit
+    # SES liens (couronne, fief) et quitte son fief d'ici (🚪).
     settings_row.add_item(
-        discord.ui.Button(
-            label=str(strings["realm_user_settings_button"])[:80],
-            style=discord.ButtonStyle.secondary,
-            custom_id=f"{_NS}:user-settings:{getattr(realm, 'slug', '')}"[:100],
-            disabled=True,  # informatif — the hors-jeu user settings seam lands later
-        )
+        RealmUserSettingsButton(
+            str(strings["realm_user_settings_button"])[:80], str(realm.slug)
+        ).item
     )
     blocks.append(settings_row)
     if frozen:
@@ -1819,6 +1818,83 @@ class RealmQuitButton(
         await interaction.followup.send(strings["quit_done"], ephemeral=True)
 
 
+async def _user_settings_window(interaction: discord.Interaction) -> discord.ui.LayoutView:
+    """user-settings-v1 (Drasah 10/12) — le joueur lit SES liens, en direct.
+
+    La couronne d'abord (à vie, réveillée ou dormante), puis le fief
+    actif — un seigneur ne porte qu'UN fief à la fois, et c'est D'ICI
+    qu'il le quitte (🚪), avant d'en rejoindre un autre.
+    """
+    strings = realm_strings(interaction)
+    blocks: list[discord.ui.Item[discord.ui.LayoutView]] = [
+        discord.ui.TextDisplay(f"# {strings['user_settings_title']}"),
+        discord.ui.TextDisplay(str(strings["user_settings_hint"])),
+        discord.ui.Separator(),
+    ]
+    stack = wiring()
+    service = _realm_service(stack)
+    my_id = str(interaction.user.id)
+    crown: Any = None
+    fief: Any = None
+    if service is not None:
+        try:
+            for realm in list(await service.realms()):
+                if crown is None and str(getattr(realm, "king_id", "")) == my_id:
+                    crown = realm
+                elif (
+                    fief is None
+                    and not getattr(realm, "archived_at", 0)
+                    and my_id in [str(m) for m in (getattr(realm, "member_ids", []) or [])]
+                ):
+                    fief = realm
+        except Exception:  # noqa: BLE001 — the window reports, never raises
+            logger.warning("kingdom realms: user settings read failed", exc_info=True)
+    lines: list[str] = []
+    if crown is not None:
+        lines.append(str(strings["user_settings_crown_line"]).format(str(crown.name)[:80]))
+    if fief is not None:
+        lines.append(str(strings["user_settings_fief_line"]).format(str(fief.name)[:80]))
+    if not lines:
+        lines.append(str(strings["user_settings_free_line"]))
+    blocks.append(discord.ui.TextDisplay("\n".join(lines)))
+    if fief is not None:
+        row: Any = discord.ui.ActionRow()
+        row.add_item(RealmQuitButton(strings["quit_button"], str(fief.slug)).item)
+        blocks.append(discord.ui.Separator())
+        blocks.append(row)
+    return surface(
+        "panel:mod:kingdom:note",
+        discord.ui.Container(*blocks, accent_colour=_GOLD),
+    )
+
+
+class RealmUserSettingsButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]],
+    template=rf"{_NS}:user-settings:(?P<slug>[a-z0-9-]+)$",
+):
+    """« ⚙️ Paramètres utilisateur » — the player's own ties, read live."""
+
+    def __init__(self, label: str, slug: str) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=label[:80],
+                custom_id=f"{_NS}:user-settings:{slug}"[:100],
+                style=discord.ButtonStyle.secondary,
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match, /):  # type: ignore[no-untyped-def]
+        return cls(realm_strings(interaction)["realm_user_settings_button"], match["slug"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        from .common import open_unique_ephemeral
+
+        await open_unique_ephemeral(
+            interaction, view=await _user_settings_window(interaction)
+        )
+
+
 class RealmCrownSelect(
     discord.ui.DynamicItem[discord.ui.Select[Any]], template=rf"{_NS}:crown:(?P<slug>[a-z0-9-]+)$"
 ):
@@ -1866,6 +1942,7 @@ def realm_dynamic_items() -> tuple:
         RealmJoinWithdrawButton,
         RealmJoinCancelButton,
         RealmQuitButton,
+        RealmUserSettingsButton,
         RealmCrownSelect,
         *realm_report_dynamic_items(),
     )
