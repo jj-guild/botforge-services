@@ -36,6 +36,12 @@ jobs:
       - name: Run ruff
         run: |
           uv sync
+          uv run ruff check src/ tests/ --output-format=concise > /tmp/ruff-concise.txt || true
+          while IFS= read -r line; do
+            if [ -n "$line" ]; then
+              echo "::error ::$line"
+            fi
+          done < /tmp/ruff-concise.txt
           uv run ruff check src/ tests/
 
   typecheck:
