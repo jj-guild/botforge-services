@@ -23,8 +23,11 @@ settings:
                                 # uses results validated at the deadline, a match
                                 # played in grace counts now (recap) and its table
                                 # movement is deferred one round
-  move_policy: classic           # per-season D-PONG-006 — classic | semi_blocked
-  move_policy_schedule: alternate # D-PONG-012 — S1 classic, S2 semi_blocked, S3 classic…
+  move_policy: classic           # the default EVERY round (D-PONG-006): classic is the
+                                # normal montante/descendante over the whole chain;
+                                # semi_blocked (the sealed 2-table series) is the admin's
+                                # explicit pick at each opening (D-PONG-012, owner
+                                # direction 2026-12-11 — no schedule, the choice is live)
   elo_seed_formula: "(2 * current_elo + max_elo) / 3"  # D-PONG-007, computed at registration
   human_seed:                    # D-PONG-013 — self-declared level at registration
     admin_override: true          # admin may correct a seed before the draw and

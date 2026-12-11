@@ -17,8 +17,11 @@ The v0 season engine adds five ADMIN actions on
 menu:mod:pong:admin — setup (the live tournament plus the test roster's
 bulk import, D-PONG-052), validate (the candidates' deliberate
 enrollment), start (the registry freezes and seeds, D-PONG-038),
-round (seed-adjacent pairs, the neutral table salons through the
-platform's channels seam, the presets, the announcements publication)
+round (round 1 opens seed-adjacent; every later opening asks the
+admin which movement rides - the NORMAL montante/descendante over the
+whole chain, the default, or the SEMI-BLOCKED 2-table series - then
+the neutral table salons through the platform's channels seam, the
+presets, the announcements publication)
 and reset (a confirmed teardown of the test env: the rounds, the table
 salons, the season panel's applications, the tournament itself through
 the registry's machine — kept from the enrollment states until the
@@ -282,13 +285,45 @@ async def _step_start(bot: Any, service: Any, interaction: discord.Interaction, 
     return _tr("pong.engine.start_done", locale, count=len(result["roster"]))
 
 
-async def _step_round(bot: Any, service: Any, interaction: discord.Interaction, locale: str) -> str:
-    """The round step: the pairs, the salons, the publication."""
+async def _step_round(
+    bot: Any, service: Any, interaction: discord.Interaction, locale: str
+) -> str | None:
+    """The round step: the movement choice (round 2+), the pairs, the salons.
+
+    Round 1 opens straight (the seed-adjacent spread - no movement to
+    pick); every later round asks the admin which movement rides: the
+    NORMAL montante/descendante over the whole chain (the default,
+    pinned 2026-12-11) or the SEMI-BLOCKED 2-table series. The
+    opening itself (and its journal) rides the choice's callback,
+    never the question.
+    """
     guild_id = str(interaction.guild_id or "")
     live = await service.engine_live(guild_id)
     if live is None:
         return _tr("pong.engine.setup_first", locale)
-    round_document = await service.engine_open_round(guild_id, str(live["_id"]), now=int(time.time()))
+    preview = await service.engine_preview(guild_id)
+    if int(preview.get("round") or 1) <= 1:
+        return await _open_round_body(bot, service, interaction, locale, move_policy=None)
+    await _ask_movement(bot, service, interaction, locale)
+    return None
+
+
+async def _open_round_body(
+    bot: Any,
+    service: Any,
+    interaction: discord.Interaction,
+    locale: str,
+    *,
+    move_policy: str | None,
+) -> str:
+    """Open the round and render the admin's reply (the shared opening body)."""
+    guild_id = str(interaction.guild_id or "")
+    live = await service.engine_live(guild_id)
+    if live is None:
+        return _tr("pong.engine.setup_first", locale)
+    round_document = await service.engine_open_round(
+        guild_id, str(live["_id"]), now=int(time.time()), move_policy=move_policy
+    )
     guild = interaction.guild
     if guild is None:  # unreachable: the action wrapper guards the guild
         return _tr(
@@ -308,9 +343,10 @@ async def _step_round(bot: Any, service: Any, interaction: discord.Interaction, 
     tables = len(round_document.get("tables") or ())
     waitlisted = len(round_document.get("waitlist") or ())
     logger.info(
-        "PONG ENGINE round guild=%s round=%s tables=%s waitlist=%s announced=%s",
+        "PONG ENGINE round guild=%s round=%s move=%s tables=%s waitlist=%s announced=%s",
         guild_id,
         round_index,
+        str(round_document.get("move_policy") or ""),
         tables,
         waitlisted,
         bool(mention),
@@ -320,6 +356,11 @@ async def _step_round(bot: Any, service: Any, interaction: discord.Interaction, 
         _tr("pong.engine.round_tables", locale, count=tables),
         _tr("pong.engine.round_waitlist", locale, count=waitlisted),
     ]
+    policy = str(round_document.get("move_policy") or "")
+    if policy in _MOVE_POLICY_LABELS:
+        lines.insert(
+            1, _tr("pong.engine.round_move", locale, move=_tr(_MOVE_POLICY_LABELS[policy], locale))
+        )
     if failed:
         lines.append(_tr("pong.engine.round_degraded", locale, count=failed))
     lines.append(
@@ -328,6 +369,74 @@ async def _step_round(bot: Any, service: Any, interaction: discord.Interaction, 
         else _tr("pong.engine.round_no_channel", locale)
     )
     return "\n".join(lines)
+
+
+async def _ask_movement(
+    bot: Any, service: Any, interaction: discord.Interaction, locale: str
+) -> None:
+    """Ask the admin which movement the round rides (the ephemeral choice).
+
+    The confirm side is the NORMAL montante/descendante over the
+    whole chain (the default, rendered first), the cancel side the
+    SEMI-BLOCKED 2-table series. The choice's callback defers, opens
+    the round with the picked policy and rewrites the question into
+    the opening's summary (the journal rides the real opening).
+    """
+
+    async def _open(click: discord.Interaction, policy: str) -> None:
+        click_locale = _locale(click)
+        await click.response.defer()
+        try:
+            body = await _open_round_body(bot, service, click, click_locale, move_policy=policy)
+        except PongError as exc:
+            # the typed door renders its own i18n line (RoundIncomplete & co)
+            logger.info("PONG ENGINE round refused on guild %s: %s", str(click.guild_id or ""), exc.code)
+            await click.followup.edit_message(
+                click.message.id, content=_tr(exc.user_key, click_locale), view=None
+            )
+            return
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning(
+                "PONG ENGINE round (%s) failed on guild %s: %s",
+                policy,
+                str(click.guild_id or ""),
+                reason,
+                exc_info=True,
+            )
+            await click.followup.edit_message(
+                click.message.id,
+                content=_tr("pong.engine.error", click_locale, reason=reason),
+                view=None,
+            )
+            return
+        await click.followup.edit_message(click.message.id, content=body, view=None)
+        await _post_admin_journal(
+            bot,
+            str(click.guild_id or ""),
+            (
+                _tr("pong.journal.action", click_locale, action=_tr("pong.journal.step_round", click_locale)),
+                _tr("pong.journal.by", click_locale, player=f"<@{click.user.id}>"),
+                _tr("pong.journal.at", click_locale, time=_utc_stamp()),
+            ),
+        )
+
+    async def on_confirm(click: discord.Interaction) -> None:
+        await _open(click, "classic")
+
+    async def on_cancel(click: discord.Interaction) -> None:
+        await _open(click, "semi_blocked")
+
+    view = ConfirmationView(
+        mod="pong",
+        confirm_label=_tr("pong.engine.move_normal", locale),
+        cancel_label=_tr("pong.engine.move_semi", locale),
+        on_confirm=on_confirm,
+        on_cancel=on_cancel,
+    )
+    await interaction.followup.send(
+        content=_tr("pong.engine.move_choose", locale), view=view, ephemeral=True
+    )
 
 
 def _group_display_name(key: str) -> str:
@@ -642,6 +751,10 @@ def _engine_action(bot: Any, service: Any, step: Any, label: str) -> Any:
             )
             await interaction.followup.send(_tr("pong.engine.error", locale, reason=reason), ephemeral=True)
             return
+        if body is None:
+            # the step sent its own surface (the movement choice view):
+            # no duplicate reply, the journal rides the real opening
+            return
         await interaction.followup.send(body, ephemeral=True)
         await _post_admin_journal(
             bot,
@@ -664,6 +777,14 @@ _JOURNAL_STEPS = {
     "engine_validate": "pong.journal.step_validate",
     "engine_start": "pong.journal.step_start",
     "engine_round": "pong.journal.step_round",
+}
+
+#: The movement policies' labels (the round summary and the choice view).
+#: classic is the normal montante/descendante over the whole chain (the
+#: default, pinned 2026-12-11), semi_blocked the sealed 2-table series.
+_MOVE_POLICY_LABELS = {
+    "classic": "pong.engine.move_normal",
+    "semi_blocked": "pong.engine.move_semi",
 }
 
 
@@ -1491,6 +1612,15 @@ def _preview_handler(bot: Any, service: Any) -> Any:
             ),
             _tr("pong.engine.preview_round", locale, count=int(payload.get("round") or 0)),
         ]
+        policy = str(payload.get("move_policy") or "")
+        if policy in _MOVE_POLICY_LABELS:
+            lines.append(
+                _tr(
+                    "pong.engine.preview_move",
+                    locale,
+                    move=_tr(_MOVE_POLICY_LABELS[policy], locale),
+                )
+            )
 
         def _move_note(player: dict[str, Any]) -> str:
             """The player's movement suffix ("" on the round-1 projection).

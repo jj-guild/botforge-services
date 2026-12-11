@@ -49,7 +49,25 @@ from botforge.mods.pong.pairing import (
     neutral_table_names,
     pair_montante_descendante,
     pair_seed_adjacent,
+    pair_semi_blocked,
 )
+
+
+def _resolve_move_policy(move_policy: str | None) -> str:
+    """Resolve the declared movement policy (classic unless told otherwise).
+
+    The owner's split (pinned 2026-12-11): the NORMAL rule is the
+    montante/descendante over the WHOLE chain (every winner climbs
+    one table, every loser drops one, across every boundary), the
+    default every round; the SEMI-BLOCKED rule seals the boundaries
+    (the movement stays inside each 2-table series), the admin's
+    explicit choice at the opening.
+    """
+    if move_policy is None:
+        return "classic"
+    if move_policy not in ("classic", "semi_blocked"):
+        raise ValueError(f"unknown move policy {move_policy!r}")
+    return move_policy
 
 
 def _table_player(entry: dict[str, Any]) -> dict[str, Any]:
@@ -169,17 +187,20 @@ class PongSeasonEngine:
         roster = await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED)
         return {"tournament": document, "roster": roster}
 
-    async def open_round(self, tournament_id: str, *, now: int) -> dict[str, Any]:
+    async def open_round(
+        self, tournament_id: str, *, now: int, move_policy: str | None = None
+    ) -> dict[str, Any]:
         """Open the next round: neutral tables, presets, the round's pairing.
 
         Round 1 pairs the roster seed-adjacently (the level spread).
-        EVERY later round walks the montante/descendante (the original
-        Pong rule, D-PONG-013's ladder): the previous round must be
-        complete - every table validated, the admin's forced scores
-        count - else the typed RoundIncomplete door refuses; then the
-        winners climb and the losers drop inside each 2-table series
-        (pairing.py carries the rule and pins each player's move on
-        the document for the audit).
+        EVERY later round walks a movement off the previous one
+        (D-PONG-013's ladder): the previous round must be complete -
+        every table validated, the admin's forced scores count - else
+        the typed RoundIncomplete door refuses; the movement rides
+        the declared policy (classic - the montante/descendante over
+        the whole chain, the default - or semi_blocked, the sealed
+        2-table series; pairing.py carries both rules and pins each
+        player's move on the document for the audit).
         """
         document = await self._registry.get_tournament(tournament_id)
         if document is None:
@@ -199,9 +220,11 @@ class PongSeasonEngine:
             (item for item in rounds if int(item.get("round") or 0) == round_index - 1), None
         )
         if previous is None:
+            policy = "seed_adjacent"
             pairs, waitlist = pair_seed_adjacent(roster)
         else:
-            pairs, waitlist = self._montante_descendante(previous)
+            policy = _resolve_move_policy(move_policy)
+            pairs, waitlist = self._movement(previous, policy)
         names = neutral_table_names(len(pairs), tournament_id=tournament_id, round_index=round_index)
 
         def _round_players(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -215,6 +238,7 @@ class PongSeasonEngine:
             "tournament_id": tournament_id,
             "tournament_name": str(document.get("name") or ""),
             "round": round_index,
+            "move_policy": policy,
             "bo_format": int(settings.get("bo_format") or 5),
             "round_window": str(settings.get("round_window") or "wed_tue"),
             "civs_remaining": int(settings.get("civs_remaining") or 0),
@@ -236,17 +260,19 @@ class PongSeasonEngine:
         await self._save_round(round_document)
         return round_document
 
-    def _montante_descendante(
-        self, previous: dict[str, Any]
+    def _movement(
+        self, previous: dict[str, Any], policy: str
     ) -> tuple[list[list[dict[str, Any]]], list[dict[str, Any]]]:
         """Pair the next round off the previous one (the typed door).
 
-        The pure rule rides pairing.py; an unsettled table raises
-        ValueError there and this door converts it to the typed
-        RoundIncomplete so the cog renders the i18n line.
+        The pure rules ride pairing.py - classic walks the whole
+        chain, semi_blocked seals the 2-table series; an unsettled
+        table raises ValueError there and this door converts it to
+        the typed RoundIncomplete so the cog renders the i18n line.
         """
+        rule = pair_montante_descendante if policy == "classic" else pair_semi_blocked
         try:
-            return pair_montante_descendante(
+            return rule(
                 list(previous.get("tables") or ()), list(previous.get("waitlist") or ())
             )
         except ValueError as exc:
@@ -435,18 +461,20 @@ class PongSeasonEngine:
             ],
         }
 
-    async def pairing_preview(self) -> dict[str, Any]:
+    async def pairing_preview(self, *, move_policy: str | None = None) -> dict[str, Any]:
         """Project the next round's draw WITHOUT persisting it (D-PONG-013).
 
         The admin checks the draw before the round actually opens:
         round 1 projects the SAME seed-adjacent pairing as open_round;
-        EVERY later round projects the montante/descendante off the
+        EVERY later round projects the declared movement off the
         previous round (the same door as the real opening - a previous
-        round with an unsettled table refuses with RoundIncomplete),
-        each player carrying their ``move`` and ``moved_from`` so the
-        admin reads the ups and downs. The names come from the same
-        neutral generator with the round the next opening would take -
-        nothing lands in storage until the real opening.
+        round with an unsettled table refuses with RoundIncomplete;
+        classic - the whole-chain montante/descendante, the default -
+        or semi_blocked), each player carrying their ``move`` and
+        ``moved_from`` so the admin reads the ups and downs. The names
+        come from the same neutral generator with the round the next
+        opening would take - nothing lands in storage until the real
+        opening.
         """
         document = await self.live_tournament()
         if document is None:
@@ -466,9 +494,11 @@ class PongSeasonEngine:
             (item for item in rounds if int(item.get("round") or 0) == round_index - 1), None
         )
         if previous is None:
+            policy = "seed_adjacent"
             pairs, waitlist = pair_seed_adjacent(roster)
         else:
-            pairs, waitlist = self._montante_descendante(previous)
+            policy = _resolve_move_policy(move_policy)
+            pairs, waitlist = self._movement(previous, policy)
         names = neutral_table_names(len(pairs), tournament_id=tournament_id, round_index=round_index)
 
         def _project(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -497,6 +527,7 @@ class PongSeasonEngine:
         return {
             "tournament": str(document.get("name") or ""),
             "round": round_index,
+            "move_policy": policy,
             "tables": [
                 {
                     "index": index,

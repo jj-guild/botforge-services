@@ -45,8 +45,15 @@ class PongContract(Protocol):
         """Start the tournament (the registry freezes and seeds the roster)."""
         ...
 
-    async def engine_open_round(self, guild_id: str, tournament_id: str, now: int) -> dict[str, Any]:
-        """Open the next round: seed-adjacent pairs, neutral tables, presets."""
+    async def engine_open_round(
+        self, guild_id: str, tournament_id: str, now: int, move_policy: str | None = None
+    ) -> dict[str, Any]:
+        """Open the next round: the declared movement, neutral tables, presets.
+
+        ``move_policy`` rides the round-2+ openings only (None is the
+        classic default - the montante/descendante over the whole
+        chain); the round-1 pairing stays seed-adjacent.
+        """
         ...
 
     async def engine_record_channels(

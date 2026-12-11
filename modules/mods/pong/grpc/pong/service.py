@@ -77,9 +77,11 @@ class PongServiceImpl(PongContract):
         """Start the tournament (the registry freezes and seeds the roster)."""
         return await self._engine(guild_id).start(tournament_id, now=now)
 
-    async def engine_open_round(self, guild_id: str, tournament_id: str, now: int) -> dict[str, Any]:
-        """Open the next round: seed-adjacent pairs, neutral tables, presets."""
-        return await self._engine(guild_id).open_round(tournament_id, now=now)
+    async def engine_open_round(
+        self, guild_id: str, tournament_id: str, now: int, move_policy: str | None = None
+    ) -> dict[str, Any]:
+        """Open the next round: the declared movement, neutral tables, presets."""
+        return await self._engine(guild_id).open_round(tournament_id, now=now, move_policy=move_policy)
 
     async def engine_record_channels(
         self, guild_id: str, round_id: str, mapping: dict[str, str]

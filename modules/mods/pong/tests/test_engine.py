@@ -31,6 +31,7 @@ from botforge.mods.pong.pairing import (
     neutral_table_names,
     pair_montante_descendante,
     pair_seed_adjacent,
+    pair_semi_blocked,
     table_civdraft_seed,
 )
 from botforge.mods.pong.roster import import_players
@@ -194,19 +195,20 @@ def _named(name: str) -> dict[str, Any]:
     return {"discord_id": name, "display_name": name, "seed": 0}
 
 
-def test_pair_montante_descendante_swaps_within_each_two_table_series() -> None:
-    """The original Pong rule, pinned on the user's example.
+def test_pair_semi_blocked_swaps_within_each_two_table_series() -> None:
+    """The semi-blocked rule, pinned on the user's example.
 
     Round 1: the high table seats A vs B, the low one C vs D; A and C
     win. Round 2 seats the winners together on the high table (A vs C)
     and the losers together on the low one (B vs D) - A and D stay at
-    their slot, C climbs, B drops.
+    their slot, C climbs, B drops (on two tables the normal rule makes
+    the same draw - the two rules only split from three tables up).
     """
     tables = [
         _settled("Low", "C", [_named("C"), _named("D")]),
         _settled("High", "A", [_named("A"), _named("B")]),
     ]
-    pairs, waitlist = pair_montante_descendante(tables, [])
+    pairs, waitlist = pair_semi_blocked(tables, [])
     assert [[player["display_name"] for player in pair] for pair in pairs] == [
         ["B", "D"],
         ["A", "C"],
@@ -222,14 +224,14 @@ def test_pair_montante_descendante_swaps_within_each_two_table_series() -> None:
     ], "each player carries their move and their origin table"
 
 
-def test_pair_montante_descendante_isolates_the_lowest_table_on_an_odd_count() -> None:
+def test_pair_semi_blocked_isolates_the_lowest_table_on_an_odd_count() -> None:
     """An odd table count freezes the lowest table: the rematch is assumed."""
     tables = [
         _settled("T1", "e", [_named("e"), _named("f")]),
         _settled("T2", "c", [_named("c"), _named("d")]),
         _settled("T3", "a", [_named("a"), _named("b")]),
     ]
-    pairs, waitlist = pair_montante_descendante(tables, [])
+    pairs, waitlist = pair_semi_blocked(tables, [])
     assert [[player["display_name"] for player in pair] for pair in pairs] == [
         ["e", "f"],
         ["b", "d"],
@@ -239,13 +241,13 @@ def test_pair_montante_descendante_isolates_the_lowest_table_on_an_odd_count() -
     assert all(player["move"] == "stay" for player in pairs[0]), "the isolated table freezes"
 
 
-def test_pair_montante_descendante_seats_the_waiting_player_at_the_lowest_losers_seat() -> None:
+def test_pair_semi_blocked_seats_the_waiting_player_at_the_lowest_losers_seat() -> None:
     """A waiting player returns at the lowest table; its loser waits."""
     tables = [
         _settled("T1", "c", [_named("c"), _named("d")]),
         _settled("T2", "a", [_named("a"), _named("b")]),
     ]
-    pairs, waitlist = pair_montante_descendante(tables, [_named("w")])
+    pairs, waitlist = pair_semi_blocked(tables, [_named("w")])
     assert [[player["display_name"] for player in pair] for pair in pairs] == [
         ["b", "w"],
         ["a", "c"],
@@ -260,14 +262,106 @@ def test_pair_montante_descendante_seats_the_waiting_player_at_the_lowest_losers
     ]
 
 
-def test_pair_montante_descendante_refuses_an_unsettled_table() -> None:
+def test_pair_semi_blocked_refuses_an_unsettled_table() -> None:
     """Anything short of a validated result refuses the M/D door."""
     tables = [
         {"name": "T1", "players": [_named("c"), _named("d")], "result": {"status": "pending"}},
     ]
     with pytest.raises(ValueError, match="no validated result"):
-        pair_montante_descendante(tables, [])
+        pair_semi_blocked(tables, [])
     tables[0]["result"] = None
+    with pytest.raises(ValueError, match="no validated result"):
+        pair_semi_blocked(tables, [])
+
+
+def test_pair_montante_descendante_walks_the_whole_chain() -> None:
+    """The NORMAL rule: every winner climbs one table, every loser drops one.
+
+    On four tables the movement crosses every boundary: the winners'
+    stream flows towards the top (w3 stays - nothing sits above), the
+    losers' towards the bottom (l0 stays - nothing sits below); the
+    stayer keeps their slot, the mover inherits the outgoing seat.
+    """
+    tables = [
+        _settled("T0", "w0", [_named("w0"), _named("l0")]),
+        _settled("T1", "w1", [_named("w1"), _named("l1")]),
+        _settled("T2", "w2", [_named("w2"), _named("l2")]),
+        _settled("T3", "w3", [_named("w3"), _named("l3")]),
+    ]
+    pairs, waitlist = pair_montante_descendante(tables, [])
+    assert [[player["display_name"] for player in pair] for pair in pairs] == [
+        ["l1", "l0"],
+        ["w0", "l2"],
+        ["w1", "l3"],
+        ["w3", "w2"],
+    ], "the chain crosses every series boundary"
+    assert waitlist == []
+    moves = {player["display_name"]: player["move"] for pair in pairs for player in pair}
+    assert moves == {
+        "l0": "stay",
+        "l1": "down",
+        "w0": "up",
+        "l2": "down",
+        "w1": "up",
+        "l3": "down",
+        "w3": "stay",
+        "w2": "up",
+    }, "the extremes stay, everyone else walks one table"
+    origins = {
+        player["display_name"]: player["moved_from"] for pair in pairs for player in pair
+    }
+    assert origins["l1"] == "T1" and origins["w0"] == "T0" and origins["w3"] == "T3"
+
+
+def test_pair_montante_descendante_on_two_tables_seats_the_owners_example() -> None:
+    """The user's pinned example rides the normal rule unchanged.
+
+    Round 1: the high table seats A vs B, the low one C vs D; A and C
+    win. Round 2 seats A vs C on the high table and B vs D on the low
+    one - A and D keep their slot, C climbs, B drops (the semi-blocked
+    rule draws the same on two tables).
+    """
+    tables = [
+        _settled("Low", "C", [_named("C"), _named("D")]),
+        _settled("High", "A", [_named("A"), _named("B")]),
+    ]
+    pairs, waitlist = pair_montante_descendante(tables, [])
+    assert [[player["display_name"] for player in pair] for pair in pairs] == [
+        ["B", "D"],
+        ["A", "C"],
+    ]
+    assert waitlist == []
+    moves = [(player["display_name"], player["move"], player["moved_from"])
+             for pair in pairs for player in pair]
+    assert moves == [
+        ("B", "down", "High"),
+        ("D", "stay", "Low"),
+        ("A", "stay", "High"),
+        ("C", "up", "Low"),
+    ]
+
+
+def test_pair_montante_descendante_seats_the_waiting_player_at_the_bottom_losers_seat() -> None:
+    """The rejoining player takes the bottom loser's seat; that loser waits."""
+    tables = [
+        _settled("T1", "c", [_named("c"), _named("d")]),
+        _settled("T2", "a", [_named("a"), _named("b")]),
+    ]
+    pairs, waitlist = pair_montante_descendante(tables, [_named("z")])
+    assert [[player["display_name"] for player in pair] for pair in pairs] == [
+        ["b", "z"],
+        ["a", "c"],
+    ], "the waiting player takes the bottom table's loser seat"
+    assert [player["display_name"] for player in waitlist] == ["d"]
+    assert waitlist[0]["move"] == "waitlisted"
+
+
+def test_pair_montante_descendante_refuses_an_unsettled_table() -> None:
+    """The normal door refuses anything short of a validated result too."""
+    tables = [
+        _settled("T1", "c", [_named("c"), _named("d")]),
+        {"name": "T2", "players": [_named("a"), _named("b")], "result": {"status": "pending"}},
+    ]
     with pytest.raises(ValueError, match="no validated result"):
         pair_montante_descendante(tables, [])
 
@@ -312,6 +406,7 @@ async def test_the_v0_flow_runs_a_to_z() -> None:
     assert len(started["roster"]) == 10
     round_document = await engine.open_round(str(tournament["_id"]), now=1004)
     assert round_document["round"] == 1
+    assert round_document["move_policy"] == "seed_adjacent", "round 1 carries no movement"
     assert round_document["bo_format"] == 5
     assert round_document["map_pool_preset"] == "https://aoe2cm.net/preset/pGWoJ"
     additions = [str(item) for item in round_document["civ_draft_pool_additions"] or []]
@@ -641,6 +736,7 @@ async def test_the_pairing_preview_projects_the_first_round_without_persisting()
 
     preview = await engine.pairing_preview()
     assert preview["round"] == 1
+    assert preview["move_policy"] == "seed_adjacent", "the round-1 draw carries no movement"
     assert len(preview["tables"]) == 5
     assert all(len(table["players"]) == 2 for table in preview["tables"])
     assert preview["waitlist"] == []
@@ -675,11 +771,18 @@ async def test_the_preview_and_the_opening_refuse_an_incomplete_previous_round()
 
 
 async def test_the_completed_round_walks_the_montante_descendante() -> None:
-    """Round 2 pairs the winners up and the losers down, per 2-table series."""
+    """Round 2 defaults to the NORMAL movement: the whole chain walks.
+
+    Every winner climbs one table and every loser drops one, across
+    every boundary (the owner's split, pinned 2026-12-11); the top
+    winner and the bottom loser stay. The round document pins the
+    applied policy for the audit.
+    """
     engine, tournament_id, first = await _completed_round("guild-r11")
 
     preview = await engine.pairing_preview()
     assert preview["round"] == 2
+    assert preview["move_policy"] == "classic"
     assert len(preview["tables"]) == 5
     assert preview["waitlist"] == []
 
@@ -691,42 +794,28 @@ async def test_the_completed_round_walks_the_montante_descendante() -> None:
         [player["display_name"] for player in pair] for pair in expected_pairs
     ]
 
-    # inside every 2-table series the winners share the high table and the
-    # losers share the low one; the lowest table freezes (the odd count)
+    # every winner climbs one table and every loser drops one, across
+    # every boundary; the extremes stay seated
     seated = {
         player["display_name"]: table_index
         for table_index, table in enumerate(preview["tables"])
         for player in table["players"]
     }
-    for series in (1, 3):
-        low, high = first["tables"][series], first["tables"][series + 1]
-        low_winner = next(
+    for index, table in enumerate(first["tables"]):
+        winner = next(
             player["display_name"]
-            for player in low["players"]
-            if str(player["discord_id"]) == str(low["result"]["winner"])
+            for player in table["players"]
+            if str(player["discord_id"]) == str(table["result"]["winner"])
         )
-        high_winner = next(
+        loser = next(
             player["display_name"]
-            for player in high["players"]
-            if str(player["discord_id"]) == str(high["result"]["winner"])
+            for player in table["players"]
+            if str(player["discord_id"]) != str(table["result"]["winner"])
         )
-        low_loser = next(
-            player["display_name"]
-            for player in low["players"]
-            if str(player["discord_id"]) != str(low["result"]["winner"])
-        )
-        high_loser = next(
-            player["display_name"]
-            for player in high["players"]
-            if str(player["discord_id"]) != str(high["result"]["winner"])
-        )
-        assert seated[low_winner] == seated[high_winner], "the series' winners meet"
-        assert seated[low_loser] == seated[high_loser], "the series' losers meet"
-        assert seated[low_winner] != seated[low_loser], "winners and losers never share"
-        assert seated[high_winner] == series + 1, "the winners land on the high table"
-        assert seated[low_loser] == series, "the losers land on the low table"
-    for player in preview["tables"][0]["players"]:
-        assert player["move"] == "stay", "the isolated lowest table freezes"
+        top = index == len(first["tables"]) - 1
+        bottom = index == 0
+        assert seated[winner] == (index if top else index + 1), "the winner climbs one table"
+        assert seated[loser] == (index if bottom else index - 1), "the loser drops one table"
     for table in preview["tables"]:
         for player in table["players"]:
             assert player["move"] in ("up", "down", "stay")
@@ -734,10 +823,11 @@ async def test_the_completed_round_walks_the_montante_descendante() -> None:
     # the preview stores nothing: the rounds collection still holds one round
     assert len(await engine._load_rounds(tournament_id)) == 1
 
-    # the real opening seats exactly the previewed pairs, moves pinned on
-    # the document for the audit
+    # the real opening seats exactly the previewed pairs, moves and policy
+    # pinned on the document for the audit
     opened = await engine.open_round(tournament_id, now=1010)
     assert opened["round"] == 2
+    assert opened["move_policy"] == "classic", "the default policy lands on the document"
     assert [
         [player["display_name"] for player in table["players"]] for table in opened["tables"]
     ] == [
@@ -755,6 +845,44 @@ async def test_the_completed_round_walks_the_montante_descendante() -> None:
     # a third round stays shut until round 2 settles
     with pytest.raises(RoundIncomplete):
         await engine.open_round(tournament_id, now=1011)
+
+
+async def test_the_opening_honors_the_semi_blocked_pick() -> None:
+    """The semi-blocked pick seals the 2-table series (the explicit choice).
+
+    On the odd five-table count the lowest table freezes (the rematch
+    is assumed) - the sealed movement the normal rule never makes.
+    """
+    engine, tournament_id, first = await _completed_round("guild-r11b")
+
+    preview = await engine.pairing_preview(move_policy="semi_blocked")
+    assert preview["round"] == 2
+    assert preview["move_policy"] == "semi_blocked"
+
+    expected_pairs, _expected_waitlist = pair_semi_blocked(
+        list(first["tables"]), list(first["waitlist"])
+    )
+    assert [[player["display_name"] for player in table["players"]] for table in preview["tables"]] == [
+        [player["display_name"] for player in pair] for pair in expected_pairs
+    ], "the projection carries the sealed 2-table series"
+
+    opened = await engine.open_round(tournament_id, now=1010, move_policy="semi_blocked")
+    assert opened["move_policy"] == "semi_blocked", "the picked policy lands on the document"
+    for player in opened["tables"][0]["players"]:
+        assert player["move"] == "stay", "the isolated lowest table freezes"
+    assert all(
+        player.get("move") in ("up", "down", "stay")
+        for table in opened["tables"]
+        for player in table["players"]
+    )
+
+
+async def test_an_unknown_move_policy_refuses() -> None:
+    """Anything but classic/semi_blocked refuses the opening door."""
+    engine, tournament_id, _first = await _completed_round("guild-r11c")
+    with pytest.raises(ValueError, match="unknown move policy"):
+        await engine.open_round(tournament_id, now=1010, move_policy="bogus")
+    assert len(await engine._load_rounds(tournament_id)) == 1, "the refusal persists nothing"
 
 
 async def test_the_preview_needs_a_running_tournament() -> None:
