@@ -36,16 +36,7 @@ jobs:
       - name: Run ruff
         run: |
           uv sync
-          set +e
-          uv run ruff check src/ tests/ --output-format=concise > /tmp/ruff.txt 2>&1
-          code=$?
-          cat /tmp/ruff.txt
-          while IFS= read -r line; do
-            case "$line" in
-              *.py:*) echo "::error::$line" ;;
-            esac
-          done < /tmp/ruff.txt
-          exit $code
+          uv run ruff check src/ tests/
 
   typecheck:
     name: Typecheck (mypy strict)

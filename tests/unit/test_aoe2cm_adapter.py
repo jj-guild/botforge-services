@@ -15,15 +15,15 @@ import httpx
 import pytest
 
 from botforge.ext_aoe2cm.adapter import (
+    CIVILISATION_NAMES,
+    LAST_FREE_INDEX,
+    MAX_PAID_CIVS,
     Aoe2cmAdapter,
     Aoe2cmCreationRefusedError,
     Aoe2cmPoolTooSmallError,
     Aoe2cmPresetNotFoundError,
     Aoe2cmUnreachableError,
     Aoe2cmUnsupportedShapeError,
-    CIVILISATION_NAMES,
-    LAST_FREE_INDEX,
-    MAX_PAID_CIVS,
     cap_paid_civs,
     decode_pool_mask,
     encode_pool_mask,
