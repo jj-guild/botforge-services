@@ -23,6 +23,7 @@ from botforge.ext_aoe2cm.adapter import (
     Aoe2cmPoolTooSmallError,
     Aoe2cmPresetNotFoundError,
     Aoe2cmUnreachableError,
+    Aoe2cmUnknownCivError,
     Aoe2cmUnsupportedShapeError,
     cap_paid_civs,
     decode_pool_mask,
@@ -237,6 +238,51 @@ async def test_the_paid_civ_cap_rerolls_the_excess_into_free_civs() -> None:
         BASE_PRESET_URL, civ_count=15, name="capped", seed="cap-30"
     )
     assert replay["civs"] == civs, "the seed replays the rerolled pool too"
+
+
+@pytest.mark.asyncio
+async def test_the_declared_additions_ride_the_pool_and_the_cap() -> None:
+    """The declared additions extend the pool; the wallet rule still holds."""
+    # three free civs on the mask, six declared additions (one a mask
+    # duplicate): "add-2" draws four paid raw, the cap rerolls the excess
+    # into the free tier and the union never carries a civ twice
+    small = dict(CANNED_PRESET, encodedCivilisations="7")
+    extras = ("Aztecs", "Shu", "Wu", "Wei", "Jurchens", "Khitans")
+    transport = _PresetTransport(small)
+    result = await _adapter(transport).generate_pool_preset(
+        BASE_PRESET_URL, civ_count=5, name="extended", seed="add-2", extra_civs=extras
+    )
+    civs = result["civs"]
+    assert civs == [0, 2, 49, 51, 53]
+    assert result["civ_names"] == ["Aztecs", "Britons", "Shu", "Wei", "Khitans"]
+    assert all(index in {0, 1, 2, 49, 50, 51, 52, 53} for index in civs), (
+        "every drawn civ sits in the mask-plus-additions pool"
+    )
+    paid = [index for index in civs if index > LAST_FREE_INDEX]
+    assert len(paid) == MAX_PAID_CIVS, "the wallet rule holds over the additions too"
+    posted = transport.created_bodies[0]["preset"]
+    drawn_mask = decode_pool_mask(posted["encodedCivilisations"])
+    assert [index for index in range(drawn_mask.bit_length()) if (drawn_mask >> index) & 1] == civs
+    replay = await _adapter(_PresetTransport(small)).generate_pool_preset(
+        BASE_PRESET_URL, civ_count=5, name="extended", seed="add-2", extra_civs=extras
+    )
+    assert replay["civs"] == civs, "the seed replays the extended pool too"
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_addition_refuses_before_any_network() -> None:
+    """A declared name the upstream table does not carry: the typed door."""
+    transport = _PresetTransport(CANNED_PRESET)
+    with pytest.raises(Aoe2cmUnknownCivError):
+        await _adapter(transport).generate_pool_preset(
+            BASE_PRESET_URL,
+            civ_count=15,
+            name="unknown",
+            seed="x",
+            extra_civs=("Atlanteans",),
+        )
+    assert transport.requests == [], "the refusal rides before the fetch"
+    assert transport.created_bodies == [], "nothing was ever posted"
 
 
 @pytest.mark.asyncio

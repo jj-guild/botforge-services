@@ -116,3 +116,7 @@ class PongContract(Protocol):
     async def engine_civ_draft_base(self, guild_id: str) -> str:
         """Return the declared civ-draft base preset URL (D-PONG-009)."""
         ...
+
+    async def engine_civ_draft_pool_additions(self, guild_id: str) -> list[str]:
+        """Return the declared civ-draft pool additions (D-PONG-009)."""
+        ...

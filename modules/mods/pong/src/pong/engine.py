@@ -192,6 +192,7 @@ class PongSeasonEngine:
             "civs_remaining": int(settings.get("civs_remaining") or 0),
             "map_pool_preset": str(settings.get("draft_map_preset") or ""),
             "civ_draft_base_preset": settings.get("civ_draft_base_preset"),
+            "civ_draft_pool_additions": settings.get("civ_draft_pool_additions"),
             "tables": [
                 {
                     "index": index,
@@ -437,6 +438,20 @@ class PongSeasonEngine:
         adapter draws the pools, the engine only hands the data.
         """
         return str(_declared_settings().get("civ_draft_base_preset") or "")
+
+    def civ_draft_pool_additions(self) -> list[str]:
+        """The declared civ-draft pool additions (mod.yaml's settings; []).
+
+        D-PONG-009: the base preset carries the draft's FORMAT, the
+        pool rides the data - the declared additions extend the base
+        mask so the drafts cover every civ outside the Chronicles
+        trio (Indians kept out); the ext_aoe2cm adapter unions the
+        mask with these names before it draws.
+        """
+        declared = _declared_settings().get("civ_draft_pool_additions")
+        if not isinstance(declared, list):
+            return []
+        return [str(item) for item in declared if str(item)]
 
     async def peek_table(self, *, channel_id: str) -> dict[str, Any]:
         """The table riding one salon (the score modal's context).

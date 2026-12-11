@@ -48,6 +48,26 @@ settings:
                                  # base pool (45 DE civs, verified live 2026-12-09):
                                  # the ext_aoe2cm adapter draws the per-table civ
                                  # drafts from it; the prod base rides the same seam
+  civ_draft_pool_additions:      # D-PONG-009 — the base preset carries the draft's
+                                 # FORMAT (turns, pick order); the POOL rides the
+                                 # data: mask + these declared additions = every
+                                 # civ outside the Chronicles trio (Indians kept
+                                 # out). Live-verified 2026-12-11: the AWLvw mask
+                                 # holds 45 DE civs, these 14 complete the 59.
+    - Shu
+    - Wu
+    - Wei
+    - Jurchens
+    - Khitans
+    - Macedonians
+    - Thracians
+    - Puru
+    - Mapuche
+    - Muisca
+    - Tupi
+    - Danes
+    - Saxons
+    - Varangians
   open_stream: true              # open stream, "AOE Pong" in the title
   patch_policy: admin_decides
   close_tables: true

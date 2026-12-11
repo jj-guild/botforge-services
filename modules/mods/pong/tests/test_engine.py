@@ -198,6 +198,8 @@ async def test_the_v0_flow_runs_a_to_z() -> None:
     assert round_document["round"] == 1
     assert round_document["bo_format"] == 5
     assert round_document["map_pool_preset"] == "https://aoe2cm.net/preset/pGWoJ"
+    additions = [str(item) for item in round_document["civ_draft_pool_additions"] or []]
+    assert "Shu" in additions, "the round document carries the declared pool additions"
     assert len(round_document["tables"]) == 5
     assert round_document["waitlist"] == []
     names = [str(table["name"]) for table in round_document["tables"]]
@@ -532,3 +534,14 @@ async def test_the_civ_draft_base_preset_reads_the_declared_setting() -> None:
     base = engine.civ_draft_base_preset()
     assert base.startswith("https://"), "the declared base must carry its protocol"
     assert "/preset/" in base, "the declared base must point at one preset"
+
+
+async def test_the_civ_draft_pool_additions_read_the_declared_setting() -> None:
+    """civ_draft_pool_additions: the declared extras (mod.yaml) widen the pool."""
+    engine = PongSeasonEngine(guild_id="guild-r10", database=FakeDatabase())
+    additions = engine.civ_draft_pool_additions()
+    assert additions and all(isinstance(item, str) for item in additions), (
+        "the declared additions must be a non-empty list of names"
+    )
+    assert "Shu" in additions, "the additions cover the Three Kingdoms civs"
+    assert "Varangians" in additions, "the additions cover the 2026 Viking civs"

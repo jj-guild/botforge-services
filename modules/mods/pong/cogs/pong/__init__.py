@@ -482,8 +482,11 @@ async def _table_civdraft(
 ) -> str | None:
     """Draw the table's civ draft preset through the provider seam.
 
-    The base preset rides the round document (D-PONG-009); the pool is
-    drawn REPRODUCIBLY per table (the seed carries the round and the
+    The base preset rides the round document (D-PONG-009), the pool
+    rides the data: the declared additions on the round document
+    extend the base mask, so the drafts cover every civ outside the
+    Chronicles trio (Indians kept out). The pool is drawn
+    REPRODUCIBLY per table (the seed carries the round and the
     table, so the same table replays the same pool) through the
     aoe2cm adapter - the provider seam (R7: no mod opens a socket, the
     adapter is the door). Best-effort: any failure degrades to the
@@ -495,11 +498,17 @@ async def _table_civdraft(
     try:
         from botforge.ext_aoe2cm.adapter import Aoe2cmAdapter
 
+        additions = [
+            str(item)
+            for item in (round_document.get("civ_draft_pool_additions") or ())
+            if str(item)
+        ]
         result = await Aoe2cmAdapter().generate_pool_preset(
             base,
             civ_count=int(round_document.get("civs_remaining") or 15),
             name=f"AOE Pong - {str(table.get('name') or 'table')}",
             seed=f"{str(round_document.get('_id') or '')}:{str(table.get('name') or '')}",
+            extra_civs=additions,
         )
     except Exception:  # noqa: BLE001 - the civ draft never blocks the table
         logger.warning(
@@ -1525,6 +1534,7 @@ def _civ_preset_handler(bot: Any, service: Any) -> Any:
         await interaction.response.defer(ephemeral=True)
         try:
             base = await service.engine_civ_draft_base(guild_id)
+            additions = await service.engine_civ_draft_pool_additions(guild_id)
             if not base:
                 await interaction.followup.send(
                     _tr("pong.engine.preset_missing", locale), ephemeral=True
@@ -1532,7 +1542,9 @@ def _civ_preset_handler(bot: Any, service: Any) -> Any:
                 return
             from botforge.ext_aoe2cm.adapter import Aoe2cmAdapter
 
-            result = await Aoe2cmAdapter().generate_pool_preset(base, name="AOE Pong - test")
+            result = await Aoe2cmAdapter().generate_pool_preset(
+                base, name="AOE Pong - test", extra_civs=additions
+            )
         except PongError as exc:
             await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
             return

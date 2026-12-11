@@ -8,7 +8,8 @@ players draft from (aoe2cm renders the draft room itself; the room's
 ownership stays with the players, no socket rides here).
 
 The pool rides the preset's ``encodedCivilisations`` hex bitmask over
-the aoe2cm civ order (verified live 2026-12-09: the beta base AWLvw
+the aoe2cm civ order (plus the declared ``extra_civs`` additions,
+names the upstream table resolves) (verified live 2026-12-09: the beta base AWLvw
 decodes to the 45 DE civs minus Indians — bit 12 — plus Armenians and
 Georgians at bits 44/45; the Chronicles civs sit at bits 46+ and never
 enter a pool whose mask does not carry them). The civ order rides the
@@ -22,10 +23,14 @@ Typed errors (the caller degrades, the adapter never retries):
 ``Aoe2cmUnreachableError`` (transport), ``Aoe2cmPresetNotFoundError`` (404),
 ``Aoe2cmPoolTooSmallError`` (the draw exceeds the pool),
 ``Aoe2cmUnsupportedShapeError`` (multi-pool or undecodable presets),
-``Aoe2cmCreationRefusedError`` (the POST answer).
+``Aoe2cmCreationRefusedError`` (the POST answer),
+``Aoe2cmUnknownCivError`` (a declared addition no upstream entry
+matches).
 """
 
 from __future__ import annotations
+
+from collections.abc import Sequence
 
 import logging
 import random
@@ -111,6 +116,12 @@ class Aoe2cmCreationRefusedError(Aoe2cmError):
     code = "AOE2CM_CREATION_REFUSED"
 
 
+class Aoe2cmUnknownCivError(Aoe2cmError):
+    """A declared civ name matches no entry of the upstream table."""
+
+    code = "AOE2CM_UNKNOWN_CIV"
+
+
 def decode_pool_mask(encoded: str) -> int:
     """Decode the pool's hex bitmask (``"3fffffffefff"`` -> the int)."""
     try:
@@ -158,6 +169,23 @@ def _pool_mask_of(preset: dict[str, Any]) -> tuple[str, int]:
     raise Aoe2cmUnsupportedShapeError(
         "only the legacy mask and the single default pool are supported"
     )
+
+
+def _resolve_extra_civs(extra_civs: Sequence[str]) -> set[int]:
+    """Resolve the declared pool additions to upstream indices (typed door).
+
+    The names ride the tournament's data (the mod's declared setting);
+    the upstream ``CIVILISATION_NAMES`` table is the only vocabulary -
+    a name it does not carry refuses the whole draw rather than
+    silently drafting a civ that does not exist.
+    """
+    indices: set[int] = set()
+    for name in extra_civs:
+        try:
+            indices.add(CIVILISATION_NAMES.index(str(name)))
+        except ValueError as exc:
+            raise Aoe2cmUnknownCivError(f"the civ {name!r} does not exist on aoe2cm") from exc
+    return indices
 
 
 def cap_paid_civs(
@@ -280,10 +308,13 @@ class Aoe2cmAdapter:
         civ_count: int = DEFAULT_CIV_COUNT,
         name: str,
         seed: str | None = None,
+        extra_civs: Sequence[str] = (),
     ) -> dict[str, Any]:
         """Draw ``civ_count`` civs from the base pool, publish the preset.
 
-        The draw is uniform over the base pool's set bits, then the
+        The draw is uniform over the base pool's set bits plus the
+        declared ``extra_civs`` (names the upstream table resolves -
+        an unknown name refuses before any network rides), then the
         paid-civ cap rerolls the excess beyond ``MAX_PAID_CIVS`` into
         the free tier (the 2026-12 wallet rule); the RNG is seeded (a
         fixed seed replays the same pool, rerolls included, and the
@@ -292,12 +323,15 @@ class Aoe2cmAdapter:
         mask and the name change. The answer: ``{"preset_id", "url",
         "civs" (indices over the aoe2cm civ order), "civ_names", "seed"}``.
         """
+        extras = _resolve_extra_civs(extra_civs)
         host, preset_id = parse_preset_url(base_preset_url, self._base_url)
         if not preset_id:
             raise Aoe2cmPresetNotFoundError(f"the URL {base_preset_url!r} carries no preset id")
         preset = await self.fetch_preset(host, preset_id)
         carrier, mask = _pool_mask_of(preset)
-        pool = [index for index in range(mask.bit_length()) if (mask >> index) & 1]
+        pool = sorted(
+            {index for index in range(mask.bit_length()) if (mask >> index) & 1} | extras
+        )
         if len(pool) < civ_count:
             raise Aoe2cmPoolTooSmallError(
                 f"the pool holds {len(pool)} civs - fewer than the {civ_count} drawn"
