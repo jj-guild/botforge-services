@@ -150,17 +150,17 @@ def test_the_civilisation_names_ride_the_upstream_order() -> None:
 def test_cap_paid_civs_keeps_the_first_paid_and_rerolls_the_rest() -> None:
     """The pure cap: over-cap paid civs reroll, under-cap draws ride verbatim."""
     pool = [index for index in range(46) if index != 12]
-    rng = random.Random("cap-142")
+    rng = random.Random("cap-142")  # noqa: S311 - a recorded draw seed, never a secret
     raw = rng.sample(pool, 15)
     assert len([index for index in raw if index > LAST_FREE_INDEX]) == 4
     capped = cap_paid_civs(raw, pool=pool, rng=rng)
     assert len([index for index in capped if index > LAST_FREE_INDEX]) == MAX_PAID_CIVS
     assert set(capped) <= set(pool)
-    replay = random.Random("cap-142")
+    replay = random.Random("cap-142")  # noqa: S311 - a recorded draw seed, never a secret
     assert cap_paid_civs(replay.sample(pool, 15), pool=pool, rng=replay) == capped
     # an under-cap draw rides verbatim
     free = [0, 1, 2, 3, 4]
-    assert cap_paid_civs(free, pool=pool, rng=random.Random("x")) == free
+    assert cap_paid_civs(free, pool=pool, rng=random.Random("x")) == free  # noqa: S311
 
 
 @pytest.mark.asyncio
