@@ -1,0 +1,110 @@
+"""The pong mod's exception taxonomy: typed, i18n-ready errors.
+
+`code` is the machine-stable identifier for logs/audits; `user_key`
+selects the ephemeral i18n message the cog renders to the player;
+`context` carries serializable data only.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+
+@dataclass(frozen=True, slots=True)
+class ErrorContext:
+    """Serializable extra data attached to a PongError (never raised raw)."""
+
+    data: dict[str, Any] = field(default_factory=dict)
+
+
+class PongError(Exception):
+    """Base of the mod's typed errors; subclasses fix `code` and `user_key`."""
+
+    code: str = "PONG_ERROR"
+    user_key: str = "pong.errors.unexpected"
+
+    def __init__(self, message: str, context: ErrorContext | None = None) -> None:
+        super().__init__(message)
+        self.message = message
+        self.context = context or ErrorContext()
+
+    def to_dict(self) -> dict[str, Any]:
+        """A log/audit-friendly representation."""
+        return {"code": self.code, "message": self.message, "context": self.context.data}
+
+
+class RegistrationError(PongError):
+    """Registration failed on the mod's side (storage or validation)."""
+
+    code = "REGISTRATION_ERROR"
+    user_key = "pong.errors.registration"
+
+
+class TableNotFound(PongError):
+    """The salon rides no live table (a stale or a foreign channel)."""
+
+    code = "TABLE_NOT_FOUND"
+    user_key = "pong.table.not_found"
+
+
+class NotTablePlayer(PongError):
+    """The author is not one of the table's two players (RG-RES-1)."""
+
+    code = "NOT_TABLE_PLAYER"
+    user_key = "pong.table.not_player"
+
+
+class BadScoreFormat(PongError):
+    """The score does not fit the X-Y BO format (RG-RES-1)."""
+
+    code = "BAD_SCORE_FORMAT"
+    user_key = "pong.table.bad_score"
+
+
+class NoPendingResult(PongError):
+    """No result waits on the table (the validation/contest door)."""
+
+    code = "NO_PENDING_RESULT"
+    user_key = "pong.table.no_pending"
+
+
+class SelfValidation(PongError):
+    """The declaring player cannot validate their own result (RG-RES-2)."""
+
+    code = "SELF_VALIDATION"
+    user_key = "pong.table.self_validate"
+
+
+class SelfContest(PongError):
+    """The declaring player re-declares instead of contesting (RG-RES-2)."""
+
+    code = "SELF_CONTEST"
+    user_key = "pong.table.self_contest"
+
+
+class ResultContested(PongError):
+    """The result is contested; an admin settles it (RG-RES-2)."""
+
+    code = "RESULT_CONTESTED"
+    user_key = "pong.table.contested_admin"
+
+
+class AlreadyValidated(PongError):
+    """The table's result is validated; an admin settles any change."""
+
+    code = "RESULT_ALREADY_VALIDATED"
+    user_key = "pong.table.already_validated"
+
+class NoLiveTournament(PongError):
+    """The action needs a live tournament and none rides the guild."""
+
+    code = "NO_LIVE_TOURNAMENT"
+    user_key = "pong.engine.setup_first"
+
+
+class RoundIncomplete(PongError):
+    """The previous round still holds unsettled tables (the M/D door)."""
+
+    code = "ROUND_INCOMPLETE"
+    user_key = "pong.engine.round_incomplete"

@@ -1,3 +1,4 @@
+
 fr:
   profile_dm:
     account_added: "✅ Compte {game} ajouté :\n{listed}"
@@ -665,6 +666,30 @@ fr:
       menu.mod.kingdom.admin:
         title: 👑 Kingdom
         description: "L'admin du mod Kingdom — le panneau des saisons et les candidats arrivent avec le portage"
+      menu.mod.pong:
+        title: 🏓 Pong
+        description: "L'accueil AOE Pong — inscription à la saison (consentement requis)"
+        register: "S'inscrire au tournoi"
+        manage_target: "📊 Elo & tirage"
+      menu.mod.pong.admin:
+        title: 🏓 Pong
+        description: "La surface admin AOE Pong — le panneau de saison arrive avec le moteur"
+        setup: "Préparer le tournoi de test"
+        validate: "Valider les candidats"
+        start: "Démarrer le tournoi"
+        round: "Ouvrir la ronde"
+        reset: "Nettoyer les données de test"
+      menu.mod.pong.manage:
+        title: 📊 Pong
+        description: "La gestion AOE Pong - l'actualisation de l'elo, la projection de ronde et le preset de draft civs"
+        update: "Actualiser les elo"
+        preview: "Aperçu du tirage"
+        civ_preset: "Générer un preset de test"
+      menu.mod.pong.table:
+        result: "Déclarer le résultat"
+        validate: "Valider le résultat"
+        contest: "Contester le résultat"
+        override: "Éditer le résultat (admin)"
     mods:
       homes:
         ladder: Ladder

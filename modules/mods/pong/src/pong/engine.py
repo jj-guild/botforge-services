@@ -1,0 +1,768 @@
+
+"""The pong season engine v0: the tournament machinery over the registry.
+
+The platform's season panels own the player-facing lifecycle (P3);
+this engine owns the tournament machinery through the merged registry
+(part A): every state move rides the registry's one-way machine
+(D-PONG-038) and the roster stays the single truth (D-PONG-052
+candidates in, deliberate validation out). The round documents ride the
+mod's own storage seam (ModStorage's namespaced collection, R8: a mod
+never touches a Mongo collection raw); the registry's own rounds API
+replaces it when part D lands.
+
+R6: no Discord, no network - the cog renders, the engine decides.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from botforge.core.services.mod_layout import default_repo_root
+from botforge.core.services.mod_storage import ModStorage
+from botforge.core.services.tournament_registry import (
+    ROSTER_STATE_CANDIDATE,
+    ROSTER_STATE_ENROLLED,
+    TOURNAMENT_STATE_CLOSED,
+    TOURNAMENT_STATE_CLOSING,
+    TOURNAMENT_STATE_DRAFT,
+    TOURNAMENT_STATE_RUNNING,
+    TournamentStateError,
+    build_tournament_registry,
+)
+from botforge.mods.pong.errors import (
+    AlreadyValidated,
+    BadScoreFormat,
+    NoLiveTournament,
+    NoPendingResult,
+    NotTablePlayer,
+    ResultContested,
+    RoundIncomplete,
+    SelfContest,
+    SelfValidation,
+    TableNotFound,
+)
+from botforge.mods.pong.pairing import (
+    pair_montante_descendante,
+    pair_seed_adjacent,
+    pair_semi_blocked,
+)
+
+
+def _resolve_move_policy(move_policy: str | None) -> str:
+    """Resolve the declared movement policy (classic unless told otherwise).
+
+    The owner's split (pinned 2026-12-11): the NORMAL rule is the
+    montante/descendante over the WHOLE chain (every winner climbs
+    one table, every loser drops one, across every boundary), the
+    default every round; the SEMI-BLOCKED rule seals the boundaries
+    (the movement stays inside each 2-table series), the admin's
+    explicit choice at the opening.
+    """
+    if move_policy is None:
+        return "classic"
+    if move_policy not in ("classic", "semi_blocked"):
+        raise ValueError(f"unknown move policy {move_policy!r}")
+    return move_policy
+
+
+def _round_table_names(round_index: int, count: int) -> list[str]:
+    """Stamp the round's R{round}-T{n} table names (the owner's direction, 2026-12-11).
+
+    The name replaces the neutral draw of D-PONG-014: the admin reads
+    the round and the position straight off the name, and no two
+    rounds share a salon name - an archived salon never gets reused,
+    the next round always provisions a fresh one. T1 sits at the
+    lowest level, Tn at the top (the document's order).
+    """
+    return [f"R{round_index}-T{position + 1}" for position in range(count)]
+
+
+def _table_player(entry: dict[str, Any]) -> dict[str, Any]:
+    """Project one roster entry onto the round document's player shape."""
+    profile = dict(entry.get("profile") or {})
+    return {
+        "discord_id": str(entry.get("discord_id") or ""),
+        "display_name": str(entry.get("display_name") or ""),
+        "profile_id": str(profile.get("profile_id") or ""),
+        "seed": int(entry.get("seed") or 0),
+    }
+
+
+def _preview_player(entry: dict[str, Any]) -> dict[str, Any]:
+    """Project one roster entry onto the preview's player shape (with elo)."""
+    profile = dict(entry.get("profile") or {})
+    return {
+        "discord_id": str(entry.get("discord_id") or ""),
+        "display_name": str(entry.get("display_name") or ""),
+        "current_elo": int(profile.get("current_elo") or 0),
+        "max_elo": int(profile.get("max_elo") or 0),
+    }
+
+
+def _declared_settings() -> dict[str, Any]:
+    """The mod's declared settings (mod.yaml): the engine's data."""
+    repo_root = default_repo_root() or Path.cwd()
+    conf = repo_root / "modules" / "mods" / "pong" / "conf" / "mod.yaml"
+    data = yaml.safe_load(conf.read_text(encoding="utf-8")) or {}
+    return dict(data.get("settings") or {})
+
+
+def _salon_retention_days() -> int:
+    """The declared salon retention (mod.yaml's settings; 7 by default)."""
+    return int(_declared_settings().get("salon_retention_days") or 7)
+
+
+_SCORE_RE = re.compile(r"^([0-9]+)-([0-9]+)$")
+
+
+def _parse_score(score: str, *, bo_format: int) -> tuple[int, int]:
+    """Parse an X-Y score against the BO format (RG-RES-1).
+
+    One side sits at the format's win count (BO5: 3) and the two
+    sides never play more games than the format allows (BO5: 5).
+    """
+    match = _SCORE_RE.match(score.strip())
+    if match is None:
+        raise BadScoreFormat(f"the score {score!r} is not X-Y")
+    left = int(match.group(1))
+    right = int(match.group(2))
+    wins = bo_format // 2 + 1
+    if max(left, right) != wins or left + right > bo_format:
+        raise BadScoreFormat(f"the score {score!r} does not fit a BO{bo_format}")
+    return left, right
+
+
+def _result_payload(
+    document: dict[str, Any], table: dict[str, Any], **flags: Any
+) -> dict[str, Any]:
+    """Project one table's answer for the cog (plain data, R6)."""
+    return {
+        "round": int(document.get("round") or 0),
+        "table": str(table.get("name") or ""),
+        "result": dict(table.get("result") or {}),
+        "players": list(table.get("players") or ()),
+        **flags,
+    }
+
+
+class PongSeasonEngine:
+    """One guild's pong engine: the registry machine plus the rounds."""
+
+    TOURNAMENT_TYPE = "pong"
+
+    def __init__(self, *, guild_id: str, database: Any) -> None:
+        """Wire the registry and the rounds collection over the database."""
+        self._guild_id = str(guild_id)
+        self._database = database
+        self._registry = build_tournament_registry(guild_id=self._guild_id, database=database)
+
+    async def live_tournament(self) -> dict[str, Any] | None:
+        """Return the guild's live pong tournament (None when absent)."""
+        for document in await self._registry.live_tournaments():
+            if str(document.get("type") or "") == self.TOURNAMENT_TYPE:
+                return document
+        return None
+
+    async def ensure_tournament(self, *, name: str, locale: str, now: int) -> dict[str, Any]:
+        """Return the live tournament, creating and opening it when absent."""
+        live = await self.live_tournament()
+        if live is not None:
+            return live
+        document = await self._registry.create_tournament(
+            tournament_type=self.TOURNAMENT_TYPE, name=name, locale=locale, now=now
+        )
+        published = await self._registry.transition(str(document["_id"]), "publish", now)
+        return await self._registry.transition(str(published["_id"]), "open_enrollment", now)
+
+    async def import_roster(
+        self, tournament_id: str, *, players: list[dict[str, Any]], now: int
+    ) -> dict[str, int]:
+        """Bulk-import the roster as candidates (D-PONG-052)."""
+        return await self._registry.import_candidates(tournament_id, players=players, now=now)
+
+    async def validate_candidates(self, tournament_id: str, *, now: int) -> dict[str, int]:
+        """Enroll every candidate: the admin's deliberate validation."""
+        candidates = await self._registry.roster(tournament_id, state=ROSTER_STATE_CANDIDATE)
+        for entry in candidates:
+            await self._registry.enroll(tournament_id, str(entry["discord_id"]), now)
+        participants = await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED)
+        return {"enrolled": len(candidates), "participants": len(participants)}
+
+    async def start(self, tournament_id: str, *, now: int) -> dict[str, Any]:
+        """Start the tournament: the registry freezes and seeds the roster."""
+        document = await self._registry.transition(tournament_id, "start", now)
+        roster = await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED)
+        return {"tournament": document, "roster": roster}
+
+    async def open_round(
+        self, tournament_id: str, *, now: int, move_policy: str | None = None
+    ) -> dict[str, Any]:
+        """Open the next round: the R{round}-T{n} tables, presets, the round's pairing.
+
+        Round 1 pairs the roster seed-adjacently (the level spread).
+        EVERY later round walks a movement off the previous one
+        (D-PONG-013's ladder): the previous round must be complete -
+        every table validated, the admin's forced scores count - else
+        the typed RoundIncomplete door refuses; the movement rides
+        the declared policy (classic - the montante/descendante over
+        the whole chain, the default - or semi_blocked, the sealed
+        2-table series; pairing.py carries both rules and pins each
+        player's move on the document for the audit).
+        """
+        document = await self._registry.get_tournament(tournament_id)
+        if document is None:
+            raise ValueError(f"unknown tournament {tournament_id!r}")
+        state = str(document.get("state") or "")
+        if state != "running":
+            raise TournamentStateError(
+                f"tournament {tournament_id!r} is {state!r} - start it before opening a round"
+            )
+        roster = await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED)
+        if not roster:
+            raise ValueError(f"tournament {tournament_id!r} has no enrolled player")
+        settings = _declared_settings()
+        rounds = await self._load_rounds(tournament_id)
+        round_index = max((int(item.get("round") or 0) for item in rounds), default=0) + 1
+        previous = next(
+            (item for item in rounds if int(item.get("round") or 0) == round_index - 1), None
+        )
+        if previous is None:
+            policy = "seed_adjacent"
+            pairs, waitlist = pair_seed_adjacent(roster)
+        else:
+            policy = _resolve_move_policy(move_policy)
+            pairs, waitlist = self._movement(previous, policy)
+        names = _round_table_names(round_index, len(pairs))
+
+        def _round_players(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            """Project the pairs onto the document (fresh or moved players)."""
+            if previous is None:
+                return [_table_player(entry) for entry in entries]
+            return [dict(entry) for entry in entries]  # already the document's shape
+
+        round_document = {
+            "_id": f"{tournament_id}:round:{round_index}",
+            "tournament_id": tournament_id,
+            "tournament_name": str(document.get("name") or ""),
+            "round": round_index,
+            "move_policy": policy,
+            "bo_format": int(settings.get("bo_format") or 5),
+            "round_window": str(settings.get("round_window") or "wed_tue"),
+            "civs_remaining": int(settings.get("civs_remaining") or 0),
+            "map_pool_preset": str(settings.get("draft_map_preset") or ""),
+            "civ_draft_base_preset": settings.get("civ_draft_base_preset"),
+            "civ_draft_pool_additions": settings.get("civ_draft_pool_additions"),
+            "tables": [
+                {
+                    "index": index,
+                    "name": names[index],
+                    "channel_id": "",
+                    "players": _round_players(pair),
+                }
+                for index, pair in enumerate(pairs)
+            ],
+            "waitlist": _round_players(waitlist),
+            "created_at": now,
+        }
+        await self._save_round(round_document)
+        return round_document
+
+    def _movement(
+        self, previous: dict[str, Any], policy: str
+    ) -> tuple[list[list[dict[str, Any]]], list[dict[str, Any]]]:
+        """Pair the next round off the previous one (the typed door).
+
+        The pure rules ride pairing.py - classic walks the whole
+        chain, semi_blocked seals the 2-table series; an unsettled
+        table raises ValueError there and this door converts it to
+        the typed RoundIncomplete so the cog renders the i18n line.
+        """
+        rule = pair_montante_descendante if policy == "classic" else pair_semi_blocked
+        try:
+            return rule(
+                list(previous.get("tables") or ()), list(previous.get("waitlist") or ())
+            )
+        except ValueError as exc:
+            raise RoundIncomplete(str(exc)) from exc
+
+    async def record_channels(self, round_id: str, mapping: dict[str, str]) -> dict[str, Any] | None:
+        """Persist the provisioned table channel ids onto the round document."""
+        document = await self._load_round(round_id)
+        if document is None:
+            return None
+        for table in document.get("tables") or ():
+            channel_id = str(mapping.get(str(table.get("name") or "")) or "")
+            if channel_id:
+                table["channel_id"] = channel_id
+        await self._save_round(document)
+        return document
+
+    # --- the table results (D-PONG-032/033, RG-RES) ------------------------
+
+    async def _table_by_channel(
+        self, channel_id: str
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Resolve the guild's live round and table riding one salon.
+
+        The table salons are generated per round and the round
+        document remembers every channel id (record_channels): the
+        salon IS the table's address. The search stays scoped to
+        this guild's tournaments (the engine is per-guild); when
+        a salon rides several rounds, the latest round wins.
+        """
+        prefix = f"tournament:{self._guild_id}:"
+        best: tuple[dict[str, Any], dict[str, Any]] | None = None
+        best_round = -1
+        for document in await self._all_rounds():
+            if not str(document.get("tournament_id") or "").startswith(prefix):
+                continue
+            for table in document.get("tables") or ():
+                if str(table.get("channel_id") or "") == str(channel_id):
+                    if int(document.get("round") or 0) > best_round:
+                        best = (document, table)
+                        best_round = int(document.get("round") or 0)
+        if best is None:
+            raise TableNotFound(f"no live table rides the channel {channel_id!r}")
+        return best
+
+    async def submit_table_result(
+        self, *, channel_id: str, reporter_id: str, score: str, now: int
+    ) -> dict[str, Any]:
+        """Record one table's declared score (RG-RES-1, D-PONG-032).
+
+        The declarer must be one of the table's two players and the
+        score must fit the BO format. A fresh declaration replaces
+        a PENDING result (each declaration faces its own validation,
+        RG-RES-2); a VALIDATED one refuses the change (the admin's
+        edit - the forced score - settles any change, RG-RES-2).
+        """
+        document, table = await self._table_by_channel(channel_id)
+        players = list(table.get("players") or ())
+        ids = {str(player.get("discord_id") or "") for player in players}
+        if str(reporter_id) not in ids:
+            raise NotTablePlayer(f"{reporter_id!r} is not one of the table's players")
+        existing = dict(table.get("result") or {})
+        if str(existing.get("status") or "") == "validated":
+            raise AlreadyValidated("the table's result is already validated")
+        left, right = _parse_score(score, bo_format=int(document.get("bo_format") or 5))
+        winner = str((players[0] if left > right else players[1]).get("discord_id") or "")
+        table["result"] = {
+            "score": f"{left}-{right}",
+            "reporter": str(reporter_id),
+            "status": "pending",
+            "winner": winner,
+            "submitted_at": now,
+            "validated_at": None,
+            "validator": "",
+            "contested_at": None,
+            "contested_by": "",
+        }
+        await self._save_round(document)
+        return _result_payload(document, table)
+
+    async def validate_table_result(
+        self, *, channel_id: str, validator_id: str, now: int
+    ) -> dict[str, Any]:
+        """Validate the pending result (RG-RES-2, D-PONG-033).
+
+        The validator is the table's OTHER player - never the
+        declarer (RG-RES-2's second player); a contested result
+        waits for the admin; re-validating a validated result
+        changes nothing (idempotent, RG-RES-3) and answers with
+        the flag instead.
+        """
+        document, table = await self._table_by_channel(channel_id)
+        ids = {str(player.get("discord_id") or "") for player in table.get("players") or ()}
+        if str(validator_id) not in ids:
+            raise NotTablePlayer(f"{validator_id!r} is not one of the table's players")
+        existing = dict(table.get("result") or {})
+        status = str(existing.get("status") or "")
+        if not existing:
+            raise NoPendingResult("the table declares no result")
+        if status == "validated":
+            return _result_payload(document, table, already_validated=True)
+        if status == "contested":
+            raise ResultContested("the result is contested - an admin settles it")
+        if str(existing.get("reporter") or "") == str(validator_id):
+            raise SelfValidation("the declaring player cannot validate their own result")
+        table["result"] = {
+            **existing,
+            "status": "validated",
+            "validated_at": now,
+            "validator": str(validator_id),
+        }
+        await self._save_round(document)
+        return _result_payload(document, table)
+
+    async def contest_table_result(
+        self, *, channel_id: str, contestant_id: str, now: int
+    ) -> dict[str, Any]:
+        """Contest the pending result (RG-RES-2): an admin settles.
+
+        The contestant is one of the table's two players; a
+        contested result stays pending until the admin arbitration
+        rides in. Contesting twice changes nothing (idempotent,
+        RG-RES-3).
+        """
+        document, table = await self._table_by_channel(channel_id)
+        ids = {str(player.get("discord_id") or "") for player in table.get("players") or ()}
+        if str(contestant_id) not in ids:
+            raise NotTablePlayer(f"{contestant_id!r} is not one of the table's players")
+        existing = dict(table.get("result") or {})
+        status = str(existing.get("status") or "")
+        if not existing:
+            raise NoPendingResult("the table declares no result")
+        if status == "validated":
+            raise AlreadyValidated("the table's result is already validated")
+        if str(existing.get("reporter") or "") == str(contestant_id):
+            raise SelfContest("the declaring player re-declares instead of contesting")
+        if status == "contested":
+            return _result_payload(document, table, already_contested=True)
+        table["result"] = {
+            **existing,
+            "status": "contested",
+            "contested_at": now,
+            "contested_by": str(contestant_id),
+        }
+        await self._save_round(document)
+        return _result_payload(document, table)
+
+    async def live_roster(self) -> list[dict[str, Any]]:
+        """The live tournament's enrolled roster ([] when none rides)."""
+        document = await self.live_tournament()
+        if document is None:
+            return []
+        return await self._registry.roster(str(document["_id"]), state=ROSTER_STATE_ENROLLED)
+
+    async def update_roster_elo(
+        self, ratings: list[dict[str, Any]], *, now: int
+    ) -> dict[str, Any]:
+        """Re-ratchet the roster's ratings from a live provider snapshot.
+
+        The cog fetched the snapshot through the stats seam (the live
+        rm-1v1 elo per profile, R7: no network in the engine); the
+        registry ratchets the hidden ratings and reseeds the roster
+        (D-PONG-007/013), and the reply carries the projected roster
+        for the ephemeral confirmation.
+        """
+        document = await self.live_tournament()
+        if document is None:
+            raise NoLiveTournament("no live tournament rides the guild")
+        tournament_id = str(document["_id"])
+        counts = await self._registry.refresh_roster_elo(
+            tournament_id, ratings=ratings, now=now
+        )
+        roster = await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED)
+        return {
+            "tournament": str(document.get("name") or ""),
+            **counts,
+            "roster": [
+                {
+                    "discord_id": str(entry.get("discord_id") or ""),
+                    "display_name": str(entry.get("display_name") or ""),
+                    "current_elo": int((entry.get("profile") or {}).get("current_elo") or 0),
+                    "max_elo": int((entry.get("profile") or {}).get("max_elo") or 0),
+                    "seed": int(entry.get("seed") or 0),
+                }
+                for entry in roster
+            ],
+        }
+
+    async def pairing_preview(self, *, move_policy: str | None = None) -> dict[str, Any]:
+        """Project the next round's draw WITHOUT persisting it (D-PONG-013).
+
+        The admin checks the draw before the round actually opens:
+        round 1 projects the SAME seed-adjacent pairing as open_round;
+        EVERY later round projects the declared movement off the
+        previous round (the same door as the real opening - a previous
+        round with an unsettled table refuses with RoundIncomplete;
+        classic - the whole-chain montante/descendante, the default -
+        or semi_blocked), each player carrying their ``move`` and
+        ``moved_from`` so the admin reads the ups and downs. The names
+        carry the same R{round}-T{n} pattern the next opening would
+        stamp - nothing lands in storage until the real opening.
+        """
+        document = await self.live_tournament()
+        if document is None:
+            raise NoLiveTournament("no live tournament rides the guild")
+        state = str(document.get("state") or "")
+        if state != "running":
+            raise TournamentStateError(
+                f"tournament {document['_id']!r} is {state!r} - start it before previewing a round"
+            )
+        tournament_id = str(document["_id"])
+        roster = await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED)
+        if not roster:
+            raise ValueError(f"tournament {tournament_id!r} has no enrolled player")
+        rounds = await self._load_rounds(tournament_id)
+        round_index = max((int(item.get("round") or 0) for item in rounds), default=0) + 1
+        previous = next(
+            (item for item in rounds if int(item.get("round") or 0) == round_index - 1), None
+        )
+        if previous is None:
+            policy = "seed_adjacent"
+            pairs, waitlist = pair_seed_adjacent(roster)
+        else:
+            policy = _resolve_move_policy(move_policy)
+            pairs, waitlist = self._movement(previous, policy)
+        names = _round_table_names(round_index, len(pairs))
+
+        def _project(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            """Project the pairs onto the preview (elo joined when known)."""
+            if previous is None:
+                return [_preview_player(entry) for entry in entries]
+            by_id = {str(entry.get("discord_id") or ""): entry for entry in roster}
+            projected: list[dict[str, Any]] = []
+            for entry in entries:
+                known = by_id.get(str(entry.get("discord_id") or ""))
+                base = _preview_player(known) if known is not None else {
+                    "discord_id": str(entry.get("discord_id") or ""),
+                    "display_name": str(entry.get("display_name") or ""),
+                    "current_elo": 0,
+                    "max_elo": 0,
+                }
+                projected.append(
+                    {
+                        **base,
+                        "move": str(entry.get("move") or ""),
+                        "moved_from": str(entry.get("moved_from") or ""),
+                    }
+                )
+            return projected
+
+        return {
+            "tournament": str(document.get("name") or ""),
+            "round": round_index,
+            "move_policy": policy,
+            "tables": [
+                {
+                    "index": index,
+                    "name": names[index],
+                    "players": _project(pair),
+                }
+                for index, pair in enumerate(pairs)
+            ],
+            "waitlist": _project(waitlist),
+        }
+
+    def civ_draft_base_preset(self) -> str:
+        """The declared civ-draft base preset URL ("" when unset).
+
+        D-PONG-009: the test draw and the per-table civ drafts read
+        the SAME declared base (mod.yaml's setting) - the ext_aoe2cm
+        adapter draws the pools, the engine only hands the data.
+        """
+        return str(_declared_settings().get("civ_draft_base_preset") or "")
+
+    def civ_draft_pool_additions(self) -> list[str]:
+        """The declared civ-draft pool additions (mod.yaml's settings; []).
+
+        D-PONG-009: the base preset carries the draft's FORMAT, the
+        pool rides the data - the declared additions extend the base
+        mask so the drafts cover every civ playable without the
+        Chronicles mod; the six Chronicles-only civs (Achaemenids,
+        Athenians, Spartans, Macedonians, Thracians, Puru) stay out -
+        they only play with the Chronicles mod, never on the 1v1
+        ladder - and the removed Indians stays out (its free rework
+        Hindustanis carries the slot); the ext_aoe2cm adapter unions
+        the mask with these names before it draws.
+        """
+        declared = _declared_settings().get("civ_draft_pool_additions")
+        if not isinstance(declared, list):
+            return []
+        return [str(item) for item in declared if str(item)]
+
+    async def peek_table(self, *, channel_id: str) -> dict[str, Any]:
+        """The table riding one salon (the score modal's context).
+
+        The salon IS the table's address (record_channels): the cog
+        peeks the two players' names before the score modal opens,
+        so the declaration reads left-to-right (X = the first named
+        player, D-PONG-032).
+        """
+        document, table = await self._table_by_channel(channel_id)
+        return _result_payload(document, table)
+
+    async def override_table_result(
+        self, *, channel_id: str, admin_id: str, score: str, now: int
+    ) -> dict[str, Any]:
+        """Force the table's final score (the admin arbitration, RG-RES-2).
+
+        The admin's SINGLE arbitration move: the players own the
+        validation (confirming their own declaration is theirs), so
+        the admin never confirms - the admin SETS the final score.
+        Whatever sits on the table - a pending result, a contested
+        one, a validated one or nothing at all (the forfeit door
+        rides here too, D-PONG-011) - the forced score lands
+        validated, the provenance stays (the original reporter and
+        the contestation ride along) and the table settles.
+        """
+        document, table = await self._table_by_channel(channel_id)
+        left, right = _parse_score(score, bo_format=int(document.get("bo_format") or 5))
+        players = list(table.get("players") or ())
+        winner = str((players[0] if left > right else players[1]).get("discord_id") or "")
+        existing = dict(table.get("result") or {})
+        table["result"] = {
+            "score": f"{left}-{right}",
+            "reporter": str(existing.get("reporter") or ""),
+            "status": "validated",
+            "winner": winner,
+            "submitted_at": int(existing.get("submitted_at") or 0) or now,
+            "validated_at": now,
+            "validator": str(admin_id),
+            "contested_at": existing.get("contested_at"),
+            "contested_by": str(existing.get("contested_by") or ""),
+            "forced": True,
+            "forced_by": str(admin_id),
+            "forced_at": now,
+        }
+        await self._save_round(document)
+        return _result_payload(document, table, forced=True)
+
+    # --- the salon lifecycle: archived at validation, swept on retention --
+
+    async def archive_salon(self, *, channel_id: str, now: int) -> dict[str, Any]:
+        """Pin the salon's archival (the cog locked the writes first).
+
+        A validated or forced result closes the table (D-PONG-033):
+        the cog locks the salon's writes, this method pins the moment
+        on the round document and the retention sweep below owns the
+        deletion. The declared retention rides the answer so the cog
+        publishes the honest deadline.
+        """
+        document, table = await self._table_by_channel(channel_id)
+        table["salon_archived_at"] = now
+        await self._save_round(document)
+        return _result_payload(document, table, retention_days=_salon_retention_days())
+
+    async def sweepable_salons(self, *, now: int) -> list[dict[str, Any]]:
+        """The guild's archived salons past their retention (the sweeper's list).
+
+        The sweep is the engine's data side: every archived salon of
+        this guild whose retention window passed and whose deletion
+        is not pinned yet rides the list; the cog owns the Discord
+        side (the channel deletion) and books it below.
+        """
+        cutoff = now - _salon_retention_days() * 86400
+        prefix = f"tournament:{self._guild_id}:"
+        swept: list[dict[str, Any]] = []
+        for document in await self._all_rounds():
+            if not str(document.get("tournament_id") or "").startswith(prefix):
+                continue
+            for table in document.get("tables") or ():
+                archived_at = int(table.get("salon_archived_at") or 0)
+                channel_id = str(table.get("channel_id") or "")
+                if not archived_at or archived_at > cutoff:
+                    continue
+                if table.get("salon_deleted_at") or not channel_id:
+                    continue
+                swept.append(
+                    {
+                        "round": int(document.get("round") or 0),
+                        "table": str(table.get("name") or ""),
+                        "channel_id": channel_id,
+                        "archived_at": archived_at,
+                    }
+                )
+        return swept
+
+    async def mark_salon_deleted(self, *, channel_id: str, now: int) -> dict[str, Any]:
+        """Pin the salon's deletion (the sweeper's bookkeeping)."""
+        document, table = await self._table_by_channel(channel_id)
+        table["salon_deleted_at"] = now
+        await self._save_round(document)
+        return _result_payload(document, table)
+
+    async def reset( self, *, now: int) -> dict[str, Any]:
+        """Tear down the guild's test data (the admin's cleanup door).
+
+        The rounds are the engine's own documents (ModStorage): every
+        round of this guild is wiped whatever the tournament's state,
+        and the provisioned channel ids ride the summary so the cog
+        can delete the salons. The tournament itself only moves through
+        the registry's machine (D-PONG-038): a running tournament walks
+        close -> finalize -> purge (the purge drops the roster and the
+        registry's rounds, the tombstone stays, D-PONG-048), a draft
+        deletes outright; from the enrollment states the machine
+        exposes no teardown door yet (#505) and the live tournament is
+        kept — reusable, never blocked.
+        """
+        prefix = f"tournament:{self._guild_id}:"
+        channels: list[str] = []
+        names: list[str] = []
+        rounds = 0
+        tournament_ids: set[str] = set()
+        for document in await self._all_rounds():
+            tournament_id = str(document.get("tournament_id") or "")
+            if not tournament_id.startswith(prefix):
+                continue
+            tournament_ids.add(tournament_id)
+            for table in document.get("tables") or ():
+                channel_id = str(table.get("channel_id") or "")
+                if channel_id:
+                    channels.append(channel_id)
+                name = str(table.get("name") or "")
+                if name:
+                    names.append(name)
+        for tournament_id in sorted(tournament_ids):
+            rounds += await self._delete_rounds(tournament_id)
+        live = await self.live_tournament()
+        outcome = "none"
+        roster = 0
+        if live is not None:
+            tournament_id = str(live["_id"])
+            state = str(live.get("state") or "")
+            roster = len(await self._registry.roster(tournament_id))
+            if state == TOURNAMENT_STATE_DRAFT:
+                await self._registry.delete_tournament(tournament_id)
+                outcome = "deleted"
+            elif state in (TOURNAMENT_STATE_RUNNING, TOURNAMENT_STATE_CLOSING, TOURNAMENT_STATE_CLOSED):
+                chain = {
+                    TOURNAMENT_STATE_RUNNING: ("close", "finalize", "purge"),
+                    TOURNAMENT_STATE_CLOSING: ("finalize", "purge"),
+                    TOURNAMENT_STATE_CLOSED: ("purge",),
+                }[state]
+                for action in chain:
+                    await self._registry.transition(tournament_id, action, now)
+                outcome = "purged"
+            else:
+                outcome = "kept"
+        return {
+            "tournament": outcome,
+            "roster": roster,
+            "rounds": rounds,
+            "channels": channels,
+            "names": names,
+        }
+
+    def _rounds(self) -> Any:
+        """The round documents' collection (the mod's storage seam, R8)."""
+        return ModStorage(self._database, "pong").collection("rounds")
+
+    async def _save_round(self, document: dict[str, Any]) -> None:
+        """Upsert one round document (the round id is the stable id)."""
+        await self._rounds().replace_one({"_id": document["_id"]}, document, upsert=True)
+
+    async def _load_round(self, round_id: str) -> dict[str, Any] | None:
+        """Return one round document (None when absent)."""
+        document = await self._rounds().find_one({"_id": round_id})
+        return dict(document) if document is not None else None
+
+    async def _load_rounds(self, tournament_id: str) -> list[dict[str, Any]]:
+        """Every stored round of one tournament."""
+        cursor = self._rounds().find({"tournament_id": tournament_id})
+        return [dict(item) async for item in cursor]
+
+    async def _all_rounds(self) -> list[dict[str, Any]]:
+        """Every stored round document (all of the mod's tournaments)."""
+        cursor = self._rounds().find({})
+        return [dict(item) async for item in cursor]
+
+    async def _delete_rounds(self, tournament_id: str) -> int:
+        """Delete one tournament's round documents; return the count."""
+        result = await self._rounds().delete_many({"tournament_id": tournament_id})
+        return int(getattr(result, "deleted_count", 0))

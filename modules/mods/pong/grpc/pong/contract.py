@@ -1,0 +1,129 @@
+"""The pong mod's callable surface: the ONLY protocol the cog may use.
+
+R5: the cog depends on this Protocol (and nothing deeper); the domain
+stays free of Discord and network concerns (R6). Shapes are plain data
+(dict) so the contract can later be served over the wire unchanged.
+
+The v0 season engine rides the same seam: the admin actions go through
+the engine methods and the cog never touches the registry directly.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Protocol, runtime_checkable
+
+
+@runtime_checkable
+class PongContract(Protocol):
+    """The pong mod's callable surface for the Discord layer."""
+
+    async def status(self, guild_id: str) -> dict[str, Any]:
+        """Return the mod's status payload (home panel, status probes)."""
+        ...
+
+    async def register_player(self, guild_id: str, discord_id: str, consent: bool) -> dict[str, Any]:
+        """Register (or refuse) a player, honoring the consent gate (RG-REG-1)."""
+        ...
+
+    async def engine_live(self, guild_id: str) -> dict[str, Any] | None:
+        """Return the guild's live pong tournament (None when absent)."""
+        ...
+
+    async def engine_setup(self, guild_id: str, name: str, locale: str, now: int) -> dict[str, Any]:
+        """Ensure the live tournament and import the test roster (D-PONG-052)."""
+        ...
+
+    async def engine_roster(self) -> list[dict[str, Any]]:
+        """Return the normalized test roster (the Discord bridge's data)."""
+        ...
+
+    async def engine_validate(self, guild_id: str, tournament_id: str, now: int) -> dict[str, int]:
+        """Enroll every candidate (the admin's deliberate validation)."""
+        ...
+
+    async def engine_start(self, guild_id: str, tournament_id: str, now: int) -> dict[str, Any]:
+        """Start the tournament (the registry freezes and seeds the roster)."""
+        ...
+
+    async def engine_open_round(
+        self, guild_id: str, tournament_id: str, now: int, move_policy: str | None = None
+    ) -> dict[str, Any]:
+        """Open the next round: the declared movement, neutral tables, presets.
+
+        ``move_policy`` rides the round-2+ openings only (None is the
+        classic default - the montante/descendante over the whole
+        chain); the round-1 pairing stays seed-adjacent.
+        """
+        ...
+
+    async def engine_record_channels(
+        self, guild_id: str, round_id: str, mapping: dict[str, str]
+    ) -> dict[str, Any] | None:
+        """Persist the provisioned table channel ids onto the round document."""
+        ...
+
+    async def engine_reset(self, guild_id: str, now: int) -> dict[str, Any]:
+        """Tear down the guild's test data (the confirmed cleanup action)."""
+        ...
+
+    async def engine_submit_result(
+        self, guild_id: str, channel_id: str, reporter_id: str, score: str, now: int
+    ) -> dict[str, Any]:
+        """Record one table's declared score (RG-RES-1, D-PONG-032)."""
+        ...
+
+    async def engine_validate_result(
+        self, guild_id: str, channel_id: str, validator_id: str, now: int
+    ) -> dict[str, Any]:
+        """Validate the table's pending result (RG-RES-2, D-PONG-033)."""
+        ...
+
+    async def engine_contest_result(
+        self, guild_id: str, channel_id: str, contestant_id: str, now: int
+    ) -> dict[str, Any]:
+        """Contest the table's pending result (RG-RES-2, D-PONG-033)."""
+        ...
+
+    async def engine_peek_table(self, guild_id: str, channel_id: str) -> dict[str, Any]:
+        """Return the table riding one salon (the score modal's context)."""
+        ...
+
+    async def engine_override_result(
+        self, guild_id: str, channel_id: str, admin_id: str, score: str, now: int
+    ) -> dict[str, Any]:
+        """Force the table's final score (the admin arbitration)."""
+        ...
+
+    async def engine_archive_salon(self, guild_id: str, channel_id: str, now: int) -> dict[str, Any]:
+        """Pin the salon's archival (the cog locked the writes)."""
+        ...
+
+    async def engine_sweepable_salons(self, guild_id: str, now: int) -> list[dict[str, Any]]:
+        """The archived salons past their retention (the sweeper's list)."""
+        ...
+
+    async def engine_mark_salon_deleted(self, guild_id: str, channel_id: str, now: int) -> dict[str, Any]:
+        """Pin the salon's deletion (the sweeper's bookkeeping)."""
+        ...
+
+    async def engine_live_roster(self, guild_id: str) -> list[dict[str, Any]]:
+        """The live tournament's enrolled roster (the refresh's fetch list)."""
+        ...
+
+    async def engine_update_elo(
+        self, guild_id: str, ratings: list[dict[str, Any]], now: int
+    ) -> dict[str, Any]:
+        """Re-ratchet the roster's ratings from a live snapshot (D-PONG-007)."""
+        ...
+
+    async def engine_preview(self, guild_id: str) -> dict[str, Any]:
+        """Project the next round's draw without persisting (D-PONG-013)."""
+        ...
+
+    async def engine_civ_draft_base(self, guild_id: str) -> str:
+        """Return the declared civ-draft base preset URL (D-PONG-009)."""
+        ...
+
+    async def engine_civ_draft_pool_additions(self, guild_id: str) -> list[str]:
+        """Return the declared civ-draft pool additions (D-PONG-009)."""
+        ...

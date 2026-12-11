@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Python: botforge.ext_aoe2cm.adapter</title>
+</head><body>
+
+<table class="heading">
+<tr class="heading-text decor">
+<td class="title">&nbsp;<br><strong class="title"><a href="botforge.html" class="white">botforge</a>.<a href="botforge.ext_aoe2cm.html" class="white">ext_aoe2cm</a>.adapter</strong></td>
+<td class="extra"><a href=".">index</a><br><a href="file:SOURCE_ROOT/ext_aoe2cm/adapter.py">SOURCE_ROOT/ext_aoe2cm/adapter.py</a></td></tr></table>
+    <p><span class="code">ext-aoe2cm&nbsp;live&nbsp;adapter:&nbsp;the&nbsp;aoe2cm&nbsp;preset&nbsp;API&nbsp;(civ&nbsp;draft&nbsp;pools).<br>
+&nbsp;<br>
+The&nbsp;civ&nbsp;draft&nbsp;pool&nbsp;generator&nbsp;over&nbsp;the&nbsp;community&nbsp;aoe2cm&nbsp;service<br>
+(``<a href="https://cm.aoe2.se">https://cm.aoe2.se</a>``&nbsp;beta,&nbsp;``<a href="https://aoe2cm.net">https://aoe2cm.net</a>``&nbsp;prod):&nbsp;ONE<br>
+operation&nbsp;—&nbsp;``generate_pool_preset``&nbsp;—&nbsp;which&nbsp;draws&nbsp;a&nbsp;random&nbsp;civ&nbsp;pool<br>
+from&nbsp;a&nbsp;base&nbsp;preset's&nbsp;pool&nbsp;and&nbsp;publishes&nbsp;it&nbsp;as&nbsp;a&nbsp;new&nbsp;preset&nbsp;the&nbsp;two<br>
+players&nbsp;draft&nbsp;from&nbsp;(aoe2cm&nbsp;renders&nbsp;the&nbsp;draft&nbsp;room&nbsp;itself;&nbsp;the&nbsp;room's<br>
+ownership&nbsp;stays&nbsp;with&nbsp;the&nbsp;players,&nbsp;no&nbsp;socket&nbsp;rides&nbsp;here).<br>
+&nbsp;<br>
+The&nbsp;pool&nbsp;rides&nbsp;the&nbsp;preset's&nbsp;``encodedCivilisations``&nbsp;hex&nbsp;bitmask&nbsp;over<br>
+the&nbsp;aoe2cm&nbsp;civ&nbsp;order&nbsp;(plus&nbsp;the&nbsp;declared&nbsp;``extra_civs``&nbsp;additions,<br>
+names&nbsp;the&nbsp;upstream&nbsp;table&nbsp;resolves)&nbsp;(verified&nbsp;live&nbsp;2026-12-09:&nbsp;the&nbsp;beta&nbsp;base&nbsp;AWLvw<br>
+decodes&nbsp;to&nbsp;the&nbsp;45&nbsp;DE&nbsp;civs&nbsp;minus&nbsp;Indians&nbsp;—&nbsp;bit&nbsp;12&nbsp;—&nbsp;plus&nbsp;Armenians&nbsp;and<br>
+Georgians&nbsp;at&nbsp;bits&nbsp;44/45;&nbsp;the&nbsp;six&nbsp;Chronicles-only&nbsp;civs&nbsp;—&nbsp;Achaemenids,<br>
+Athenians,&nbsp;Spartans,&nbsp;Macedonians,&nbsp;Thracians,&nbsp;Puru&nbsp;—&nbsp;sit&nbsp;at&nbsp;bits&nbsp;46+&nbsp;and<br>
+never&nbsp;ride&nbsp;a&nbsp;pool:&nbsp;they&nbsp;only&nbsp;play&nbsp;with&nbsp;the&nbsp;Chronicles&nbsp;mod,&nbsp;never&nbsp;on&nbsp;the<br>
+1v1&nbsp;ladder,&nbsp;so&nbsp;the&nbsp;base&nbsp;mask&nbsp;does&nbsp;not&nbsp;carry&nbsp;them&nbsp;and&nbsp;the&nbsp;declared<br>
+additions&nbsp;never&nbsp;name&nbsp;them).&nbsp;The&nbsp;civ&nbsp;order&nbsp;rides&nbsp;the<br>
+upstream&nbsp;``constants.ts``&nbsp;(``CIVILISATION_NAMES``,&nbsp;63&nbsp;civs);&nbsp;the<br>
+2026-12&nbsp;free&nbsp;tier&nbsp;ends&nbsp;at&nbsp;Hindustanis&nbsp;(``LAST_FREE_INDEX``),&nbsp;the&nbsp;free<br>
+rework&nbsp;of&nbsp;the&nbsp;removed&nbsp;Indians,&nbsp;and&nbsp;``MAX_PAID_CIVS``&nbsp;caps&nbsp;the&nbsp;paid<br>
+ones&nbsp;per&nbsp;draw.&nbsp;Beta&nbsp;or&nbsp;prod&nbsp;is&nbsp;DATA:<br>
+the&nbsp;base&nbsp;preset&nbsp;URL&nbsp;carries&nbsp;the&nbsp;host,&nbsp;never&nbsp;the&nbsp;code.<br>
+&nbsp;<br>
+Typed&nbsp;errors&nbsp;(the&nbsp;caller&nbsp;degrades,&nbsp;the&nbsp;adapter&nbsp;never&nbsp;retries):<br>
+``<a href="#Aoe2cmUnreachableError">Aoe2cmUnreachableError</a>``&nbsp;(transport),&nbsp;``<a href="#Aoe2cmPresetNotFoundError">Aoe2cmPresetNotFoundError</a>``&nbsp;(404),<br>
+``<a href="#Aoe2cmPoolTooSmallError">Aoe2cmPoolTooSmallError</a>``&nbsp;(the&nbsp;draw&nbsp;exceeds&nbsp;the&nbsp;pool),<br>
+``<a href="#Aoe2cmUnsupportedShapeError">Aoe2cmUnsupportedShapeError</a>``&nbsp;(multi-pool&nbsp;or&nbsp;undecodable&nbsp;presets),<br>
+``<a href="#Aoe2cmCreationRefusedError">Aoe2cmCreationRefusedError</a>``&nbsp;(the&nbsp;POST&nbsp;answer),<br>
+``<a href="#Aoe2cmUnknownCivError">Aoe2cmUnknownCivError</a>``&nbsp;(a&nbsp;declared&nbsp;addition&nbsp;no&nbsp;upstream&nbsp;entry<br>
+matches).</span></p>
+<p>
+<table class="section">
+<tr class="decor pkg-content-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Modules</strong></td></tr>
+    
+<tr><td class="decor pkg-content-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><table><tr><td class="multicolumn"><a href="httpx.html">httpx</a><br>
+<a href="logging.html">logging</a><br>
+</td><td class="multicolumn"><a href="random.html">random</a><br>
+<a href="re.html">re</a><br>
+</td><td class="multicolumn"><a href="secrets.html">secrets</a><br>
+</td><td class="multicolumn"></td></tr></table></td></tr></table><p>
+<table class="section">
+<tr class="decor index-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Classes</strong></td></tr>
+    
+<tr><td class="decor index-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><dl>
+<dt class="heading-text"><a href="builtins.html#Exception">builtins.Exception</a>(<a href="builtins.html#BaseException">builtins.BaseException</a>)
+</dt><dd>
+<dl>
+<dt class="heading-text"><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a>
+</dt><dd>
+<dl>
+<dt class="heading-text"><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmCreationRefusedError">Aoe2cmCreationRefusedError</a>
+</dt><dt class="heading-text"><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmPoolTooSmallError">Aoe2cmPoolTooSmallError</a>
+</dt><dt class="heading-text"><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmPresetNotFoundError">Aoe2cmPresetNotFoundError</a>
+</dt><dt class="heading-text"><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmUnknownCivError">Aoe2cmUnknownCivError</a>
+</dt><dt class="heading-text"><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmUnreachableError">Aoe2cmUnreachableError</a>
+</dt><dt class="heading-text"><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmUnsupportedShapeError">Aoe2cmUnsupportedShapeError</a>
+</dt></dl>
+</dd>
+</dl>
+</dd>
+<dt class="heading-text"><a href="builtins.html#object">builtins.object</a>
+</dt><dd>
+<dl>
+<dt class="heading-text"><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmAdapter">Aoe2cmAdapter</a>
+</dt></dl>
+</dd>
+</dl>
+ <p>
+<table class="section">
+<tr class="decor title-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><a name="Aoe2cmAdapter">class <strong>Aoe2cmAdapter</strong></a>(<a href="builtins.html#object">builtins.object</a>)</td></tr>
+    
+<tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#Aoe2cmAdapter">Aoe2cmAdapter</a>(base_url:&nbsp;'str'&nbsp;=&nbsp;'<a href="https://cm.aoe2.se">https://cm.aoe2.se</a>',&nbsp;timeout_s:&nbsp;'float'&nbsp;=&nbsp;10.0,&nbsp;transport:&nbsp;'httpx.AsyncBaseTransport&nbsp;|&nbsp;None'&nbsp;=&nbsp;None)&nbsp;-&amp;gt;&nbsp;'None'<br>
+&nbsp;<br>
+HTTP&nbsp;client&nbsp;for&nbsp;the&nbsp;aoe2cm&nbsp;preset&nbsp;API&nbsp;(civ&nbsp;draft&nbsp;pools).<br>
+&nbsp;<br>
+The&nbsp;provider&nbsp;seam's&nbsp;aoe2cm&nbsp;door:&nbsp;the&nbsp;callers&nbsp;hand&nbsp;data&nbsp;(the&nbsp;base<br>
+preset&nbsp;URL),&nbsp;the&nbsp;adapter&nbsp;draws&nbsp;and&nbsp;publishes&nbsp;the&nbsp;pool&nbsp;preset&nbsp;and<br>
+answers&nbsp;plain&nbsp;data&nbsp;—&nbsp;``{preset_id,&nbsp;url,&nbsp;civs,&nbsp;seed}``&nbsp;—&nbsp;with&nbsp;typed<br>
+errors&nbsp;when&nbsp;the&nbsp;upstream&nbsp;fails.&nbsp;The&nbsp;drawn&nbsp;``civs``&nbsp;ride&nbsp;the&nbsp;aoe2cm<br>
+civ&nbsp;order&nbsp;(indices;&nbsp;the&nbsp;display&nbsp;names&nbsp;land&nbsp;with&nbsp;the&nbsp;verified&nbsp;name<br>
+table).<br>&nbsp;</span></td></tr>
+<tr><td>&nbsp;</td>
+<td class="singlecolumn">Methods defined here:<br>
+<dl><dt><a name="Aoe2cmAdapter-__init__"><strong>__init__</strong></a>(self, base_url: 'str' = 'https://cm.aoe2.se', timeout_s: 'float' = 10.0, transport: 'httpx.AsyncBaseTransport | None' = None) -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<dl><dt>async <a name="Aoe2cmAdapter-create_preset"><strong>create_preset</strong></a>(self, host: 'str', preset: 'dict[str, Any]') -&gt; 'str'</dt><dd><span class="code">POST&nbsp;``/api/preset/new``&nbsp;—&nbsp;publish&nbsp;the&nbsp;drawn&nbsp;preset.</span></dd></dl>
+
+<dl><dt>async <a name="Aoe2cmAdapter-fetch_preset"><strong>fetch_preset</strong></a>(self, host: 'str', preset_id: 'str') -&gt; 'dict[str, Any]'</dt><dd><span class="code">GET&nbsp;``/api/preset/&lt;id&gt;``&nbsp;—&nbsp;the&nbsp;base&nbsp;preset's&nbsp;payload.</span></dd></dl>
+
+<dl><dt>async <a name="Aoe2cmAdapter-generate_pool_preset"><strong>generate_pool_preset</strong></a>(self, base_preset_url: 'str', *, civ_count: 'int' = 15, name: 'str', seed: 'str | None' = None, extra_civs: 'Sequence[str]' = ()) -&gt; 'dict[str, Any]'</dt><dd><span class="code">Draw&nbsp;``civ_count``&nbsp;civs&nbsp;from&nbsp;the&nbsp;base&nbsp;pool,&nbsp;publish&nbsp;the&nbsp;preset.<br>
+&nbsp;<br>
+The&nbsp;draw&nbsp;is&nbsp;uniform&nbsp;over&nbsp;the&nbsp;base&nbsp;pool's&nbsp;set&nbsp;bits&nbsp;plus&nbsp;the<br>
+declared&nbsp;``extra_civs``&nbsp;(names&nbsp;the&nbsp;upstream&nbsp;table&nbsp;resolves&nbsp;-<br>
+an&nbsp;unknown&nbsp;name&nbsp;refuses&nbsp;before&nbsp;any&nbsp;network&nbsp;rides),&nbsp;then&nbsp;the<br>
+paid-civ&nbsp;cap&nbsp;rerolls&nbsp;the&nbsp;excess&nbsp;beyond&nbsp;``MAX_PAID_CIVS``&nbsp;into<br>
+the&nbsp;free&nbsp;tier&nbsp;(the&nbsp;2026-12&nbsp;wallet&nbsp;rule);&nbsp;the&nbsp;RNG&nbsp;is&nbsp;seeded&nbsp;(a<br>
+fixed&nbsp;seed&nbsp;replays&nbsp;the&nbsp;same&nbsp;pool,&nbsp;rerolls&nbsp;included,&nbsp;and&nbsp;the<br>
+answer's&nbsp;seed&nbsp;records&nbsp;the&nbsp;draw).&nbsp;``turns``&nbsp;and<br>
+``categoryLimits``&nbsp;ride&nbsp;the&nbsp;new&nbsp;preset&nbsp;verbatim&nbsp;—&nbsp;only&nbsp;the&nbsp;pool<br>
+mask&nbsp;and&nbsp;the&nbsp;name&nbsp;change.&nbsp;The&nbsp;answer:&nbsp;``{"preset_id",&nbsp;"url",<br>
+"civs"&nbsp;(indices&nbsp;over&nbsp;the&nbsp;aoe2cm&nbsp;civ&nbsp;order),&nbsp;"civ_names",&nbsp;"seed"}``.</span></dd></dl>
+
+<hr>
+Data descriptors defined here:<br>
+<dl><dt><strong>__dict__</strong></dt>
+<dd><span class="code">dictionary&nbsp;for&nbsp;instance&nbsp;variables</span></dd>
+</dl>
+<dl><dt><strong>__weakref__</strong></dt>
+<dd><span class="code">list&nbsp;of&nbsp;weak&nbsp;references&nbsp;to&nbsp;the&nbsp;object</span></dd>
+</dl>
+</td></tr></table> <p>
+<table class="section">
+<tr class="decor title-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><a name="Aoe2cmCreationRefusedError">class <strong>Aoe2cmCreationRefusedError</strong></a>(<a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a>)</td></tr>
+    
+<tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
+<td class="decor title-decor" colspan=2><span class="code">The&nbsp;upstream&nbsp;refused&nbsp;the&nbsp;new&nbsp;preset&nbsp;(status&nbsp;or&nbsp;answer).<br>&nbsp;</span></td></tr>
+<tr><td>&nbsp;</td>
+<td class="singlecolumn"><dl><dt>Method resolution order:</dt>
+<dd><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmCreationRefusedError">Aoe2cmCreationRefusedError</a></dd>
+<dd><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a></dd>
+<dd><a href="builtins.html#Exception">builtins.Exception</a></dd>
+<dd><a href="builtins.html#BaseException">builtins.BaseException</a></dd>
+<dd><a href="builtins.html#object">builtins.object</a></dd>
+</dl>
+<hr>
+Data and other attributes defined here:<br>
+<dl><dt><strong>code</strong> = 'AOE2CM_CREATION_REFUSED'</dl>
+
+<hr>
+Data descriptors inherited from <a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a>:<br>
+<dl><dt><strong>__weakref__</strong></dt>
+<dd><span class="code">list&nbsp;of&nbsp;weak&nbsp;references&nbsp;to&nbsp;the&nbsp;object</span></dd>
+</dl>
+<hr>
+Methods inherited from <a href="builtins.html#Exception">builtins.Exception</a>:<br>
+<dl><dt><a name="Aoe2cmCreationRefusedError-__init__"><strong>__init__</strong></a>(self, /, *args, **kwargs)</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<hr>
+Static methods inherited from <a href="builtins.html#Exception">builtins.Exception</a>:<br>
+<dl><dt><a name="Aoe2cmCreationRefusedError-__new__"><strong>__new__</strong></a>(*args, **kwargs)<span class="grey"><span class="heading-text"> class method of <a href="builtins.html#Exception">builtins.Exception</a></span></span></dt><dd><span class="code">Create&nbsp;and&nbsp;return&nbsp;a&nbsp;new&nbsp;<a href="builtins.html#object">object</a>.&nbsp;&nbsp;See&nbsp;help(type)&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<hr>
+Methods inherited from <a href="builtins.html#BaseException">builtins.BaseException</a>:<br>
+<dl><dt><a name="Aoe2cmCreationRefusedError-__getattribute__"><strong>__getattribute__</strong></a>(self, name, /)</dt><dd><span class="code">Return&nbsp;getattr(self,&nbsp;name).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmCreationRefusedError-__reduce__"><strong>__reduce__</strong></a>(...)</dt><dd><span class="code">Helper&nbsp;for&nbsp;pickle.</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmCreationRefusedError-__repr__"><strong>__repr__</strong></a>(self, /)</dt><dd><span class="code">Return&nbsp;repr(self).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmCreationRefusedError-__setstate__"><strong>__setstate__</strong></a>(...)</dt></dl>
+
+<dl><dt><a name="Aoe2cmCreationRefusedError-__str__"><strong>__str__</strong></a>(self, /)</dt><dd><span class="code">Return&nbsp;str(self).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmCreationRefusedError-add_note"><strong>add_note</strong></a>(...)</dt><dd><span class="code"><a href="builtins.html#Exception">Exception</a>.<a href="#Aoe2cmCreationRefusedError-add_note">add_note</a>(note)&nbsp;--<br>
+add&nbsp;a&nbsp;note&nbsp;to&nbsp;the&nbsp;exception</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmCreationRefusedError-with_traceback"><strong>with_traceback</strong></a>(...)</dt><dd><span class="code"><a href="builtins.html#Exception">Exception</a>.<a href="#Aoe2cmCreationRefusedError-with_traceback">with_traceback</a>(tb)&nbsp;--<br>
+set&nbsp;self.<strong>__traceback__</strong>&nbsp;to&nbsp;tb&nbsp;and&nbsp;return&nbsp;self.</span></dd></dl>
+
+<hr>
+Data descriptors inherited from <a href="builtins.html#BaseException">builtins.BaseException</a>:<br>
+<dl><dt><strong>__cause__</strong></dt>
+<dd><span class="code">exception&nbsp;cause</span></dd>
+</dl>
+<dl><dt><strong>__context__</strong></dt>
+<dd><span class="code">exception&nbsp;context</span></dd>
+</dl>
+<dl><dt><strong>__dict__</strong></dt>
+</dl>
+<dl><dt><strong>__suppress_context__</strong></dt>
+</dl>
+<dl><dt><strong>__traceback__</strong></dt>
+</dl>
+<dl><dt><strong>args</strong></dt>
+</dl>
+</td></tr></table> <p>
+<table class="section">
+<tr class="decor title-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><a name="Aoe2cmError">class <strong>Aoe2cmError</strong></a>(<a href="builtins.html#Exception">builtins.Exception</a>)</td></tr>
+    
+<tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
+<td class="decor title-decor" colspan=2><span class="code">Base&nbsp;of&nbsp;the&nbsp;adapter's&nbsp;typed&nbsp;errors&nbsp;(the&nbsp;caller&nbsp;degrades).<br>&nbsp;</span></td></tr>
+<tr><td>&nbsp;</td>
+<td class="singlecolumn"><dl><dt>Method resolution order:</dt>
+<dd><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a></dd>
+<dd><a href="builtins.html#Exception">builtins.Exception</a></dd>
+<dd><a href="builtins.html#BaseException">builtins.BaseException</a></dd>
+<dd><a href="builtins.html#object">builtins.object</a></dd>
+</dl>
+<hr>
+Data descriptors defined here:<br>
+<dl><dt><strong>__weakref__</strong></dt>
+<dd><span class="code">list&nbsp;of&nbsp;weak&nbsp;references&nbsp;to&nbsp;the&nbsp;object</span></dd>
+</dl>
+<hr>
+Data and other attributes defined here:<br>
+<dl><dt><strong>code</strong> = 'AOE2CM_ERROR'</dl>
+
+<hr>
+Methods inherited from <a href="builtins.html#Exception">builtins.Exception</a>:<br>
+<dl><dt><a name="Aoe2cmError-__init__"><strong>__init__</strong></a>(self, /, *args, **kwargs)</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<hr>
+Static methods inherited from <a href="builtins.html#Exception">builtins.Exception</a>:<br>
+<dl><dt><a name="Aoe2cmError-__new__"><strong>__new__</strong></a>(*args, **kwargs)<span class="grey"><span class="heading-text"> class method of <a href="builtins.html#Exception">builtins.Exception</a></span></span></dt><dd><span class="code">Create&nbsp;and&nbsp;return&nbsp;a&nbsp;new&nbsp;<a href="builtins.html#object">object</a>.&nbsp;&nbsp;See&nbsp;help(type)&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<hr>
+Methods inherited from <a href="builtins.html#BaseException">builtins.BaseException</a>:<br>
+<dl><dt><a name="Aoe2cmError-__getattribute__"><strong>__getattribute__</strong></a>(self, name, /)</dt><dd><span class="code">Return&nbsp;getattr(self,&nbsp;name).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmError-__reduce__"><strong>__reduce__</strong></a>(...)</dt><dd><span class="code">Helper&nbsp;for&nbsp;pickle.</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmError-__repr__"><strong>__repr__</strong></a>(self, /)</dt><dd><span class="code">Return&nbsp;repr(self).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmError-__setstate__"><strong>__setstate__</strong></a>(...)</dt></dl>
+
+<dl><dt><a name="Aoe2cmError-__str__"><strong>__str__</strong></a>(self, /)</dt><dd><span class="code">Return&nbsp;str(self).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmError-add_note"><strong>add_note</strong></a>(...)</dt><dd><span class="code"><a href="builtins.html#Exception">Exception</a>.<a href="#Aoe2cmError-add_note">add_note</a>(note)&nbsp;--<br>
+add&nbsp;a&nbsp;note&nbsp;to&nbsp;the&nbsp;exception</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmError-with_traceback"><strong>with_traceback</strong></a>(...)</dt><dd><span class="code"><a href="builtins.html#Exception">Exception</a>.<a href="#Aoe2cmError-with_traceback">with_traceback</a>(tb)&nbsp;--<br>
+set&nbsp;self.<strong>__traceback__</strong>&nbsp;to&nbsp;tb&nbsp;and&nbsp;return&nbsp;self.</span></dd></dl>
+
+<hr>
+Data descriptors inherited from <a href="builtins.html#BaseException">builtins.BaseException</a>:<br>
+<dl><dt><strong>__cause__</strong></dt>
+<dd><span class="code">exception&nbsp;cause</span></dd>
+</dl>
+<dl><dt><strong>__context__</strong></dt>
+<dd><span class="code">exception&nbsp;context</span></dd>
+</dl>
+<dl><dt><strong>__dict__</strong></dt>
+</dl>
+<dl><dt><strong>__suppress_context__</strong></dt>
+</dl>
+<dl><dt><strong>__traceback__</strong></dt>
+</dl>
+<dl><dt><strong>args</strong></dt>
+</dl>
+</td></tr></table> <p>
+<table class="section">
+<tr class="decor title-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><a name="Aoe2cmPoolTooSmallError">class <strong>Aoe2cmPoolTooSmallError</strong></a>(<a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a>)</td></tr>
+    
+<tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
+<td class="decor title-decor" colspan=2><span class="code">The&nbsp;draw&nbsp;exceeds&nbsp;the&nbsp;base&nbsp;pool&nbsp;(fewer&nbsp;civs&nbsp;than&nbsp;civ_count).<br>&nbsp;</span></td></tr>
+<tr><td>&nbsp;</td>
+<td class="singlecolumn"><dl><dt>Method resolution order:</dt>
+<dd><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmPoolTooSmallError">Aoe2cmPoolTooSmallError</a></dd>
+<dd><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a></dd>
+<dd><a href="builtins.html#Exception">builtins.Exception</a></dd>
+<dd><a href="builtins.html#BaseException">builtins.BaseException</a></dd>
+<dd><a href="builtins.html#object">builtins.object</a></dd>
+</dl>
+<hr>
+Data and other attributes defined here:<br>
+<dl><dt><strong>code</strong> = 'AOE2CM_POOL_TOO_SMALL'</dl>
+
+<hr>
+Data descriptors inherited from <a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a>:<br>
+<dl><dt><strong>__weakref__</strong></dt>
+<dd><span class="code">list&nbsp;of&nbsp;weak&nbsp;references&nbsp;to&nbsp;the&nbsp;object</span></dd>
+</dl>
+<hr>
+Methods inherited from <a href="builtins.html#Exception">builtins.Exception</a>:<br>
+<dl><dt><a name="Aoe2cmPoolTooSmallError-__init__"><strong>__init__</strong></a>(self, /, *args, **kwargs)</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<hr>
+Static methods inherited from <a href="builtins.html#Exception">builtins.Exception</a>:<br>
+<dl><dt><a name="Aoe2cmPoolTooSmallError-__new__"><strong>__new__</strong></a>(*args, **kwargs)<span class="grey"><span class="heading-text"> class method of <a href="builtins.html#Exception">builtins.Exception</a></span></span></dt><dd><span class="code">Create&nbsp;and&nbsp;return&nbsp;a&nbsp;new&nbsp;<a href="builtins.html#object">object</a>.&nbsp;&nbsp;See&nbsp;help(type)&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<hr>
+Methods inherited from <a href="builtins.html#BaseException">builtins.BaseException</a>:<br>
+<dl><dt><a name="Aoe2cmPoolTooSmallError-__getattribute__"><strong>__getattribute__</strong></a>(self, name, /)</dt><dd><span class="code">Return&nbsp;getattr(self,&nbsp;name).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmPoolTooSmallError-__reduce__"><strong>__reduce__</strong></a>(...)</dt><dd><span class="code">Helper&nbsp;for&nbsp;pickle.</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmPoolTooSmallError-__repr__"><strong>__repr__</strong></a>(self, /)</dt><dd><span class="code">Return&nbsp;repr(self).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmPoolTooSmallError-__setstate__"><strong>__setstate__</strong></a>(...)</dt></dl>
+
+<dl><dt><a name="Aoe2cmPoolTooSmallError-__str__"><strong>__str__</strong></a>(self, /)</dt><dd><span class="code">Return&nbsp;str(self).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmPoolTooSmallError-add_note"><strong>add_note</strong></a>(...)</dt><dd><span class="code"><a href="builtins.html#Exception">Exception</a>.<a href="#Aoe2cmPoolTooSmallError-add_note">add_note</a>(note)&nbsp;--<br>
+add&nbsp;a&nbsp;note&nbsp;to&nbsp;the&nbsp;exception</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmPoolTooSmallError-with_traceback"><strong>with_traceback</strong></a>(...)</dt><dd><span class="code"><a href="builtins.html#Exception">Exception</a>.<a href="#Aoe2cmPoolTooSmallError-with_traceback">with_traceback</a>(tb)&nbsp;--<br>
+set&nbsp;self.<strong>__traceback__</strong>&nbsp;to&nbsp;tb&nbsp;and&nbsp;return&nbsp;self.</span></dd></dl>
+
+<hr>
+Data descriptors inherited from <a href="builtins.html#BaseException">builtins.BaseException</a>:<br>
+<dl><dt><strong>__cause__</strong></dt>
+<dd><span class="code">exception&nbsp;cause</span></dd>
+</dl>
+<dl><dt><strong>__context__</strong></dt>
+<dd><span class="code">exception&nbsp;context</span></dd>
+</dl>
+<dl><dt><strong>__dict__</strong></dt>
+</dl>
+<dl><dt><strong>__suppress_context__</strong></dt>
+</dl>
+<dl><dt><strong>__traceback__</strong></dt>
+</dl>
+<dl><dt><strong>args</strong></dt>
+</dl>
+</td></tr></table> <p>
+<table class="section">
+<tr class="decor title-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><a name="Aoe2cmPresetNotFoundError">class <strong>Aoe2cmPresetNotFoundError</strong></a>(<a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a>)</td></tr>
+    
+<tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
+<td class="decor title-decor" colspan=2><span class="code">The&nbsp;base&nbsp;preset&nbsp;does&nbsp;not&nbsp;exist&nbsp;on&nbsp;the&nbsp;host&nbsp;the&nbsp;URL&nbsp;carries.<br>&nbsp;</span></td></tr>
+<tr><td>&nbsp;</td>
+<td class="singlecolumn"><dl><dt>Method resolution order:</dt>
+<dd><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmPresetNotFoundError">Aoe2cmPresetNotFoundError</a></dd>
+<dd><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a></dd>
+<dd><a href="builtins.html#Exception">builtins.Exception</a></dd>
+<dd><a href="builtins.html#BaseException">builtins.BaseException</a></dd>
+<dd><a href="builtins.html#object">builtins.object</a></dd>
+</dl>
+<hr>
+Data and other attributes defined here:<br>
+<dl><dt><strong>code</strong> = 'AOE2CM_PRESET_NOT_FOUND'</dl>
+
+<hr>
+Data descriptors inherited from <a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a>:<br>
+<dl><dt><strong>__weakref__</strong></dt>
+<dd><span class="code">list&nbsp;of&nbsp;weak&nbsp;references&nbsp;to&nbsp;the&nbsp;object</span></dd>
+</dl>
+<hr>
+Methods inherited from <a href="builtins.html#Exception">builtins.Exception</a>:<br>
+<dl><dt><a name="Aoe2cmPresetNotFoundError-__init__"><strong>__init__</strong></a>(self, /, *args, **kwargs)</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<hr>
+Static methods inherited from <a href="builtins.html#Exception">builtins.Exception</a>:<br>
+<dl><dt><a name="Aoe2cmPresetNotFoundError-__new__"><strong>__new__</strong></a>(*args, **kwargs)<span class="grey"><span class="heading-text"> class method of <a href="builtins.html#Exception">builtins.Exception</a></span></span></dt><dd><span class="code">Create&nbsp;and&nbsp;return&nbsp;a&nbsp;new&nbsp;<a href="builtins.html#object">object</a>.&nbsp;&nbsp;See&nbsp;help(type)&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<hr>
+Methods inherited from <a href="builtins.html#BaseException">builtins.BaseException</a>:<br>
+<dl><dt><a name="Aoe2cmPresetNotFoundError-__getattribute__"><strong>__getattribute__</strong></a>(self, name, /)</dt><dd><span class="code">Return&nbsp;getattr(self,&nbsp;name).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmPresetNotFoundError-__reduce__"><strong>__reduce__</strong></a>(...)</dt><dd><span class="code">Helper&nbsp;for&nbsp;pickle.</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmPresetNotFoundError-__repr__"><strong>__repr__</strong></a>(self, /)</dt><dd><span class="code">Return&nbsp;repr(self).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmPresetNotFoundError-__setstate__"><strong>__setstate__</strong></a>(...)</dt></dl>
+
+<dl><dt><a name="Aoe2cmPresetNotFoundError-__str__"><strong>__str__</strong></a>(self, /)</dt><dd><span class="code">Return&nbsp;str(self).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmPresetNotFoundError-add_note"><strong>add_note</strong></a>(...)</dt><dd><span class="code"><a href="builtins.html#Exception">Exception</a>.<a href="#Aoe2cmPresetNotFoundError-add_note">add_note</a>(note)&nbsp;--<br>
+add&nbsp;a&nbsp;note&nbsp;to&nbsp;the&nbsp;exception</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmPresetNotFoundError-with_traceback"><strong>with_traceback</strong></a>(...)</dt><dd><span class="code"><a href="builtins.html#Exception">Exception</a>.<a href="#Aoe2cmPresetNotFoundError-with_traceback">with_traceback</a>(tb)&nbsp;--<br>
+set&nbsp;self.<strong>__traceback__</strong>&nbsp;to&nbsp;tb&nbsp;and&nbsp;return&nbsp;self.</span></dd></dl>
+
+<hr>
+Data descriptors inherited from <a href="builtins.html#BaseException">builtins.BaseException</a>:<br>
+<dl><dt><strong>__cause__</strong></dt>
+<dd><span class="code">exception&nbsp;cause</span></dd>
+</dl>
+<dl><dt><strong>__context__</strong></dt>
+<dd><span class="code">exception&nbsp;context</span></dd>
+</dl>
+<dl><dt><strong>__dict__</strong></dt>
+</dl>
+<dl><dt><strong>__suppress_context__</strong></dt>
+</dl>
+<dl><dt><strong>__traceback__</strong></dt>
+</dl>
+<dl><dt><strong>args</strong></dt>
+</dl>
+</td></tr></table> <p>
+<table class="section">
+<tr class="decor title-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><a name="Aoe2cmUnknownCivError">class <strong>Aoe2cmUnknownCivError</strong></a>(<a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a>)</td></tr>
+    
+<tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
+<td class="decor title-decor" colspan=2><span class="code">A&nbsp;declared&nbsp;civ&nbsp;name&nbsp;matches&nbsp;no&nbsp;entry&nbsp;of&nbsp;the&nbsp;upstream&nbsp;table.<br>&nbsp;</span></td></tr>
+<tr><td>&nbsp;</td>
+<td class="singlecolumn"><dl><dt>Method resolution order:</dt>
+<dd><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmUnknownCivError">Aoe2cmUnknownCivError</a></dd>
+<dd><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a></dd>
+<dd><a href="builtins.html#Exception">builtins.Exception</a></dd>
+<dd><a href="builtins.html#BaseException">builtins.BaseException</a></dd>
+<dd><a href="builtins.html#object">builtins.object</a></dd>
+</dl>
+<hr>
+Data and other attributes defined here:<br>
+<dl><dt><strong>code</strong> = 'AOE2CM_UNKNOWN_CIV'</dl>
+
+<hr>
+Data descriptors inherited from <a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a>:<br>
+<dl><dt><strong>__weakref__</strong></dt>
+<dd><span class="code">list&nbsp;of&nbsp;weak&nbsp;references&nbsp;to&nbsp;the&nbsp;object</span></dd>
+</dl>
+<hr>
+Methods inherited from <a href="builtins.html#Exception">builtins.Exception</a>:<br>
+<dl><dt><a name="Aoe2cmUnknownCivError-__init__"><strong>__init__</strong></a>(self, /, *args, **kwargs)</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<hr>
+Static methods inherited from <a href="builtins.html#Exception">builtins.Exception</a>:<br>
+<dl><dt><a name="Aoe2cmUnknownCivError-__new__"><strong>__new__</strong></a>(*args, **kwargs)<span class="grey"><span class="heading-text"> class method of <a href="builtins.html#Exception">builtins.Exception</a></span></span></dt><dd><span class="code">Create&nbsp;and&nbsp;return&nbsp;a&nbsp;new&nbsp;<a href="builtins.html#object">object</a>.&nbsp;&nbsp;See&nbsp;help(type)&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<hr>
+Methods inherited from <a href="builtins.html#BaseException">builtins.BaseException</a>:<br>
+<dl><dt><a name="Aoe2cmUnknownCivError-__getattribute__"><strong>__getattribute__</strong></a>(self, name, /)</dt><dd><span class="code">Return&nbsp;getattr(self,&nbsp;name).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmUnknownCivError-__reduce__"><strong>__reduce__</strong></a>(...)</dt><dd><span class="code">Helper&nbsp;for&nbsp;pickle.</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmUnknownCivError-__repr__"><strong>__repr__</strong></a>(self, /)</dt><dd><span class="code">Return&nbsp;repr(self).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmUnknownCivError-__setstate__"><strong>__setstate__</strong></a>(...)</dt></dl>
+
+<dl><dt><a name="Aoe2cmUnknownCivError-__str__"><strong>__str__</strong></a>(self, /)</dt><dd><span class="code">Return&nbsp;str(self).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmUnknownCivError-add_note"><strong>add_note</strong></a>(...)</dt><dd><span class="code"><a href="builtins.html#Exception">Exception</a>.<a href="#Aoe2cmUnknownCivError-add_note">add_note</a>(note)&nbsp;--<br>
+add&nbsp;a&nbsp;note&nbsp;to&nbsp;the&nbsp;exception</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmUnknownCivError-with_traceback"><strong>with_traceback</strong></a>(...)</dt><dd><span class="code"><a href="builtins.html#Exception">Exception</a>.<a href="#Aoe2cmUnknownCivError-with_traceback">with_traceback</a>(tb)&nbsp;--<br>
+set&nbsp;self.<strong>__traceback__</strong>&nbsp;to&nbsp;tb&nbsp;and&nbsp;return&nbsp;self.</span></dd></dl>
+
+<hr>
+Data descriptors inherited from <a href="builtins.html#BaseException">builtins.BaseException</a>:<br>
+<dl><dt><strong>__cause__</strong></dt>
+<dd><span class="code">exception&nbsp;cause</span></dd>
+</dl>
+<dl><dt><strong>__context__</strong></dt>
+<dd><span class="code">exception&nbsp;context</span></dd>
+</dl>
+<dl><dt><strong>__dict__</strong></dt>
+</dl>
+<dl><dt><strong>__suppress_context__</strong></dt>
+</dl>
+<dl><dt><strong>__traceback__</strong></dt>
+</dl>
+<dl><dt><strong>args</strong></dt>
+</dl>
+</td></tr></table> <p>
+<table class="section">
+<tr class="decor title-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><a name="Aoe2cmUnreachableError">class <strong>Aoe2cmUnreachableError</strong></a>(<a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a>)</td></tr>
+    
+<tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
+<td class="decor title-decor" colspan=2><span class="code">The&nbsp;upstream&nbsp;transport&nbsp;failed&nbsp;(network,&nbsp;DNS,&nbsp;timeout).<br>&nbsp;</span></td></tr>
+<tr><td>&nbsp;</td>
+<td class="singlecolumn"><dl><dt>Method resolution order:</dt>
+<dd><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmUnreachableError">Aoe2cmUnreachableError</a></dd>
+<dd><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a></dd>
+<dd><a href="builtins.html#Exception">builtins.Exception</a></dd>
+<dd><a href="builtins.html#BaseException">builtins.BaseException</a></dd>
+<dd><a href="builtins.html#object">builtins.object</a></dd>
+</dl>
+<hr>
+Data and other attributes defined here:<br>
+<dl><dt><strong>code</strong> = 'AOE2CM_UNREACHABLE'</dl>
+
+<hr>
+Data descriptors inherited from <a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a>:<br>
+<dl><dt><strong>__weakref__</strong></dt>
+<dd><span class="code">list&nbsp;of&nbsp;weak&nbsp;references&nbsp;to&nbsp;the&nbsp;object</span></dd>
+</dl>
+<hr>
+Methods inherited from <a href="builtins.html#Exception">builtins.Exception</a>:<br>
+<dl><dt><a name="Aoe2cmUnreachableError-__init__"><strong>__init__</strong></a>(self, /, *args, **kwargs)</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<hr>
+Static methods inherited from <a href="builtins.html#Exception">builtins.Exception</a>:<br>
+<dl><dt><a name="Aoe2cmUnreachableError-__new__"><strong>__new__</strong></a>(*args, **kwargs)<span class="grey"><span class="heading-text"> class method of <a href="builtins.html#Exception">builtins.Exception</a></span></span></dt><dd><span class="code">Create&nbsp;and&nbsp;return&nbsp;a&nbsp;new&nbsp;<a href="builtins.html#object">object</a>.&nbsp;&nbsp;See&nbsp;help(type)&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<hr>
+Methods inherited from <a href="builtins.html#BaseException">builtins.BaseException</a>:<br>
+<dl><dt><a name="Aoe2cmUnreachableError-__getattribute__"><strong>__getattribute__</strong></a>(self, name, /)</dt><dd><span class="code">Return&nbsp;getattr(self,&nbsp;name).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmUnreachableError-__reduce__"><strong>__reduce__</strong></a>(...)</dt><dd><span class="code">Helper&nbsp;for&nbsp;pickle.</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmUnreachableError-__repr__"><strong>__repr__</strong></a>(self, /)</dt><dd><span class="code">Return&nbsp;repr(self).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmUnreachableError-__setstate__"><strong>__setstate__</strong></a>(...)</dt></dl>
+
+<dl><dt><a name="Aoe2cmUnreachableError-__str__"><strong>__str__</strong></a>(self, /)</dt><dd><span class="code">Return&nbsp;str(self).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmUnreachableError-add_note"><strong>add_note</strong></a>(...)</dt><dd><span class="code"><a href="builtins.html#Exception">Exception</a>.<a href="#Aoe2cmUnreachableError-add_note">add_note</a>(note)&nbsp;--<br>
+add&nbsp;a&nbsp;note&nbsp;to&nbsp;the&nbsp;exception</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmUnreachableError-with_traceback"><strong>with_traceback</strong></a>(...)</dt><dd><span class="code"><a href="builtins.html#Exception">Exception</a>.<a href="#Aoe2cmUnreachableError-with_traceback">with_traceback</a>(tb)&nbsp;--<br>
+set&nbsp;self.<strong>__traceback__</strong>&nbsp;to&nbsp;tb&nbsp;and&nbsp;return&nbsp;self.</span></dd></dl>
+
+<hr>
+Data descriptors inherited from <a href="builtins.html#BaseException">builtins.BaseException</a>:<br>
+<dl><dt><strong>__cause__</strong></dt>
+<dd><span class="code">exception&nbsp;cause</span></dd>
+</dl>
+<dl><dt><strong>__context__</strong></dt>
+<dd><span class="code">exception&nbsp;context</span></dd>
+</dl>
+<dl><dt><strong>__dict__</strong></dt>
+</dl>
+<dl><dt><strong>__suppress_context__</strong></dt>
+</dl>
+<dl><dt><strong>__traceback__</strong></dt>
+</dl>
+<dl><dt><strong>args</strong></dt>
+</dl>
+</td></tr></table> <p>
+<table class="section">
+<tr class="decor title-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><a name="Aoe2cmUnsupportedShapeError">class <strong>Aoe2cmUnsupportedShapeError</strong></a>(<a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a>)</td></tr>
+    
+<tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
+<td class="decor title-decor" colspan=2><span class="code">The&nbsp;preset's&nbsp;pool&nbsp;shape&nbsp;is&nbsp;not&nbsp;one&nbsp;the&nbsp;generator&nbsp;reads.<br>&nbsp;</span></td></tr>
+<tr><td>&nbsp;</td>
+<td class="singlecolumn"><dl><dt>Method resolution order:</dt>
+<dd><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmUnsupportedShapeError">Aoe2cmUnsupportedShapeError</a></dd>
+<dd><a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a></dd>
+<dd><a href="builtins.html#Exception">builtins.Exception</a></dd>
+<dd><a href="builtins.html#BaseException">builtins.BaseException</a></dd>
+<dd><a href="builtins.html#object">builtins.object</a></dd>
+</dl>
+<hr>
+Data and other attributes defined here:<br>
+<dl><dt><strong>code</strong> = 'AOE2CM_UNSUPPORTED_SHAPE'</dl>
+
+<hr>
+Data descriptors inherited from <a href="botforge.ext_aoe2cm.adapter.html#Aoe2cmError">Aoe2cmError</a>:<br>
+<dl><dt><strong>__weakref__</strong></dt>
+<dd><span class="code">list&nbsp;of&nbsp;weak&nbsp;references&nbsp;to&nbsp;the&nbsp;object</span></dd>
+</dl>
+<hr>
+Methods inherited from <a href="builtins.html#Exception">builtins.Exception</a>:<br>
+<dl><dt><a name="Aoe2cmUnsupportedShapeError-__init__"><strong>__init__</strong></a>(self, /, *args, **kwargs)</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<hr>
+Static methods inherited from <a href="builtins.html#Exception">builtins.Exception</a>:<br>
+<dl><dt><a name="Aoe2cmUnsupportedShapeError-__new__"><strong>__new__</strong></a>(*args, **kwargs)<span class="grey"><span class="heading-text"> class method of <a href="builtins.html#Exception">builtins.Exception</a></span></span></dt><dd><span class="code">Create&nbsp;and&nbsp;return&nbsp;a&nbsp;new&nbsp;<a href="builtins.html#object">object</a>.&nbsp;&nbsp;See&nbsp;help(type)&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+
+<hr>
+Methods inherited from <a href="builtins.html#BaseException">builtins.BaseException</a>:<br>
+<dl><dt><a name="Aoe2cmUnsupportedShapeError-__getattribute__"><strong>__getattribute__</strong></a>(self, name, /)</dt><dd><span class="code">Return&nbsp;getattr(self,&nbsp;name).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmUnsupportedShapeError-__reduce__"><strong>__reduce__</strong></a>(...)</dt><dd><span class="code">Helper&nbsp;for&nbsp;pickle.</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmUnsupportedShapeError-__repr__"><strong>__repr__</strong></a>(self, /)</dt><dd><span class="code">Return&nbsp;repr(self).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmUnsupportedShapeError-__setstate__"><strong>__setstate__</strong></a>(...)</dt></dl>
+
+<dl><dt><a name="Aoe2cmUnsupportedShapeError-__str__"><strong>__str__</strong></a>(self, /)</dt><dd><span class="code">Return&nbsp;str(self).</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmUnsupportedShapeError-add_note"><strong>add_note</strong></a>(...)</dt><dd><span class="code"><a href="builtins.html#Exception">Exception</a>.<a href="#Aoe2cmUnsupportedShapeError-add_note">add_note</a>(note)&nbsp;--<br>
+add&nbsp;a&nbsp;note&nbsp;to&nbsp;the&nbsp;exception</span></dd></dl>
+
+<dl><dt><a name="Aoe2cmUnsupportedShapeError-with_traceback"><strong>with_traceback</strong></a>(...)</dt><dd><span class="code"><a href="builtins.html#Exception">Exception</a>.<a href="#Aoe2cmUnsupportedShapeError-with_traceback">with_traceback</a>(tb)&nbsp;--<br>
+set&nbsp;self.<strong>__traceback__</strong>&nbsp;to&nbsp;tb&nbsp;and&nbsp;return&nbsp;self.</span></dd></dl>
+
+<hr>
+Data descriptors inherited from <a href="builtins.html#BaseException">builtins.BaseException</a>:<br>
+<dl><dt><strong>__cause__</strong></dt>
+<dd><span class="code">exception&nbsp;cause</span></dd>
+</dl>
+<dl><dt><strong>__context__</strong></dt>
+<dd><span class="code">exception&nbsp;context</span></dd>
+</dl>
+<dl><dt><strong>__dict__</strong></dt>
+</dl>
+<dl><dt><strong>__suppress_context__</strong></dt>
+</dl>
+<dl><dt><strong>__traceback__</strong></dt>
+</dl>
+<dl><dt><strong>args</strong></dt>
+</dl>
+</td></tr></table></td></tr></table><p>
+<table class="section">
+<tr class="decor functions-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Functions</strong></td></tr>
+    
+<tr><td class="decor functions-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><dl><dt><a name="-cap_paid_civs"><strong>cap_paid_civs</strong></a>(drawn: 'list[int]', *, pool: 'list[int]', rng: 'random.Random', max_paid: 'int' = 3) -&gt; 'list[int]'</dt><dd><span class="code">Reroll&nbsp;the&nbsp;paid&nbsp;civs&nbsp;beyond&nbsp;the&nbsp;cap&nbsp;into&nbsp;the&nbsp;free&nbsp;tier.<br>
+&nbsp;<br>
+The&nbsp;draw&nbsp;answers&nbsp;the&nbsp;tournament's&nbsp;wallet&nbsp;rule&nbsp;(2026-12):&nbsp;a&nbsp;pool<br>
+may&nbsp;carry&nbsp;at&nbsp;most&nbsp;``max_paid``&nbsp;civs&nbsp;from&nbsp;beyond&nbsp;``LAST_FREE_INDEX``<br>
+—&nbsp;the&nbsp;excess&nbsp;ones&nbsp;reroll&nbsp;into&nbsp;free&nbsp;civs&nbsp;the&nbsp;pool&nbsp;still&nbsp;holds&nbsp;(the<br>
+first&nbsp;paid&nbsp;civs&nbsp;of&nbsp;the&nbsp;draw's&nbsp;order&nbsp;stay,&nbsp;the&nbsp;rest&nbsp;redraw).&nbsp;The<br>
+whole&nbsp;decision&nbsp;rides&nbsp;the&nbsp;caller's&nbsp;recorded&nbsp;seed:&nbsp;a&nbsp;fixed&nbsp;seed<br>
+replays&nbsp;the&nbsp;rerolled&nbsp;pool&nbsp;too.</span></dd></dl>
+ <dl><dt><a name="-decode_pool_mask"><strong>decode_pool_mask</strong></a>(encoded: 'str') -&gt; 'int'</dt><dd><span class="code">Decode&nbsp;the&nbsp;pool's&nbsp;hex&nbsp;bitmask&nbsp;(``"3fffffffefff"``&nbsp;-&gt;&nbsp;the&nbsp;int).</span></dd></dl>
+ <dl><dt><a name="-encode_pool_mask"><strong>encode_pool_mask</strong></a>(mask: 'int') -&gt; 'str'</dt><dd><span class="code">Encode&nbsp;the&nbsp;pool's&nbsp;bitmask&nbsp;back&nbsp;to&nbsp;the&nbsp;upstream's&nbsp;hex&nbsp;string.</span></dd></dl>
+ <dl><dt><a name="-parse_preset_url"><strong>parse_preset_url</strong></a>(url: 'str', default_base: 'str' = 'https://cm.aoe2.se') -&gt; 'tuple[str, str]'</dt><dd><span class="code">Split&nbsp;a&nbsp;preset&nbsp;reference&nbsp;into&nbsp;``(host,&nbsp;preset_id)``.<br>
+&nbsp;<br>
+A&nbsp;full&nbsp;URL&nbsp;(``<a href="https://cm.aoe2.se/preset/AWLvw">https://cm.aoe2.se/preset/AWLvw</a>``)&nbsp;carries&nbsp;its&nbsp;host&nbsp;—<br>
+beta&nbsp;or&nbsp;prod&nbsp;is&nbsp;data,&nbsp;never&nbsp;code;&nbsp;a&nbsp;bare&nbsp;preset&nbsp;id&nbsp;resolves&nbsp;against<br>
+the&nbsp;declared&nbsp;default&nbsp;host.</span></dd></dl>
+</td></tr></table><p>
+<table class="section">
+<tr class="decor data-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Data</strong></td></tr>
+    
+<tr><td class="decor data-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><strong>CIVILISATION_NAMES</strong> = ('Aztecs', 'Berbers', 'Britons', 'Burmese', 'Byzantines', 'Celts', 'Chinese', 'Ethiopians', 'Franks', 'Goths', 'Huns', 'Incas', 'Indians', 'Italians', 'Japanese', 'Khmer', 'Koreans', 'Magyars', 'Malay', 'Malians', ...)<br>
+<strong>DEFAULT_BASE_URL</strong> = 'https://cm.aoe2.se'<br>
+<strong>DEFAULT_CIV_COUNT</strong> = 15<br>
+<strong>LAST_FREE_INDEX</strong> = 42<br>
+<strong>MAX_PAID_CIVS</strong> = 3<br>
+<strong>PRESET_NEW_PATH</strong> = '/api/preset/new'<br>
+<strong>PRESET_PATH</strong> = '/api/preset/'<br>
+<strong>__annotations__</strong> = {'CIVILISATION_NAMES': 'tuple[str, ...]'}<br>
+<strong>logger</strong> = &lt;Logger botforge.ext_aoe2cm.adapter (INFO)&gt;</td></tr></table>
+</body></html>

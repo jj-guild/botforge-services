@@ -1,3 +1,4 @@
+
 en:
   profile_dm:
     account_added: "✅ {game} account added:\n{listed}"
@@ -666,6 +667,30 @@ en:
       menu.mod.kingdom.admin:
         title: 👑 Kingdom
         description: "The Kingdom mod's admin — the season panel and the candidates land with the portage"
+      menu.mod.pong:
+        title: 🏓 Pong
+        description: "The AOE Pong home — register for the season (consent required)"
+        register: "Register for the tournament"
+        manage_target: "📊 Elo & draw"
+      menu.mod.pong.admin:
+        title: 🏓 Pong
+        description: "The AOE Pong admin surface — the season panel lands with the engine"
+        setup: "Prepare the test tournament"
+        validate: "Validate the candidates"
+        start: "Start the tournament"
+        round: "Open the next round"
+        reset: "Clean up the test data"
+      menu.mod.pong.manage:
+        title: 📊 Pong
+        description: "The AOE Pong management - the elo refresh, the draw preview and the civ draft preset"
+        update: "Refresh the elo"
+        preview: "Preview the draw"
+        civ_preset: "Generate a test preset"
+      menu.mod.pong.table:
+        result: "Declare the result"
+        validate: "Validate the result"
+        contest: "Contest the result"
+        override: "Edit the result (admin)"
     mods:
       homes:
         ladder: Ladder

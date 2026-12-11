@@ -1,0 +1,90 @@
+# Pong's declared navigation: the mod's OWN buttons on its generated
+# home (menu:mod:pong is auto-generated per enabled mod — mod_views.py;
+# this declaration OVERRIDES the generated one, last wins in the
+# registry). One custom ACTION button (register: the consent-gated
+# registration flow, behavior wired in the mod's cog at boot through
+# wire_action) next to the standard admin flip the home rule requires.
+# The labels resolve in the platform catalog (config/locales): the
+# views builder renders button labels there, the mod's own catalog
+# (modules/mods/pong/conf/locales) carries the flow copy.
+#
+# The admin view mirror (menu:mod:pong:admin) is declared explicitly:
+# the registry validates cross-references BOTH ways, and the button
+# target menu:mod:pong:admin would be an undeclared drift in any
+# context that loads the declarations without the boot-time mod
+# generation (the CI pytest views fixtures). The engine's five admin
+# actions (setup/validate/start/round/reset, wired in the cog) live
+# here; validate_registry() stays empty everywhere. Exactly five
+# buttons: the platform renders a declared menu as ONE action row and
+# Discord caps a row at five children (platform issue #506) — the sync
+# flip comes back the day the platform lifts the cap.
+#
+# NOTE (2026-12-08): the platform's config merge (_load_mod_views) misses a
+# modular §7 mod today (it resolves the declarations without the repo root),
+# so this file stays dormant in deployed containers; the cog's setup_hook
+# re-declares the same views at boot (the registry is last-wins) until the
+# platform fix lands. Keep this file the source of truth for the declarations.
+views:
+  menu:mod:pong:
+    kind: menu
+    scope: mods/general
+    buttons:
+      - label: ui.views.menu.mod.pong.register
+        action: register
+      - target: menu:mod:pong:admin
+        label: ui.homes.btn_admin
+        admin: true
+      - target: menu:mod:pong:manage
+        label: ui.views.menu.mod.pong.manage_target
+        admin: true
+  menu:mod:pong:admin:
+    kind: menu
+    scope: mods/admin
+    admin_surface: true
+    title_emoji: 🔓
+    buttons:
+      - label: ui.views.menu.mod.pong.admin.setup
+        action: engine_setup
+      - label: ui.views.menu.mod.pong.admin.validate
+        action: engine_validate
+      - label: ui.views.menu.mod.pong.admin.start
+        action: engine_start
+      - label: ui.views.menu.mod.pong.admin.round
+        action: engine_round
+      - label: ui.views.menu.mod.pong.admin.reset
+        action: engine_reset
+  menu:mod:pong:manage:
+    kind: menu
+    scope: mods/admin
+    admin_surface: true
+    title_emoji: 📊
+    buttons:
+      - label: ui.views.menu.mod.pong.manage.update
+        action: engine_update_elo
+      - label: ui.views.menu.mod.pong.manage.preview
+        action: engine_preview
+      - label: ui.views.menu.mod.pong.manage.civ_preset
+        action: engine_civ_preset
+
+  # The table salons' results panel (D-PONG-032/033, RG-RES): four
+  # actions, one row (Discord caps five children), sent by the round
+  # provisioning with each salon's intro (the salons are generated
+  # per round, D-PONG-014 - the panel is never pinned). The score
+  # rides a modal that names the table's two sides (D-PONG-037: no
+  # slash command), the validation belongs to the table's other
+  # player, and the admin's single arbitration move is the EDIT -
+  # a forced final score (the players own the validation,
+  # RG-RES-2); the admin guard lives in the handler, the panel
+  # stays visible to all.
+  panel:mod:pong:table:
+    kind: panel
+    scope: mods/tables
+    buttons:
+      - label: ui.views.menu.mod.pong.table.result
+        action: table_result
+      - label: ui.views.menu.mod.pong.table.validate
+        action: table_validate
+      - label: ui.views.menu.mod.pong.table.contest
+        action: table_contest
+      - label: ui.views.menu.mod.pong.table.override
+        action: table_override

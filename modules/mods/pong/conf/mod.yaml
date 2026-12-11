@@ -1,0 +1,214 @@
+# Pong mod (montante/descendante tournament on AoE2 — "come up/down like ping pong").
+# Design: botforge repo docs/MODS/pong/ (REFERENCE.md = the S5 règlement,
+# RULES/ENVIRONMENT/TESTS/DECISIONS — PR botforge#231).
+#
+# Enabled with the slice package (modules/mods/pong/{src,cogs,grpc}):
+# a disabled mod is never loaded; flipping this in the SAME PR as the
+# package keeps main bootable at all times.
+# Design answers integrated (D-PONG-005..019, sessions 2026-11-23).
+id: pong
+enabled: true
+# the visual identity is data
+emoji: "🏓"
+# season-based tournament (root lifecycle panel + per-season admin salon)
+seasonal: true
+settings:
+  # references: botforge docs/MODS/pong/DECISIONS.md (PR botforge#231)
+  season_name_format: "AOE Pong S<N>"
+  bo_format: 5
+  civs_remaining: 15
+  rounds_per_season: 4          # D-PONG-005
+  round_window: wed_tue          # Wednesday → Tuesday, 7 days
+  round_grace_days: 3            # D-PONG-012 — grace beyond the window; next pairing
+                                # uses results validated at the deadline, a match
+                                # played in grace counts now (recap) and its table
+                                # movement is deferred one round
+  move_policy: classic           # the default EVERY round (D-PONG-006): classic is the
+                                # normal montante/descendante over the whole chain;
+                                # semi_blocked (the sealed 2-table series) is the admin's
+                                # explicit pick at each opening (D-PONG-012, owner
+                                # direction 2026-12-11 — no schedule, the choice is live)
+  elo_seed_formula: "(2 * current_elo + max_elo) / 3"  # D-PONG-007, computed at registration
+  human_seed:                    # D-PONG-013 — self-declared level at registration
+    admin_override: true          # admin may correct a seed before the draw and
+                                 # between rounds (console, confirm card, log)
+                                 # seeds are placement-only, never displayed
+  # tables_count is DERIVED at runtime: active_players / 2 (D-PONG-008);
+  # parity is never odd: waitlist pairing, exact-slot replacement,
+  # recap-only volunteer match, admin fuse last (D-PONG-019, RG-TAB-4).
+  waitlist_admin_pairing: true   # D-PONG-015 — the admin pairs waitlist candidates
+                                 # into insertion duos (no automatic tolerance)
+  orphan_match: recap_only       # D-PONG-018 — volunteer neighbor match when no
+                                 # replacement: recaps only, no table movement
+  table_naming: round_indexed    # D-PONG-014 revised 2026-12-11 — table salons carry
+                                 # R{round}-T{n} names, unique per round, no archive reuse
+  recap_delivery:                # D-PONG-014 — personal per-season recap; no global
+    on_request: ephemeral          # /recap answers ephemerally (only the asker sees it)
+    season_close: dm               # full recap DM'd at season close (and on departure)
+                                 # standings/leaderboard ever published
+  draft_map_preset: https://aoe2cm.net/preset/pGWoJ     # the S5 map-pool preset
+  civ_draft_base_preset: https://cm.aoe2.se/preset/AWLvw  # D-PONG-009 — the beta
+                                 # base pool (45 DE civs, verified live 2026-12-09):
+                                 # the ext_aoe2cm adapter draws the per-table civ
+                                 # drafts from it; the prod base rides the same seam
+  civ_draft_pool_additions:      # D-PONG-009 — the base preset carries the draft's
+                                 # FORMAT (turns, pick order); the POOL rides the
+                                 # data: mask + these declared additions = every
+                                 # civ playable WITHOUT the Chronicles mod. The
+                                 # six Chronicles-only civs (Achaemenids,
+                                 # Athenians, Spartans, Macedonians, Thracians,
+                                 # Puru) stay out — they only play with the
+                                 # Chronicles mod, never on the 1v1 ladder — and
+                                 # the removed Indians stays out (its free
+                                 # rework Hindustanis carries the slot).
+                                 # Live-verified 2026-12-11: the AWLvw mask
+                                 # holds 45 DE civs, these 11 complete the 56.
+    - Shu
+    - Wu
+    - Wei
+    - Jurchens
+    - Khitans
+    - Mapuche
+    - Muisca
+    - Tupi
+    - Danes
+    - Saxons
+    - Varangians
+  open_stream: true              # open stream, "AOE Pong" in the title
+  patch_policy: admin_decides
+  close_tables: true
+  salon_retention_days: 7         # D-PONG-033 - an archived table salon is swept this many
+                                # days after its result
+  planning_requirement: "two 3h consecutive slots in 17h-23h (FR tz)"
+  # records_provider (D-PONG-010, phase 2): auto rec-zip via replaypacker (no-spoiler BO5)
+channel_groups:
+  - key: ladder
+    display_name: 🏓 ᴀᴏᴇ ᴘᴏɴɢ
+  - key: tables
+    display_name: 🏓 ᴛᴀʙʟᴇs
+  # the archived table salons ride the archives group (D-PONG-033): the
+  # settling moves the salon there, the retention sweeper deletes it
+  - key: archives
+    display_name: 🗄️ ᴀʀᴄʜɪᴠᴇs
+  - key: admin
+    display_name: ⚙️ ᴘᴏɴɢ-ꜱᴛᴀꜰꜰ
+    admin_only: true
+channels:
+  # access.view entries reference the roles' LOGICAL KEYS (candidate,
+  # member, admin, pong_waitlist, pong_caster); the provisioning
+  # resolves key -> persisted mapping -> Discord role ID (never a
+  # display-name match): display names are renamable.
+  - key: announcements
+    display_name: 📣 annonces-pong
+    description: Round openings/closures, tables list (no level order) and per-table civ presets
+    group: ladder
+    access:
+      everyone_view: false
+      view: [member, admin]
+  - key: bot_commands
+    display_name: 🤖 bot-commands
+    description: The mod's front door — /home > Mods > Pong (the registration flows from the home)
+    group: ladder
+    access:
+      everyone_view: false
+      view: [candidate, pong_waitlist, member, admin]
+  # planning is a forum-style match scheduling salon; the channel kind is
+  # hardcoded to text by the current provisioning — the forum gap is
+  # tracked for the core, the key stays out of the declaration
+  - key: planning
+    display_name: 📅 planification
+    description: One topic per match — date/time fixes and admin notices
+    group: ladder
+    access:
+      everyone_view: false
+      view: [member, admin]
+  - key: records
+    display_name: 🎞️ records
+    description: Normalized results + drafts/recs zips for casters and admins
+    group: ladder
+    access:
+      everyone_view: false
+      view: [member, pong_caster, admin]
+  - key: casting
+    display_name: 🎙️ casting
+    description: Cast announcements (open stream — "AOE Pong" in the title)
+    group: ladder
+    access:
+      everyone_view: true
+      view: [pong_caster, admin]
+  # the platform's seasonal pins (season_panels.py): the lifecycle pins
+  # resolve their channels through these logical keys - without them the
+  # pins land nowhere (the empty "paramètres" of 2026-12-09)
+  - key: seasons
+    display_name: 📅 saisons
+    description: The seasonal lifecycle pins (the admin rides the ephemeral bars)
+    group: ladder
+    access:
+      everyone_view: true
+      view: [candidate, pong_waitlist, member, pong_caster, admin]
+  - key: candidates
+    display_name: 🧡 candidats
+    description: The season's candidate applications (the validation's input)
+    group: admin
+    admin_only: true
+    access:
+      everyone_view: false
+      view: [admin]
+  - key: participants
+    display_name: 👥 inscrits
+    description: The enrolled roster with the live elo lines (the season's pin)
+    group: ladder
+    access:
+      everyone_view: true
+      view: [candidate, member, admin]
+  # table salons (pong:table_<slug>) are GENERATED per round (open_round op) with
+  # R{round}-T{n} names — never statically declared here (D-PONG-014 revised)
+  - key: settings
+    display_name: ⚙️ paramètres
+    description: Mod settings/lifecycle panel channel (seasonal mod)
+    group: admin
+    admin_only: true
+    access:
+      everyone_view: false
+      view: [admin]
+  - key: admin_log
+    display_name: 📜 journal-admin
+    description: Timestamped admin actions (blocks, admin results, seed corrections, roster moves)
+    group: admin
+    admin_only: true
+    access:
+      everyone_view: false
+      view: [admin]
+roles:
+  # the standard trio under its standard keys (kingdom-style) — the
+  # parser auto-adds them anyway, declaring them under mod-specific keys
+  # would create duplicate roles
+  - key: candidate
+    display_name: "🧡 Pong Candidat"
+    color: 0xE67E22
+  - key: member
+    display_name: "👥 Pong Joueur"
+    color: 0x2ECC71
+  - key: admin
+    display_name: Pong Admin
+    color: 0xE74C3C
+    hoisted: true
+  # mod-specific extras beyond the trio
+  - key: pong_waitlist
+    display_name: "🔖 Pong Waitlist"
+    color: 0xF1C40F
+  - key: pong_caster
+    display_name: "🎙️ Pong Caster"
+    color: 0x9B59B6
+workflows: []
+commands: []          # NO mod slash commands (owner direction 2026-11-24): the
+                      # surface rides the generated menus (menu:mod:pong) and
+                      # DECLARED ACTIONS (register: config/mods/pong.views.yaml
+                      # + wire_action in the cog); future flows (add_result,
+                      # validate_score, recap) ride the same views, never
+                      # top-level commands
+dependencies: []      # register/player identity: soft dependency to declare
+                      # when the cogs land (declaration kept minimal now)
+# pong is an AoE2-bound tournament mod
+required_games:
+  - aoe2
