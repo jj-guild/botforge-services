@@ -22,8 +22,11 @@ The&nbsp;pool&nbsp;rides&nbsp;the&nbsp;preset's&nbsp;``encodedCivilisations``&nb
 the&nbsp;aoe2cm&nbsp;civ&nbsp;order&nbsp;(plus&nbsp;the&nbsp;declared&nbsp;``extra_civs``&nbsp;additions,<br>
 names&nbsp;the&nbsp;upstream&nbsp;table&nbsp;resolves)&nbsp;(verified&nbsp;live&nbsp;2026-12-09:&nbsp;the&nbsp;beta&nbsp;base&nbsp;AWLvw<br>
 decodes&nbsp;to&nbsp;the&nbsp;45&nbsp;DE&nbsp;civs&nbsp;minus&nbsp;Indians&nbsp;—&nbsp;bit&nbsp;12&nbsp;—&nbsp;plus&nbsp;Armenians&nbsp;and<br>
-Georgians&nbsp;at&nbsp;bits&nbsp;44/45;&nbsp;the&nbsp;Chronicles&nbsp;civs&nbsp;sit&nbsp;at&nbsp;bits&nbsp;46+&nbsp;and&nbsp;never<br>
-enter&nbsp;a&nbsp;pool&nbsp;whose&nbsp;mask&nbsp;does&nbsp;not&nbsp;carry&nbsp;them).&nbsp;The&nbsp;civ&nbsp;order&nbsp;rides&nbsp;the<br>
+Georgians&nbsp;at&nbsp;bits&nbsp;44/45;&nbsp;the&nbsp;six&nbsp;Chronicles-only&nbsp;civs&nbsp;—&nbsp;Achaemenids,<br>
+Athenians,&nbsp;Spartans,&nbsp;Macedonians,&nbsp;Thracians,&nbsp;Puru&nbsp;—&nbsp;sit&nbsp;at&nbsp;bits&nbsp;46+&nbsp;and<br>
+never&nbsp;ride&nbsp;a&nbsp;pool:&nbsp;they&nbsp;only&nbsp;play&nbsp;with&nbsp;the&nbsp;Chronicles&nbsp;mod,&nbsp;never&nbsp;on&nbsp;the<br>
+1v1&nbsp;ladder,&nbsp;so&nbsp;the&nbsp;base&nbsp;mask&nbsp;does&nbsp;not&nbsp;carry&nbsp;them&nbsp;and&nbsp;the&nbsp;declared<br>
+additions&nbsp;never&nbsp;name&nbsp;them).&nbsp;The&nbsp;civ&nbsp;order&nbsp;rides&nbsp;the<br>
 upstream&nbsp;``constants.ts``&nbsp;(``CIVILISATION_NAMES``,&nbsp;63&nbsp;civs);&nbsp;the<br>
 2026-12&nbsp;free&nbsp;tier&nbsp;ends&nbsp;at&nbsp;Hindustanis&nbsp;(``LAST_FREE_INDEX``),&nbsp;the&nbsp;free<br>
 rework&nbsp;of&nbsp;the&nbsp;removed&nbsp;Indians,&nbsp;and&nbsp;``MAX_PAID_CIVS``&nbsp;caps&nbsp;the&nbsp;paid<br>

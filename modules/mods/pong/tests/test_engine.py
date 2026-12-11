@@ -545,3 +545,8 @@ async def test_the_civ_draft_pool_additions_read_the_declared_setting() -> None:
     )
     assert "Shu" in additions, "the additions cover the Three Kingdoms civs"
     assert "Varangians" in additions, "the additions cover the 2026 Viking civs"
+    # the Chronicles-only civs never ride a pool: they only play with the
+    # Chronicles mod, never on the 1v1 ladder (pinned 2026-12-11)
+    assert "Puru" not in additions, "the Chronicles-only Puru stays out"
+    assert "Macedonians" not in additions, "the Chronicles-only Macedonians stays out"
+    assert "Thracians" not in additions, "the Chronicles-only Thracians stays out"

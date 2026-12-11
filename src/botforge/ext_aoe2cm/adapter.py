@@ -11,8 +11,11 @@ The pool rides the preset's ``encodedCivilisations`` hex bitmask over
 the aoe2cm civ order (plus the declared ``extra_civs`` additions,
 names the upstream table resolves) (verified live 2026-12-09: the beta base AWLvw
 decodes to the 45 DE civs minus Indians — bit 12 — plus Armenians and
-Georgians at bits 44/45; the Chronicles civs sit at bits 46+ and never
-enter a pool whose mask does not carry them). The civ order rides the
+Georgians at bits 44/45; the six Chronicles-only civs — Achaemenids,
+Athenians, Spartans, Macedonians, Thracians, Puru — sit at bits 46+ and
+never ride a pool: they only play with the Chronicles mod, never on the
+1v1 ladder, so the base mask does not carry them and the declared
+additions never name them). The civ order rides the
 upstream ``constants.ts`` (``CIVILISATION_NAMES``, 63 civs); the
 2026-12 free tier ends at Hindustanis (``LAST_FREE_INDEX``), the free
 rework of the removed Indians, and ``MAX_PAID_CIVS`` caps the paid

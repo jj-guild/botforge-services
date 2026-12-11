@@ -484,8 +484,9 @@ async def _table_civdraft(
 
     The base preset rides the round document (D-PONG-009), the pool
     rides the data: the declared additions on the round document
-    extend the base mask, so the drafts cover every civ outside the
-    Chronicles trio (Indians kept out). The pool is drawn
+    extend the base mask, so the drafts cover every civ playable
+    without the Chronicles mod (the six Chronicles-only civs and
+    the removed Indians stay out). The pool is drawn
     REPRODUCIBLY per table (the seed carries the round and the
     table, so the same table replays the same pool) through the
     aoe2cm adapter - the provider seam (R7: no mod opens a socket, the

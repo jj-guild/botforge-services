@@ -444,9 +444,13 @@ class PongSeasonEngine:
 
         D-PONG-009: the base preset carries the draft's FORMAT, the
         pool rides the data - the declared additions extend the base
-        mask so the drafts cover every civ outside the Chronicles
-        trio (Indians kept out); the ext_aoe2cm adapter unions the
-        mask with these names before it draws.
+        mask so the drafts cover every civ playable without the
+        Chronicles mod; the six Chronicles-only civs (Achaemenids,
+        Athenians, Spartans, Macedonians, Thracians, Puru) stay out -
+        they only play with the Chronicles mod, never on the 1v1
+        ladder - and the removed Indians stays out (its free rework
+        Hindustanis carries the slot); the ext_aoe2cm adapter unions
+        the mask with these names before it draws.
         """
         declared = _declared_settings().get("civ_draft_pool_additions")
         if not isinstance(declared, list):

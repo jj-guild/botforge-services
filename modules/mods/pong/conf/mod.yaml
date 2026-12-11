@@ -51,17 +51,20 @@ settings:
   civ_draft_pool_additions:      # D-PONG-009 — the base preset carries the draft's
                                  # FORMAT (turns, pick order); the POOL rides the
                                  # data: mask + these declared additions = every
-                                 # civ outside the Chronicles trio (Indians kept
-                                 # out). Live-verified 2026-12-11: the AWLvw mask
-                                 # holds 45 DE civs, these 14 complete the 59.
+                                 # civ playable WITHOUT the Chronicles mod. The
+                                 # six Chronicles-only civs (Achaemenids,
+                                 # Athenians, Spartans, Macedonians, Thracians,
+                                 # Puru) stay out — they only play with the
+                                 # Chronicles mod, never on the 1v1 ladder — and
+                                 # the removed Indians stays out (its free
+                                 # rework Hindustanis carries the slot).
+                                 # Live-verified 2026-12-11: the AWLvw mask
+                                 # holds 45 DE civs, these 11 complete the 56.
     - Shu
     - Wu
     - Wei
     - Jurchens
     - Khitans
-    - Macedonians
-    - Thracians
-    - Puru
     - Mapuche
     - Muisca
     - Tupi
