@@ -141,22 +141,24 @@ def test_the_civilisation_names_ride_the_upstream_order() -> None:
     assert len(CIVILISATION_NAMES) == 63
     assert CIVILISATION_NAMES[0] == "Aztecs"
     assert CIVILISATION_NAMES[12] == "Indians", "the removed civ keeps its bit"
-    assert CIVILISATION_NAMES[LAST_FREE_INDEX] == "Gurjaras"
-    assert CIVILISATION_NAMES[LAST_FREE_INDEX + 1] == "Hindustanis"
+    assert CIVILISATION_NAMES[LAST_FREE_INDEX] == "Hindustanis", (
+        "the free tier ends at the Indians' free rework"
+    )
+    assert CIVILISATION_NAMES[LAST_FREE_INDEX + 1] == "Romans"
     assert CIVILISATION_NAMES[44] == "Armenians"
     assert CIVILISATION_NAMES[62] == "Varangians"
 
 
 def test_cap_paid_civs_keeps_the_first_paid_and_rerolls_the_rest() -> None:
     """The pure cap: over-cap paid civs reroll, under-cap draws ride verbatim."""
-    pool = [index for index in range(46) if index != 12]
-    rng = random.Random("cap-142")  # noqa: S311 - a recorded draw seed, never a secret
+    pool = [index for index in range(48) if index != 12]
+    rng = random.Random("cap-30")  # noqa: S311 - a recorded draw seed, never a secret
     raw = rng.sample(pool, 15)
     assert len([index for index in raw if index > LAST_FREE_INDEX]) == 4
     capped = cap_paid_civs(raw, pool=pool, rng=rng)
     assert len([index for index in capped if index > LAST_FREE_INDEX]) == MAX_PAID_CIVS
     assert set(capped) <= set(pool)
-    replay = random.Random("cap-142")  # noqa: S311 - a recorded draw seed, never a secret
+    replay = random.Random("cap-30")  # noqa: S311 - a recorded draw seed, never a secret
     assert cap_paid_civs(replay.sample(pool, 15), pool=pool, rng=replay) == capped
     # an under-cap draw rides verbatim
     free = [0, 1, 2, 3, 4]
@@ -214,23 +216,25 @@ async def test_a_fixed_seed_replays_the_same_pool() -> None:
 @pytest.mark.asyncio
 async def test_the_paid_civ_cap_rerolls_the_excess_into_free_civs() -> None:
     """A draw over the paid cap rerolls the excess into the free tier."""
-    # "cap-142" draws all four paid civs of the canned pool raw
-    transport = _PresetTransport(CANNED_PRESET)
+    # a base pool that also carries the Chronicles bits rides five paid civs;
+    # "cap-30" draws four of them raw and the fourth rerolls into a free spare
+    carry = dict(CANNED_PRESET, encodedCivilisations="ffffffffefff")
+    transport = _PresetTransport(carry)
     result = await _adapter(transport).generate_pool_preset(
-        BASE_PRESET_URL, civ_count=15, name="capped", seed="cap-142"
+        BASE_PRESET_URL, civ_count=15, name="capped", seed="cap-30"
     )
     civs = result["civs"]
-    assert civs == [2, 5, 6, 7, 17, 19, 27, 30, 31, 37, 38, 40, 42, 43, 45]
+    assert civs == [1, 3, 4, 7, 10, 11, 14, 18, 19, 36, 39, 40, 43, 46, 47]
     paid = [index for index in civs if index > LAST_FREE_INDEX]
     assert len(paid) == MAX_PAID_CIVS, "the wallet rule holds the paid civs at three"
-    assert all((0x3FFFFFFFEFFF >> index) & 1 for index in civs), (
+    assert all((0xFFFFFFFFEFFF >> index) & 1 for index in civs), (
         "every rerolled civ still sits in the base pool"
     )
     posted = transport.created_bodies[0]["preset"]
     drawn_mask = decode_pool_mask(posted["encodedCivilisations"])
     assert [index for index in range(drawn_mask.bit_length()) if (drawn_mask >> index) & 1] == civs
-    replay = await _adapter(_PresetTransport(CANNED_PRESET)).generate_pool_preset(
-        BASE_PRESET_URL, civ_count=15, name="capped", seed="cap-142"
+    replay = await _adapter(_PresetTransport(carry)).generate_pool_preset(
+        BASE_PRESET_URL, civ_count=15, name="capped", seed="cap-30"
     )
     assert replay["civs"] == civs, "the seed replays the rerolled pool too"
 
@@ -261,8 +265,8 @@ async def test_a_pool_smaller_than_the_draw_refuses() -> None:
 @pytest.mark.asyncio
 async def test_a_pool_without_spare_free_civs_refuses_the_capped_draw() -> None:
     """The free tier cannot cover the reroll: the typed door, never a bent draw."""
-    # two free civs + six paid ones: a 6-draw always wants at least one reroll
-    scarce = dict(CANNED_PRESET, encodedCivilisations="fc0000000003")
+    # one free civ + five paid ones: the 6-draw IS the pool, no spare free civ exists
+    scarce = dict(CANNED_PRESET, encodedCivilisations="f80000000001")
     for seed in ("scarce-1", "scarce-2", "scarce-3"):
         with pytest.raises(Aoe2cmPoolTooSmallError):
             await _adapter(_PresetTransport(scarce)).generate_pool_preset(

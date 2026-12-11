@@ -13,8 +13,9 @@ decodes to the 45 DE civs minus Indians — bit 12 — plus Armenians and
 Georgians at bits 44/45; the Chronicles civs sit at bits 46+ and never
 enter a pool whose mask does not carry them). The civ order rides the
 upstream ``constants.ts`` (``CIVILISATION_NAMES``, 63 civs); the
-2026-12 free tier ends at the three Indian civs (``LAST_FREE_INDEX``)
-and ``MAX_PAID_CIVS`` caps the paid ones per draw. Beta or prod is DATA:
+2026-12 free tier ends at Hindustanis (``LAST_FREE_INDEX``), the free
+rework of the removed Indians, and ``MAX_PAID_CIVS`` caps the paid
+ones per draw. Beta or prod is DATA:
 the base preset URL carries the host, never the code.
 
 Typed errors (the caller degrades, the adapter never retries):
@@ -43,12 +44,13 @@ DEFAULT_BASE_URL = provider_url("aoe2cm", "api_url")
 PRESET_PATH = "/api/preset/"
 PRESET_NEW_PATH = "/api/preset/new"
 DEFAULT_CIV_COUNT = 15
-# The 2026-12 free tier: every civ up to and including the three
-# Indian civs (Bengalis, Dravidians, Gurjaras at 39/40/41) plays
-# without a DLC; beyond it the civs ask the player's wallet
-# (Hindustanis, Romans, Armenians, Georgians, then the Chronicles and
-# 2026 civs). The tiering is DATA about the game, not about the pool.
-LAST_FREE_INDEX = 41
+# The 2026-12 free tier: every civ up to and including Hindustanis
+# plays without a DLC - the three Indian civs (Bengalis, Dravidians,
+# Gurjaras at 39/40/41) and Hindustanis itself (42), the free rework
+# of the removed Indians; beyond it the civs ask the player's wallet
+# (Romans, Armenians, Georgians, then the Chronicles and 2026 civs).
+# The tiering is DATA about the game, not about the pool.
+LAST_FREE_INDEX = 42
 # A draft pool carries at most this many paid civs; the excess ones
 # reroll into the free tier (one draft never asks a player's wallet
 # four times).
