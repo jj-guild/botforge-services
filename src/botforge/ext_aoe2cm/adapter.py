@@ -30,11 +30,11 @@ matches).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 import logging
 import random
 import re
 import secrets
+from collections.abc import Sequence
 from typing import Any
 from urllib.parse import urlparse
 
