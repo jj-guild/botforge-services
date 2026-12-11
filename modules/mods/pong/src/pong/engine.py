@@ -46,7 +46,6 @@ from botforge.mods.pong.errors import (
     TableNotFound,
 )
 from botforge.mods.pong.pairing import (
-    neutral_table_names,
     pair_montante_descendante,
     pair_seed_adjacent,
     pair_semi_blocked,
@@ -68,6 +67,18 @@ def _resolve_move_policy(move_policy: str | None) -> str:
     if move_policy not in ("classic", "semi_blocked"):
         raise ValueError(f"unknown move policy {move_policy!r}")
     return move_policy
+
+
+def _round_table_names(round_index: int, count: int) -> list[str]:
+    """Stamp the round's R{round}-T{n} table names (the owner's direction, 2026-12-11).
+
+    The name replaces the neutral draw of D-PONG-014: the admin reads
+    the round and the position straight off the name, and no two
+    rounds share a salon name - an archived salon never gets reused,
+    the next round always provisions a fresh one. T1 sits at the
+    lowest level, Tn at the top (the document's order).
+    """
+    return [f"R{round_index}-T{position + 1}" for position in range(count)]
 
 
 def _table_player(entry: dict[str, Any]) -> dict[str, Any]:
@@ -190,7 +201,7 @@ class PongSeasonEngine:
     async def open_round(
         self, tournament_id: str, *, now: int, move_policy: str | None = None
     ) -> dict[str, Any]:
-        """Open the next round: neutral tables, presets, the round's pairing.
+        """Open the next round: the R{round}-T{n} tables, presets, the round's pairing.
 
         Round 1 pairs the roster seed-adjacently (the level spread).
         EVERY later round walks a movement off the previous one
@@ -225,7 +236,7 @@ class PongSeasonEngine:
         else:
             policy = _resolve_move_policy(move_policy)
             pairs, waitlist = self._movement(previous, policy)
-        names = neutral_table_names(len(pairs), tournament_id=tournament_id, round_index=round_index)
+        names = _round_table_names(round_index, len(pairs))
 
         def _round_players(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
             """Project the pairs onto the document (fresh or moved players)."""
@@ -472,9 +483,8 @@ class PongSeasonEngine:
         classic - the whole-chain montante/descendante, the default -
         or semi_blocked), each player carrying their ``move`` and
         ``moved_from`` so the admin reads the ups and downs. The names
-        come from the same neutral generator with the round the next
-        opening would take - nothing lands in storage until the real
-        opening.
+        carry the same R{round}-T{n} pattern the next opening would
+        stamp - nothing lands in storage until the real opening.
         """
         document = await self.live_tournament()
         if document is None:
@@ -499,7 +509,7 @@ class PongSeasonEngine:
         else:
             policy = _resolve_move_policy(move_policy)
             pairs, waitlist = self._movement(previous, policy)
-        names = neutral_table_names(len(pairs), tournament_id=tournament_id, round_index=round_index)
+        names = _round_table_names(round_index, len(pairs))
 
         def _project(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
             """Project the pairs onto the preview (elo joined when known)."""

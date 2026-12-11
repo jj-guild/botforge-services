@@ -20,8 +20,8 @@ enrollment), start (the registry freezes and seeds, D-PONG-038),
 round (round 1 opens seed-adjacent; every later opening asks the
 admin which movement rides - the NORMAL montante/descendante over the
 whole chain, the default, or the SEMI-BLOCKED 2-table series - then
-the neutral table salons through the platform's channels seam, the
-presets, the announcements publication)
+the R{round}-T{n} table salons through the platform's channels seam,
+the presets, the announcements publication)
 and reset (a confirmed teardown of the test env: the rounds, the table
 salons, the season panel's applications, the tournament itself through
 the registry's machine — kept from the enrollment states until the
@@ -456,7 +456,8 @@ async def _group_category_id(guild_id: str, platform: Any, key: str) -> str:
 
     The platform provisions a group's category only when a declared
     channel rides it; the generated salons (the tables per round, the
-    archives at settling) are never statically declared (D-PONG-014),
+    archives at settling) are never statically declared (D-PONG-014,
+    revised 2026-12-11: the R{round}-T{n} names),
     so the caller owns the category's lifecycle: the platform's own
     storage key (cat:<group display name>), a find-or-create through
     the channels seam, the id persisted so the platform's repair and
@@ -504,7 +505,9 @@ async def _provision_table_salons(
     """Create the round's table salons under the tables category (the seam).
 
     The salons ride the platform's find-or-create seam under the tables
-    group's category (D-PONG-014: neutral names); the overwrites stay
+    group's category (D-PONG-014 revised: the R{round}-T{n} names,
+    unique per round - an archived salon never gets reused); the
+    overwrites stay
     per-table (the two players, never everyone). A player absent from
     the guild (the imported test roster) is skipped: their id still
     rides the round document. Each table's outcome lands in the logs —
@@ -600,7 +603,7 @@ async def _table_civdraft(
     REPRODUCIBLY per table through the aoe2cm adapter - the
     provider seam (R7: no mod opens a socket, the adapter is the
     door): the seed (built by ``table_civdraft_seed``) carries the
-    round's id, the table's neutral name and the round's
+    round's id, the table's name and the round's
     ``created_at``, so one round document always replays the same
     pool while a fresh cycle (a reset that kept the tournament, #505)
     never replays a wiped round's pool. Best-effort: any failure

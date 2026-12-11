@@ -40,8 +40,8 @@ settings:
                                  # into insertion duos (no automatic tolerance)
   orphan_match: recap_only       # D-PONG-018 — volunteer neighbor match when no
                                  # replacement: recaps only, no table movement
-  table_naming: neutral_random   # D-PONG-014 — table salons carry neutral names,
-                                 # chain_position is internal, never displayed
+  table_naming: round_indexed    # D-PONG-014 revised 2026-12-11 — table salons carry
+                                 # R{round}-T{n} names, unique per round, no archive reuse
   recap_delivery:                # D-PONG-014 — personal per-season recap; no global
     on_request: ephemeral          # /recap answers ephemerally (only the asker sees it)
     season_close: dm               # full recap DM'd at season close (and on departure)
@@ -162,7 +162,7 @@ channels:
       everyone_view: true
       view: [candidate, member, admin]
   # table salons (pong:table_<slug>) are GENERATED per round (open_round op) with
-  # neutral names — never statically declared here (D-PONG-014)
+  # R{round}-T{n} names — never statically declared here (D-PONG-014 revised)
   - key: settings
     display_name: ⚙️ paramètres
     description: Mod settings/lifecycle panel channel (seasonal mod)

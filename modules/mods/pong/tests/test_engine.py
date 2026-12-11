@@ -27,8 +27,6 @@ from botforge.mods.pong.errors import (
     TableNotFound,
 )
 from botforge.mods.pong.pairing import (
-    NEUTRAL_TABLE_NAMES,
-    neutral_table_names,
     pair_montante_descendante,
     pair_seed_adjacent,
     pair_semi_blocked,
@@ -224,21 +222,69 @@ def test_pair_semi_blocked_swaps_within_each_two_table_series() -> None:
     ], "each player carries their move and their origin table"
 
 
-def test_pair_semi_blocked_isolates_the_lowest_table_on_an_odd_count() -> None:
-    """An odd table count freezes the lowest table: the rematch is assumed."""
+def test_pair_semi_blocked_groups_the_lowest_three_tables_on_an_odd_count() -> None:
+    """An odd count groups the lowest three tables (the owner's direction, 2026-12-11).
+
+    No forced rematch: the group rides the chain movement internally -
+    the bottom's loser stays, the top's winner stays, the middles
+    walk - exactly the normal rule confined to the group's bounds.
+    """
     tables = [
-        _settled("T1", "e", [_named("e"), _named("f")]),
-        _settled("T2", "c", [_named("c"), _named("d")]),
-        _settled("T3", "a", [_named("a"), _named("b")]),
+        _settled("R2-T1", "e", [_named("e"), _named("f")]),
+        _settled("R2-T2", "c", [_named("c"), _named("d")]),
+        _settled("R2-T3", "a", [_named("a"), _named("b")]),
     ]
     pairs, waitlist = pair_semi_blocked(tables, [])
     assert [[player["display_name"] for player in pair] for pair in pairs] == [
-        ["e", "f"],
-        ["b", "d"],
+        ["d", "f"],
+        ["e", "b"],
         ["a", "c"],
-    ]
+    ], "the three lowest tables chain internally"
     assert waitlist == []
-    assert all(player["move"] == "stay" for player in pairs[0]), "the isolated table freezes"
+    moves = [(player["display_name"], player["move"], player["moved_from"])
+             for pair in pairs for player in pair]
+    assert moves == [
+        ("d", "down", "R2-T2"),
+        ("f", "stay", "R2-T1"),
+        ("e", "up", "R2-T1"),
+        ("b", "down", "R2-T3"),
+        ("a", "stay", "R2-T3"),
+        ("c", "up", "R2-T2"),
+    ], "the group's extremes stay, its middles walk one table"
+
+
+def test_pair_semi_blocked_seals_the_series_above_the_group_on_five_tables() -> None:
+    """Five tables: the chain group rides the bottom, the top pair seals.
+
+    Tables 1-3 chain internally; tables 4-5 stay a sealed 2-table
+    series - nobody crosses the group/series boundary.
+    """
+    tables = [
+        _settled(f"T{i}", f"w{i}", [_named(f"w{i}"), _named(f"l{i}")])
+        for i in range(1, 6)
+    ]
+    pairs, waitlist = pair_semi_blocked(tables, [])
+    assert [[player["display_name"] for player in pair] for pair in pairs] == [
+        ["l2", "l1"],
+        ["w1", "l3"],
+        ["w3", "w2"],
+        ["l5", "l4"],
+        ["w5", "w4"],
+    ], "the lowest three chain, the top two seal their boundary"
+    assert waitlist == []
+    moves = {player["display_name"]: player["move"] for pair in pairs for player in pair}
+    assert moves == {
+        "l1": "stay",
+        "l2": "down",
+        "w1": "up",
+        "l3": "down",
+        "w3": "stay",
+        "w2": "up",
+        "l4": "stay",
+        "l5": "down",
+        "w5": "stay",
+        "w4": "up",
+    }, "the group walks its chain, the series swaps, the boundary holds"
 
 
 def test_pair_semi_blocked_seats_the_waiting_player_at_the_lowest_losers_seat() -> None:
@@ -366,27 +412,18 @@ def test_pair_montante_descendante_refuses_an_unsettled_table() -> None:
         pair_montante_descendante(tables, [])
 
 
-def test_neutral_table_names_are_distinct_and_deterministic() -> None:
-    """The same tournament and round draw the same distinct names."""
-    first = neutral_table_names(5, tournament_id="t-1", round_index=1)
-    second = neutral_table_names(5, tournament_id="t-1", round_index=1)
-    assert first == second
-    assert len(set(first)) == 5
-    assert set(first) <= set(NEUTRAL_TABLE_NAMES)
-
-
 def test_the_table_civdraft_seed_replays_the_document_not_the_cycle() -> None:
     """D-PONG-009: the seed replays from the round document, never
     across cycles - a fresh round with the same id (the kept-enrollment
     reset, #505) draws fresh civs."""
     round_document = {"_id": "tournament:g:pong:2:round:1", "created_at": 1765432100}
-    table = {"name": "Aurora"}
+    table = {"name": "R1-T1"}
     assert table_civdraft_seed(round_document, table) == (
-        "tournament:g:pong:2:round:1:Aurora:1765432100"
+        "tournament:g:pong:2:round:1:R1-T1:1765432100"
     )
     fresh_cycle = {**round_document, "created_at": 1765439999}
     assert table_civdraft_seed(fresh_cycle, table) != table_civdraft_seed(round_document, table)
-    other_table = {**table, "name": "Borealis"}
+    other_table = {**table, "name": "R1-T2"}
     assert table_civdraft_seed(round_document, other_table) != table_civdraft_seed(
         round_document, table
     )
@@ -415,6 +452,9 @@ async def test_the_v0_flow_runs_a_to_z() -> None:
     assert round_document["waitlist"] == []
     names = [str(table["name"]) for table in round_document["tables"]]
     assert len(set(names)) == 5
+    assert names == [f"R1-T{position + 1}" for position in range(5)], (
+        "the tables carry the R{round}-T{n} names (D-PONG-014 revised)"
+    )
     again = await engine.ensure_tournament(name="Test", locale="en", now=1005)
     assert str(again["_id"]) == str(tournament["_id"])
     updated = await engine.record_channels(round_document["_id"], {names[0]: "111"})
@@ -850,8 +890,9 @@ async def test_the_completed_round_walks_the_montante_descendante() -> None:
 async def test_the_opening_honors_the_semi_blocked_pick() -> None:
     """The semi-blocked pick seals the 2-table series (the explicit choice).
 
-    On the odd five-table count the lowest table freezes (the rematch
-    is assumed) - the sealed movement the normal rule never makes.
+    On the odd five-table count the lowest THREE tables group on the
+    chain (the owner's direction, 2026-12-11: no frozen rematch) and
+    the top pair stays sealed - the boundary the normal rule crosses.
     """
     engine, tournament_id, first = await _completed_round("guild-r11b")
 
@@ -868,8 +909,18 @@ async def test_the_opening_honors_the_semi_blocked_pick() -> None:
 
     opened = await engine.open_round(tournament_id, now=1010, move_policy="semi_blocked")
     assert opened["move_policy"] == "semi_blocked", "the picked policy lands on the document"
-    for player in opened["tables"][0]["players"]:
-        assert player["move"] == "stay", "the isolated lowest table freezes"
+    assert not all(
+        player["move"] == "stay" for player in opened["tables"][0]["players"]
+    ), "the odd count groups the lowest three tables instead of freezing a rematch"
+    group_origins = {f"R1-T{index}" for index in (1, 2, 3)}
+    series_origins = {f"R1-T{index}" for index in (4, 5)}
+    for position, table in enumerate(opened["tables"]):
+        origins = group_origins if position < 3 else series_origins
+        for player in table["players"]:
+            if player.get("moved_from"):
+                assert player["moved_from"] in origins, (
+                    "the group chains internally and the series stays sealed"
+                )
     assert all(
         player.get("move") in ("up", "down", "stay")
         for table in opened["tables"]
