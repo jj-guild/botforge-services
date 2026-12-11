@@ -101,3 +101,10 @@ class NoLiveTournament(PongError):
 
     code = "NO_LIVE_TOURNAMENT"
     user_key = "pong.engine.setup_first"
+
+
+class RoundIncomplete(PongError):
+    """The previous round still holds unsettled tables (the M/D door)."""
+
+    code = "ROUND_INCOMPLETE"
+    user_key = "pong.engine.round_incomplete"

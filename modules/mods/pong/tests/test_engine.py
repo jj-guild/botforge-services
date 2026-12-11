@@ -21,11 +21,17 @@ from botforge.mods.pong.errors import (
     NoPendingResult,
     NotTablePlayer,
     ResultContested,
+    RoundIncomplete,
     SelfContest,
     SelfValidation,
     TableNotFound,
 )
-from botforge.mods.pong.pairing import NEUTRAL_TABLE_NAMES, neutral_table_names, pair_seed_adjacent
+from botforge.mods.pong.pairing import (
+    NEUTRAL_TABLE_NAMES,
+    neutral_table_names,
+    pair_montante_descendante,
+    pair_seed_adjacent,
+)
 from botforge.mods.pong.roster import import_players
 
 
@@ -171,6 +177,98 @@ def test_pair_seed_adjacent_waitlists_the_odd_player() -> None:
     tables, waitlist = pair_seed_adjacent(entries)
     assert len(tables) == 2
     assert [player["display_name"] for player in waitlist] == ["p4"]
+
+
+def _settled(name: str, winner_id: str, players: list[dict[str, Any]]) -> dict[str, Any]:
+    """One two-player table with a validated result (the M/D input)."""
+    return {
+        "name": name,
+        "players": players,
+        "result": {"status": "validated", "winner": winner_id},
+    }
+
+
+def _named(name: str) -> dict[str, Any]:
+    """One player named by their id (the tests' minimal player)."""
+    return {"discord_id": name, "display_name": name, "seed": 0}
+
+
+def test_pair_montante_descendante_swaps_within_each_two_table_series() -> None:
+    """The original Pong rule, pinned on the user's example.
+
+    Round 1: the high table seats A vs B, the low one C vs D; A and C
+    win. Round 2 seats the winners together on the high table (A vs C)
+    and the losers together on the low one (B vs D) - A and D stay at
+    their slot, C climbs, B drops.
+    """
+    tables = [
+        _settled("Low", "C", [_named("C"), _named("D")]),
+        _settled("High", "A", [_named("A"), _named("B")]),
+    ]
+    pairs, waitlist = pair_montante_descendante(tables, [])
+    assert [[player["display_name"] for player in pair] for pair in pairs] == [
+        ["B", "D"],
+        ["A", "C"],
+    ], "the winners meet on the high table, the losers on the low one"
+    assert waitlist == []
+    moves = [(player["display_name"], player["move"], player["moved_from"])
+             for pair in pairs for player in pair]
+    assert moves == [
+        ("B", "down", "High"),
+        ("D", "stay", "Low"),
+        ("A", "stay", "High"),
+        ("C", "up", "Low"),
+    ], "each player carries their move and their origin table"
+
+
+def test_pair_montante_descendante_isolates_the_lowest_table_on_an_odd_count() -> None:
+    """An odd table count freezes the lowest table: the rematch is assumed."""
+    tables = [
+        _settled("T1", "e", [_named("e"), _named("f")]),
+        _settled("T2", "c", [_named("c"), _named("d")]),
+        _settled("T3", "a", [_named("a"), _named("b")]),
+    ]
+    pairs, waitlist = pair_montante_descendante(tables, [])
+    assert [[player["display_name"] for player in pair] for pair in pairs] == [
+        ["e", "f"],
+        ["b", "d"],
+        ["a", "c"],
+    ]
+    assert waitlist == []
+    assert all(player["move"] == "stay" for player in pairs[0]), "the isolated table freezes"
+
+
+def test_pair_montante_descendante_seats_the_waiting_player_at_the_lowest_losers_seat() -> None:
+    """A waiting player returns at the lowest table; its loser waits."""
+    tables = [
+        _settled("T1", "c", [_named("c"), _named("d")]),
+        _settled("T2", "a", [_named("a"), _named("b")]),
+    ]
+    pairs, waitlist = pair_montante_descendante(tables, [_named("w")])
+    assert [[player["display_name"] for player in pair] for pair in pairs] == [
+        ["b", "w"],
+        ["a", "c"],
+    ], "the waiting player takes the lowest loser's seat"
+    assert [player["display_name"] for player in waitlist] == ["d"]
+    assert waitlist[0]["move"] == "waitlisted"
+    assert [player["move"] for pair in pairs for player in pair] == [
+        "down",
+        "rejoin",
+        "stay",
+        "up",
+    ]
+
+
+def test_pair_montante_descendante_refuses_an_unsettled_table() -> None:
+    """Anything short of a validated result refuses the M/D door."""
+    tables = [
+        {"name": "T1", "players": [_named("c"), _named("d")], "result": {"status": "pending"}},
+    ]
+    with pytest.raises(ValueError, match="no validated result"):
+        pair_montante_descendante(tables, [])
+    tables[0]["result"] = None
+    with pytest.raises(ValueError, match="no validated result"):
+        pair_montante_descendante(tables, [])
 
 
 def test_neutral_table_names_are_distinct_and_deterministic() -> None:
@@ -485,16 +583,46 @@ async def test_the_elo_refresh_ratchets_and_reseeds_the_roster() -> None:
     assert again["unknown"] == 9
 
 
-async def test_the_pairing_preview_projects_the_next_round_without_persisting() -> None:
-    """pairing_preview: the draw the next opening would make, stored nowhere."""
-    engine, _players = await _table_with_channel("guild-r7", "561")
-    tournament = await engine.live_tournament()
-    assert tournament is not None
+async def _started_engine(guild_id: str) -> tuple[PongSeasonEngine, str]:
+    """One started tournament with its test roster enrolled (no round yet)."""
+    engine = PongSeasonEngine(guild_id=guild_id, database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000)
     tournament_id = str(tournament["_id"])
-    assert len(await engine._load_rounds(tournament_id)) == 1
+    await engine.import_roster(tournament_id, players=import_players(), now=1001)
+    await engine.validate_candidates(tournament_id, now=1002)
+    await engine.start(tournament_id, now=1003)
+    return engine, tournament_id
+
+
+async def _completed_round(guild_id: str) -> tuple[PongSeasonEngine, str, dict[str, Any]]:
+    """One started tournament, its first round open and fully forced."""
+    engine, tournament_id = await _started_engine(guild_id)
+    round_document = await engine.open_round(tournament_id, now=1004)
+    names = [str(table["name"]) for table in round_document["tables"]]
+    channels = {name: f"{guild_id}:c{index}" for index, name in enumerate(names)}
+    updated = await engine.record_channels(str(round_document["_id"]), channels)
+    assert updated is not None
+    for index, table in enumerate(updated["tables"]):
+        # the admin's forced score settles each table (validated, the M/D door)
+        score = "3-0" if index % 2 == 0 else "0-3"
+        await engine.override_table_result(
+            channel_id=str(table["channel_id"]), admin_id="999", score=score, now=1005 + index
+        )
+    settled = await engine._load_round(str(round_document["_id"]))
+    assert settled is not None
+    assert all(
+        str(table["result"]["status"]) == "validated" for table in settled["tables"]
+    ), "the admin's forced scores settle the whole round"
+    return engine, tournament_id, settled
+
+
+async def test_the_pairing_preview_projects_the_first_round_without_persisting() -> None:
+    """pairing_preview: the round-1 draw the opening would make, stored nowhere."""
+    engine, tournament_id = await _started_engine("guild-r7")
+    assert await engine._load_rounds(tournament_id) == []
 
     preview = await engine.pairing_preview()
-    assert preview["round"] == 2
+    assert preview["round"] == 1
     assert len(preview["tables"]) == 5
     assert all(len(table["players"]) == 2 for table in preview["tables"])
     assert preview["waitlist"] == []
@@ -504,8 +632,8 @@ async def test_the_pairing_preview_projects_the_next_round_without_persisting() 
         for player in table["players"]
     )
 
-    # nothing persisted: the rounds collection still carries the one round
-    assert len(await engine._load_rounds(tournament_id)) == 1
+    # nothing persisted: the rounds collection still carries no round
+    assert await engine._load_rounds(tournament_id) == []
 
     # the projection matches the real opening's pairs (seed-adjacent)
     opened = await engine.open_round(tournament_id, now=1006)
@@ -514,6 +642,101 @@ async def test_the_pairing_preview_projects_the_next_round_without_persisting() 
     ] == [
         [player["display_name"] for player in table["players"]] for table in preview["tables"]
     ]
+
+
+async def test_the_preview_and_the_opening_refuse_an_incomplete_previous_round() -> None:
+    """A previous round with an unsettled table keeps the M/D door shut."""
+    engine, tournament_id = await _started_engine("guild-r7b")
+    await engine.open_round(tournament_id, now=1004)
+
+    with pytest.raises(RoundIncomplete):
+        await engine.pairing_preview()
+    with pytest.raises(RoundIncomplete):
+        await engine.open_round(tournament_id, now=1007)
+    assert len(await engine._load_rounds(tournament_id)) == 1, "the refusal persists nothing"
+
+
+async def test_the_completed_round_walks_the_montante_descendante() -> None:
+    """Round 2 pairs the winners up and the losers down, per 2-table series."""
+    engine, tournament_id, first = await _completed_round("guild-r11")
+
+    preview = await engine.pairing_preview()
+    assert preview["round"] == 2
+    assert len(preview["tables"]) == 5
+    assert preview["waitlist"] == []
+
+    # the projection equals the pure rule over the settled first round
+    expected_pairs, _expected_waitlist = pair_montante_descendante(
+        list(first["tables"]), list(first["waitlist"])
+    )
+    assert [[player["display_name"] for player in table["players"]] for table in preview["tables"]] == [
+        [player["display_name"] for player in pair] for pair in expected_pairs
+    ]
+
+    # inside every 2-table series the winners share the high table and the
+    # losers share the low one; the lowest table freezes (the odd count)
+    seated = {
+        player["display_name"]: table_index
+        for table_index, table in enumerate(preview["tables"])
+        for player in table["players"]
+    }
+    for series in (1, 3):
+        low, high = first["tables"][series], first["tables"][series + 1]
+        low_winner = next(
+            player["display_name"]
+            for player in low["players"]
+            if str(player["discord_id"]) == str(low["result"]["winner"])
+        )
+        high_winner = next(
+            player["display_name"]
+            for player in high["players"]
+            if str(player["discord_id"]) == str(high["result"]["winner"])
+        )
+        low_loser = next(
+            player["display_name"]
+            for player in low["players"]
+            if str(player["discord_id"]) != str(low["result"]["winner"])
+        )
+        high_loser = next(
+            player["display_name"]
+            for player in high["players"]
+            if str(player["discord_id"]) != str(high["result"]["winner"])
+        )
+        assert seated[low_winner] == seated[high_winner], "the series' winners meet"
+        assert seated[low_loser] == seated[high_loser], "the series' losers meet"
+        assert seated[low_winner] != seated[low_loser], "winners and losers never share"
+        assert seated[high_winner] == series + 1, "the winners land on the high table"
+        assert seated[low_loser] == series, "the losers land on the low table"
+    for player in preview["tables"][0]["players"]:
+        assert player["move"] == "stay", "the isolated lowest table freezes"
+    for table in preview["tables"]:
+        for player in table["players"]:
+            assert player["move"] in ("up", "down", "stay")
+
+    # the preview stores nothing: the rounds collection still holds one round
+    assert len(await engine._load_rounds(tournament_id)) == 1
+
+    # the real opening seats exactly the previewed pairs, moves pinned on
+    # the document for the audit
+    opened = await engine.open_round(tournament_id, now=1010)
+    assert opened["round"] == 2
+    assert [
+        [player["display_name"] for player in table["players"]] for table in opened["tables"]
+    ] == [
+        [player["display_name"] for player in table["players"]] for table in preview["tables"]
+    ]
+    assert all(
+        player.get("move") in ("up", "down", "stay")
+        for table in opened["tables"]
+        for player in table["players"]
+    ), "the round document pins each player's move"
+    assert all(
+        table["result"] in (None, {}) for table in opened["tables"]
+    ), "the new round's tables start resultless"
+
+    # a third round stays shut until round 2 settles
+    with pytest.raises(RoundIncomplete):
+        await engine.open_round(tournament_id, now=1011)
 
 
 async def test_the_preview_needs_a_running_tournament() -> None:

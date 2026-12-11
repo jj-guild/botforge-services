@@ -626,6 +626,11 @@ def _engine_action(bot: Any, service: Any, step: Any, label: str) -> Any:
         await interaction.response.defer(ephemeral=True)
         try:
             body = await step(bot, service, interaction, locale)
+        except PongError as exc:
+            # the typed door renders its own i18n line (RoundIncomplete & co)
+            logger.info("PONG ENGINE %s refused on guild %s: %s", label, guild_id, exc.code)
+            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
+            return
         except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
             reason = str(exc).split("\n")[0][:180]
             logger.warning(
@@ -1482,19 +1487,46 @@ def _preview_handler(bot: Any, service: Any) -> Any:
             ),
             _tr("pong.engine.preview_round", locale, count=int(payload.get("round") or 0)),
         ]
+
+        def _move_note(player: dict[str, Any]) -> str:
+            """The player's movement suffix ("" on the round-1 projection).
+
+            The montante/descendante rides the round-2+ projections: each
+            player carries their move and origin table (the ups and downs
+            the admin reads before opening), the round-1 draw carries none.
+            """
+            move = str(player.get("move") or "")
+            origin = str(player.get("moved_from") or "")
+            if move == "up":
+                return f", {_tr('pong.engine.preview_move_up', locale, table=origin)}"
+            if move == "down":
+                return f", {_tr('pong.engine.preview_move_down', locale, table=origin)}"
+            if move == "stay":
+                return f", {_tr('pong.engine.preview_move_stay', locale, table=origin)}"
+            if move == "rejoin":
+                return f", {_tr('pong.engine.preview_move_rejoin', locale)}"
+            if move == "waitlisted":
+                return f", {_tr('pong.engine.preview_move_waitlisted', locale)}"
+            return ""
+
         for table in payload.get("tables") or ():
             players = list(table.get("players") or ())
             name = str(table.get("name") or "")
             if len(players) == 2:
                 lines.append(
                     f"- **{name}** {str(players[0].get('display_name') or '')}"
-                    f" ({int(players[0].get('current_elo') or 0)}) vs"
+                    f" ({int(players[0].get('current_elo') or 0)}"
+                    f"{_move_note(players[0])}) vs"
                     f" {str(players[1].get('display_name') or '')}"
-                    f" ({int(players[1].get('current_elo') or 0)})"
+                    f" ({int(players[1].get('current_elo') or 0)}"
+                    f"{_move_note(players[1])})"
                 )
             else:
                 lines.append(f"- **{name}**")
-        waiting = [str(item.get("display_name") or "") for item in payload.get("waitlist") or ()]
+        waiting = [
+            str(item.get("display_name") or "") + _move_note(item)
+            for item in payload.get("waitlist") or ()
+        ]
         if waiting:
             lines.append(_tr("pong.engine.preview_waitlist", locale, names=", ".join(waiting)))
         lines.append(_tr("pong.engine.preview_note", locale))

@@ -40,11 +40,16 @@ from botforge.mods.pong.errors import (
     NoPendingResult,
     NotTablePlayer,
     ResultContested,
+    RoundIncomplete,
     SelfContest,
     SelfValidation,
     TableNotFound,
 )
-from botforge.mods.pong.pairing import neutral_table_names, pair_seed_adjacent
+from botforge.mods.pong.pairing import (
+    neutral_table_names,
+    pair_montante_descendante,
+    pair_seed_adjacent,
+)
 
 
 def _table_player(entry: dict[str, Any]) -> dict[str, Any]:
@@ -165,7 +170,17 @@ class PongSeasonEngine:
         return {"tournament": document, "roster": roster}
 
     async def open_round(self, tournament_id: str, *, now: int) -> dict[str, Any]:
-        """Open the next round: seed-adjacent pairs, neutral tables, presets."""
+        """Open the next round: neutral tables, presets, the round's pairing.
+
+        Round 1 pairs the roster seed-adjacently (the level spread).
+        EVERY later round walks the montante/descendante (the original
+        Pong rule, D-PONG-013's ladder): the previous round must be
+        complete - every table validated, the admin's forced scores
+        count - else the typed RoundIncomplete door refuses; then the
+        winners climb and the losers drop inside each 2-table series
+        (pairing.py carries the rule and pins each player's move on
+        the document for the audit).
+        """
         document = await self._registry.get_tournament(tournament_id)
         if document is None:
             raise ValueError(f"unknown tournament {tournament_id!r}")
@@ -180,8 +195,21 @@ class PongSeasonEngine:
         settings = _declared_settings()
         rounds = await self._load_rounds(tournament_id)
         round_index = max((int(item.get("round") or 0) for item in rounds), default=0) + 1
-        pairs, waitlist = pair_seed_adjacent(roster)
+        previous = next(
+            (item for item in rounds if int(item.get("round") or 0) == round_index - 1), None
+        )
+        if previous is None:
+            pairs, waitlist = pair_seed_adjacent(roster)
+        else:
+            pairs, waitlist = self._montante_descendante(previous)
         names = neutral_table_names(len(pairs), tournament_id=tournament_id, round_index=round_index)
+
+        def _round_players(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            """Project the pairs onto the document (fresh or moved players)."""
+            if previous is None:
+                return [_table_player(entry) for entry in entries]
+            return [dict(entry) for entry in entries]  # already the document's shape
+
         round_document = {
             "_id": f"{tournament_id}:round:{round_index}",
             "tournament_id": tournament_id,
@@ -198,15 +226,31 @@ class PongSeasonEngine:
                     "index": index,
                     "name": names[index],
                     "channel_id": "",
-                    "players": [_table_player(entry) for entry in pair],
+                    "players": _round_players(pair),
                 }
                 for index, pair in enumerate(pairs)
             ],
-            "waitlist": [_table_player(entry) for entry in waitlist],
+            "waitlist": _round_players(waitlist),
             "created_at": now,
         }
         await self._save_round(round_document)
         return round_document
+
+    def _montante_descendante(
+        self, previous: dict[str, Any]
+    ) -> tuple[list[list[dict[str, Any]]], list[dict[str, Any]]]:
+        """Pair the next round off the previous one (the typed door).
+
+        The pure rule rides pairing.py; an unsettled table raises
+        ValueError there and this door converts it to the typed
+        RoundIncomplete so the cog renders the i18n line.
+        """
+        try:
+            return pair_montante_descendante(
+                list(previous.get("tables") or ()), list(previous.get("waitlist") or ())
+            )
+        except ValueError as exc:
+            raise RoundIncomplete(str(exc)) from exc
 
     async def record_channels(self, round_id: str, mapping: dict[str, str]) -> dict[str, Any] | None:
         """Persist the provisioned table channel ids onto the round document."""
@@ -394,11 +438,15 @@ class PongSeasonEngine:
     async def pairing_preview(self) -> dict[str, Any]:
         """Project the next round's draw WITHOUT persisting it (D-PONG-013).
 
-        The admin checks the level spread (the seeds follow the elo
-        refresh) before the round actually opens: the pairs come from
-        the SAME seed-adjacent pairing as open_round, the names from
-        the same neutral generator with the round the next opening
-        would take - nothing lands in storage until the real opening.
+        The admin checks the draw before the round actually opens:
+        round 1 projects the SAME seed-adjacent pairing as open_round;
+        EVERY later round projects the montante/descendante off the
+        previous round (the same door as the real opening - a previous
+        round with an unsettled table refuses with RoundIncomplete),
+        each player carrying their ``move`` and ``moved_from`` so the
+        admin reads the ups and downs. The names come from the same
+        neutral generator with the round the next opening would take -
+        nothing lands in storage until the real opening.
         """
         document = await self.live_tournament()
         if document is None:
@@ -414,8 +462,38 @@ class PongSeasonEngine:
             raise ValueError(f"tournament {tournament_id!r} has no enrolled player")
         rounds = await self._load_rounds(tournament_id)
         round_index = max((int(item.get("round") or 0) for item in rounds), default=0) + 1
-        pairs, waitlist = pair_seed_adjacent(roster)
+        previous = next(
+            (item for item in rounds if int(item.get("round") or 0) == round_index - 1), None
+        )
+        if previous is None:
+            pairs, waitlist = pair_seed_adjacent(roster)
+        else:
+            pairs, waitlist = self._montante_descendante(previous)
         names = neutral_table_names(len(pairs), tournament_id=tournament_id, round_index=round_index)
+
+        def _project(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            """Project the pairs onto the preview (elo joined when known)."""
+            if previous is None:
+                return [_preview_player(entry) for entry in entries]
+            by_id = {str(entry.get("discord_id") or ""): entry for entry in roster}
+            projected: list[dict[str, Any]] = []
+            for entry in entries:
+                known = by_id.get(str(entry.get("discord_id") or ""))
+                base = _preview_player(known) if known is not None else {
+                    "discord_id": str(entry.get("discord_id") or ""),
+                    "display_name": str(entry.get("display_name") or ""),
+                    "current_elo": 0,
+                    "max_elo": 0,
+                }
+                projected.append(
+                    {
+                        **base,
+                        "move": str(entry.get("move") or ""),
+                        "moved_from": str(entry.get("moved_from") or ""),
+                    }
+                )
+            return projected
+
         return {
             "tournament": str(document.get("name") or ""),
             "round": round_index,
@@ -423,11 +501,11 @@ class PongSeasonEngine:
                 {
                     "index": index,
                     "name": names[index],
-                    "players": [_preview_player(entry) for entry in pair],
+                    "players": _project(pair),
                 }
                 for index, pair in enumerate(pairs)
             ],
-            "waitlist": [_preview_player(entry) for entry in waitlist],
+            "waitlist": _project(waitlist),
         }
 
     def civ_draft_base_preset(self) -> str:
