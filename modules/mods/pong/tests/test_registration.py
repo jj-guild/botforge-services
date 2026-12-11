@@ -79,6 +79,33 @@ def test_impl_satisfies_the_contract() -> None:
     assert isinstance(impl, PongContract)
 
 
+async def test_civ_preset_doors_pass_the_guild_to_the_engine() -> None:
+    """The civ-preset doors resolve the engine WITH the guild (D-PONG-009).
+
+    Pins the live crash: the two doors used to ``del guild_id`` before
+    resolving the engine, so the civ-preset button died on an
+    UnboundLocalError (the guild never reached the engine).
+    """
+    impl = PongServiceImpl()
+    calls: list[str] = []
+
+    class _StubEngine:
+        def civ_draft_base_preset(self) -> str:
+            return "preset://base"
+
+        def civ_draft_pool_additions(self) -> list[str]:
+            return ["Shu"]
+
+    def _engine(guild_id: str) -> _StubEngine:
+        calls.append(guild_id)
+        return _StubEngine()
+
+    impl._engine = _engine  # type: ignore[method-assign]
+    assert await impl.engine_civ_draft_base("guild-1") == "preset://base"
+    assert await impl.engine_civ_draft_pool_additions("guild-1") == ["Shu"]
+    assert calls == ["guild-1", "guild-1"]
+
+
 def test_cog_registers_no_slash_commands() -> None:
     """D-PONG-037 (owner direction 2026-11-24): the pong cog adds NO slash
     command — the mod surface rides the core /home + /admin commands and the

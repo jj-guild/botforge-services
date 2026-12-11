@@ -61,6 +61,7 @@ from botforge.discord.ui import ConfirmationView
 from botforge.discord.views_registry import ButtonDecl, ViewDecl, register_view
 from botforge.discord.views_routing import ActionButton, wire_action
 from botforge.mods.pong.errors import PongError
+from botforge.mods.pong.pairing import table_civdraft_seed
 
 logger = logging.getLogger("botforge.mods.pong")
 
@@ -487,11 +488,14 @@ async def _table_civdraft(
     extend the base mask, so the drafts cover every civ playable
     without the Chronicles mod (the six Chronicles-only civs and
     the removed Indians stay out). The pool is drawn
-    REPRODUCIBLY per table (the seed carries the round and the
-    table, so the same table replays the same pool) through the
-    aoe2cm adapter - the provider seam (R7: no mod opens a socket, the
-    adapter is the door). Best-effort: any failure degrades to the
-    base note, the table stands.
+    REPRODUCIBLY per table through the aoe2cm adapter - the
+    provider seam (R7: no mod opens a socket, the adapter is the
+    door): the seed (built by ``table_civdraft_seed``) carries the
+    round's id, the table's neutral name and the round's
+    ``created_at``, so one round document always replays the same
+    pool while a fresh cycle (a reset that kept the tournament, #505)
+    never replays a wiped round's pool. Best-effort: any failure
+    degrades to the base note, the table stands.
     """
     base = str(round_document.get("civ_draft_base_preset") or "")
     if not base:
@@ -508,7 +512,7 @@ async def _table_civdraft(
             base,
             civ_count=int(round_document.get("civs_remaining") or 15),
             name=f"AOE Pong - {str(table.get('name') or 'table')}",
-            seed=f"{str(round_document.get('_id') or '')}:{str(table.get('name') or '')}",
+            seed=table_civdraft_seed(round_document, table),
             extra_civs=additions,
         )
     except Exception:  # noqa: BLE001 - the civ draft never blocks the table

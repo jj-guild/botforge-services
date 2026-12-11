@@ -166,3 +166,24 @@ def neutral_table_names(count: int, *, tournament_id: str, round_index: int) -> 
     if count <= len(NEUTRAL_TABLE_NAMES):
         return rng.sample(list(NEUTRAL_TABLE_NAMES), count)
     return [NEUTRAL_TABLE_NAMES[index % len(NEUTRAL_TABLE_NAMES)] for index in range(count)]
+
+
+def table_civdraft_seed(
+    round_document: dict[str, Any], table: dict[str, Any]
+) -> str:
+    """Build one table's civ-draft seed, replayable from the document.
+
+    The seed carries the round's id, the table's neutral name and the
+    round's ``created_at`` (D-PONG-009): one round document always
+    replays the same pool, while a fresh cycle never replays a wiped
+    round's pool - two rounds sharing an id (the kept-enrollment reset,
+    #505) differ by their created_at, so the drawn civs change between
+    cycles.
+    """
+    return ":".join(
+        (
+            str(round_document.get("_id") or ""),
+            str(table.get("name") or ""),
+            str(round_document.get("created_at") or ""),
+        )
+    )

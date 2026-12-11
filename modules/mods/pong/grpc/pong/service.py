@@ -155,10 +155,8 @@ class PongServiceImpl(PongContract):
 
     async def engine_civ_draft_base(self, guild_id: str) -> str:
         """Return the declared civ-draft base preset URL (D-PONG-009)."""
-        del guild_id  # the declared setting is guild-independent
         return self._engine(guild_id).civ_draft_base_preset()
 
     async def engine_civ_draft_pool_additions(self, guild_id: str) -> list[str]:
         """Return the declared civ-draft pool additions (D-PONG-009)."""
-        del guild_id  # the declared setting is guild-independent
         return self._engine(guild_id).civ_draft_pool_additions()

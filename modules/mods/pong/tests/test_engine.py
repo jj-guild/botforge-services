@@ -31,6 +31,7 @@ from botforge.mods.pong.pairing import (
     neutral_table_names,
     pair_montante_descendante,
     pair_seed_adjacent,
+    table_civdraft_seed,
 )
 from botforge.mods.pong.roster import import_players
 
@@ -278,6 +279,23 @@ def test_neutral_table_names_are_distinct_and_deterministic() -> None:
     assert first == second
     assert len(set(first)) == 5
     assert set(first) <= set(NEUTRAL_TABLE_NAMES)
+
+
+def test_the_table_civdraft_seed_replays_the_document_not_the_cycle() -> None:
+    """D-PONG-009: the seed replays from the round document, never
+    across cycles - a fresh round with the same id (the kept-enrollment
+    reset, #505) draws fresh civs."""
+    round_document = {"_id": "tournament:g:pong:2:round:1", "created_at": 1765432100}
+    table = {"name": "Aurora"}
+    assert table_civdraft_seed(round_document, table) == (
+        "tournament:g:pong:2:round:1:Aurora:1765432100"
+    )
+    fresh_cycle = {**round_document, "created_at": 1765439999}
+    assert table_civdraft_seed(fresh_cycle, table) != table_civdraft_seed(round_document, table)
+    other_table = {**table, "name": "Borealis"}
+    assert table_civdraft_seed(round_document, other_table) != table_civdraft_seed(
+        round_document, table
+    )
 
 
 async def test_the_v0_flow_runs_a_to_z() -> None:
