@@ -9,6 +9,7 @@ acceptance: everything runs over an injected transport).
 from __future__ import annotations
 
 import json
+import random
 
 import httpx
 import pytest
@@ -20,6 +21,10 @@ from botforge.ext_aoe2cm.adapter import (
     Aoe2cmPresetNotFoundError,
     Aoe2cmUnreachableError,
     Aoe2cmUnsupportedShapeError,
+    CIVILISATION_NAMES,
+    LAST_FREE_INDEX,
+    MAX_PAID_CIVS,
+    cap_paid_civs,
     decode_pool_mask,
     encode_pool_mask,
     parse_preset_url,
@@ -131,6 +136,33 @@ async def test_parse_preset_url_splits_the_host_and_the_id() -> None:
     assert (host, preset_id) == (BASE_URL, "")
 
 
+def test_the_civilisation_names_ride_the_upstream_order() -> None:
+    """63 names in aoe2cm's own order (the upstream constants.ts)."""
+    assert len(CIVILISATION_NAMES) == 63
+    assert CIVILISATION_NAMES[0] == "Aztecs"
+    assert CIVILISATION_NAMES[12] == "Indians", "the removed civ keeps its bit"
+    assert CIVILISATION_NAMES[LAST_FREE_INDEX] == "Gurjaras"
+    assert CIVILISATION_NAMES[LAST_FREE_INDEX + 1] == "Hindustanis"
+    assert CIVILISATION_NAMES[44] == "Armenians"
+    assert CIVILISATION_NAMES[62] == "Varangians"
+
+
+def test_cap_paid_civs_keeps_the_first_paid_and_rerolls_the_rest() -> None:
+    """The pure cap: over-cap paid civs reroll, under-cap draws ride verbatim."""
+    pool = [index for index in range(46) if index != 12]
+    rng = random.Random("cap-142")
+    raw = rng.sample(pool, 15)
+    assert len([index for index in raw if index > LAST_FREE_INDEX]) == 4
+    capped = cap_paid_civs(raw, pool=pool, rng=rng)
+    assert len([index for index in capped if index > LAST_FREE_INDEX]) == MAX_PAID_CIVS
+    assert set(capped) <= set(pool)
+    replay = random.Random("cap-142")
+    assert cap_paid_civs(replay.sample(pool, 15), pool=pool, rng=replay) == capped
+    # an under-cap draw rides verbatim
+    free = [0, 1, 2, 3, 4]
+    assert cap_paid_civs(free, pool=pool, rng=random.Random("x")) == free
+
+
 @pytest.mark.asyncio
 async def test_generate_draws_the_pool_and_publishes_the_preset() -> None:
     """The full flow: GET the base, draw the pool, POST the new preset."""
@@ -148,6 +180,9 @@ async def test_generate_draws_the_pool_and_publishes_the_preset() -> None:
     assert 46 not in civs and 47 not in civs, "the Chronicles era never rides the draw"
     assert all((0x3FFFFFFFEFFF >> index) & 1 for index in civs), (
         "every drawn civ sits in the base pool"
+    )
+    assert result["civ_names"] == [CIVILISATION_NAMES[index] for index in civs], (
+        "the answer carries the civ names for display"
     )
     # the POST body: same turns, same categoryLimits, the drawn mask, the name
     assert len(transport.created_bodies) == 1
@@ -177,6 +212,30 @@ async def test_a_fixed_seed_replays_the_same_pool() -> None:
 
 
 @pytest.mark.asyncio
+async def test_the_paid_civ_cap_rerolls_the_excess_into_free_civs() -> None:
+    """A draw over the paid cap rerolls the excess into the free tier."""
+    # "cap-142" draws all four paid civs of the canned pool raw
+    transport = _PresetTransport(CANNED_PRESET)
+    result = await _adapter(transport).generate_pool_preset(
+        BASE_PRESET_URL, civ_count=15, name="capped", seed="cap-142"
+    )
+    civs = result["civs"]
+    assert civs == [2, 5, 6, 7, 17, 19, 27, 30, 31, 37, 38, 40, 42, 43, 45]
+    paid = [index for index in civs if index > LAST_FREE_INDEX]
+    assert len(paid) == MAX_PAID_CIVS, "the wallet rule holds the paid civs at three"
+    assert all((0x3FFFFFFFEFFF >> index) & 1 for index in civs), (
+        "every rerolled civ still sits in the base pool"
+    )
+    posted = transport.created_bodies[0]["preset"]
+    drawn_mask = decode_pool_mask(posted["encodedCivilisations"])
+    assert [index for index in range(drawn_mask.bit_length()) if (drawn_mask >> index) & 1] == civs
+    replay = await _adapter(_PresetTransport(CANNED_PRESET)).generate_pool_preset(
+        BASE_PRESET_URL, civ_count=15, name="capped", seed="cap-142"
+    )
+    assert replay["civs"] == civs, "the seed replays the rerolled pool too"
+
+
+@pytest.mark.asyncio
 async def test_two_undirected_calls_draw_two_different_pools() -> None:
     """No seed: the adapter draws fresh (and records the seed it used)."""
     first = await _adapter(_PresetTransport(CANNED_PRESET)).generate_pool_preset(
@@ -197,6 +256,18 @@ async def test_a_pool_smaller_than_the_draw_refuses() -> None:
         await _adapter(_PresetTransport(small)).generate_pool_preset(
             BASE_PRESET_URL, civ_count=15, name="too small"
         )
+
+
+@pytest.mark.asyncio
+async def test_a_pool_without_spare_free_civs_refuses_the_capped_draw() -> None:
+    """The free tier cannot cover the reroll: the typed door, never a bent draw."""
+    # two free civs + six paid ones: a 6-draw always wants at least one reroll
+    scarce = dict(CANNED_PRESET, encodedCivilisations="fc0000000003")
+    for seed in ("scarce-1", "scarce-2", "scarce-3"):
+        with pytest.raises(Aoe2cmPoolTooSmallError):
+            await _adapter(_PresetTransport(scarce)).generate_pool_preset(
+                BASE_PRESET_URL, civ_count=6, name="scarce", seed=seed
+            )
 
 
 @pytest.mark.asyncio

@@ -1552,6 +1552,11 @@ def _civ_preset_handler(bot: Any, service: Any) -> Any:
                     _tr("pong.engine.civ_preset_done", locale, link=link),
                     _tr("pong.engine.civ_preset_count", locale, count=len(result.get("civs") or ())),
                     _tr("pong.engine.civ_preset_seed", locale, seed=str(result.get("seed") or "")),
+                    _tr(
+                        "pong.engine.civ_preset_civs",
+                        locale,
+                        civs=", ".join(result.get("civ_names") or ()),
+                    ),
                 )
             ),
             ephemeral=True,

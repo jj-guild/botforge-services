@@ -22,7 +22,10 @@ The&nbsp;pool&nbsp;rides&nbsp;the&nbsp;preset's&nbsp;``encodedCivilisations``&nb
 the&nbsp;aoe2cm&nbsp;civ&nbsp;order&nbsp;(verified&nbsp;live&nbsp;2026-12-09:&nbsp;the&nbsp;beta&nbsp;base&nbsp;AWLvw<br>
 decodes&nbsp;to&nbsp;the&nbsp;45&nbsp;DE&nbsp;civs&nbsp;minus&nbsp;Indians&nbsp;—&nbsp;bit&nbsp;12&nbsp;—&nbsp;plus&nbsp;Armenians&nbsp;and<br>
 Georgians&nbsp;at&nbsp;bits&nbsp;44/45;&nbsp;the&nbsp;Chronicles&nbsp;civs&nbsp;sit&nbsp;at&nbsp;bits&nbsp;46+&nbsp;and&nbsp;never<br>
-enter&nbsp;a&nbsp;pool&nbsp;whose&nbsp;mask&nbsp;does&nbsp;not&nbsp;carry&nbsp;them).&nbsp;Beta&nbsp;or&nbsp;prod&nbsp;is&nbsp;DATA:<br>
+enter&nbsp;a&nbsp;pool&nbsp;whose&nbsp;mask&nbsp;does&nbsp;not&nbsp;carry&nbsp;them).&nbsp;The&nbsp;civ&nbsp;order&nbsp;rides&nbsp;the<br>
+upstream&nbsp;``constants.ts``&nbsp;(``CIVILISATION_NAMES``,&nbsp;63&nbsp;civs);&nbsp;the<br>
+2026-12&nbsp;free&nbsp;tier&nbsp;ends&nbsp;at&nbsp;the&nbsp;three&nbsp;Indian&nbsp;civs&nbsp;(``LAST_FREE_INDEX``)<br>
+and&nbsp;``MAX_PAID_CIVS``&nbsp;caps&nbsp;the&nbsp;paid&nbsp;ones&nbsp;per&nbsp;draw.&nbsp;Beta&nbsp;or&nbsp;prod&nbsp;is&nbsp;DATA:<br>
 the&nbsp;base&nbsp;preset&nbsp;URL&nbsp;carries&nbsp;the&nbsp;host,&nbsp;never&nbsp;the&nbsp;code.<br>
 &nbsp;<br>
 Typed&nbsp;errors&nbsp;(the&nbsp;caller&nbsp;degrades,&nbsp;the&nbsp;adapter&nbsp;never&nbsp;retries):<br>
@@ -96,12 +99,14 @@ table).<br>&nbsp;</span></td></tr>
 
 <dl><dt>async <a name="Aoe2cmAdapter-generate_pool_preset"><strong>generate_pool_preset</strong></a>(self, base_preset_url: 'str', *, civ_count: 'int' = 15, name: 'str', seed: 'str | None' = None) -&gt; 'dict[str, Any]'</dt><dd><span class="code">Draw&nbsp;``civ_count``&nbsp;civs&nbsp;from&nbsp;the&nbsp;base&nbsp;pool,&nbsp;publish&nbsp;the&nbsp;preset.<br>
 &nbsp;<br>
-The&nbsp;draw&nbsp;is&nbsp;uniform&nbsp;over&nbsp;the&nbsp;base&nbsp;pool's&nbsp;set&nbsp;bits;&nbsp;the&nbsp;RNG&nbsp;is<br>
-seeded&nbsp;(a&nbsp;fixed&nbsp;seed&nbsp;replays&nbsp;the&nbsp;same&nbsp;pool,&nbsp;and&nbsp;the&nbsp;answer's<br>
-seed&nbsp;records&nbsp;the&nbsp;draw).&nbsp;``turns``&nbsp;and&nbsp;``categoryLimits``&nbsp;ride<br>
-the&nbsp;new&nbsp;preset&nbsp;verbatim&nbsp;—&nbsp;only&nbsp;the&nbsp;pool&nbsp;mask&nbsp;and&nbsp;the&nbsp;name<br>
-change.&nbsp;The&nbsp;answer:&nbsp;``{"preset_id",&nbsp;"url",&nbsp;"civs"&nbsp;(indices&nbsp;over<br>
-the&nbsp;aoe2cm&nbsp;civ&nbsp;order),&nbsp;"seed"}``.</span></dd></dl>
+The&nbsp;draw&nbsp;is&nbsp;uniform&nbsp;over&nbsp;the&nbsp;base&nbsp;pool's&nbsp;set&nbsp;bits,&nbsp;then&nbsp;the<br>
+paid-civ&nbsp;cap&nbsp;rerolls&nbsp;the&nbsp;excess&nbsp;beyond&nbsp;``MAX_PAID_CIVS``&nbsp;into<br>
+the&nbsp;free&nbsp;tier&nbsp;(the&nbsp;2026-12&nbsp;wallet&nbsp;rule);&nbsp;the&nbsp;RNG&nbsp;is&nbsp;seeded&nbsp;(a<br>
+fixed&nbsp;seed&nbsp;replays&nbsp;the&nbsp;same&nbsp;pool,&nbsp;rerolls&nbsp;included,&nbsp;and&nbsp;the<br>
+answer's&nbsp;seed&nbsp;records&nbsp;the&nbsp;draw).&nbsp;``turns``&nbsp;and<br>
+``categoryLimits``&nbsp;ride&nbsp;the&nbsp;new&nbsp;preset&nbsp;verbatim&nbsp;—&nbsp;only&nbsp;the&nbsp;pool<br>
+mask&nbsp;and&nbsp;the&nbsp;name&nbsp;change.&nbsp;The&nbsp;answer:&nbsp;``{"preset_id",&nbsp;"url",<br>
+"civs"&nbsp;(indices&nbsp;over&nbsp;the&nbsp;aoe2cm&nbsp;civ&nbsp;order),&nbsp;"civ_names",&nbsp;"seed"}``.</span></dd></dl>
 
 <hr>
 Data descriptors defined here:<br>
@@ -512,7 +517,15 @@ Data descriptors inherited from <a href="builtins.html#BaseException">builtins.B
 <td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Functions</strong></td></tr>
     
 <tr><td class="decor functions-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
-<td class="singlecolumn"><dl><dt><a name="-decode_pool_mask"><strong>decode_pool_mask</strong></a>(encoded: 'str') -&gt; 'int'</dt><dd><span class="code">Decode&nbsp;the&nbsp;pool's&nbsp;hex&nbsp;bitmask&nbsp;(``"3fffffffefff"``&nbsp;-&gt;&nbsp;the&nbsp;int).</span></dd></dl>
+<td class="singlecolumn"><dl><dt><a name="-cap_paid_civs"><strong>cap_paid_civs</strong></a>(drawn: 'list[int]', *, pool: 'list[int]', rng: 'random.Random', max_paid: 'int' = 3) -&gt; 'list[int]'</dt><dd><span class="code">Reroll&nbsp;the&nbsp;paid&nbsp;civs&nbsp;beyond&nbsp;the&nbsp;cap&nbsp;into&nbsp;the&nbsp;free&nbsp;tier.<br>
+&nbsp;<br>
+The&nbsp;draw&nbsp;answers&nbsp;the&nbsp;tournament's&nbsp;wallet&nbsp;rule&nbsp;(2026-12):&nbsp;a&nbsp;pool<br>
+may&nbsp;carry&nbsp;at&nbsp;most&nbsp;``max_paid``&nbsp;civs&nbsp;from&nbsp;beyond&nbsp;``LAST_FREE_INDEX``<br>
+—&nbsp;the&nbsp;excess&nbsp;ones&nbsp;reroll&nbsp;into&nbsp;free&nbsp;civs&nbsp;the&nbsp;pool&nbsp;still&nbsp;holds&nbsp;(the<br>
+first&nbsp;paid&nbsp;civs&nbsp;of&nbsp;the&nbsp;draw's&nbsp;order&nbsp;stay,&nbsp;the&nbsp;rest&nbsp;redraw).&nbsp;The<br>
+whole&nbsp;decision&nbsp;rides&nbsp;the&nbsp;caller's&nbsp;recorded&nbsp;seed:&nbsp;a&nbsp;fixed&nbsp;seed<br>
+replays&nbsp;the&nbsp;rerolled&nbsp;pool&nbsp;too.</span></dd></dl>
+ <dl><dt><a name="-decode_pool_mask"><strong>decode_pool_mask</strong></a>(encoded: 'str') -&gt; 'int'</dt><dd><span class="code">Decode&nbsp;the&nbsp;pool's&nbsp;hex&nbsp;bitmask&nbsp;(``"3fffffffefff"``&nbsp;-&gt;&nbsp;the&nbsp;int).</span></dd></dl>
  <dl><dt><a name="-encode_pool_mask"><strong>encode_pool_mask</strong></a>(mask: 'int') -&gt; 'str'</dt><dd><span class="code">Encode&nbsp;the&nbsp;pool's&nbsp;bitmask&nbsp;back&nbsp;to&nbsp;the&nbsp;upstream's&nbsp;hex&nbsp;string.</span></dd></dl>
  <dl><dt><a name="-parse_preset_url"><strong>parse_preset_url</strong></a>(url: 'str', default_base: 'str' = 'https://cm.aoe2.se') -&gt; 'tuple[str, str]'</dt><dd><span class="code">Split&nbsp;a&nbsp;preset&nbsp;reference&nbsp;into&nbsp;``(host,&nbsp;preset_id)``.<br>
 &nbsp;<br>
@@ -525,9 +538,13 @@ the&nbsp;declared&nbsp;default&nbsp;host.</span></dd></dl>
 <td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Data</strong></td></tr>
     
 <tr><td class="decor data-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
-<td class="singlecolumn"><strong>DEFAULT_BASE_URL</strong> = 'https://cm.aoe2.se'<br>
+<td class="singlecolumn"><strong>CIVILISATION_NAMES</strong> = ('Aztecs', 'Berbers', 'Britons', 'Burmese', 'Byzantines', 'Celts', 'Chinese', 'Ethiopians', 'Franks', 'Goths', 'Huns', 'Incas', 'Indians', 'Italians', 'Japanese', 'Khmer', 'Koreans', 'Magyars', 'Malay', 'Malians', ...)<br>
+<strong>DEFAULT_BASE_URL</strong> = 'https://cm.aoe2.se'<br>
 <strong>DEFAULT_CIV_COUNT</strong> = 15<br>
+<strong>LAST_FREE_INDEX</strong> = 41<br>
+<strong>MAX_PAID_CIVS</strong> = 3<br>
 <strong>PRESET_NEW_PATH</strong> = '/api/preset/new'<br>
 <strong>PRESET_PATH</strong> = '/api/preset/'<br>
+<strong>__annotations__</strong> = {'CIVILISATION_NAMES': 'tuple[str, ...]'}<br>
 <strong>logger</strong> = &lt;Logger botforge.ext_aoe2cm.adapter (INFO)&gt;</td></tr></table>
 </body></html>

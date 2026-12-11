@@ -85,6 +85,7 @@ en:
       civ_preset_done: "Civ draft test preset: {link}"
       civ_preset_count: "Civs drawn: {count}"
       civ_preset_seed: "Seed: {seed}"
+      civ_preset_civs: "Civs: {civs}"
     table:
       panel_hint: "Once the match is played, declare the result with the buttons below."
       btn_result: "Declare the result"

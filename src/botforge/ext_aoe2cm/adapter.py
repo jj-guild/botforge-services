@@ -11,7 +11,10 @@ The pool rides the preset's ``encodedCivilisations`` hex bitmask over
 the aoe2cm civ order (verified live 2026-12-09: the beta base AWLvw
 decodes to the 45 DE civs minus Indians — bit 12 — plus Armenians and
 Georgians at bits 44/45; the Chronicles civs sit at bits 46+ and never
-enter a pool whose mask does not carry them). Beta or prod is DATA:
+enter a pool whose mask does not carry them). The civ order rides the
+upstream ``constants.ts`` (``CIVILISATION_NAMES``, 63 civs); the
+2026-12 free tier ends at the three Indian civs (``LAST_FREE_INDEX``)
+and ``MAX_PAID_CIVS`` caps the paid ones per draw. Beta or prod is DATA:
 the base preset URL carries the host, never the code.
 
 Typed errors (the caller degrades, the adapter never retries):
@@ -40,6 +43,32 @@ DEFAULT_BASE_URL = provider_url("aoe2cm", "api_url")
 PRESET_PATH = "/api/preset/"
 PRESET_NEW_PATH = "/api/preset/new"
 DEFAULT_CIV_COUNT = 15
+# The 2026-12 free tier: every civ up to and including the three
+# Indian civs (Bengalis, Dravidians, Gurjaras at 39/40/41) plays
+# without a DLC; beyond it the civs ask the player's wallet
+# (Hindustanis, Romans, Armenians, Georgians, then the Chronicles and
+# 2026 civs). The tiering is DATA about the game, not about the pool.
+LAST_FREE_INDEX = 41
+# A draft pool carries at most this many paid civs; the excess ones
+# reroll into the free tier (one draft never asks a player's wallet
+# four times).
+MAX_PAID_CIVS = 3
+# The civ order rides the upstream constants.ts (aoe2cm's own order,
+# verified 2026-12-10); the names serve display only - aoe2cm renders
+# the room itself, the answer carries the indices regardless.
+CIVILISATION_NAMES: tuple[str, ...] = (
+    "Aztecs", "Berbers", "Britons", "Burmese", "Byzantines", "Celts",
+    "Chinese", "Ethiopians", "Franks", "Goths", "Huns", "Incas",
+    "Indians", "Italians", "Japanese", "Khmer", "Koreans", "Magyars",
+    "Malay", "Malians", "Mayans", "Mongols", "Persians", "Portuguese",
+    "Saracens", "Slavs", "Spanish", "Teutons", "Turks", "Vietnamese",
+    "Vikings", "Bulgarians", "Cumans", "Lithuanians", "Tatars",
+    "Burgundians", "Sicilians", "Bohemians", "Poles", "Bengalis",
+    "Dravidians", "Gurjaras", "Hindustanis", "Romans", "Armenians",
+    "Georgians", "Achaemenids", "Athenians", "Spartans", "Shu", "Wu",
+    "Wei", "Jurchens", "Khitans", "Macedonians", "Thracians", "Puru",
+    "Mapuche", "Muisca", "Tupi", "Danes", "Saxons", "Varangians",
+)
 
 _PRESET_ID_RE = re.compile(r"/preset/([^/?#]+)")
 
@@ -129,6 +158,45 @@ def _pool_mask_of(preset: dict[str, Any]) -> tuple[str, int]:
     )
 
 
+def cap_paid_civs(
+    drawn: list[int],
+    *,
+    pool: list[int],
+    rng: random.Random,
+    max_paid: int = MAX_PAID_CIVS,
+) -> list[int]:
+    """Reroll the paid civs beyond the cap into the free tier.
+
+    The draw answers the tournament's wallet rule (2026-12): a pool
+    may carry at most ``max_paid`` civs from beyond ``LAST_FREE_INDEX``
+    — the excess ones reroll into free civs the pool still holds (the
+    first paid civs of the draw's order stay, the rest redraw). The
+    whole decision rides the caller's recorded seed: a fixed seed
+    replays the rerolled pool too.
+    """
+    paid = [index for index in drawn if index > LAST_FREE_INDEX]
+    if len(paid) <= max_paid:
+        return list(drawn)
+    keep = set(paid[:max_paid])
+    taken = set(drawn)
+    free_available = [
+        index for index in pool if index <= LAST_FREE_INDEX and index not in taken
+    ]
+    needed = len(paid) - max_paid
+    if len(free_available) < needed:
+        raise Aoe2cmPoolTooSmallError(
+            f"the free tier holds {len(free_available)} spare civs - fewer than the {needed} rerolled"
+        )
+    queue = list(rng.sample(free_available, needed))
+    capped: list[int] = []
+    for index in drawn:
+        if index > LAST_FREE_INDEX and index not in keep:
+            capped.append(queue.pop(0))
+        else:
+            capped.append(index)
+    return capped
+
+
 class Aoe2cmAdapter:
     """HTTP client for the aoe2cm preset API (civ draft pools).
 
@@ -213,12 +281,14 @@ class Aoe2cmAdapter:
     ) -> dict[str, Any]:
         """Draw ``civ_count`` civs from the base pool, publish the preset.
 
-        The draw is uniform over the base pool's set bits; the RNG is
-        seeded (a fixed seed replays the same pool, and the answer's
-        seed records the draw). ``turns`` and ``categoryLimits`` ride
-        the new preset verbatim — only the pool mask and the name
-        change. The answer: ``{"preset_id", "url", "civs" (indices over
-        the aoe2cm civ order), "seed"}``.
+        The draw is uniform over the base pool's set bits, then the
+        paid-civ cap rerolls the excess beyond ``MAX_PAID_CIVS`` into
+        the free tier (the 2026-12 wallet rule); the RNG is seeded (a
+        fixed seed replays the same pool, rerolls included, and the
+        answer's seed records the draw). ``turns`` and
+        ``categoryLimits`` ride the new preset verbatim — only the pool
+        mask and the name change. The answer: ``{"preset_id", "url",
+        "civs" (indices over the aoe2cm civ order), "civ_names", "seed"}``.
         """
         host, preset_id = parse_preset_url(base_preset_url, self._base_url)
         if not preset_id:
@@ -233,7 +303,8 @@ class Aoe2cmAdapter:
         draw_seed = str(seed) if seed else secrets.token_hex(8)
         # S311 is waived on purpose: the draw rides a recorded seed for replay,
         # the seed itself is the crypto-random part (secrets.token_hex above).
-        drawn = sorted(random.Random(draw_seed).sample(pool, civ_count))  # noqa: S311
+        rng = random.Random(draw_seed)  # noqa: S311
+        drawn = sorted(cap_paid_civs(rng.sample(pool, civ_count), pool=pool, rng=rng))
         drawn_mask = sum(1 << index for index in drawn)
         new_preset = dict(preset)
         new_preset.pop("presetId", None)
@@ -249,5 +320,6 @@ class Aoe2cmAdapter:
             "preset_id": new_id,
             "url": f"{host.rstrip("/")}/preset/{new_id}",
             "civs": drawn,
+            "civ_names": [CIVILISATION_NAMES[index] for index in drawn],
             "seed": draw_seed,
         }
