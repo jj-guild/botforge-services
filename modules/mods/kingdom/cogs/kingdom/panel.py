@@ -1014,8 +1014,28 @@ async def _open_attack_salon_safe(
         gaia_max = int(getattr(stack.attacks, "gaia_max_participants", 7) or 7)
         content += str(strings["announce_v1_gaia"]).format(max=gaia_max)
     content += "\n" + surface_footer("panel:mod:kingdom:attack:salon")
+    # maps-mosaique-v1f (Drasah 12/12) : la carte de la bataille — le
+    # VRAI visuel de la map attaquée voyage avec l'annonce du salon
+    # (le même moteur, le même pont fournisseur, la même respiration ;
+    # une tuile sans image garde sa légende, l'annonce part toujours).
+    map_file = None
     try:
-        message = await channel.send(content, view=_attack_salon_view(strings, attack))
+        from .maps_art import maps_mosaic_file
+        from .plan import map_label
+
+        map_key = str(getattr(attack, "map_key", "") or "")
+        if map_key:
+            map_file = await maps_mosaic_file(
+                stack, [(map_key, map_label(wiring(), map_key))], "bataille.png"
+            )
+    except Exception:  # noqa: BLE001 — cosmetic, never a blocker
+        logger.warning("kingdom: attack salon map visual failed", exc_info=True)
+    try:
+        message = await channel.send(
+            content,
+            view=_attack_salon_view(strings, attack),
+            files=[map_file] if map_file is not None else None,
+        )
         await _record_safe(stack, "record_attack_base_message", attack, int(message.id))
     except Exception:
         logger.warning("kingdom: attack salon base message failed", exc_info=True)
