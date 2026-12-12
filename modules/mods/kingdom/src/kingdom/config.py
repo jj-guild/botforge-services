@@ -629,6 +629,7 @@ DEFAULT_MAP_PROVIDER_NAMES: dict[str, str] = {
     "ile-partenaire": "Team Islands",
     "ile-volcanique": "Volcanic Island",
     "iles-du-nord": "Northern Isles",
+    "isthme": "Isthmus",
     "jungle-de-la-mangrove": "Mangrove Jungle",
     "kilimandjaro": "Kilimanjaro",
     "la-cite-des-lacs": "City of Lakes",
