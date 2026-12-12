@@ -1469,7 +1469,28 @@ async def deploy_realm_content(
         # missing-access-v1 (Drasah 23/11) : la fiche passe par le
         # seam _upsert_sheet — un 403 sur SON salon déclenche le
         # heal (re-ensure structure) et UN retry, sans clic admin.
-        mid = await _upsert_sheet(guild, realm, territory, "territory", content)
+        # maps-mosaique-v1 (Drasah 12/12) : la fiche voyage avec les
+        # VRAIS visuels des maps — une mosaïque unique des territoires
+        # détenus (les thumbnails du game service consommés par SON
+        # seam gRPC, jamais sa base). Cosmétique : une image manquante
+        # ne bloque jamais la fiche texte.
+        from .maps_art import maps_mosaic_file
+
+        mosaic_files: list[Any] | None = None
+        if started and owned:
+            mosaic_entries = [
+                (
+                    str(getattr(terr, "map_key", "") or ""),
+                    _map_name(stack, str(getattr(terr, "map_key", "") or "")),
+                )
+                for terr in owned
+            ]
+            mosaic = await maps_mosaic_file(mosaic_entries)
+            if mosaic is not None:
+                mosaic_files = [mosaic]
+        mid = await _upsert_sheet(
+            guild, realm, territory, "territory", content, files=mosaic_files
+        )
         if mid is not None:
             ids["territory_message"] = mid
 

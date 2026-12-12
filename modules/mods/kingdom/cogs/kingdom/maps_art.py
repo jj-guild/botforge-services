@@ -1,0 +1,165 @@
+"""Kingdom mod — territory map mosaics (maps-mosaique-v1, Drasah 12/12).
+
+The territory sheet read as a bare text list — the game designer
+wants the REAL map visuals riding with the names (the #369 backlog
+note: the platform's map thumbnails ALREADY live in the aoe2 game
+service, seeded by the maps import tool — they are CONSUMED here,
+never re-created). The seam is the game service's gRPC client
+("GameDataClient.get_map_seed"), never its database.
+
+The composition rides the SAME pure-Python mosaic engine the civ
+crests use: one tile per map, the display name captioned above,
+five tiles per row, bytes cached per map and per composed set.
+A missing image or a failed decode is cosmetic-only — the caption
+stays, the sheet never breaks.
+"""
+
+from __future__ import annotations
+
+import io
+import logging
+import os
+from typing import Any
+
+import discord
+import httpx
+
+from .civ_crests import (
+    MOSAIC_CAPTION_H,
+    MOSAIC_CAPTION_Y,
+    MOSAIC_COLS,
+    MOSAIC_CREST,
+    MOSAIC_TILE,
+    _decode_png_rgba,
+    _draw_caption,
+    _encode_png_rgba,
+    _mosaic_fingerprint,
+    _paste,
+    _resample_rgba,
+)
+
+logger = logging.getLogger("kingdom.maps_art")
+
+_MOSAIC_CACHE: dict[str, bytes] = {}
+_MOSAIC_CACHE_MAX = 8
+_URL_CACHE: dict[str, str | None] = {}
+_URL_CACHE_MAX = 512
+_BYTES_CACHE: dict[str, bytes] = {}
+_BYTES_CACHE_MAX = 32
+_GAME_TIMEOUT = 120.0
+
+
+def _game_client() -> Any:
+    """The aoe2 game service client (None when the env is unwired)."""
+    uri = os.environ.get("GAME_AOE2_URI", "")
+    if not uri:
+        return None
+    from botforge.game_aoe2.client import GameDataClient
+
+    return GameDataClient(uri)
+
+
+async def _map_image_url(map_key: str) -> str | None:
+    """The map's stored image URL (cached; None unknown or unwired)."""
+    key = str(map_key or "").strip()
+    if not key:
+        return None
+    if key in _URL_CACHE:
+        return _URL_CACHE[key]
+    client = _game_client()
+    url: str | None = None
+    if client is not None:
+        try:
+            seed = await client.get_map_seed(key, timeout_s=_GAME_TIMEOUT)
+            url = str(getattr(seed, "image_url", "") or "") or None
+        except Exception:  # noqa: BLE001 — cosmetic, never a blocker
+            logger.warning("MAPS ART: map seed read failed (%s)", key, exc_info=True)
+    if len(_URL_CACHE) >= _URL_CACHE_MAX:
+        _URL_CACHE.pop(next(iter(_URL_CACHE)))
+    _URL_CACHE[key] = url
+    return url
+
+
+async def _map_image_bytes(url: str) -> bytes | None:
+    """Download one map image (cached per URL, best effort)."""
+    if url in _BYTES_CACHE:
+        data = _BYTES_CACHE[url]
+        return data or None
+    data: bytes | None = None
+    try:
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
+            response = await client.get(url)
+            response.raise_for_status()
+            data = response.content
+    except Exception:  # noqa: BLE001 — cosmetic, never a blocker
+        logger.warning("MAPS ART: map image download failed", exc_info=True)
+    if len(_BYTES_CACHE) >= _BYTES_CACHE_MAX:
+        _BYTES_CACHE.pop(next(iter(_BYTES_CACHE)))
+    _BYTES_CACHE[url] = data or b""
+    return data
+
+
+async def maps_mosaic_file(
+    entries: Any, filename: str = "territoire.png"
+) -> discord.File | None:
+    """Compose the territories' maps into ONE mosaic attachment.
+
+    "entries" pairs each territory's map key with its display
+    name (the caption strip). None = no territory to render. The
+    encoded PNG is cached per composed set — an unchanged territory
+    list reuses the previous bytes and costs zero reads.
+    """
+    tiles: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for entry in entries or ():
+        map_key = str(entry[0]).strip()
+        name = str(entry[1] or "").strip()
+        if not map_key or map_key in seen:
+            continue
+        seen.add(map_key)
+        tiles.append((map_key, name))
+    if not tiles:
+        return None
+    fingerprint = _mosaic_fingerprint([(k, "", n) for k, n in tiles], filename)
+    cached = _MOSAIC_CACHE.get(fingerprint)
+    if cached is not None:
+        return discord.File(io.BytesIO(cached), filename=filename)
+    rows = (len(tiles) + MOSAIC_COLS - 1) // MOSAIC_COLS
+    canvas_w = MOSAIC_COLS * MOSAIC_TILE
+    canvas_h = rows * MOSAIC_TILE
+    canvas = bytearray(canvas_w * canvas_h * 4)
+    for index, (map_key, name) in enumerate(tiles):
+        col, row = index % MOSAIC_COLS, index // MOSAIC_COLS
+        tile_x, tile_y = col * MOSAIC_TILE, row * MOSAIC_TILE
+        _draw_caption(canvas, canvas_w, tile_x, tile_y, name)
+        data = None
+        url = await _map_image_url(map_key)
+        if url:
+            data = await _map_image_bytes(url)
+        decoded = _decode_png_rgba(data) if data else None
+        if decoded is None:
+            # cosmetic-only: the caption stays, the tile goes bare
+            continue
+        map_w, map_h, map_pixels = decoded
+        art_pixels = _resample_rgba(map_w, map_h, map_pixels, MOSAIC_CREST, MOSAIC_CREST)
+        _paste(
+            canvas,
+            canvas_w,
+            tile_x + (MOSAIC_TILE - MOSAIC_CREST) // 2,
+            tile_y + MOSAIC_CAPTION_Y + MOSAIC_CAPTION_H + 2,
+            MOSAIC_CREST,
+            MOSAIC_CREST,
+            art_pixels,
+        )
+    png = _encode_png_rgba(canvas_w, canvas_h, bytes(canvas))
+    if len(_MOSAIC_CACHE) >= _MOSAIC_CACHE_MAX:
+        _MOSAIC_CACHE.pop(next(iter(_MOSAIC_CACHE)))
+    _MOSAIC_CACHE[fingerprint] = png
+    return discord.File(io.BytesIO(png), filename=filename)
+
+
+def reset_caches() -> None:
+    """Test hook — drop the in-memory caches between cases."""
+    _MOSAIC_CACHE.clear()
+    _URL_CACHE.clear()
+    _BYTES_CACHE.clear()
