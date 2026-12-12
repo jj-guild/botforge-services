@@ -398,6 +398,10 @@ class BotforgeBot(discord.Client):
         if self._synced:
             return
         self._synced = True
+        await self._sync_commands_once()
+
+    async def _sync_commands_once(self) -> None:
+        """Publish the commands once per process (guild scope, or global)."""
         try:
             if self.config.sync_guild_id.strip().isdigit():
                 guild_id = int(self.config.sync_guild_id)
