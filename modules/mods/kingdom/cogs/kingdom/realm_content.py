@@ -1485,7 +1485,7 @@ async def deploy_realm_content(
                 )
                 for terr in owned
             ]
-            mosaic = await maps_mosaic_file(mosaic_entries)
+            mosaic = await maps_mosaic_file(stack, mosaic_entries)
             if mosaic is not None:
                 mosaic_files = [mosaic]
         mid = await _upsert_sheet(

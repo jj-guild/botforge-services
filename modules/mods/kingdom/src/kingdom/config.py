@@ -78,6 +78,12 @@ class MapEntry(BaseModel):
     display_name: str
     types: MapTypes = Field(default_factory=MapTypes)
     cadastre: dict[str, Any] = Field(default_factory=dict)
+    # maps-mosaique-v1 (Drasah 12/12) : le nom FOURNISSEUR de la map
+    # (Liquipedia connaît la page par son nom anglais — la clé du
+    # catalogue est française ; vide = la clé elle-même) et l'image
+    # MANUELLE du game designer (vide = l'image du fournisseur).
+    provider_name: str = ""
+    image_url: str = ""
 
 
 class Epoch(BaseModel):
@@ -579,6 +585,27 @@ class KingdomSeasonConfig(BaseModel):
     mercenary: MercenarySettings = Field(default_factory=MercenarySettings)
 
 
+# maps-mosaique-v1 (Drasah 12/12) : la clé du catalogue est FRANÇAISE,
+# le fournisseur (Liquipedia) connaît la map par son NOM ANGLAIS — la
+# correspondance vit ICI, en donnée admin, jamais dans le moteur.
+# Une map absente de la table garde sa clé : le visuel reste vide,
+# jamais une erreur.
+DEFAULT_MAP_PROVIDER_NAMES: dict[str, str] = {
+    "amazon-tunnel": "Amazon Tunnel",
+    "black-forest": "Black Forest",
+    "clairiere-africaine": "African Clearing",
+    "delta-du-nil": "Nile Delta",
+    "iles-du-nord": "Northern Isles",
+    "lac-alpins": "Alpine Lakes",
+    "lombardie": "Lombardia",
+    "quatre-lacs": "Four Lakes",
+}
+
+# maps-mosaique-v1 : les visuels MANUELS du game designer — une URL par
+# map (hébergée n'importe où) qui PRIME sur l'image du fournisseur.
+DEFAULT_MAP_IMAGES: dict[str, str] = {}
+
+
 def default_map_catalog() -> tuple[MapEntry, ...]:
     """Return Drasah's official 97-map cadastre (cadastre-diplomatie-v1).
 
@@ -703,6 +730,8 @@ def default_map_catalog() -> tuple[MapEntry, ...]:
             display_name=name,
             types=MapTypes(**{tag: True for tag in tags.split(",") if tag}),
             cadastre={"bonus": bonus} if bonus else {},
+            provider_name=DEFAULT_MAP_PROVIDER_NAMES.get(key, ""),
+            image_url=DEFAULT_MAP_IMAGES.get(key, ""),
         )
         for key, name, tags, bonus in rows
     )

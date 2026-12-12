@@ -1,17 +1,21 @@
 """Kingdom mod — territory map mosaics (maps-mosaique-v1, Drasah 12/12).
 
-The territory sheet read as a bare text list — the game designer
+The territory sheet reads as a bare text list — the game designer
 wants the REAL map visuals riding with the names (the #369 backlog
 note: the platform's map thumbnails ALREADY live in the aoe2 game
 service, seeded by the maps import tool — they are CONSUMED here,
 never re-created). The seam is the game service's gRPC client
 ("GameDataClient.get_map_seed"), never its database.
 
-The composition rides the SAME pure-Python mosaic engine the civ
-crests use: one tile per map, the display name captioned above,
-five tiles per row, bytes cached per map and per composed set.
-A missing image or a failed decode is cosmetic-only — the caption
-stays, the sheet never breaks.
+The catalog's key is FRENCH (lac-alpins) while the provider
+(Liquipedia) knows the map by its ENGLISH name — the MapEntry
+carries the bridge ("provider_name"), and the game
+designer's MANUAL visual ("image_url") primes over the
+provider's. The composition rides the SAME pure-Python mosaic
+engine the civ crests use: one tile per map, the display name
+captioned above, five tiles per row, bytes cached per map and per
+composed set. A missing image or a failed decode is cosmetic-only
+— the caption stays, the sheet never breaks.
 """
 
 from __future__ import annotations
@@ -49,6 +53,17 @@ _BYTES_CACHE_MAX = 32
 _GAME_TIMEOUT = 120.0
 
 
+def _catalog_entry(stack: Any, map_key: str) -> Any:
+    """The map's catalog entry (None when the catalog has no such key)."""
+    try:
+        for entry in getattr(getattr(stack, "config", None), "maps", ()) or ():
+            if str(getattr(entry, "key", "")) == str(map_key):
+                return entry
+    except Exception:  # noqa: BLE001 — a broken catalog is cosmetic
+        logger.warning("MAPS ART: catalog read failed", exc_info=True)
+    return None
+
+
 def _game_client() -> Any:
     """The aoe2 game service client (None when the env is unwired)."""
     uri = os.environ.get("GAME_AOE2_URI", "")
@@ -59,21 +74,33 @@ def _game_client() -> Any:
     return GameDataClient(uri)
 
 
-async def _map_image_url(map_key: str) -> str | None:
-    """The map's stored image URL (cached; None unknown or unwired)."""
+async def _map_image_url(stack: Any, map_key: str) -> str | None:
+    """The map's visual URL, manual override first (cached).
+
+    The designer's manual "image_url" primes; otherwise the
+    provider's thumbnail is resolved through the game service's
+    gRPC seam — the catalog entry's "provider_name" bridges the
+    French key to the provider's English map name.
+    """
     key = str(map_key or "").strip()
     if not key:
         return None
     if key in _URL_CACHE:
         return _URL_CACHE[key]
-    client = _game_client()
     url: str | None = None
-    if client is not None:
-        try:
-            seed = await client.get_map_seed(key, timeout_s=_GAME_TIMEOUT)
-            url = str(getattr(seed, "image_url", "") or "") or None
-        except Exception:  # noqa: BLE001 — cosmetic, never a blocker
-            logger.warning("MAPS ART: map seed read failed (%s)", key, exc_info=True)
+    entry = _catalog_entry(stack, key) if stack is not None else None
+    override = str(getattr(entry, "image_url", "") or "").strip()
+    if override:
+        url = override
+    else:
+        provider_key = str(getattr(entry, "provider_name", "") or "").strip() or key
+        client = _game_client()
+        if client is not None:
+            try:
+                seed = await client.get_map_seed(provider_key, timeout_s=_GAME_TIMEOUT)
+                url = str(getattr(seed, "image_url", "") or "") or None
+            except Exception:  # noqa: BLE001 — cosmetic, never a blocker
+                logger.warning("MAPS ART: map seed read failed (%s)", provider_key, exc_info=True)
     if len(_URL_CACHE) >= _URL_CACHE_MAX:
         _URL_CACHE.pop(next(iter(_URL_CACHE)))
     _URL_CACHE[key] = url
@@ -100,7 +127,7 @@ async def _map_image_bytes(url: str) -> bytes | None:
 
 
 async def maps_mosaic_file(
-    entries: Any, filename: str = "territoire.png"
+    stack: Any, entries: Any, filename: str = "territoire.png"
 ) -> discord.File | None:
     """Compose the territories' maps into ONE mosaic attachment.
 
@@ -133,7 +160,7 @@ async def maps_mosaic_file(
         tile_x, tile_y = col * MOSAIC_TILE, row * MOSAIC_TILE
         _draw_caption(canvas, canvas_w, tile_x, tile_y, name)
         data = None
-        url = await _map_image_url(map_key)
+        url = await _map_image_url(stack, map_key)
         if url:
             data = await _map_image_bytes(url)
         decoded = _decode_png_rgba(data) if data else None
