@@ -1194,10 +1194,28 @@ class DefendButton(
         except Exception as exc:
             await interaction.followup.send(combat_failure_note(exc, strings), ephemeral=True)
             return
+        # maps-mosaique-v1g (Drasah 12/12) : la carte de SA défense — le
+        # défenseur voit le VRAI visuel de la map qu'il porte, avec
+        # l'annonce de RDV (cosmétique : sans image, la note part).
+        defense_file = None
+        try:
+            from .maps_art import maps_mosaic_file
+            from .plan import map_label
+
+            defense_key = str(getattr(attack, "map_key", "") or "")
+            if defense_key:
+                defense_file = await maps_mosaic_file(
+                    stack,
+                    [(defense_key, map_label(stack, defense_key))],
+                    "defense.png",
+                )
+        except Exception:  # noqa: BLE001 — cosmetic, never a blocker
+            logger.warning("kingdom: defense map visual failed", exc_info=True)
         await interaction.followup.send(
             strings["defense_done"].format(
                 map=attack.map_key, time=fmt_paris(attack.expires_at)
             ),
+            files=[defense_file] if defense_file is not None else None,
             ephemeral=True,
         )
         # corbeau-track-fix (Drasah 29/11): « défense » rides the CLICK —

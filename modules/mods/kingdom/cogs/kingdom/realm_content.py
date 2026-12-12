@@ -1549,8 +1549,31 @@ async def refresh_objectifs_pin_safe(
     if discussions is None:
         return False
     try:
+        # maps-mosaique-v1g (Drasah 12/12) : la carte de l'objectif —
+        # quand le Roi vise un territoire, l'épinglé porte le VRAI
+        # visuel de la map recherchée (cosmétique : sans image, le
+        # texte reste, le pin vit).
+        objectifs_files: list[Any] | None = None
+        target = str(
+            dict(getattr(kingdom, "council_objectives", None) or {}).get(
+                "target_territory", ""
+            )
+            or ""
+        ).strip()
+        if target:
+            from .maps_art import maps_mosaic_file
+
+            tile = await maps_mosaic_file(
+                wiring(), [(target, _map_name(wiring(), target))], "objectif.png"
+            )
+            if tile is not None:
+                objectifs_files = [tile]
         await _upsert_marked(
-            discussions, "objectifs", _objectifs_content(strings, kingdom), pin=True
+            discussions,
+            "objectifs",
+            _objectifs_content(strings, kingdom),
+            pin=True,
+            files=objectifs_files,
         )
         return True
     except Exception:  # noqa: BLE001
