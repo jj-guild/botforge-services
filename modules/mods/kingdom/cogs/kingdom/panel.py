@@ -1026,7 +1026,7 @@ async def _open_attack_salon_safe(
         map_key = str(getattr(attack, "map_key", "") or "")
         if map_key:
             map_file = await maps_mosaic_file(
-                stack, [(map_key, map_label(wiring(), map_key))], "bataille.png"
+                stack, [(map_key, map_label(stack, map_key))], "bataille.png"
             )
     except Exception:  # noqa: BLE001 — cosmetic, never a blocker
         logger.warning("kingdom: attack salon map visual failed", exc_info=True)
