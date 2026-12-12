@@ -400,7 +400,16 @@ class BotforgeBot(discord.Client):
         self._synced = True
         try:
             if self.config.sync_guild_id.strip().isdigit():
-                guild = discord.Object(id=int(self.config.sync_guild_id))
+                guild_id = int(self.config.sync_guild_id)
+                if self.get_guild(guild_id) is None:
+                    logger.error(
+                        "SLASH COMMAND SYNC SKIPPED: the bot is not in guild %s "
+                        "(TEST_GUILD_ID) - invite the application with the "
+                        "bot and applications.commands scopes",
+                        self.config.sync_guild_id,
+                    )
+                    return
+                guild = discord.Object(id=guild_id)
                 # the commands register GLOBALLY on the tree (@tree.command
                 # without guilds=) - tree.sync(guild=...) alone would PUT
                 # an EMPTY guild list (the exact aramatu bug: "cette
@@ -1264,7 +1273,7 @@ def _build_registration(
     # One boot sweep (best-effort): the #402 insights ids the old
     # resolution stored are gone with it — the legacy field leaves
     # the bindings (the owner's 2026-11-20 purge).
-    _boot_tasks.append(_scrub_legacy_insights_ids(registration_db))
+    _spawn_boot_task(_scrub_legacy_insights_ids(registration_db))
     engine.register_workflow(RegistrationWorkflow(service))
     return engine, service
 
@@ -1312,7 +1321,27 @@ def _spawn_instant_forums_sweep(bot: Any) -> None:
 
 _BOOT_TASKS_POOL: set[Any] = set()
 
-_boot_tasks: list[Any] = []
+
+def _spawn_boot_task(coro: Any) -> None:
+    """Run a boot coroutine on the running loop (best-effort, never raises)."""
+    try:
+        import asyncio
+
+        task = asyncio.get_running_loop().create_task(coro)
+        _BOOT_TASKS_POOL.add(task)
+        task.add_done_callback(_BOOT_TASKS_POOL.discard)
+    except Exception:
+        logger.debug("a boot task spawn failed - best-effort", exc_info=True)
+        _close_coroutine(coro)
+
+
+def _close_coroutine(coro: Any) -> None:
+    close = getattr(coro, "close", None)
+    if close is not None:
+        try:
+            close()
+        except Exception:
+            logger.debug("a boot coroutine close failed", exc_info=True)
 
 
 async def _scrub_legacy_insights_ids(db: Any) -> None:

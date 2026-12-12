@@ -373,6 +373,11 @@ async def test_guild_sync_copies_the_global_commands_before_syncing(
     bot = create_bot(BotConfig(config_dir=config_dir, sync_guild_id="12345"))
     calls: list[str] = []
 
+    # the boot-time membership guard needs the guild among the bot's
+    from tests.mocks import MockGuild
+
+    bot.get_guild = lambda guild_id: MockGuild(id=guild_id)  # type: ignore[method-assign]
+
     def _copy(*, guild: object) -> None:
         # the real copy_global_to is SYNCHRONOUS
         calls.append(f"copy:{getattr(guild, 'id', '?')}")
@@ -395,3 +400,35 @@ async def test_guild_sync_copies_the_global_commands_before_syncing(
     assert calls[0] == "copy:12345", "the globals are copied BEFORE the sync"
     assert calls[1] == "sync:12345"
     assert calls[2] == "wipe:42", "the application's stale global list dies"
+
+
+async def test_guild_sync_skips_when_the_bot_is_not_in_the_guild(
+    config_dir: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A configured guild the bot is NOT in never reaches the sync PUT.
+
+    The aramatu-style 50001 traceback (Missing Access) hid the actual
+    operational cause: the application simply is not installed on the
+    TEST_GUILD_ID server. The boot now says so and skips - no sync,
+    no global wipe.
+    """
+    bot = create_bot(BotConfig(config_dir=config_dir, sync_guild_id="99999"))
+    calls: list[str] = []
+
+    bot.tree.copy_global_to = lambda **kw: calls.append("copy")  # type: ignore[method-assign]
+
+    async def _sync(guild: object = None) -> list[object]:
+        calls.append("sync")
+        return []
+
+    async def _wipe(application_id: object, payload: list[object]) -> list[object]:
+        calls.append("wipe")
+        return []
+
+    bot.tree.sync = _sync  # type: ignore[method-assign]
+    bot._connection.application_id = 42
+    bot.http.bulk_upsert_global_commands = _wipe  # type: ignore[method-assign]
+    with caplog.at_level(logging.ERROR, logger="botforge.bot"):
+        await bot.on_ready()
+    assert calls == [], "a bot outside the guild never touches the tree"
+    assert "SLASH COMMAND SYNC SKIPPED" in caplog.text
