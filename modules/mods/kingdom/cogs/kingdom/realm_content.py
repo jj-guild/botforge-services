@@ -1833,7 +1833,22 @@ async def deploy_gaia_content(guild: Any, locale: Any = "fr") -> bool:
         f"\n\n{body}\n\n{surface_footer(TERRITORY_SURFACE)}\n\n{_marker('territory-gaia')}"
     )
     try:
-        await _upsert_marked(channel, "territory-gaia", content)
+        # maps-mosaique-v1d (Drasah 12/12) : Gaïa porte la MÊME
+        # mosaïque — les vrais visuels des territoires du moteur,
+        # le même souffle du fournisseur, la même cosmétique sans
+        # blocage (une tuile sans image garde sa légende).
+        from .maps_art import maps_mosaic_file
+
+        gaia_entries = [
+            (
+                str(getattr(terr, "map_key", "") or ""),
+                _map_name(stack, str(getattr(terr, "map_key", "") or "")),
+            )
+            for terr in owned
+        ]
+        gaia_mosaic = await maps_mosaic_file(stack, gaia_entries, "territoire-gaia.png")
+        gaia_files: list[Any] | None = [gaia_mosaic] if gaia_mosaic is not None else None
+        await _upsert_marked(channel, "territory-gaia", content, files=gaia_files)
         _record_surface_error("Gaïa·territoire", None)
         return True
     except Exception as exc:  # noqa: BLE001
