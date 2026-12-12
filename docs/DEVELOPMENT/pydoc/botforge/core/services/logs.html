@@ -334,6 +334,14 @@ Methods defined here:<br>
 
 <dl><dt>async <a name="LogsPlatform-channel_exists"><strong>channel_exists</strong></a>(self, guild_id: 'str', channel_id: 'str') -&gt; 'bool'</dt><dd><span class="code">Whether&nbsp;the&nbsp;channel&nbsp;still&nbsp;exists&nbsp;on&nbsp;the&nbsp;platform.</span></dd></dl>
 
+<dl><dt>async <a name="LogsPlatform-fold_into_machine_room"><strong>fold_into_machine_room</strong></a>(self, guild_id: 'str', channel_id: 'str') -&gt; 'None'</dt><dd><span class="code">Fold&nbsp;the&nbsp;logs&nbsp;channel&nbsp;back&nbsp;into&nbsp;the&nbsp;guild's&nbsp;machine&nbsp;room.<br>
+&nbsp;<br>
+machine-room-v1&nbsp;parity:&nbsp;the&nbsp;logs&nbsp;surface&nbsp;heals&nbsp;into&nbsp;the<br>
+installed&nbsp;mod's&nbsp;home&nbsp;category&nbsp;like&nbsp;the&nbsp;admin&nbsp;and&nbsp;home<br>
+surfaces&nbsp;do&nbsp;—&nbsp;a&nbsp;service&nbsp;channel&nbsp;never&nbsp;floats&nbsp;at&nbsp;the&nbsp;root.<br>
+Best-effort,&nbsp;idempotent&nbsp;(a&nbsp;guild&nbsp;without&nbsp;an&nbsp;installed&nbsp;mod&nbsp;is<br>
+a&nbsp;no-op).</span></dd></dl>
+
 <dl><dt>async <a name="LogsPlatform-grant_role_view"><strong>grant_role_view</strong></a>(self, guild_id: 'str', channel_id: 'str', role_id: 'str') -&gt; 'None'</dt><dd><span class="code">Grant&nbsp;a&nbsp;role&nbsp;view&nbsp;access&nbsp;on&nbsp;the&nbsp;logs&nbsp;channel.</span></dd></dl>
 
 <dl><dt>async <a name="LogsPlatform-list_pinned_log_messages"><strong>list_pinned_log_messages</strong></a>(self, guild_id: 'str', channel_id: 'str') -&gt; 'list[str]'</dt><dd><span class="code">List&nbsp;every&nbsp;pinned&nbsp;message&nbsp;id&nbsp;of&nbsp;the&nbsp;logs&nbsp;channel.</span></dd></dl>
@@ -366,7 +374,7 @@ Data and other attributes defined here:<br>
 
 <dl><dt><strong>__parameters__</strong> = ()</dl>
 
-<dl><dt><strong>__protocol_attrs__</strong> = {'apply_default_policy', 'apply_public_policy', 'channel_exists', 'grant_role_view', 'list_pinned_log_messages', 'list_text_channels', ...}</dl>
+<dl><dt><strong>__protocol_attrs__</strong> = {'apply_default_policy', 'apply_public_policy', 'channel_exists', 'fold_into_machine_room', 'grant_role_view', 'list_pinned_log_messages', ...}</dl>
 
 <hr>
 Class methods inherited from <a href="typing.html#Protocol">typing.Protocol</a>:<br>

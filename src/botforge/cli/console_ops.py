@@ -24,6 +24,7 @@ Usage (inside the env's botforge-core container, by env-console.yml):
     python -m botforge.cli.console_ops nuke            --guild <id|all>
     python -m botforge.cli.console_ops reset-data      --guild <id|all>
     python -m botforge.cli.console_ops ensure-tree    --guild <id|all>
+    python -m botforge.cli.console_ops adm-audit      --guild <id|all>
     python -m botforge.cli.console_ops discord-init  --guild <id|all> \
         --confirm REINIT [--mods mod1] [--games game1] [--lang fr] [--categories a,b]
     python -m botforge.cli.console_ops install --guild <id|all> \\
@@ -94,6 +95,59 @@ def _parse_list(raw: str | None) -> list[str]:
     return [item.strip() for item in (raw or "").split(",") if item.strip()]
 
 
+async def _reset_mod_data() -> dict[str, int]:
+    """Wipe every ENABLED mod namespaced data + its Redis scope.
+
+    reset-mod-data (Drasah 10/12, no survivors) : le reset-data
+    historique ne vidait que les collections core — les données des
+    mods vivent dans des collections namespacées ``<mod>:<name>``
+    (ModStorage), vidées uniquement à l uninstall-with-data. Le nuke
+    d une guilde de test doit les emporter : chaque mod ENABLED est
+    vidé par SON namespace (rien hors ``<mod>:``, jamais) et son
+    scope Redis ``mod:<mod>:`` est purgé.
+    """
+    import os
+
+    from botforge.core.models.db import get_async_database
+    from botforge.core.services.mod_registry import ModRegistry, load_mod_definitions
+    from botforge.core.services.mod_storage import ModStorage
+    from botforge.core.services.state import StateService
+    from botforge.discord.console_ops_runner import _REPO_ROOT, CONFIG_DIR
+
+    deleted: dict[str, int] = {}
+    registry = ModRegistry(load_mod_definitions(CONFIG_DIR, _REPO_ROOT))
+    mods = list(registry.enabled())
+    database = get_async_database()
+    for name in mods:
+        try:
+            deleted.update(await ModStorage(database, name).wipe_report())
+        except Exception:
+            print(f"::error::reset-data mod wipe failed ({name})")
+            deleted[f"{name}:wipe"] = -1
+    redis_uri = os.environ.get("REDIS_URI")
+    if redis_uri and mods:
+        state = StateService(redis_uri=redis_uri)
+        try:
+            await state.start()
+            for name in mods:
+                deleted[f"redis:mod:{name}"] = await state.purge_scope(f"mod:{name}")
+        except Exception:
+            print("::error::reset-data redis purge failed")
+        finally:
+            await state.close()
+    return deleted
+
+
+async def _wipe_all_data(guild: discord.Guild) -> dict[str, int]:
+    """Wipe the guild's full data: the core collections, then every mod's own."""
+    from botforge.discord.console import _reset_guild_data
+
+    deleted: dict[str, int] = {}
+    deleted.update(await _reset_guild_data(str(guild.id)))
+    deleted.update(await _reset_mod_data())
+    return deleted
+
+
 async def _apply_action(
     guild: discord.Guild,
     action: str,
@@ -107,7 +161,6 @@ async def _apply_action(
     from botforge.discord.console import (
         _delete_managed_for_guild,
         _nuke_everything_for_guild,
-        _reset_guild_data,
     )
     from botforge.discord.console_ops_runner import (
         apply_ensure_tree_for_guild,
@@ -123,13 +176,21 @@ async def _apply_action(
         print(f"nuke done: {channels} channel(s), {roles} role(s) deleted")
         print(await apply_nuke_language_for_guild(guild, lang))
     elif action == "reset-data":
-        deleted = await _reset_guild_data(str(guild.id))
+        deleted = await _wipe_all_data(guild)
         for name, count in sorted(deleted.items()):
             print(f"reset-data {name}: {count} document(s)")
     elif action == "install":
         print(await apply_install_for_guild(guild, mods, games, propagate, lang, categories))
     elif action == "ensure-tree":
         print(await apply_ensure_tree_for_guild(guild, lang, categories))
+    elif action == "adm-audit":
+        from botforge.discord.adm_audit import _audit_parts, adm_audit_json, build_adm_audit
+
+        audit = await build_adm_audit(guild, getattr(guild, "client", None))
+        parts = _audit_parts(audit)
+        for index, part in enumerate(parts, start=1):
+            print(f"--- adm-audit part {index}/{len(parts)} ---")
+            print(adm_audit_json(part))
     elif action == "discord-init":
         await _apply_discord_init(guild, mods, games, propagate, lang, categories)
 
@@ -152,40 +213,52 @@ async def _apply_discord_init(
     """
     from typing import Any
 
-    from botforge.discord.console import _nuke_everything_for_guild, _reset_guild_data
+    from botforge.core.services.reinit_guard import (
+        clear_reinit_guard,
+        set_reinit_guard,
+    )
+    from botforge.discord.console import _nuke_everything_for_guild
     from botforge.discord.console_ops_runner import (
         apply_ensure_tree_for_guild,
         apply_install_for_guild,
         apply_nuke_language_for_guild,
     )
 
+    # the LIVE bot keeps serving this guild while the chain runs — its
+    # healing cadences would re-create the nuked surfaces and RACE the
+    # install (duplicated channels and pins): the guard freezes them for
+    # the whole chain, cleared here (the TTL is the crashed-run backstop)
+    await set_reinit_guard(str(guild.id))
     steps: tuple[tuple[str, Any], ...] = (
         ("nuke", lambda: _nuke_everything_for_guild(guild)),
-        ("reset-data", lambda: _reset_guild_data(str(guild.id))),
+        ("reset-data", lambda: _wipe_all_data(guild)),
         ("install", lambda: apply_install_for_guild(guild, mods, games, propagate, lang, categories)),
         ("ensure-tree", lambda: apply_ensure_tree_for_guild(guild, lang, categories)),
     )
     total = len(steps)
-    for index, (name, run_step) in enumerate(steps, start=1):
-        print(f"--- discord-init step {index}/{total}: {name}")
-        try:
-            result = await run_step()
-        except Exception:
-            print(
-                f"::error::discord-init FAILED at step {index}/{total} ({name}) — re-run the same "
-                "command to resume (every step is idempotent)"
-            )
-            raise
-        if name == "nuke":
-            channels, roles = result
-            print(f"nuke done: {channels} channel(s), {roles} role(s) deleted")
-            print(await apply_nuke_language_for_guild(guild, lang))
-        elif name == "reset-data":
-            for collection, count in sorted(result.items()):
-                print(f"reset-data {collection}: {count} document(s)")
-        else:
-            print(result)
-    print("discord-init complete — the tree, the pins and the players forum are live.")
+    try:
+        for index, (name, run_step) in enumerate(steps, start=1):
+            print(f"--- discord-init step {index}/{total}: {name}")
+            try:
+                result = await run_step()
+            except Exception:
+                print(
+                    f"::error::discord-init FAILED at step {index}/{total} ({name}) — re-run the same "
+                    "command to resume (every step is idempotent)"
+                )
+                raise
+            if name == "nuke":
+                channels, roles = result
+                print(f"nuke done: {channels} channel(s), {roles} role(s) deleted")
+                print(await apply_nuke_language_for_guild(guild, lang))
+            elif name == "reset-data":
+                for collection, count in sorted(result.items()):
+                    print(f"reset-data {collection}: {count} document(s)")
+            else:
+                print(result)
+        print("discord-init complete — the tree, the pins and the players forum are live.")
+    finally:
+        await clear_reinit_guard(str(guild.id))
 
 
 async def _run(
@@ -261,6 +334,7 @@ def main(argv: list[str] | None = None) -> int:
         ("reset-data", "wipe the target guild(s) persisted data — isolated, nothing global"),
         ("install", "set the mods/games grants, clean uninstalled, provision installed"),
         ("ensure-tree", "re-provision the guild's declared platform tree (the reset-data inverse)"),
+        ("adm-audit", "read-only dump of the guild's live architecture (JSON)"),
         (
             "discord-init",
             "ONE run: nuke + reset-data + install + ensure-tree (needs --confirm REINIT; idempotent, resumable)",

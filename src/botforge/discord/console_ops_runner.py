@@ -4,7 +4,7 @@ The Discord ``/console`` install modal and this runner are the same
 action (replace the grants, clean the uninstalled mods' channels and
 roles, provision the installed ones through the standard seams). The
 modal rides the running bot's wirings; this runner rebuilds them from a
-bare ``discord.Client`` \\u2014 the CLI (botforge.cli.console_ops) and the
+bare ``discord.Client`` \u2014 the CLI (botforge.cli.console_ops) and the
 env-console workflow use it on the environment's botforge-core
 container, where the code and the Mongo network are both available
 (same execution model as the seed CLIs).
@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import discord
 
@@ -112,7 +112,7 @@ def build_console_wirings(client: discord.Client) -> dict[str, Any] | None:
         state = StateService(redis_uri=os.environ["REDIS_URI"])
         identity_service = IdentityService(MongoIdentityDatabase(database), state)
         admin_channel_service = AdminChannelService(
-            platform=DiscordAdminChannelPlatform(client),
+            platform=DiscordAdminChannelPlatform(cast("discord.Client", _RegistryClient(client, registry))),
             database=MongoLogsDatabase(database),
             roles_service=RolesService(platform=DiscordRolesPlatform(client), cache=state),
             state=state,
@@ -131,8 +131,19 @@ def build_console_wirings(client: discord.Client) -> dict[str, Any] | None:
             cache=state,
         )
         _wire_guild_access_platform(registry)
+        from botforge.core.services.managed_channel import ManagedChannelService
+        from botforge.discord.home_platform import DiscordHomeChannelPlatform
+
+        home_channel_service = ManagedChannelService(
+            platform=DiscordHomeChannelPlatform(cast("discord.Client", _RegistryClient(client, registry))),
+            database=MongoLogsDatabase(database),
+            category="bot_home",
+            name="🏛-home",
+            state=state,
+        )
         return {
             "registry": registry,
+            "home_channel_service": home_channel_service,
             "channel_service": channel_service,
             "mod_roles_service": mod_roles_service,
             "registration_service": registration_service,
@@ -209,6 +220,7 @@ async def apply_install_for_guild(
     if categories is not None:
         lines.append(await converge_tree_categories_for_guild(guild, categories, lang))
     lines.append(await _ensure_admin_surface(wirings, guild_id))
+    lines.append(await _fold_machine_room_surfaces(guild, wirings.get("registry"), wirings.get("home_channel_service")))
     return "\n".join(lines)
 
 
@@ -272,6 +284,7 @@ async def apply_ensure_tree_for_guild(
         if spec.scope == "games/aoe2":
             lines.append(await _seed_players_forum(pin_seam, str(guild.id)))
     lines.append(await _ensure_admin_surface(wirings, str(guild.id)))
+    lines.append(await _fold_machine_room_surfaces(guild, wirings.get("registry"), wirings.get("home_channel_service")))
     return "\n".join(lines)
 
 
@@ -395,7 +408,17 @@ async def _ensure_admin_surface(wirings: dict[str, Any], guild_id: str) -> str:
 
         scope_admin = await stored_channel_id(guild_id, "bot", "admin")
         if scope_admin and scope_admin.isdigit():
-            await service.set_channel(guild_id, scope_admin, admin_ids)
+            try:
+                await service.set_channel(guild_id, scope_admin, admin_ids)
+            except ValueError:
+                # the scope-declared salon died around a reinit: the
+                # resolution seam (adopt the declared name, else
+                # re-provision) keeps the surface operational — the
+                # operator never loses the admin channel.
+                logger.info(
+                    "CONSOLE OPS the scope-declared admin salon %s is dead — the resolution seam heals",
+                    scope_admin,
+                )
         channel_id = await service.resolve_channel(guild_id, admin_ids)
         if channel_id is None:
             return "admin surface: failed to resolve the admin channel."
@@ -403,6 +426,129 @@ async def _ensure_admin_surface(wirings: dict[str, Any], guild_id: str) -> str:
     except Exception:
         logger.warning("CONSOLE OPS admin surface ensure failed", exc_info=True)
         return "admin surface: failed (see the logs)."
+
+
+async def _fold_logs_surface(
+    client: discord.Client,
+    guild: discord.Guild,
+    database: Any,
+) -> str | None:
+    """Fold the logs surface; the label to report, None when nothing moved.
+
+    The stored document routes the channel; a LOST routing (no document,
+    or a document pointing at a channel that died around a reinit — the
+    legacy ``🤖-bot-logs`` orphaned by a nuke or a retired tree) heals
+    the same way: the live channel carrying the platform-declared name
+    is ADOPTED (never a creation) and the LogService is re-routed onto
+    it — the lifecycle events resume and every later resolution folds
+    it again.
+    """
+    import os
+
+    from botforge.core.services.logs import BOT_LOGS_CHANNEL_NAME, LogService
+    from botforge.discord.logs_platform import DiscordLogsPlatform
+    from botforge.discord.machine_room import fold_into_machine_room
+
+    guild_id = str(guild.id)
+    document = await database.find_channel(guild_id, "bot_logs")
+    channel_id = str(getattr(document, "channel_id", "") or "")
+    adopted = False
+    if (
+        document is None
+        or not channel_id.isdigit()
+        or guild.get_channel(int(channel_id)) is None
+    ):
+        live = discord.utils.get(guild.text_channels, name=BOT_LOGS_CHANNEL_NAME)
+        if live is None:
+            return None
+        channel_id = str(live.id)
+        adopted = True
+        state: Any = _NoCacheState()
+        redis_uri = os.environ.get("REDIS_URI")
+        if redis_uri:
+            from botforge.core.services.state import StateService
+
+            state = StateService(redis_uri=redis_uri)
+        logs_service = LogService(
+            database=database,
+            platform=DiscordLogsPlatform(client),
+            state=state,
+        )
+        await logs_service.set_channel(
+            guild_id, channel_id, by="machine-room fold (adopt the declared logs channel)"
+        )
+    channel = guild.get_channel(int(channel_id)) if channel_id.isdigit() else None
+    if channel is not None and await fold_into_machine_room(client, guild, channel):
+        return "logs (adopted+folded)" if adopted else "logs"
+    return None
+
+
+async def _fold_home_surface(guild: discord.Guild, home_service: Any) -> tuple[str, list[str]]:
+    """Fold the home surface through its OWN managed-channel seam.
+
+    The home resolves exactly like the admin surface — cache → stored
+    document → adoption by the DECLARED name (the LEGACY names are
+    declared core-side and renamed in place; a same-named stranger is
+    never adopted) → creation inside the machine room — and the seam's
+    apply_policy folds it. The console never re-implements a weaker
+    heal; an unwired seam degrades LOUDLY, never a silent skip.
+    """
+    if home_service is None:
+        return "", ["the home surface is unwired (degraded until the seam lands)"]
+    channel_id = await home_service.resolve_channel(str(guild.id))
+    if not channel_id or not str(channel_id).isdigit():
+        return "", ["the home surface failed to resolve a channel (degraded)"]
+    if guild.get_channel(int(str(channel_id))) is None:
+        return "", [f"the home surface resolved to {channel_id} but the channel is not reachable"]
+    return "home", []
+
+
+async def _fold_machine_room_surfaces(
+    guild: discord.Guild, registry: Any = None, home_service: Any = None
+) -> str:
+    """Fold the service channels into the machine room after provisioning.
+
+    machine-room-v1 completion (Drasah 09/12): the provisioning pass
+    just persisted the installed mod's home category — the machine
+    room resolves now. The bare console client carries NO registry, so
+    the seam reads it from the wirings (``_RegistryClient``): without
+    it the room resolves as None in every headless run and the folds
+    no-op (the 09/12 incident). The admin surface folds through its
+    own resolution (``_ensure_admin_surface``); the home surface folds
+    here through ``_fold_home_surface`` (its OWN managed-channel seam:
+    adoption by the declared name, creation in the room, apply_policy
+    fold), and the logs surface through the lost-routing heal of
+    ``_fold_logs_surface``.
+    """
+    from botforge.core.models.db import get_async_database
+    from botforge.discord.logs_platform import MongoLogsDatabase
+    from botforge.discord.machine_room import machine_room_category
+
+    try:
+        client = cast("discord.Client", _RegistryClient(_client_of(guild), registry))
+        room = await machine_room_category(client, guild)
+        if room is None:
+            return "machine room: no installed mod home — nothing folded."
+        database = MongoLogsDatabase(get_async_database())
+        folded: list[str] = []
+        notes: list[str] = []
+        home_label, home_notes = await _fold_home_surface(guild, home_service)
+        if home_label:
+            folded.append(home_label)
+        notes.extend(home_notes)
+        logs_label = await _fold_logs_surface(client, guild, database)
+        if logs_label is not None:
+            folded.append(logs_label)
+        if folded:
+            report = f"machine room: folded the {', '.join(folded)} surface(s) into the mod's home."
+        else:
+            report = "machine room: the service channels already sit in the mod's home."
+        if notes:
+            report += " — " + "; ".join(notes) + "."
+        return report
+    except Exception:
+        logger.warning("CONSOLE OPS machine-room fold failed", exc_info=True)
+        return "machine room: fold failed (see the logs)."
 
 
 async def apply_nuke_language_for_guild(guild: discord.Guild, lang: str | None) -> str:
@@ -640,6 +786,48 @@ def _tree_translate(key: str, locale: str) -> str:
 def _client_of(guild: discord.Guild) -> discord.Client:
     """Recover the client from a guild object (discord.py state seam)."""
     return guild._state._get_client()
+
+
+class _RegistryClient:
+    """A bare console client carrying the mod registry.
+
+    The machine-room seam reads ``bot.registry`` to resolve the
+    installed mod's home category — a bare ``discord.Client`` carries
+    none, so every headless fold resolved the room as None (the 09/12
+    incident: install ran, nothing folded). This proxy attaches the
+    registry and delegates everything else to the real client.
+    """
+
+    def __init__(self, client: discord.Client, registry: Any) -> None:
+        self._client = client
+        self.registry = registry
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._client, name)
+
+
+class _NoCacheState:
+    """A no-op state cache: the console heal survives a missing Redis.
+
+    The state seam is cache-aside: a ``None`` would crash it at the
+    first ``set_state`` (the 09/12 orphan-adoption heal died there in
+    the headless tests), so the Redis-less fold degrades to the store.
+    """
+
+    async def get_state(self, namespace: str, key: str) -> None:
+        """Answer a miss: the store (MongoDB) stays the only truth."""
+        del namespace, key
+        return None
+
+    async def set_state(self, namespace: str, key: str, value: Any, ttl: int = 0) -> None:
+        """Swallow the write: nothing to cache without a Redis."""
+        del namespace, key, value, ttl
+        return None
+
+    async def delete_state(self, namespace: str, key: str) -> None:
+        """Swallow the delete: no cache was ever written."""
+        del namespace, key
+        return None
 
 
 class _ProvisioningSeam:

@@ -104,6 +104,17 @@ class LogsPlatform(Protocol):
         """Open the channel to everyone (public visibility)."""
         ...
 
+    async def fold_into_machine_room(self, guild_id: str, channel_id: str) -> None:
+        """Fold the logs channel back into the guild's machine room.
+
+        machine-room-v1 parity: the logs surface heals into the
+        installed mod's home category like the admin and home
+        surfaces do — a service channel never floats at the root.
+        Best-effort, idempotent (a guild without an installed mod is
+        a no-op).
+        """
+        ...
+
     async def grant_role_view(self, guild_id: str, channel_id: str, role_id: str) -> None:
         """Grant a role view access on the logs channel."""
         ...
@@ -212,15 +223,40 @@ class LogService:
         cached = await self._safe(self._state.get_state("channels", cache_key))
         if cached and cached.get("channel_id"):
             if await self._platform.channel_exists(guild_id, str(cached["channel_id"])):
+                await self._fold_into_machine_room(guild_id, str(cached["channel_id"]))
                 return str(cached["channel_id"])
             await self._drop_caches(guild_id)
         stored = await self._db.find_channel(guild_id, BOT_LOGS_CATEGORY)
         if stored is not None:
             if await self._platform.channel_exists(guild_id, stored.channel_id):
                 await self._cache(guild_id, stored.channel_id)
+                await self._fold_into_machine_room(guild_id, stored.channel_id)
                 return stored.channel_id
             await self._db.delete_channel(guild_id, BOT_LOGS_CATEGORY)
         return None
+
+    async def _fold_into_machine_room(self, guild_id: str, channel_id: str) -> None:
+        """Fold the logs channel back into the machine room (best-effort).
+
+        machine-room-v1 parity (Drasah 09/12): the admin and home
+        surfaces already heal into the installed mod's home category
+        at every resolution — the logs surface folds the same way, so
+        a routed logs channel never floats at the guild root. The
+        getattr guard keeps older platform fakes working (the fold is
+        an optional heal, never a hard requirement).
+        """
+        fold = getattr(self._platform, "fold_into_machine_room", None)
+        if fold is None:
+            return
+        try:
+            await fold(guild_id, channel_id)
+        except Exception:
+            logger.warning(
+                "LOGS machine-room fold failed (guild %s, channel %s) — best-effort",
+                guild_id,
+                channel_id,
+                exc_info=True,
+            )
 
     async def log_event(self, guild_id: str, event: LifecycleEvent, *, pin: bool = False) -> None:
         """Deliver one lifecycle event to the guild's logs channel (best-effort).

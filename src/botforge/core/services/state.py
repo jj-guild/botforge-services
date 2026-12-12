@@ -161,6 +161,14 @@ class RedisStateStore:
         client = await self._ensure_client()
         return bool(await client.delete(key))
 
+    async def delete_prefix(self, prefix: str) -> int:
+        """Delete every raw key under prefix (SCAN-based, never KEYS)."""
+        client = await self._ensure_client()
+        deleted = 0
+        async for key in client.scan_iter(match=f"{prefix}*"):
+            deleted += int(await client.delete(key))
+        return deleted
+
     async def increment(self, key: str, window: int | None = None) -> int:
         """Increment a counter; ``window`` sets the TTL on creation only (EXPIRE NX)."""
         client = await self._ensure_client()
@@ -263,6 +271,22 @@ class StateService:
     async def delete_state(self, scope: str, key: str) -> bool:
         """Delete a hot-state entry; returns True when a key was removed."""
         return await self._store.delete(state_key(scope, key))
+
+    async def purge_scope(self, scope: str) -> int:
+        """Delete every hot-state entry of one scope (the mod-wipe tail).
+
+        reset-mod-data (Drasah 10/12): a guild nuke must kill the mod
+        hot state too. A store without prefix support (the headless
+        no-op cache) or a failed purge reports -1 — the caller
+        surfaces the miss loudly, never a silent skip.
+        """
+        delete_prefix = getattr(self._store, "delete_prefix", None)
+        if delete_prefix is None:
+            return -1
+        try:
+            return int(await delete_prefix(f"{STATE_KEY_PREFIX}:{scope}:"))
+        except Exception:
+            return -1
 
     async def acquire_lock(self, scope: str, key: str, ttl: int = 30) -> str | None:
         """Acquire a distributed lock; returns its token, or None when held."""

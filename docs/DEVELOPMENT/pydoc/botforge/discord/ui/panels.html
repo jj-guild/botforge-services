@@ -29,7 +29,48 @@ whole&nbsp;lifecycle&nbsp;so&nbsp;a&nbsp;mod&nbsp;or&nbsp;a&nbsp;game&nbsp;never
 The&nbsp;single-Admin-button&nbsp;rule&nbsp;lives&nbsp;here&nbsp;too:&nbsp;public&nbsp;surfaces&nbsp;never<br>
 carry&nbsp;action&nbsp;buttons;&nbsp;they&nbsp;carry&nbsp;one&nbsp;⚙️&nbsp;Admin&nbsp;button&nbsp;whose&nbsp;callback<br>
 checks&nbsp;permissions&nbsp;and&nbsp;opens&nbsp;a&nbsp;state-greyed&nbsp;ephemeral&nbsp;management<br>
-menu&nbsp;(see&nbsp;``admin_button``).</span></p>
+menu&nbsp;(see&nbsp;``admin_button``).<br>
+&nbsp;<br>
+##&nbsp;The&nbsp;access&nbsp;contract&nbsp;(one&nbsp;vocabulary,&nbsp;everywhere)<br>
+&nbsp;<br>
+Every&nbsp;folder&nbsp;the&nbsp;platform&nbsp;provisions&nbsp;—&nbsp;a&nbsp;platform&nbsp;scope,&nbsp;a&nbsp;game's&nbsp;or<br>
+a&nbsp;mod's&nbsp;home,&nbsp;a&nbsp;declared&nbsp;channel&nbsp;group&nbsp;—&nbsp;speaks&nbsp;the&nbsp;SAME&nbsp;access<br>
+declaration,&nbsp;consumed&nbsp;by&nbsp;core,&nbsp;never&nbsp;hand-rolled&nbsp;by&nbsp;a&nbsp;mod:<br>
+&nbsp;<br>
+```yaml<br>
+position:&nbsp;30&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;#&nbsp;the&nbsp;sidebar&nbsp;slot,&nbsp;bands&nbsp;of&nbsp;10&nbsp;(10,&nbsp;20,&nbsp;30...);<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;#&nbsp;90+&nbsp;is&nbsp;the&nbsp;plumbing&nbsp;tail;&nbsp;ties&nbsp;break&nbsp;on<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;#&nbsp;the&nbsp;registration&nbsp;order&nbsp;(#483&nbsp;landing&nbsp;pass)<br>
+access:<br>
+&nbsp;&nbsp;read:&nbsp;[all,&nbsp;kingdom_king]&nbsp;&nbsp;#&nbsp;WHO&nbsp;sees&nbsp;the&nbsp;folder&nbsp;(view_channel&nbsp;grants)<br>
+&nbsp;&nbsp;write:&nbsp;[bot-admins]&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;#&nbsp;WHO&nbsp;posts&nbsp;in&nbsp;it&nbsp;(send_messages&nbsp;grants;<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;#&nbsp;empty&nbsp;=&nbsp;the&nbsp;read&nbsp;subjects)<br>
+&nbsp;&nbsp;deny:&nbsp;[]&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;#&nbsp;WHO&nbsp;loses&nbsp;sight&nbsp;of&nbsp;it&nbsp;(view_channel&nbsp;denies,<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;#&nbsp;the&nbsp;inverse&nbsp;audience&nbsp;—&nbsp;wins&nbsp;over&nbsp;read)<br>
+```<br>
+&nbsp;<br>
+The&nbsp;subject&nbsp;vocabulary&nbsp;(resolved&nbsp;against&nbsp;the&nbsp;live&nbsp;guild&nbsp;at&nbsp;apply<br>
+time,&nbsp;ids&nbsp;cached&nbsp;by&nbsp;the&nbsp;persisted&nbsp;role&nbsp;mapping&nbsp;—&nbsp;a&nbsp;renamed&nbsp;role<br>
+keeps&nbsp;its&nbsp;grant):<br>
+&nbsp;<br>
+*&nbsp;``all``&nbsp;—&nbsp;@everyone;&nbsp;a&nbsp;``read``&nbsp;list&nbsp;WITHOUT&nbsp;``all``&nbsp;gates&nbsp;the<br>
+&nbsp;&nbsp;folder&nbsp;(the&nbsp;machine-room&nbsp;rule&nbsp;is&nbsp;just&nbsp;this:&nbsp;read&nbsp;the&nbsp;staff,&nbsp;never<br>
+&nbsp;&nbsp;``all``);<br>
+*&nbsp;``bot-admins``&nbsp;—&nbsp;the&nbsp;platform's&nbsp;admin&nbsp;band&nbsp;(the&nbsp;provisioned<br>
+&nbsp;&nbsp;``bot-admins``&nbsp;role);<br>
+*&nbsp;``bot``&nbsp;—&nbsp;the&nbsp;bot's&nbsp;own&nbsp;member&nbsp;(implicit&nbsp;everywhere,&nbsp;never&nbsp;denied);<br>
+*&nbsp;``&lt;role-key&gt;``&nbsp;—&nbsp;a&nbsp;declared&nbsp;role&nbsp;by&nbsp;its&nbsp;STABLE&nbsp;key&nbsp;(``kingdom_king``<br>
+&nbsp;&nbsp;—&nbsp;never&nbsp;the&nbsp;display&nbsp;name,&nbsp;which&nbsp;is&nbsp;renamable);&nbsp;platform&nbsp;role&nbsp;names<br>
+&nbsp;&nbsp;(``bot-admins``)&nbsp;and&nbsp;mod&nbsp;role&nbsp;keys&nbsp;share&nbsp;the&nbsp;namespace;<br>
+*&nbsp;``&lt;glob&gt;``&nbsp;—&nbsp;every&nbsp;declared&nbsp;role&nbsp;key&nbsp;matching&nbsp;the&nbsp;pattern<br>
+&nbsp;&nbsp;(``pong_*``,&nbsp;``kingdom_*``).<br>
+&nbsp;<br>
+The&nbsp;category-level&nbsp;contract&nbsp;gates&nbsp;the&nbsp;FOLDER's&nbsp;front&nbsp;door;&nbsp;the<br>
+channels&nbsp;inside&nbsp;keep&nbsp;their&nbsp;own&nbsp;declared&nbsp;policies&nbsp;(the&nbsp;same&nbsp;subject<br>
+vocabulary,&nbsp;per&nbsp;channel).&nbsp;The&nbsp;mod's&nbsp;HOME&nbsp;folder&nbsp;is&nbsp;core&nbsp;law,&nbsp;never<br>
+mod-declared:&nbsp;position&nbsp;90,&nbsp;read&nbsp;``[bot-admins,&nbsp;&lt;mod&gt;_*]``,&nbsp;write<br>
+``[bot-admins]``&nbsp;—&nbsp;every&nbsp;mod's&nbsp;machine&nbsp;room&nbsp;is&nbsp;staff-only&nbsp;and&nbsp;sunk&nbsp;to<br>
+the&nbsp;tail,&nbsp;independent&nbsp;of&nbsp;the&nbsp;mod.</span></p>
 <p>
 <table class="section">
 <tr class="decor pkg-content-decor heading-text">
@@ -65,7 +106,7 @@ menu&nbsp;(see&nbsp;``admin_button``).</span></p>
 <td class="section-title" colspan=3>&nbsp;<br><a name="ChannelDecl">class <strong>ChannelDecl</strong></a>(<a href="builtins.html#object">builtins.object</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#ChannelDecl">ChannelDecl</a>(key:&nbsp;'str',&nbsp;label_key:&nbsp;'str',&nbsp;kind:&nbsp;'str'&nbsp;=&nbsp;'text',&nbsp;group:&nbsp;'str'&nbsp;=&nbsp;'',&nbsp;policy:&nbsp;'Any'&nbsp;=&nbsp;None,&nbsp;view_role_ids:&nbsp;'tuple[str,&nbsp;...]'&nbsp;=&nbsp;(),&nbsp;access:&nbsp;'str'&nbsp;=&nbsp;'public',&nbsp;position:&nbsp;'int&nbsp;|&nbsp;None'&nbsp;=&nbsp;None)&nbsp;-&amp;gt;&nbsp;None<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#ChannelDecl">ChannelDecl</a>(key:&nbsp;'str',&nbsp;label_key:&nbsp;'str',&nbsp;kind:&nbsp;'str'&nbsp;=&nbsp;'text',&nbsp;group:&nbsp;'str'&nbsp;=&nbsp;'',&nbsp;group_view_role_ids:&nbsp;'tuple[str,&nbsp;...]'&nbsp;=&nbsp;(),&nbsp;group_admin_only:&nbsp;'bool'&nbsp;=&nbsp;False,&nbsp;group_bottom:&nbsp;'bool'&nbsp;=&nbsp;False,&nbsp;policy:&nbsp;'Any'&nbsp;=&nbsp;None,&nbsp;view_role_ids:&nbsp;'tuple[str,&nbsp;...]'&nbsp;=&nbsp;(),&nbsp;access:&nbsp;'str'&nbsp;=&nbsp;'public',&nbsp;position:&nbsp;'int&nbsp;|&nbsp;None'&nbsp;=&nbsp;None)&nbsp;-&amp;gt;&nbsp;None<br>
 &nbsp;<br>
 One&nbsp;channel&nbsp;of&nbsp;a&nbsp;scope&nbsp;folder,&nbsp;tree-rule-declared.<br>
 &nbsp;<br>
@@ -82,7 +123,7 @@ send&nbsp;for&nbsp;anyone),&nbsp;or&nbsp;admin&nbsp;(bot-admins&nbsp;only).<br>&
 
 <dl><dt><a name="ChannelDecl-__hash__"><strong>__hash__</strong></a>(self)</dt><dd><span class="code">Return&nbsp;hash(self).</span></dd></dl>
 
-<dl><dt><a name="ChannelDecl-__init__"><strong>__init__</strong></a>(self, key: 'str', label_key: 'str', kind: 'str' = 'text', group: 'str' = '', policy: 'Any' = None, view_role_ids: 'tuple[str, ...]' = (), access: 'str' = 'public', position: 'int | None' = None) -&gt; None</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+<dl><dt><a name="ChannelDecl-__init__"><strong>__init__</strong></a>(self, key: 'str', label_key: 'str', kind: 'str' = 'text', group: 'str' = '', group_view_role_ids: 'tuple[str, ...]' = (), group_admin_only: 'bool' = False, group_bottom: 'bool' = False, policy: 'Any' = None, view_role_ids: 'tuple[str, ...]' = (), access: 'str' = 'public', position: 'int | None' = None) -&gt; None</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
 <dl><dt><a name="ChannelDecl-__repr__"><strong>__repr__</strong></a>(self)</dt><dd><span class="code">Return&nbsp;repr(self).</span></dd></dl>
 
@@ -98,17 +139,23 @@ Data descriptors defined here:<br>
 </dl>
 <hr>
 Data and other attributes defined here:<br>
-<dl><dt><strong>__annotations__</strong> = {'access': 'str', 'group': 'str', 'key': 'str', 'kind': 'str', 'label_key': 'str', 'policy': 'Any', 'position': 'int | None', 'view_role_ids': 'tuple[str, ...]'}</dl>
+<dl><dt><strong>__annotations__</strong> = {'access': 'str', 'group': 'str', 'group_admin_only': 'bool', 'group_bottom': 'bool', 'group_view_role_ids': 'tuple[str, ...]', 'key': 'str', 'kind': 'str', 'label_key': 'str', 'policy': 'Any', 'position': 'int | None', ...}</dl>
 
-<dl><dt><strong>__dataclass_fields__</strong> = {'access': Field(name='access',type='str',default='public',...appingproxy({}),kw_only=False,_field_type=_FIELD), 'group': Field(name='group',type='str',default='',default...appingproxy({}),kw_only=False,_field_type=_FIELD), 'key': Field(name='key',type='str',default=&lt;dataclasses...appingproxy({}),kw_only=False,_field_type=_FIELD), 'kind': Field(name='kind',type='str',default='text',defa...appingproxy({}),kw_only=False,_field_type=_FIELD), 'label_key': Field(name='label_key',type='str',default=&lt;datac...appingproxy({}),kw_only=False,_field_type=_FIELD), 'policy': Field(name='policy',type='Any',default=None,defa...appingproxy({}),kw_only=False,_field_type=_FIELD), 'position': Field(name='position',type='int | None',default=...appingproxy({}),kw_only=False,_field_type=_FIELD), 'view_role_ids': Field(name='view_role_ids',type='tuple[str, ...]...appingproxy({}),kw_only=False,_field_type=_FIELD)}</dl>
+<dl><dt><strong>__dataclass_fields__</strong> = {'access': Field(name='access',type='str',default='public',...appingproxy({}),kw_only=False,_field_type=_FIELD), 'group': Field(name='group',type='str',default='',default...appingproxy({}),kw_only=False,_field_type=_FIELD), 'group_admin_only': Field(name='group_admin_only',type='bool',defaul...appingproxy({}),kw_only=False,_field_type=_FIELD), 'group_bottom': Field(name='group_bottom',type='bool',default=Fa...appingproxy({}),kw_only=False,_field_type=_FIELD), 'group_view_role_ids': Field(name='group_view_role_ids',type='tuple[str...appingproxy({}),kw_only=False,_field_type=_FIELD), 'key': Field(name='key',type='str',default=&lt;dataclasses...appingproxy({}),kw_only=False,_field_type=_FIELD), 'kind': Field(name='kind',type='str',default='text',defa...appingproxy({}),kw_only=False,_field_type=_FIELD), 'label_key': Field(name='label_key',type='str',default=&lt;datac...appingproxy({}),kw_only=False,_field_type=_FIELD), 'policy': Field(name='policy',type='Any',default=None,defa...appingproxy({}),kw_only=False,_field_type=_FIELD), 'position': Field(name='position',type='int | None',default=...appingproxy({}),kw_only=False,_field_type=_FIELD), ...}</dl>
 
 <dl><dt><strong>__dataclass_params__</strong> = _DataclassParams(init=True,repr=True,eq=True,ord...rue,kw_only=False,slots=False,weakref_slot=False)</dl>
 
-<dl><dt><strong>__match_args__</strong> = ('key', 'label_key', 'kind', 'group', 'policy', 'view_role_ids', 'access', 'position')</dl>
+<dl><dt><strong>__match_args__</strong> = ('key', 'label_key', 'kind', 'group', 'group_view_role_ids', 'group_admin_only', 'group_bottom', 'policy', 'view_role_ids', 'access', 'position')</dl>
 
 <dl><dt><strong>access</strong> = 'public'</dl>
 
 <dl><dt><strong>group</strong> = ''</dl>
+
+<dl><dt><strong>group_admin_only</strong> = False</dl>
+
+<dl><dt><strong>group_bottom</strong> = False</dl>
+
+<dl><dt><strong>group_view_role_ids</strong> = ()</dl>
 
 <dl><dt><strong>kind</strong> = 'text'</dl>
 
@@ -232,7 +279,7 @@ is&nbsp;a&nbsp;read-only&nbsp;view&nbsp;of&nbsp;the&nbsp;internal&nbsp;mapping.<
 <td class="section-title" colspan=3>&nbsp;<br><a name="ScopeSpec">class <strong>ScopeSpec</strong></a>(<a href="builtins.html#object">builtins.object</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#ScopeSpec">ScopeSpec</a>(scope:&nbsp;'str',&nbsp;category_key:&nbsp;'str',&nbsp;channels:&nbsp;'tuple[<a href="#ChannelDecl">ChannelDecl</a>,&nbsp;...]'&nbsp;=&nbsp;&amp;lt;factory&amp;gt;,&nbsp;category_access:&nbsp;'str'&nbsp;=&nbsp;'public',&nbsp;panels:&nbsp;'tuple[<a href="#PanelSpec">PanelSpec</a>,&nbsp;...]'&nbsp;=&nbsp;&amp;lt;factory&amp;gt;)&nbsp;-&amp;gt;&nbsp;None<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#ScopeSpec">ScopeSpec</a>(scope:&nbsp;'str',&nbsp;category_key:&nbsp;'str',&nbsp;channels:&nbsp;'tuple[<a href="#ChannelDecl">ChannelDecl</a>,&nbsp;...]'&nbsp;=&nbsp;&amp;lt;factory&amp;gt;,&nbsp;category_read:&nbsp;'tuple[str,&nbsp;...]'&nbsp;=&nbsp;('all',),&nbsp;category_write:&nbsp;'tuple[str,&nbsp;...]'&nbsp;=&nbsp;(),&nbsp;category_deny:&nbsp;'tuple[str,&nbsp;...]'&nbsp;=&nbsp;(),&nbsp;position:&nbsp;'int'&nbsp;=&nbsp;50,&nbsp;panels:&nbsp;'tuple[<a href="#PanelSpec">PanelSpec</a>,&nbsp;...]'&nbsp;=&nbsp;&amp;lt;factory&amp;gt;,&nbsp;category_admin_only:&nbsp;'bool'&nbsp;=&nbsp;False,&nbsp;category_view_roles:&nbsp;'tuple[str,&nbsp;...]'&nbsp;=&nbsp;(),&nbsp;category_view_role_ids:&nbsp;'tuple[str,&nbsp;...]'&nbsp;=&nbsp;(),&nbsp;category_write_role_ids:&nbsp;'tuple[str,&nbsp;...]'&nbsp;=&nbsp;(),&nbsp;category_deny_role_ids:&nbsp;'tuple[str,&nbsp;...]'&nbsp;=&nbsp;(),&nbsp;category_bottom:&nbsp;'bool'&nbsp;=&nbsp;False)&nbsp;-&amp;gt;&nbsp;None<br>
 &nbsp;<br>
 One&nbsp;scope&nbsp;folder&nbsp;(a&nbsp;game&nbsp;or&nbsp;a&nbsp;mod)&nbsp;and&nbsp;its&nbsp;panels.<br>
 &nbsp;<br>
@@ -248,7 +295,7 @@ ties&nbsp;inside&nbsp;a&nbsp;band.<br>&nbsp;</span></td></tr>
 
 <dl><dt><a name="ScopeSpec-__hash__"><strong>__hash__</strong></a>(self)</dt><dd><span class="code">Return&nbsp;hash(self).</span></dd></dl>
 
-<dl><dt><a name="ScopeSpec-__init__"><strong>__init__</strong></a>(self, scope: 'str', category_key: 'str', channels: 'tuple[ChannelDecl, ...]' = &lt;factory&gt;, category_access: 'str' = 'public', panels: 'tuple[PanelSpec, ...]' = &lt;factory&gt;) -&gt; None</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+<dl><dt><a name="ScopeSpec-__init__"><strong>__init__</strong></a>(self, scope: 'str', category_key: 'str', channels: 'tuple[ChannelDecl, ...]' = &lt;factory&gt;, category_read: 'tuple[str, ...]' = ('all',), category_write: 'tuple[str, ...]' = (), category_deny: 'tuple[str, ...]' = (), position: 'int' = 50, panels: 'tuple[PanelSpec, ...]' = &lt;factory&gt;, category_admin_only: 'bool' = False, category_view_roles: 'tuple[str, ...]' = (), category_view_role_ids: 'tuple[str, ...]' = (), category_write_role_ids: 'tuple[str, ...]' = (), category_deny_role_ids: 'tuple[str, ...]' = (), category_bottom: 'bool' = False) -&gt; None</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
 <dl><dt><a name="ScopeSpec-__repr__"><strong>__repr__</strong></a>(self)</dt><dd><span class="code">Return&nbsp;repr(self).</span></dd></dl>
 
@@ -264,15 +311,33 @@ Data descriptors defined here:<br>
 </dl>
 <hr>
 Data and other attributes defined here:<br>
-<dl><dt><strong>__annotations__</strong> = {'category_access': 'str', 'category_key': 'str', 'channels': 'tuple[ChannelDecl, ...]', 'panels': 'tuple[PanelSpec, ...]', 'scope': 'str'}</dl>
+<dl><dt><strong>__annotations__</strong> = {'category_admin_only': 'bool', 'category_bottom': 'bool', 'category_deny': 'tuple[str, ...]', 'category_deny_role_ids': 'tuple[str, ...]', 'category_key': 'str', 'category_read': 'tuple[str, ...]', 'category_view_role_ids': 'tuple[str, ...]', 'category_view_roles': 'tuple[str, ...]', 'category_write': 'tuple[str, ...]', 'category_write_role_ids': 'tuple[str, ...]', ...}</dl>
 
-<dl><dt><strong>__dataclass_fields__</strong> = {'category_access': Field(name='category_access',type='str',default=...appingproxy({}),kw_only=False,_field_type=_FIELD), 'category_key': Field(name='category_key',type='str',default=&lt;da...appingproxy({}),kw_only=False,_field_type=_FIELD), 'channels': Field(name='channels',type='tuple[ChannelDecl, ....appingproxy({}),kw_only=False,_field_type=_FIELD), 'panels': Field(name='panels',type='tuple[PanelSpec, ...]'...appingproxy({}),kw_only=False,_field_type=_FIELD), 'scope': Field(name='scope',type='str',default=&lt;dataclass...appingproxy({}),kw_only=False,_field_type=_FIELD)}</dl>
+<dl><dt><strong>__dataclass_fields__</strong> = {'category_admin_only': Field(name='category_admin_only',type='bool',def...appingproxy({}),kw_only=False,_field_type=_FIELD), 'category_bottom': Field(name='category_bottom',type='bool',default...appingproxy({}),kw_only=False,_field_type=_FIELD), 'category_deny': Field(name='category_deny',type='tuple[str, ...]...appingproxy({}),kw_only=False,_field_type=_FIELD), 'category_deny_role_ids': Field(name='category_deny_role_ids',type='tuple[...appingproxy({}),kw_only=False,_field_type=_FIELD), 'category_key': Field(name='category_key',type='str',default=&lt;da...appingproxy({}),kw_only=False,_field_type=_FIELD), 'category_read': Field(name='category_read',type='tuple[str, ...]...appingproxy({}),kw_only=False,_field_type=_FIELD), 'category_view_role_ids': Field(name='category_view_role_ids',type='tuple[...appingproxy({}),kw_only=False,_field_type=_FIELD), 'category_view_roles': Field(name='category_view_roles',type='tuple[str...appingproxy({}),kw_only=False,_field_type=_FIELD), 'category_write': Field(name='category_write',type='tuple[str, ......appingproxy({}),kw_only=False,_field_type=_FIELD), 'category_write_role_ids': Field(name='category_write_role_ids',type='tuple...appingproxy({}),kw_only=False,_field_type=_FIELD), ...}</dl>
 
 <dl><dt><strong>__dataclass_params__</strong> = _DataclassParams(init=True,repr=True,eq=True,ord...rue,kw_only=False,slots=False,weakref_slot=False)</dl>
 
-<dl><dt><strong>__match_args__</strong> = ('scope', 'category_key', 'channels', 'category_access', 'panels')</dl>
+<dl><dt><strong>__match_args__</strong> = ('scope', 'category_key', 'channels', 'category_read', 'category_write', 'category_deny', 'position', 'panels', 'category_admin_only', 'category_view_roles', 'category_view_role_ids', 'category_write_role_ids', 'category_deny_role_ids', 'category_bottom')</dl>
 
-<dl><dt><strong>category_access</strong> = 'public'</dl>
+<dl><dt><strong>category_admin_only</strong> = False</dl>
+
+<dl><dt><strong>category_bottom</strong> = False</dl>
+
+<dl><dt><strong>category_deny</strong> = ()</dl>
+
+<dl><dt><strong>category_deny_role_ids</strong> = ()</dl>
+
+<dl><dt><strong>category_read</strong> = ('all',)</dl>
+
+<dl><dt><strong>category_view_role_ids</strong> = ()</dl>
+
+<dl><dt><strong>category_view_roles</strong> = ()</dl>
+
+<dl><dt><strong>category_write</strong> = ()</dl>
+
+<dl><dt><strong>category_write_role_ids</strong> = ()</dl>
+
+<dl><dt><strong>position</strong> = 50</dl>
 
 </td></tr></table></td></tr></table><p>
 <table class="section">

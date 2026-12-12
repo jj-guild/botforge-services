@@ -23,6 +23,7 @@ in the guild's locale.
 
 from __future__ import annotations
 
+import fnmatch
 import logging
 import re
 from typing import Any
@@ -152,9 +153,7 @@ def _catalog_post_view(
     # (the maps/pools precedent): the click is guarded, the actions ride
     # an EPHEMERAL admin-only view — the public post never carries them
     row: discord.ui.ActionRow[discord.ui.LayoutView] = discord.ui.ActionRow()
-    row.add_item(
-        ModAdminButton(kind, name, label=labels.get("admin_btn", "Admin"))
-    )
+    row.add_item(ModAdminButton(kind, name, label=labels.get("admin_btn", "Admin")))
     view.add_item(row)
     from botforge.discord.ui.view_footer import add_view_footer
 
@@ -365,9 +364,7 @@ async def _guard(interaction: discord.Interaction) -> bool:
         "admin_only",
         "The catalog actions are reserved for bot admins.",
     )
-    return await require_admin(
-        interaction, admins, getattr(bot, "roles_service", None), denied_message=denied
-    )
+    return await require_admin(interaction, admins, getattr(bot, "roles_service", None), denied_message=denied)
 
 
 async def _private_mod_owner_ok(interaction: discord.Interaction, mod_name: str) -> bool:
@@ -451,16 +448,12 @@ async def delete_game_scope(bot: Any, guild_id: str, game_key: str) -> int:
                     await channel.delete(reason=f"botforge: uninstall the {game_key} game")
                     deleted += 1
                 except discord.HTTPException:
-                    logger.warning(
-                        "catalog: deleting the %s channel failed — best-effort", channel_id, exc_info=True
-                    )
+                    logger.warning("catalog: deleting the %s channel failed — best-effort", channel_id, exc_info=True)
     await database["channels"].delete_many({"_id": {"$regex": f"^{prefix}"}})
     return deleted
 
 
-async def _game_presentation(
-    bot: Any, guild_id: str, game_key: str
-) -> tuple[str, tuple[tuple[str, str], ...]]:
+async def _game_presentation(bot: Any, guild_id: str, game_key: str) -> tuple[str, tuple[tuple[str, str], ...]]:
     """Return the game's long title and its (provider, purpose) pairs.
 
     The declaration (config/games/<key>/game.yaml) carries the display
@@ -479,9 +472,7 @@ async def _game_presentation(
         pairs = []
         for entry in raw_providers:
             if isinstance(entry, dict) and entry.get("key"):
-                purpose = _tr_key(
-                    catalog, str(entry.get("purpose_key", "")), locale, str(entry.get("key"))
-                )
+                purpose = _tr_key(catalog, str(entry.get("purpose_key", "")), locale, str(entry.get("key")))
                 pairs.append((str(entry["key"]), purpose))
         providers = tuple(pairs)
     return title, providers
@@ -525,7 +516,15 @@ def _seasonal_standard_channels(definition: Any) -> tuple[Any, ...]:
     from botforge.core.services.mod_definition import ChannelCategoryDef
 
     standard_keys = {"general", "admin", "seasons", "candidates", "participants"}
-    out = [channel for channel in declared if str(channel.key) not in standard_keys]
+    # MANUAL salons (vitrine-v1, Drasah 26/11): declared as data, NEVER
+    # auto-provisioned — the organiser creates them on demand (the
+    # mod's atelier) and positions them by hand; a stored resolution
+    # (a salon the atelier already created) is simply left alone.
+    out = [
+        channel
+        for channel in declared
+        if str(channel.key) not in standard_keys and not getattr(channel, "manual", False)
+    ]
     out.extend(
         [
             ChannelCategoryDef(
@@ -565,59 +564,121 @@ def _seasonal_standard_channels(definition: Any) -> tuple[Any, ...]:
     return tuple(out)
 
 
-async def provision_mod_channels(bot: Any, guild_id: str, mod_name: str) -> int:
-    """Provision one mod's declared channels under its own folder (mod/<name>).
-
-    The declaration's channels ride the SAME provisioning machinery as
-    the tree scopes (provision_scope + persist_resolutions): the stored
-    ids live under the ``mod/<name>`` scope, the heal and the repair
-    button work exactly like the games'.
-    """
-    from botforge.discord.ui.panels import ChannelDecl, ScopeSpec
-    from botforge.discord.ui.panels_provisioning import persist_resolutions, provision_scope
-
+def _declared_mod_channels(bot: Any, guild_id: str, mod_name: str) -> tuple[Any, Any, tuple[Any, ...]]:
+    """Return the guild + definition + declared channels, or (None, None, ())."""
     guild = bot.get_guild(int(guild_id)) if guild_id.isdigit() else None
     registry = getattr(bot, "registry", None)
     definition = registry.get(mod_name) if registry is not None else None
     if guild is None or definition is None:
-        return 0
-    declared = _seasonal_standard_channels(definition)
-    if not declared:
-        return 0
-    # the declared view roles resolve to IDS through the persisted
-    # mapping (the display name is renamable — the stored id is the
-    # resolver, exactly like the channels): name -> the declared role's
-    # key -> resolve_role_id
-    roles_service = getattr(bot, "mod_roles_service", None)
-    role_keys_by_name = {
-        str(getattr(role, "display_name", "")): str(getattr(role, "key", ""))
-        for role in (getattr(definition, "roles", ()) or ())
-    }
+        return None, None, ()
+    return guild, definition, _seasonal_standard_channels(definition)
 
-    async def _resolve_view_ids(policy: Any) -> tuple[str, ...]:
-        if roles_service is None:
-            return ()
-        ids: list[str] = []
-        for name in (getattr(policy, "view", ()) or ()):
-            role_key = role_keys_by_name.get(str(name), "")
-            if not role_key:
-                logger.warning(
-                    "catalog: the view role %r is not a declared role — skipped", name
-                )
-                continue
+
+
+async def resolve_access_subjects(
+    bot: Any,
+    guild_id: str,
+    mod_name: str,
+    roles_service: Any,
+    declared_role_keys: tuple[str, ...],
+    subjects: Any,
+    label: str = "access",
+) -> tuple[str, ...]:
+    """Resolve the access contract's subjects (keys and globs, NEVER display names).
+
+    The STABLE role key is the only config currency (a display name is
+    renamable); the globs expand over the declared keys; the SDK's
+    standard trio (candidate/member/admin) always resolves; the
+    platform's band resolves its provisioned role against the live
+    guild.
+    """
+    if roles_service is None:
+        return ()
+    ids: list[str] = []
+    for subject in subjects or ():
+        name = str(subject)
+        if name in ("all", "bot"):
+            continue
+        if name == "bot-admins":
+            from botforge.core.services.roles import ADMIN_ROLE_NAME
+
+            guild = getattr(bot, "get_guild", lambda *_: None)(int(guild_id)) if str(
+                guild_id
+            ).isdigit() else None
+            role = discord.utils.get(getattr(guild, "roles", None) or (), name=ADMIN_ROLE_NAME)
+            if role is not None:
+                ids.append(str(role.id))
+            continue
+        standard = name in ("candidate", "member", "admin")
+        keys = (
+            [name]
+            if standard or name in declared_role_keys
+            else [key for key in declared_role_keys if fnmatch.fnmatch(key, name)]
+        )
+        if not keys:
+            logger.warning(
+                "catalog: the %s subject %r matches no declared role key — skipped",
+                label,
+                name,
+            )
+            continue
+        for role_key in keys:
             role_id = await roles_service.resolve_role_id(guild_id, mod_name, role_key)
             if role_id:
                 ids.append(str(role_id))
-        return tuple(ids)
+    return tuple(dict.fromkeys(ids))
+
+
+async def _build_mod_scope_spec(
+    bot: Any,
+    guild_id: str,
+    mod_name: str,
+    definition: Any,
+    declared: tuple[Any, ...],
+) -> tuple[Any, str, Any]:
+    """Build the mod's ScopeSpec + its locale + catalog (the view roles resolved)."""
+    from botforge.discord.ui.panels import ChannelDecl, ScopeSpec
+
+    roles_service = getattr(bot, "mod_roles_service", None)
+    declared_role_keys = tuple(
+        str(getattr(role, "key", "")) for role in (getattr(definition, "roles", ()) or ())
+    )
+
+    async def _resolve_subject_ids(subjects: Any, label: str = "access") -> tuple[str, ...]:
+        return await resolve_access_subjects(
+            bot,
+            guild_id,
+            mod_name,
+            roles_service,
+            declared_role_keys,
+            subjects,
+            label=label,
+        )
+
     from botforge.discord.scope_pins import _catalog, _locale_of
     from botforge.discord.scope_pins import _tr as _tr_key
 
     catalog = _catalog(bot)
     locale = await _locale_of(bot, guild_id)
     category_name = _tr_key(catalog, f"ui.mods.homes.{mod_name}", locale, mod_name)
+
+    # the mod's HOME folder is CORE LAW, never mod-declared (owner
+    # 2026-12-04): every home is the machine room — position 90 (the
+    # sidebar's tail), read [bot-admins, <mod>_*, admin] (the
+    # platform's band, the mod's namespaced role keys and its standard
+    # admin role), write [bot-admins]. The players' surfaces are the
+    # declared channel groups, never the home
     spec = ScopeSpec(
         scope=f"mod/{mod_name}",
         category_key=category_name,
+        position=90,
+        category_read=(f"{mod_name}_*", "admin", "bot-admins"),
+        category_write=("bot-admins",),
+        category_admin_only=True,
+        category_bottom=True,
+        category_view_role_ids=await _resolve_subject_ids(
+            (f"{mod_name}_*", "admin"), label="home read"
+        ),
         channels=tuple(
             [
                 ChannelDecl(
@@ -626,13 +687,132 @@ async def provision_mod_channels(bot: Any, guild_id: str, mod_name: str) -> int:
                     kind="text",
                     access="admin" if getattr(channel, "admin_only", False) else "public",
                     group=str(getattr(channel, "group", "") or ""),
+                    group_admin_only=bool(getattr(channel, "group_admin_only", False)),
+                    group_bottom=bool(getattr(channel, "group_bottom", False)),
+                    group_view_role_ids=await _resolve_subject_ids(
+                        tuple(
+                            s
+                            for s in (getattr(channel, "group_read", ()) or ())
+                            if s not in ("all", "bot")
+                        ),
+                        label="group read",
+                    ),
                     policy=getattr(channel, "access", None),
-                    view_role_ids=await _resolve_view_ids(getattr(channel, "access", None)),
+                    position=getattr(channel, "position", None),
+                    view_role_ids=await _resolve_subject_ids(
+                        getattr(getattr(channel, "access", None), "view", ()) or (),
+                        label="channel view",
+                    ),
                 )
                 for channel in declared
             ]
         ),
     )
+    return spec, locale, catalog
+
+
+async def apply_mod_scope_overrides(bot: Any, guild_id: str, definition: Any) -> int:
+    """Apply the ACTIVE mod's platform-scope overrides (owner 2026-12-04).
+
+    The installed mod may re-shape the CORE views.yaml scopes: their
+    sidebar position and their access subjects (the one vocabulary).
+    The subjects resolve through the SAME resolver as the mod's own
+    folders (keys and globs via the persisted mapping, the platform's
+    band against the live guild) and the registered platform scope is
+    REPLACED — the provisioning machinery converges on the next pass.
+    Returns how many overrides applied; an unknown scope is a loud
+    drift, never a crash.
+    """
+    from botforge.discord.ui.panels import register_scope, registered_scopes
+    from botforge.discord.ui.panels_scopes import register_platform_scopes
+
+    # the scopes must be DECLARED before the override resolves them: a
+    # headless run (the console's install) applies the overrides before
+    # the boot routing registered them — the override would log an
+    # unknown-scope drift and silently not apply
+    register_platform_scopes()
+    overrides = getattr(definition, "scope_overrides", ()) or ()
+    if not overrides:
+        return 0
+    by_scope = {spec.scope: spec for spec in registered_scopes()}
+    applied = 0
+    for override in overrides:
+        spec = by_scope.get(str(override.scope))
+        if spec is None:
+            logger.warning(
+                "catalog: the %s override targets the unknown scope %r — skipped",
+                getattr(definition, "name", "?"),
+                override.scope,
+            )
+            continue
+        read = tuple(override.read) or spec.category_read
+        write = tuple(override.write) or spec.category_write
+        deny = tuple(override.deny) or spec.category_deny
+        position = override.position if override.position is not None else spec.position
+        # the subjects resolve NOW — the mod context owns the mapping;
+        # the spec keeps the resolved ids for the machinery (an empty
+        # resolution on a fresh guild converges on the next pass, when
+        # the mod's roles are provisioned and the override re-applies)
+        mod_name = str(getattr(definition, "name", ""))
+        roles_service = getattr(bot, "mod_roles_service", None)
+        declared_role_keys = tuple(
+            str(getattr(role, "key", "")) for role in (getattr(definition, "roles", ()) or ())
+        )
+        from dataclasses import replace
+
+        spec2 = replace(
+            spec,
+            position=int(position),
+            category_read=read,
+            category_write=write,
+            category_deny=deny,
+            category_admin_only="all" not in read,
+            category_bottom=int(position) >= 90,
+            category_view_role_ids=await resolve_access_subjects(
+                bot, guild_id, mod_name, roles_service, declared_role_keys, read,
+                label="override read",
+            )
+            or spec.category_view_role_ids,
+            category_write_role_ids=await resolve_access_subjects(
+                bot, guild_id, mod_name, roles_service, declared_role_keys, write,
+                label="override write",
+            )
+            or spec.category_write_role_ids,
+            category_deny_role_ids=await resolve_access_subjects(
+                bot, guild_id, mod_name, roles_service, declared_role_keys, deny,
+                label="override deny",
+            )
+            or spec.category_deny_role_ids,
+        )
+        register_scope(spec2)
+        applied += 1
+    return applied
+
+
+async def provision_mod_channels(bot: Any, guild_id: str, mod_name: str) -> int:
+    """Provision one mod's declared channels under its own folder (mod/<name>).
+
+    The declaration's channels ride the SAME provisioning machinery as
+    the tree scopes (provision_scope + persist_resolutions): the stored
+    ids live under the ``mod/<name>`` scope, the heal and the repair
+    button work exactly like the games'.
+    """
+    from botforge.discord.ui.panels_provisioning import persist_resolutions, provision_scope
+
+    guild, _definition, declared = _declared_mod_channels(bot, guild_id, mod_name)
+    if guild is None or not declared:
+        return 0
+    # the ACTIVE mod's platform-scope overrides apply BEFORE the pass —
+    # the provisioning converges on the re-shaped scopes in the same run
+    try:
+        await apply_mod_scope_overrides(bot, guild_id, _definition)
+    except Exception:
+        logger.warning(
+            "catalog: applying the %s scope overrides failed — best-effort",
+            mod_name,
+            exc_info=True,
+        )
+    spec, locale, catalog = await _build_mod_scope_spec(bot, guild_id, mod_name, _definition, declared)
 
     def _translate(key: str, _locale: str) -> str:
         rendered: str = catalog.render(key, _locale)
@@ -643,9 +823,7 @@ async def provision_mod_channels(bot: Any, guild_id: str, mod_name: str) -> int:
         await persist_resolutions(guild_id, spec.scope, resolved)
         return len(resolved)
     except Exception:
-        logger.warning(
-            "catalog: provisioning the %s mod channels failed — best-effort", mod_name, exc_info=True
-        )
+        logger.warning("catalog: provisioning the %s mod channels failed — best-effort", mod_name, exc_info=True)
         return 0
 
 
@@ -673,9 +851,7 @@ async def delete_mod_scope(bot: Any, guild_id: str, mod_name: str) -> int:
                     await channel.delete(reason=f"botforge: uninstall the {mod_name} mod")
                     deleted += 1
                 except discord.HTTPException:
-                    logger.warning(
-                        "catalog: deleting the %s channel failed — best-effort", channel_id, exc_info=True
-                    )
+                    logger.warning("catalog: deleting the %s channel failed — best-effort", channel_id, exc_info=True)
     await database["channels"].delete_many({"_id": {"$regex": f"^{prefix}"}})
     return deleted
 
@@ -689,9 +865,7 @@ async def provision_mod_roles(bot: Any, guild_id: str, mod_name: str) -> int:
         resolved = await mod_roles_service.setup_mod_roles(guild_id, mod_name)
         return len(resolved)
     except Exception:
-        logger.warning(
-            "catalog: provisioning the %s mod roles failed — best-effort", mod_name, exc_info=True
-        )
+        logger.warning("catalog: provisioning the %s mod roles failed — best-effort", mod_name, exc_info=True)
         return 0
 
 
@@ -703,9 +877,7 @@ async def teardown_mod_roles(bot: Any, guild_id: str, mod_name: str) -> int:
     try:
         return int(await mod_roles_service.teardown_mod_roles(guild_id, mod_name))
     except Exception:
-        logger.warning(
-            "catalog: tearing down the %s mod roles failed — best-effort", mod_name, exc_info=True
-        )
+        logger.warning("catalog: tearing down the %s mod roles failed — best-effort", mod_name, exc_info=True)
         return 0
 
 
@@ -835,6 +1007,22 @@ class ModAdminButton(
         await interaction.response.send_message(view=view, ephemeral=True)
 
 
+async def _after_mod_install(bot: Any, guild_id: str, mod_name: str) -> None:
+    """Post-install shape: the mod's pins, then the machine-room gate.
+
+    Install rule: while a mod is installed the bot's own categories go
+    staff-only; the mod's folders keep their own declared permissions.
+    """
+    from botforge.discord.scope_pins import ensure_mod_pins
+
+    await ensure_mod_pins(bot, guild_id, mod_name)
+    from botforge.discord.ui.panels_provisioning import set_platform_categories_private
+
+    guild = bot.get_guild(int(guild_id)) if guild_id.isdigit() else None
+    if guild is not None:
+        await set_platform_categories_private(guild, True)
+
+
 class ModInstallButton(
     discord.ui.DynamicItem[discord.ui.Button[Any]],
     template=re.compile(_INSTALL_TEMPLATE),
@@ -884,11 +1072,13 @@ class ModInstallButton(
         if not result.ok:
             await interaction.response.send_message(
                 (
-                await _tr(
-                    interaction.client, guild_id, "refused",
-                    "Refused: {reason}",
-                )
-            ).format(reason=result.summary),
+                    await _tr(
+                        interaction.client,
+                        guild_id,
+                        "refused",
+                        "Refused: {reason}",
+                    )
+                ).format(reason=result.summary),
                 ephemeral=True,
             )
             return
@@ -900,16 +1090,12 @@ class ModInstallButton(
         if self.kind == "mod":
             ensured = await provision_mod_roles(interaction.client, guild_id, self.name)
             ensured += await provision_mod_channels(interaction.client, guild_id, self.name)
-            from botforge.discord.scope_pins import ensure_mod_pins
-
-            await ensure_mod_pins(interaction.client, guild_id, self.name)
+            await _after_mod_install(interaction.client, guild_id, self.name)
         message = await _tr(interaction.client, guild_id, "installed_done", "Installed.")
         if ensured:
             key = "installed_game" if self.kind == "game" else "installed_mod"
             fallback = "{count} channels" if self.kind == "game" else "{count} roles"
-            message += " " + (await _tr(interaction.client, guild_id, key, fallback)).format(
-                count=ensured
-            )
+            message += " " + (await _tr(interaction.client, guild_id, key, fallback)).format(count=ensured)
         # the ephemeral action bar REFRESHES in place: the button flips
         # to the item's new state (the confirmation rides the edit)
         try:
@@ -962,14 +1148,10 @@ class ModUninstallButton(
         """Open the uninstall modal (the data choice is explicit)."""
         if not await _guard(interaction):
             return
-        await interaction.response.send_modal(
-            await ModUninstallModal.build(interaction, self.kind, self.name)
-        )
+        await interaction.response.send_modal(await ModUninstallModal.build(interaction, self.kind, self.name))
 
 
-async def _apply_uninstall_choice(
-    bot: Any, guild_id: str, kind: str, name: str, drop_channels: bool
-) -> int:
+async def _apply_uninstall_choice(bot: Any, guild_id: str, kind: str, name: str, drop_channels: bool) -> int:
     """Apply the uninstall's channels/roles choice; return what was deleted.
 
     The uninstalled mod's pins are removed whatever the choice: the
@@ -986,6 +1168,17 @@ async def _apply_uninstall_choice(
         from botforge.discord.scope_pins import remove_mod_pins
 
         await remove_mod_pins(bot, guild_id, name)
+        # uninstall rule: when the LAST mod leaves the guild, the bot's
+        # categories return to their normal (public) rights
+        from botforge.discord.wiring import build_guild_access_service
+
+        access = build_guild_access_service()
+        remaining = tuple(await access.enabled_mods(guild_id)) if access is not None else (name,)
+        guild = bot.get_guild(int(guild_id)) if guild_id.isdigit() else None
+        if guild is not None and not remaining:
+            from botforge.discord.ui.panels_provisioning import set_platform_categories_private
+
+            await set_platform_categories_private(guild, False)
     return deleted
 
 
@@ -1069,9 +1262,7 @@ class ModUninstallModal(discord.ui.Modal):
         await interaction.response.defer(ephemeral=True)
         guild_id = str(interaction.guild_id or "")
         wipe = bool(self.data_select.values and self.data_select.values[0] == self.DELETE)
-        drop_channels = bool(
-            self.channels_select.values and self.channels_select.values[0] == self.DELETE
-        )
+        drop_channels = bool(self.channels_select.values and self.channels_select.values[0] == self.DELETE)
         service = _build_service(interaction.client)
         if service is None:
             return
@@ -1085,13 +1276,10 @@ class ModUninstallModal(discord.ui.Modal):
 
             catalog = _catalog(interaction.client)
             locale = await _locale_of(interaction.client, guild_id)
-            names = [
-                _tr_key(catalog, f"ui.mods.homes.{item}", locale, item)
-                for item in result.refused_by
-            ] or [result.summary]
-            await interaction.followup.send(
-                self.refused.format(reason=", ".join(names)), ephemeral=True
-            )
+            names = [_tr_key(catalog, f"ui.mods.homes.{item}", locale, item) for item in result.refused_by] or [
+                result.summary
+            ]
+            await interaction.followup.send(self.refused.format(reason=", ".join(names)), ephemeral=True)
             return
         # the channels/roles choice: delete the item's provisioned scope;
         # an uninstalled MOD's pinned menus go with it — whatever the
@@ -1101,9 +1289,7 @@ class ModUninstallModal(discord.ui.Modal):
         if deleted:
             key = "uninstalled_game" if self.kind == "game" else "uninstalled_mod"
             fallback = "{count} channels deleted" if self.kind == "game" else "{count} roles deleted"
-            message += " " + (await _tr(interaction.client, guild_id, key, fallback)).format(
-                count=deleted
-            )
+            message += " " + (await _tr(interaction.client, guild_id, key, fallback)).format(count=deleted)
         # the ephemeral action bar REFRESHES in place: the button flips
         # to the item's new state (the confirmation rides the edit)
         try:

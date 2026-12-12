@@ -899,6 +899,13 @@ async def _refresh_season_pin(bot: Any, guild_id: str, mod: str, pin_key: str) -
         message = await channel.fetch_message(int(message_id))
         layout = await spec.build_layout(guild_id)
         await message.edit(view=layout)
+    except discord.NotFound:
+        # a stale persisted id (the message is gone): the ensure path recreates
+        # the pin and re-registers the fresh id — the refresh stays convergent
+        try:
+            await ensure_static_pin(bot, spec, guild_id)
+        except Exception:
+            logger.warning("SEASON: the %s post recreation failed — best-effort", pin_key, exc_info=True)
     except Exception:
         logger.warning("SEASON: the %s post update failed — best-effort", pin_key, exc_info=True)
 
@@ -910,7 +917,7 @@ async def _refresh_seasons_pin(bot: Any, guild_id: str, mod: str) -> None:
     directly: no fingerprint gate, no ephemeral note, nothing else.
     The post is the single source of truth; the user sees it change.
     """
-    from botforge.discord.static_pins import registered_static_pins
+    from botforge.discord.static_pins import ensure_static_pin, registered_static_pins
 
     key = f"view:mod:{mod}:seasons"
     spec = next((s for s in registered_static_pins() if s.key == key), None)
@@ -928,6 +935,13 @@ async def _refresh_seasons_pin(bot: Any, guild_id: str, mod: str) -> None:
         message = await channel.fetch_message(int(message_id))
         layout = await spec.build_layout(guild_id)
         await message.edit(view=layout)
+    except discord.NotFound:
+        # a stale persisted id (the message is gone): the ensure path recreates
+        # the pin and re-registers the fresh id — the refresh stays convergent
+        try:
+            await ensure_static_pin(bot, spec, guild_id)
+        except Exception:
+            logger.warning("SEASON: the post recreation failed — best-effort", exc_info=True)
     except Exception:
         logger.warning("SEASON: the post update failed — best-effort", exc_info=True)
 
@@ -1434,8 +1448,20 @@ __all__.extend(["register_season_items"])
 
 async def _refresh_all_season_pins(bot: Any) -> None:
     """Re-render every guild's seasonal posts (the refresher's body)."""
+    from botforge.core.services.reinit_guard import reinit_in_progress
+    from botforge.discord.static_pins import refresh_live_pins
+
     for guild in getattr(bot, "guilds", ()) or ():
         guild_id = str(guild.id)
+        # a REINIT in flight owns the provisioning — re-pinning now would
+        # race the console's install and duplicate the seasonal surfaces
+        if await reinit_in_progress(guild_id):
+            logger.info("SEASON refresher skipped (guild %s) — a REINIT owns the provisioning", guild_id)
+            continue
+        # the SEASONAL posts below need the mod registry; the LIVE pins
+        # (live-pin-v1) never do — a switch flipped by hand during a
+        # registry hiccup still heals on the next 5-minute pass.
+        await refresh_live_pins(bot, guild_id)
         registry = getattr(bot, "registry", None)
         if registry is None:
             continue

@@ -218,13 +218,17 @@ voice&nbsp;room)&nbsp;—&nbsp;data,&nbsp;pass-through,&nbsp;never&nbsp;platform
 A&nbsp;message&nbsp;already&nbsp;gone&nbsp;is&nbsp;not&nbsp;an&nbsp;error:&nbsp;the&nbsp;platform&nbsp;may&nbsp;skip<br>
 silently,&nbsp;exactly&nbsp;like&nbsp;every&nbsp;ephemeral&nbsp;cleanup.</span></dd></dl>
 
-<dl><dt>async <a name="IPlatform-edit_dm"><strong>edit_dm</strong></a>(self, message: 'IMessage', content: 'str', view: 'IView | None' = None) -&gt; 'IMessage'</dt><dd><span class="code">Edit&nbsp;a&nbsp;previously&nbsp;sent&nbsp;direct&nbsp;message&nbsp;in&nbsp;place.</span></dd></dl>
+<dl><dt>async <a name="IPlatform-edit_dm"><strong>edit_dm</strong></a>(self, message: 'IMessage', content: 'str', view: 'IView | None' = None, files: 'Any | None' = None) -&gt; 'IMessage'</dt><dd><span class="code">Edit&nbsp;a&nbsp;previously&nbsp;sent&nbsp;direct&nbsp;message&nbsp;in&nbsp;place.<br>
+&nbsp;<br>
+An&nbsp;edit&nbsp;carrying&nbsp;``files``&nbsp;REPLACES&nbsp;the&nbsp;message's&nbsp;attachments<br>
+(the&nbsp;platform's&nbsp;own&nbsp;edit&nbsp;semantics);&nbsp;``None``&nbsp;keeps&nbsp;them.</span></dd></dl>
 
-<dl><dt>async <a name="IPlatform-send_dm"><strong>send_dm</strong></a>(self, user: 'IUser', content: 'str', view: 'IView | None' = None) -&gt; 'IMessage'</dt><dd><span class="code">Send&nbsp;a&nbsp;direct&nbsp;message&nbsp;to&nbsp;a&nbsp;user,&nbsp;optionally&nbsp;with&nbsp;a&nbsp;view.<br>
+<dl><dt>async <a name="IPlatform-send_dm"><strong>send_dm</strong></a>(self, user: 'IUser', content: 'str', view: 'IView | None' = None, files: 'Any | None' = None) -&gt; 'IMessage'</dt><dd><span class="code">Send&nbsp;a&nbsp;direct&nbsp;message&nbsp;to&nbsp;a&nbsp;user,&nbsp;optionally&nbsp;with&nbsp;a&nbsp;view.<br>
 &nbsp;<br>
 DMs&nbsp;are&nbsp;interactive&nbsp;when&nbsp;a&nbsp;view&nbsp;rides&nbsp;along&nbsp;(botforge-services#407):<br>
 the&nbsp;view&nbsp;handle&nbsp;is&nbsp;opaque&nbsp;to&nbsp;the&nbsp;contract&nbsp;(#221)&nbsp;and&nbsp;rendered&nbsp;by<br>
-the&nbsp;platform&nbsp;implementation.</span></dd></dl>
+the&nbsp;platform&nbsp;implementation.&nbsp;``files``&nbsp;(opaque&nbsp;attachments)&nbsp;rides<br>
+along&nbsp;the&nbsp;same&nbsp;seam&nbsp;—&nbsp;one&nbsp;DM&nbsp;contract,&nbsp;no&nbsp;bespoke&nbsp;image&nbsp;paths.</span></dd></dl>
 
 <dl><dt>async <a name="IPlatform-send_message"><strong>send_message</strong></a>(self, channel: 'IChannel', content: 'str') -&gt; 'IMessage'</dt><dd><span class="code">Send&nbsp;a&nbsp;text&nbsp;message&nbsp;to&nbsp;a&nbsp;channel.</span></dd></dl>
 
