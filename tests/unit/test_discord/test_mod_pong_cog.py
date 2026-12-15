@@ -219,8 +219,17 @@ def test_the_settings_panel_hides_the_round_button_while_a_round_runs() -> None:
     # the round door is the FIRST button of the full row (the lifecycle's
     # head): the slim row carries the other seven, in the same order -
     # the handbook, elo and repair doors ride last (the second row)
-    full_labels = [str(getattr(child, "label", "") or "") for child in full.children]
-    slim_labels = [str(getattr(child, "label", "") or "") for child in running.children]
+    # a DynamicItem WRAPS its component (views_routing's lesson,
+    # the 2026-11-13 merlin report): the label lives on item.item —
+    # reading the wrapper reads None
+    full_labels = [
+        str(getattr(getattr(child, "item", child), "label", "") or "")
+        for child in full.children
+    ]
+    slim_labels = [
+        str(getattr(getattr(child, "item", child), "label", "") or "")
+        for child in running.children
+    ]
     assert slim_labels == full_labels[1:], (
         "the hidden door is the round's, the other doors stay in order"
     )
@@ -228,7 +237,8 @@ def test_the_settings_panel_hides_the_round_button_while_a_round_runs() -> None:
     # button, the pong scope's only reachable re-provisioning door
     # (the generated admin menu's sync flip was evicted by the five
     # engine actions, the declared menu's single row - #506)
-    repair_label = str(getattr(full.children[-1], "label", "") or "")
+    repair_door = getattr(full.children[-1], "item", full.children[-1])
+    repair_label = str(getattr(repair_door, "label", "") or "")
     assert repair_label == "Repair channels & roles", (
         "the settings panel's last door is the pong repair button"
     )
