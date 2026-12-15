@@ -115,15 +115,27 @@ class FakeDatabase:
 
 
 def test_import_players_returns_the_dumped_roster() -> None:
-    """Ten players, the aoe2 profile id and the live elo on every entry."""
+    """Ten players, the relic profile id and the live elo on every entry."""
     players = import_players()
     assert len(players) == 10
     assert players[0]["discord_id"] == "273150953233055744"
     assert players[0]["display_name"] == "APM | Aramatu"
-    assert players[0]["profile"]["profile_id"] == "76561197960547142"
+    # the aoe2 relic profile id (the stats API's and Insights' namespace,
+    # resolved off the steam id) - NOT the steam id the dump carried
+    assert players[0]["profile"]["profile_id"] == "1326949"
     assert players[0]["profile"]["current_elo"] == 1778
     assert all(player["profile"]["current_elo"] > 0 for player in players)
     assert len({player["discord_id"] for player in players}) == 10
+    # four players' in-game alias drifted: their relic id stays pending
+    # (an empty profile id hides the Insights link, the refresh reports
+    # them unknown) until the organizer completes the mapping
+    pending = [player for player in players if not player["profile"]["profile_id"]]
+    assert [player["display_name"] for player in pending] == [
+        "TabA_Pas Charmant",
+        "AOKI_Baobab",
+        "Sharky aoe",
+        "ATH | Lighty",
+    ]
 
 
 def test_the_roster_seeds_from_the_live_elo() -> None:
@@ -1080,6 +1092,27 @@ async def test_the_round_document_carries_the_tournament_locale_and_deadline() -
     assert int(round_document["deadline"]) > 1004
 
 
+async def test_the_opening_honors_the_organizers_custom_deadline() -> None:
+    """The opening modal's epoch rides the document verbatim.
+
+    The organizer answers "when does this round end" at the door
+    (the owner's 2026-12-15 direction): a pasted Discord timestamp
+    stores AS-IS (the display renders it, no recomputation), None
+    keeps the declared window's computed close.
+    """
+    engine = PongSeasonEngine(guild_id="guild-s8", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000)
+    tournament_id = str(tournament["_id"])
+    await engine.import_roster(tournament_id, players=import_players(), now=1001)
+    await engine.validate_candidates(tournament_id, now=1002)
+    await engine.start(tournament_id, now=1003)
+    custom = 1766445540  # 2026-12-22 20:39 UTC, off a hammertime paste
+    round_document = await engine.open_round(
+        tournament_id, now=1004, deadline=custom
+    )
+    assert int(round_document["deadline"]) == custom, "the custom epoch rides untouched"
+
+
 async def test_the_table_schedule_pins_and_cancels_the_plan() -> None:
     """The schedule doors: either player pins, either cancels (the board's data)."""
     engine, players = await _table_with_channel("guild-s1", "561")
@@ -1206,3 +1239,31 @@ def test_the_declared_settings_read_the_mods_declaration() -> None:
     )
     assert "handbook_url" in settings, "the intro's handbook line reads the declaration"
     assert str(settings.get("admin_doc_url") or "").endswith("docs/ADMIN.md")
+
+
+async def test_the_handbook_override_layers_over_the_declaration() -> None:
+    """The organizer's pinned handbook rides the effective reads.
+
+    The settings panel's sixth door (the owner's 2026-12-15
+    direction): the stored override layers over the declared
+    ``handbook_url`` for EVERY consumer (the intro, the helper, the
+    panel), the declaration stays read-only, an empty url clears
+    the override - the reads fall back to the declared default.
+    """
+    engine = PongSeasonEngine(guild_id="guild-s9", database=FakeDatabase())
+    declared = engine.declared_settings()
+    assert str(declared.get("handbook_url") or "") == "", "the declaration ships no handbook"
+    assert str((await engine.effective_settings()).get("handbook_url") or "") == ""
+    document = await engine.set_handbook_url(
+        "https://example.com/handbook", admin_id="admin-1", now=1000
+    )
+    assert document["handbook_url"] == "https://example.com/handbook"
+    assert document["updated_by"] == "admin-1"
+    effective = await engine.effective_settings()
+    assert str(effective.get("handbook_url") or "") == "https://example.com/handbook"
+    assert str(engine.declared_settings().get("handbook_url") or "") == "", (
+        "the yaml's declaration stays read-only (the override is the door)"
+    )
+    # an empty url CLEARS the override: the reads fall back
+    await engine.set_handbook_url("  ", admin_id="admin-1", now=1001)
+    assert str((await engine.effective_settings()).get("handbook_url") or "") == ""

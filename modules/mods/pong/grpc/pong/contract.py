@@ -46,13 +46,20 @@ class PongContract(Protocol):
         ...
 
     async def engine_open_round(
-        self, guild_id: str, tournament_id: str, now: int, move_policy: str | None = None
+        self,
+        guild_id: str,
+        tournament_id: str,
+        now: int,
+        move_policy: str | None = None,
+        deadline: int | None = None,
     ) -> dict[str, Any]:
         """Open the next round: the declared movement, the R{round}-T{n} tables, presets.
 
         ``move_policy`` rides the round-2+ openings only (None is the
         classic default - the montante/descendante over the whole
-        chain); the round-1 pairing stays seed-adjacent.
+        chain); the round-1 pairing stays seed-adjacent. ``deadline``
+        is the organizer's custom close epoch (None keeps the declared
+        window's computed close).
         """
         ...
 
@@ -164,5 +171,11 @@ class PongContract(Protocol):
         ...
 
     async def engine_declared_settings(self, guild_id: str) -> dict[str, Any]:
-        """The mod's declared settings (the panels' read)."""
+        """The mod's effective settings: the declaration plus the overrides."""
+        ...
+
+    async def engine_set_handbook(
+        self, guild_id: str, url: str, admin_id: str, now: int
+    ) -> dict[str, Any]:
+        """Pin or clear the organizer's handbook link (the settings door)."""
         ...

@@ -78,10 +78,17 @@ class PongServiceImpl(PongContract):
         return await self._engine(guild_id).start(tournament_id, now=now)
 
     async def engine_open_round(
-        self, guild_id: str, tournament_id: str, now: int, move_policy: str | None = None
+        self,
+        guild_id: str,
+        tournament_id: str,
+        now: int,
+        move_policy: str | None = None,
+        deadline: int | None = None,
     ) -> dict[str, Any]:
         """Open the next round: the declared movement, the R{round}-T{n} tables, presets."""
-        return await self._engine(guild_id).open_round(tournament_id, now=now, move_policy=move_policy)
+        return await self._engine(guild_id).open_round(
+            tournament_id, now=now, move_policy=move_policy, deadline=deadline
+        )
 
     async def engine_record_channels(
         self, guild_id: str, round_id: str, mapping: dict[str, str]
@@ -198,5 +205,11 @@ class PongServiceImpl(PongContract):
         return await self._engine(guild_id).close_round(admin_id=admin_id, now=now)
 
     async def engine_declared_settings(self, guild_id: str) -> dict[str, Any]:
-        """The mod's declared settings (the panels' read)."""
-        return self._engine(guild_id).declared_settings()
+        """The mod's effective settings: the declaration plus the overrides."""
+        return await self._engine(guild_id).effective_settings()
+
+    async def engine_set_handbook(
+        self, guild_id: str, url: str, admin_id: str, now: int
+    ) -> dict[str, Any]:
+        """Pin or clear the organizer's handbook link (the settings door)."""
+        return await self._engine(guild_id).set_handbook_url(url, admin_id=admin_id, now=now)

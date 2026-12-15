@@ -235,7 +235,12 @@ class PongSeasonEngine:
         return {"tournament": document, "roster": roster}
 
     async def open_round(
-        self, tournament_id: str, *, now: int, move_policy: str | None = None
+        self,
+        tournament_id: str,
+        *,
+        now: int,
+        move_policy: str | None = None,
+        deadline: int | None = None,
     ) -> dict[str, Any]:
         """Open the next round: the R{round}-T{n} tables, presets, the round's pairing.
 
@@ -248,7 +253,10 @@ class PongSeasonEngine:
         the declared policy (classic - the montante/descendante over
         the whole chain, the default - or semi_blocked, the sealed
         2-table series; pairing.py carries both rules and pins each
-        player's move on the document for the audit).
+        player's move on the document for the audit). The deadline:
+        the organizer's opening modal hands a custom epoch (a Discord
+        timestamp pasted at the door, the owner's 2026-12-15
+        direction); None keeps the declared window's computed close.
         """
         document = await self._registry.get_tournament(tournament_id)
         if document is None:
@@ -290,7 +298,9 @@ class PongSeasonEngine:
             "move_policy": policy,
             "bo_format": int(settings.get("bo_format") or 5),
             "round_window": str(settings.get("round_window") or "wed_tue"),
-            "deadline": _round_deadline(
+            "deadline": int(deadline)
+            if deadline
+            else _round_deadline(
                 now,
                 window=str(settings.get("round_window") or "wed_tue"),
                 timezone=_declared_timezone(),
@@ -823,8 +833,46 @@ class PongSeasonEngine:
         return round_document
 
     def declared_settings(self) -> dict[str, Any]:
-        """The mod's declared settings (the panels' read-only door)."""
+        """The mod's declared settings (the yaml's read-only door)."""
         return _declared_settings()
+
+    async def effective_settings(self) -> dict[str, Any]:
+        """The declared settings with the guild's overrides merged (the reads).
+
+        Every consumer (the table intro, the helper, the settings
+        panel) reads through this door: the organizer's pinned
+        handbook link layers over the declared ``handbook_url``
+        (the settings panel's button, the owner's 2026-12-15
+        direction), the untouched keys keep their declared values.
+        """
+        merged = dict(_declared_settings())
+        override = await self._settings_override()
+        handbook = str(override.get("handbook_url") or "")
+        if handbook:
+            merged["handbook_url"] = handbook
+        return merged
+
+    async def set_handbook_url(self, url: str, *, admin_id: str, now: int) -> dict[str, Any]:
+        """Pin or clear the organizer's handbook link (the settings door).
+
+        An empty url CLEARS the override - the reads fall back to the
+        declared ``handbook_url`` (empty by default: the intro hides
+        the line). The override survives the test env's reset: it is
+        the guild's standing config, not round data.
+        """
+        value = str(url or "").strip()
+        document = {
+            "_id": self._guild_id,
+            "handbook_url": value,
+            "updated_by": str(admin_id),
+            "updated_at": int(now),
+        }
+        await self._settings().replace_one({"_id": self._guild_id}, document, upsert=True)
+        return document
+
+    async def _settings_override(self) -> dict[str, Any]:
+        """The guild's stored settings override (empty when never touched)."""
+        return dict(await self._settings().find_one({"_id": self._guild_id}) or {})
 
     async def reset( self, *, now: int) -> dict[str, Any]:
         """Tear down the guild's test data (the admin's cleanup door).
@@ -891,6 +939,10 @@ class PongSeasonEngine:
     def _rounds(self) -> Any:
         """The round documents' collection (the mod's storage seam, R8)."""
         return ModStorage(self._database, "pong").collection("rounds")
+
+    def _settings(self) -> Any:
+        """The guilds' settings override documents (the organizer's door)."""
+        return ModStorage(self._database, "pong").collection("settings")
 
     async def _save_round(self, document: dict[str, Any]) -> None:
         """Upsert one round document (the round id is the stable id)."""

@@ -44,14 +44,21 @@ admin's forced scores count) before the next round opens.
 
 ## The settings panel (⚙️ paramètres)
 
-A pinned state message plus five buttons:
+A pinned state message plus six buttons (the sixth wraps onto the
+panel's second row):
 
 1. **Open the next round** — same door as the admin menu's round. The
    button disappears from the panel while a round still runs
    (unsettled tables, not closed): no second opening by mistake. It
    returns once the round closes or every table settles; the engine
    refuses a double opening anyway (the previous round must be
-   complete).
+   complete). The door opens a DEADLINE modal first: paste a Discord
+   timestamp (off [hammertime](https://hammertime.cyou/)) or a plain
+   `YYYY-MM-DD HH:MM` (the declared timezone) to pin the round's
+   custom close; leave it empty to keep the declared window
+   (wed→tue, 23:59 in the declared timezone). Round 1 opens straight
+   on submit; a later round asks the movement first (the picked
+   policy and the deadline open together).
 2. **Close the round** — confirmed: the tables stop accepting
    results, every salon still standing archives, the boards refresh.
    The admin's forced score still settles closed tables (arbitration
@@ -64,6 +71,12 @@ A pinned state message plus five buttons:
    opening).
 5. **Generate a test preset** — a civ draft draw through the aoe2cm
    provider (the declared base preset plus the pool additions).
+6. **Set the handbook** — the organizer's handbook link: a modal that
+   pins (a full `https://` URL) or clears (an empty input) the
+   override every surface reads (the table intros' handbook line,
+   the bot-commands helper). The override survives the test env's
+   reset; the declared `handbook_url` stays the read-only fallback
+   (empty hides the line).
 
 The panel refreshes at every lifecycle move (setup, validate, start,
 round, close, sweep, reset) and shows the tournament state, the
@@ -95,7 +108,10 @@ panel's purge button sweeps ahead of it).
 
 The salon's intro carries the round's contract in short airy sections:
 the two players with their [aoe2insights](https://www.aoe2insights.com)
-links, the map and civ presets, the deadline as a Discord timestamp,
+links (the player's RELIC profile id — the
+`aoe2insights.com/user/<id>` namespace, also the stats API's id; a
+player whose roster entry carries no profile id renders without the
+link), the map and civ presets, the deadline as a Discord timestamp,
 the schedule flow, the handbook line and the results flow. Every URL
 (presets, hammertime, handbook) renders as a bare link — the
 angle-bracket form, no embed preview card.
@@ -122,7 +138,7 @@ flows, the key channels and the links (handbook + this guide).
 | `round_window` | `wed_tue`: the round closes Tuesday 23:59 in the declared timezone |
 | `timezone` | The deadline anchor (the display stays a Discord timestamp) |
 | `salon_retention_days` | Days an archived salon waits before the sweep |
-| `handbook_url` | The tournament handbook (the tables' intro links it; empty hides the line) |
+| `handbook_url` | The tournament handbook's DECLARED default (the tables' intro links it; empty hides the line). The organizer's **Set the handbook** button pins the guild's override — the effective link every surface reads |
 | `admin_doc_url` | This guide (the helper links it) |
 | `draft_map_preset` | The map pool preset |
 | `civ_draft_base_preset` + `civ_draft_pool_additions` | The civ drafts' base and pool |

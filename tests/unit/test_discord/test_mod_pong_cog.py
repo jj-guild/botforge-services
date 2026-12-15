@@ -50,6 +50,8 @@ def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
     assert action_is_wired("panel:mod:pong:settings", "engine_sweep")
     assert action_is_wired("panel:mod:pong:settings", "engine_preview")
     assert action_is_wired("panel:mod:pong:settings", "engine_civ_preset")
+    # the organizer's handbook door (the panel's sixth button, second row)
+    assert action_is_wired("panel:mod:pong:settings", "engine_handbook")
     # the manage menu's three actions (the admin menu is full, platform #506)
     assert action_is_wired("menu:mod:pong:manage", "engine_update_elo")
     assert action_is_wired("menu:mod:pong:manage", "engine_preview")
@@ -139,7 +141,8 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
             "engine_civ_preset",
         ]
         assert len(settings.buttons) == 5, (
-            "the settings panel rides ONE action row: Discord caps five children"
+            "the DECLARED settings panel rides ONE action row (the declared views' "
+            "cap, platform #506); the handbook door rides the dynamic view only"
         )
     finally:
         for decl in generated:
@@ -209,13 +212,14 @@ def test_the_settings_panel_hides_the_round_button_while_a_round_runs() -> None:
     from botforge.mods.pong import cogs
 
     full = cogs._settings_panel_view("en", include_round=True)
-    assert len(full.children) == 5, "the idle panel carries its five doors"
+    assert len(full.children) == 6, "the idle panel carries its six doors (two rows)"
     running = cogs._settings_panel_view("en", include_round=False)
-    assert len(running.children) == 4, "the running round leaves no opening door"
+    assert len(running.children) == 5, "the running round leaves no opening door"
     # the round door is the FIRST button of the full row (the lifecycle's
-    # head): the slim row carries the other four, in the same order
+    # head): the slim row carries the other five, in the same order - the
+    # handbook door rides last (the second row's head)
     full_labels = [str(getattr(child, "label", "") or "") for child in full.children]
     slim_labels = [str(getattr(child, "label", "") or "") for child in running.children]
     assert slim_labels == full_labels[1:], (
-        "the hidden door is the round's, the four other doors stay in order"
+        "the hidden door is the round's, the five other doors stay in order"
     )

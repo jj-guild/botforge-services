@@ -51,9 +51,11 @@ a Discord timestamp off hammertime - or cancels it) and the 📅
 planning board follows (one pinned message per round, the scheduled
 matches sorted chronologically, a played match leaves the board).
 The ⚙️ paramètres salon carries the settings panel (a pinned state
-message plus five buttons: open the round, close it, purge the
-archives ahead of the retention, preview the draw, test the civ
-preset) and the 🤖 bot-commands salon carries the pinned helper (the
+message plus six buttons: open the round - through the deadline modal,
+the organizer pins the round's custom close epoch - close it, purge
+the archives ahead of the retention, preview the draw, test the civ
+preset, set the organizer's handbook override) and the 🤖
+bot-commands salon carries the pinned helper (the
 running tournament, where to register, the flows, the links -
 refreshed at every lifecycle move); the multi-step flows
 (round options) ride the wizard engine with the next ingest
@@ -357,29 +359,6 @@ async def _step_start(bot: Any, service: Any, interaction: discord.Interaction, 
     return _tr("pong.engine.start_done", locale, count=len(result["roster"]))
 
 
-async def _step_round(
-    bot: Any, service: Any, interaction: discord.Interaction, locale: str
-) -> str | None:
-    """The round step: the movement choice (round 2+), the pairs, the salons.
-
-    Round 1 opens straight (the seed-adjacent spread - no movement to
-    pick); every later round asks the admin which movement rides: the
-    NORMAL montante/descendante over the whole chain (the default,
-    pinned 2026-12-11) or the SEMI-BLOCKED 2-table series. The
-    opening itself (and its journal) rides the choice's callback,
-    never the question.
-    """
-    guild_id = str(interaction.guild_id or "")
-    live = await service.engine_live(guild_id)
-    if live is None:
-        return _tr("pong.engine.setup_first", locale)
-    preview = await service.engine_preview(guild_id)
-    if int(preview.get("round") or 1) <= 1:
-        return await _open_round_body(bot, service, interaction, locale, move_policy=None)
-    await _ask_movement(bot, service, interaction, locale)
-    return None
-
-
 async def _open_round_body(
     bot: Any,
     service: Any,
@@ -387,14 +366,21 @@ async def _open_round_body(
     locale: str,
     *,
     move_policy: str | None,
+    deadline: int | None = None,
 ) -> str:
-    """Open the round and render the admin's reply (the shared opening body)."""
+    """Open the round and render the admin's reply (the shared opening body).
+
+    The ``deadline`` is the organizer's custom close epoch (the opening
+    modal's parsed input); None keeps the declared window's computed
+    close. The announcement, the intros and the panels read the round
+    document's stored epoch either way.
+    """
     guild_id = str(interaction.guild_id or "")
     live = await service.engine_live(guild_id)
     if live is None:
         return _tr("pong.engine.setup_first", locale)
     round_document = await service.engine_open_round(
-        guild_id, str(live["_id"]), now=int(time.time()), move_policy=move_policy
+        guild_id, str(live["_id"]), now=int(time.time()), move_policy=move_policy, deadline=deadline
     )
     guild = interaction.guild
     if guild is None:  # unreachable: the action wrapper guards the guild
@@ -451,7 +437,12 @@ async def _open_round_body(
 
 
 async def _ask_movement(
-    bot: Any, service: Any, interaction: discord.Interaction, locale: str
+    bot: Any,
+    service: Any,
+    interaction: discord.Interaction,
+    locale: str,
+    *,
+    deadline: int | None = None,
 ) -> None:
     """Ask the admin which movement the round rides (the ephemeral choice).
 
@@ -459,14 +450,17 @@ async def _ask_movement(
     whole chain (the default, rendered first), the cancel side the
     SEMI-BLOCKED 2-table series. The choice's callback defers, opens
     the round with the picked policy and rewrites the question into
-    the opening's summary (the journal rides the real opening).
+    the opening's summary (the journal rides the real opening). The
+    opening modal's custom ``deadline`` rides along the same way.
     """
 
     async def _open(click: discord.Interaction, policy: str) -> None:
         click_locale = _locale(click)
         await click.response.defer()
         try:
-            body = await _open_round_body(bot, service, click, click_locale, move_policy=policy)
+            body = await _open_round_body(
+                bot, service, click, click_locale, move_policy=policy, deadline=deadline
+            )
         except PongError as exc:
             # the typed door renders its own i18n line (RoundIncomplete & co)
             logger.info("PONG ENGINE round refused on guild %s: %s", str(click.guild_id or ""), exc.code)
@@ -516,6 +510,112 @@ async def _ask_movement(
     await interaction.followup.send(
         content=_tr("pong.engine.move_choose", locale), view=view, ephemeral=True
     )
+
+
+class _RoundModal(discord.ui.Modal):
+    """The round's opening modal: the custom deadline (the owner's door).
+
+    The organizer answers "when does this round end" AT the opening
+    (the owner's 2026-12-15 direction): a Discord timestamp off
+    hammertime - the canonical input - or a plain ``YYYY-MM-DD HH:MM``
+    (the declared timezone), the same parser the table scheduling
+    rides. An EMPTY input keeps the declared window's computed close.
+    The submission opens round 1 straight; a later round asks the
+    movement first (the picked policy and the deadline open together).
+    """
+
+    def __init__(self, bot: Any, service: Any, locale: str, timezone: str) -> None:
+        super().__init__(title=_tr("pong.engine.round_modal_title", locale))
+        self._bot = bot
+        self._service = service
+        self._locale = locale
+        self._timezone = timezone
+        self.deadline = discord.ui.TextInput(
+            label=_tr("pong.engine.round_modal_label", locale),
+            placeholder="<t:1766000000:F> | 2026-12-22 20:30 | (empty = standard window)",
+            required=False,
+            min_length=0,
+            max_length=64,
+        )
+        self.add_item(self.deadline)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        """Read the deadline, then open (directly or through the movement)."""
+        locale = self._locale
+        guild_id = str(interaction.guild_id or "")
+        raw = str(self.deadline.value or "").strip()
+        at = _parse_schedule_time(raw, self._timezone) if raw else None
+        await interaction.response.defer(ephemeral=True)
+        if raw and at is None:
+            await interaction.followup.send(
+                _tr("pong.engine.round_deadline_bad", locale), ephemeral=True
+            )
+            return
+        try:
+            preview = await self._service.engine_preview(guild_id)
+            if int(preview.get("round") or 1) <= 1:
+                body = await _open_round_body(
+                    self._bot, self._service, interaction, locale, move_policy=None, deadline=at
+                )
+                await interaction.followup.send(body, ephemeral=True)
+                await _post_admin_journal(
+                    self._bot,
+                    guild_id,
+                    (
+                        _tr("pong.journal.action", locale, action=_tr("pong.journal.step_round", locale)),
+                        _tr("pong.journal.by", locale, player=f"<@{interaction.user.id}>"),
+                        _tr("pong.journal.at", locale, time=_utc_stamp()),
+                    ),
+                )
+                return
+            await _ask_movement(self._bot, self._service, interaction, locale, deadline=at)
+        except PongError as exc:
+            # the typed door renders its own i18n line (RoundIncomplete & co)
+            logger.info("PONG ENGINE round refused on guild %s: %s", guild_id, exc.code)
+            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning("PONG ENGINE round failed on guild %s: %s", guild_id, reason, exc_info=True)
+            await interaction.followup.send(
+                _tr("pong.engine.error", locale, reason=reason), ephemeral=True
+            )
+
+
+def _round_door_handler(bot: Any, service: Any) -> Any:
+    """Build the round door: the deadline modal BEFORE any opening.
+
+    The door needs the raw response (a modal rides response.send_modal),
+    so it cannot run through the deferring action wrapper: the guard,
+    the live check and the modal are its own. The engine's
+    RoundIncomplete door still guards the double click.
+    """
+
+    async def handler(interaction: discord.Interaction) -> None:
+        locale = _locale(interaction)
+        guild_id = str(interaction.guild_id or "")
+        if interaction.guild is None or not _is_admin(interaction):
+            await interaction.response.send_message(
+                _tr("pong.engine.admin_only", locale), ephemeral=True
+            )
+            return
+        try:
+            live = await service.engine_live(guild_id)
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning("PONG ENGINE round door failed on guild %s: %s", guild_id, reason)
+            await interaction.response.send_message(
+                _tr("pong.engine.error", locale, reason=reason), ephemeral=True
+            )
+            return
+        if live is None:
+            await interaction.response.send_message(
+                _tr("pong.engine.setup_first", locale), ephemeral=True
+            )
+            return
+        timezone = await _declared_setting(bot, guild_id, service, "timezone", "Europe/Paris")
+        await interaction.response.send_modal(_RoundModal(bot, service, locale, timezone))
+
+    return handler
 
 
 def _group_display_name(key: str) -> str:
@@ -975,7 +1075,6 @@ _JOURNAL_STEPS = {
     "engine_setup": "pong.journal.step_setup",
     "engine_validate": "pong.journal.step_validate",
     "engine_start": "pong.journal.step_start",
-    "engine_round": "pong.journal.step_round",
 }
 
 #: The movement policies' labels (the round summary and the choice view).
@@ -1258,13 +1357,15 @@ _SETTINGS_VIEW_ID = "panel:mod:pong:settings"
 
 
 def _settings_panel_view(locale: str, *, include_round: bool = True) -> discord.ui.View:
-    """The settings panel's action row: the lifecycle, the purge, the probes.
+    """The settings panel's buttons: the lifecycle, the purge, the probes, the handbook.
 
     The ROUND door leaves the panel while a round still runs (the
     owner's 2026-12-15 direction: no second opening by mistake); the
     refresh brings it back once the round closes or every table
     settles, and the engine's RoundIncomplete door guards the race
-    anyway (two admins, two clicks).
+    anyway (two admins, two clicks). The sixth button - the
+    organizer's HANDBOOK door (the pinned override, 2026-12-15) -
+    wraps onto the view's second row (Discord caps five a row).
     """
     view = discord.ui.View(timeout=None)
     for action, key in (
@@ -1273,6 +1374,7 @@ def _settings_panel_view(locale: str, *, include_round: bool = True) -> discord.
         ("engine_sweep", "pong.settings.btn_sweep"),
         ("engine_preview", "pong.settings.btn_preview"),
         ("engine_civ_preset", "pong.settings.btn_civ_preset"),
+        ("engine_handbook", "pong.settings.btn_handbook"),
     ):
         if action == "engine_round" and not include_round:
             continue
@@ -1468,9 +1570,91 @@ async def _refresh_helper(bot: Any, guild_id: str, service: Any) -> None:
         logger.warning("PONG HELPER: the refresh failed on guild %s", guild_id, exc_info=True)
 
 
+class _HandbookModal(discord.ui.Modal):
+    """The handbook input: the organizer pins or clears the link.
+
+    The settings panel's sixth door (the owner's 2026-12-15 direction:
+    the handbook is the organizer's call, not the yaml's): a full URL
+    pins the override the intro, the helper and the panel read; an
+    EMPTY input clears it - the reads fall back to the declared
+    ``handbook_url`` (empty by default: the intro hides the line).
+    """
+
+    def __init__(self, bot: Any, service: Any, locale: str) -> None:
+        super().__init__(title=_tr("pong.settings.handbook_modal_title", locale))
+        self._bot = bot
+        self._service = service
+        self._locale = locale
+        self.url = discord.ui.TextInput(
+            label=_tr("pong.settings.handbook_modal_label", locale),
+            placeholder="https://... | (empty = the declared default)",
+            required=False,
+            min_length=0,
+            max_length=256,
+        )
+        self.add_item(self.url)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        """Pin or clear the override; the boards follow (ephemeral reply)."""
+        locale = self._locale
+        guild_id = str(interaction.guild_id or "")
+        value = str(self.url.value or "").strip()
+        await interaction.response.defer(ephemeral=True)
+        if value and not value.startswith(("http://", "https://")):
+            await interaction.followup.send(_tr("pong.settings.handbook_bad", locale), ephemeral=True)
+            return
+        try:
+            await self._service.engine_set_handbook(
+                guild_id, value, str(interaction.user.id), int(time.time())
+            )
+        except PongError as exc:
+            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
+            return
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning(
+                "PONG SETTINGS handbook failed on guild %s: %s", guild_id, reason, exc_info=True
+            )
+            await interaction.followup.send(
+                _tr("pong.engine.error", locale, reason=reason), ephemeral=True
+            )
+            return
+        logger.info(
+            "PONG SETTINGS handbook guild=%s set=%s by=%s",
+            guild_id,
+            bool(value),
+            str(interaction.user.id),
+        )
+        line = (
+            _tr("pong.settings.handbook_set", locale, url=_bare_link(value))
+            if value
+            else _tr("pong.settings.handbook_cleared", locale)
+        )
+        await interaction.followup.send(line, ephemeral=True)
+        await _refresh_settings_panel(self._bot, guild_id, self._service)
+        await _refresh_helper(self._bot, guild_id, self._service)
+
+
+def _handbook_handler(bot: Any, service: Any) -> Any:
+    """Build the handbook door: the organizer's link modal (the override).
+
+    The door needs the raw response (a modal rides response.send_modal),
+    so it carries its own admin guard instead of the deferring wrapper.
+    """
+
+    async def handler(interaction: discord.Interaction) -> None:
+        locale = _locale(interaction)
+        if interaction.guild is None or not _is_admin(interaction):
+            await interaction.response.send_message(
+                _tr("pong.engine.admin_only", locale), ephemeral=True
+            )
+            return
+        await interaction.response.send_modal(_HandbookModal(bot, service, locale))
+
+    return handler
+
+
 # --- the table results: declare, validate, contest (D-PONG-032/033) -----
-
-
 _TABLE_VIEW_ID = "panel:mod:pong:table"
 
 
@@ -3051,9 +3235,12 @@ def register(bot: Any, config: Any) -> None:
         ("engine_setup", _step_setup),
         ("engine_validate", _step_validate),
         ("engine_start", _step_start),
-        ("engine_round", _step_round),
     ):
         wire_action("menu:mod:pong:admin", action_id, _engine_action(bot, service, step, action_id))
+    # the round door opens the deadline modal first (the raw response
+    # cannot ride the deferring wrapper): the custom close epoch is the
+    # owner's 2026-12-15 direction
+    wire_action("menu:mod:pong:admin", "engine_round", _round_door_handler(bot, service))
     wire_action("menu:mod:pong:admin", "engine_reset", _reset_handler(bot, service))
     # the season's management surface (D-PONG-007/013): the live elo
     # refresh and the read-only draw projection - the admin menu is full
@@ -3071,13 +3258,13 @@ def register(bot: Any, config: Any) -> None:
     wire_action(_TABLE_VIEW_ID, "table_override", _table_override_handler(bot, service))
     # the settings panel (⚙️ paramètres): the tournament's control surface -
     # the same builders the menus ride, wired under the panel's view id
-    wire_action(
-        _SETTINGS_VIEW_ID, "engine_round", _engine_action(bot, service, _step_round, "engine_round")
-    )
+    wire_action(_SETTINGS_VIEW_ID, "engine_round", _round_door_handler(bot, service))
     wire_action(_SETTINGS_VIEW_ID, "engine_close", _close_round_handler(bot, service))
     wire_action(_SETTINGS_VIEW_ID, "engine_sweep", _sweep_handler(bot, service))
     wire_action(_SETTINGS_VIEW_ID, "engine_preview", _preview_handler(bot, service))
     wire_action(_SETTINGS_VIEW_ID, "engine_civ_preset", _civ_preset_handler(bot, service))
+    # the organizer's handbook override (the panel's sixth door, second row)
+    wire_action(_SETTINGS_VIEW_ID, "engine_handbook", _handbook_handler(bot, service))
     _start_salon_sweeper(bot, service)
 
 
@@ -3169,9 +3356,10 @@ def _settings_view_decl() -> ViewDecl:
     The ⚙️ paramètres salon's pinned control surface: the lifecycle
     (open the round, close the current one), the archives' purge
     (ahead of the retention) and the read-only probes (the draw
-    preview, the civ draft test). Five buttons, one row (Discord's
-    cap); the handlers carry the admin guard, the panel stays in
-    the admin-only channel.
+    preview, the civ draft test). Five buttons, one row (the declared
+    views' cap, platform #506); the organizer's HANDBOOK door rides
+    the DYNAMIC view only (its sixth button, Discord's second row) -
+    the declaration cannot carry a sixth button.
     """
     return ViewDecl(
         id=_SETTINGS_VIEW_ID,
