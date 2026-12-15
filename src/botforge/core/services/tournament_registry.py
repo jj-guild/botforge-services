@@ -590,6 +590,9 @@ class TournamentRegistry:
             profile["max_elo"] = max(
                 int(profile.get("max_elo") or 0), int(snapshot.get("max_elo") or 0)
             )
+            display = str(snapshot.get("display_name") or "").strip()
+            if display:
+                entry["display_name"] = display
             await self._db.upsert_roster_entry(
                 {
                     **entry,

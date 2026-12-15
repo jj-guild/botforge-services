@@ -697,6 +697,9 @@ fr:
         sweep: "Purger les archives"
         preview: "Aperçu du tirage"
         civ_preset: "Générer un preset de test"
+      menu.mod.pong.caster:
+        create: "Planifier un cast"
+        manage: "Mes casts"
     mods:
       homes:
         ladder: Ladder

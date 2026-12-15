@@ -213,3 +213,25 @@ class PongServiceImpl(PongContract):
     ) -> dict[str, Any]:
         """Pin or clear the organizer's handbook link (the settings door)."""
         return await self._engine(guild_id).set_handbook_url(url, admin_id=admin_id, now=now)
+
+    async def engine_list_casts(self, guild_id: str) -> list[dict[str, Any]]:
+        """Every cast record of the guild (the caster panel's read)."""
+        return await self._engine(guild_id).list_casts()
+
+    async def engine_record_cast(
+        self, guild_id: str, cast: dict[str, Any], now: int
+    ) -> dict[str, Any]:
+        """Store one caster's scheduled event (two live casts max)."""
+        return await self._engine(guild_id).record_cast(cast, now=now)
+
+    async def engine_update_cast(
+        self, guild_id: str, event_id: str, patch: dict[str, Any], now: int
+    ) -> dict[str, Any]:
+        """Merge one patch into the addressed cast record (the edits)."""
+        return await self._engine(guild_id).update_cast(event_id, patch, now=now)
+
+    async def engine_cancel_cast(
+        self, guild_id: str, event_id: str, now: int
+    ) -> dict[str, Any]:
+        """Mark the addressed cast cancelled (the Discord event left first)."""
+        return await self._engine(guild_id).cancel_cast(event_id, now=now)

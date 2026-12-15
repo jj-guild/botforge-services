@@ -122,3 +122,17 @@ class NoSchedule(PongError):
 
     code = "NO_SCHEDULE"
     user_key = "pong.table.no_schedule"
+
+
+class TooManyCasts(PongError):
+    """The caster already holds two live casts (the panel's cap)."""
+
+    code = "TOO_MANY_CASTS"
+    user_key = "pong.cast.too_many"
+
+
+class CastNotFound(PongError):
+    """The addressed cast record does not ride the guild (stale panel)."""
+
+    code = "CAST_NOT_FOUND"
+    user_key = "pong.cast.not_found"

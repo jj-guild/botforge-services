@@ -23,24 +23,31 @@ from typing import Any
 #: whose in-game alias had drifted away were resolved off the
 #: organizer's aliases (2026-12-15: Arc.Lighty, AOKI_Totor, Le Zèbre
 #: Champion; Sharky's id came off the Insights URL).
+#:
+#: The NICKNAME column carries each player's CURRENT in-game alias (the
+#: owner's 2026-12-15 direction: the panels read the live name, not a
+#: stale roster tag) - the drifted ones switched at the same date
+#: (TabA_Pas Charmant -> Le Zèbre Champion, AOKI_Baobab -> AOKI_Totor,
+#: ATH | Lighty -> ARC.Lighty); Sharky's live alias is "*" (kept as the
+#: roster nickname), the alias refresh keeps the rest current.
 _TEST_PLAYERS: tuple[tuple[str, str, str, str, int, int], ...] = (
     # steam 76561197960547142 - "APM | Aramatu"
     ("1326949", "1", "273150953233055744", "APM | Aramatu", 1778, 1922),
-    # steam 76561198067900453 - in-game alias "Le Zèbre Champion"
-    ("1915175", "6", "1457839620447539251", "TabA_Pas Charmant", 1607, 1749),
+    # steam 76561198067900453 - roster nickname "TabA_Pas Charmant"
+    ("1915175", "6", "1457839620447539251", "Le Zèbre Champion", 1607, 1749),
     # steam 76561198384511531 - "TabA_Falcostrix"
     ("14834421", "5", "691563061861023764", "TabA_Falcostrix", 1518, 1691),
-    # steam 76561197969185271 - in-game alias "AOKI_Totor"
-    ("255370", "3", "188731341330841600", "AOKI_Baobab", 1953, 1961),
+    # steam 76561197969185271 - roster nickname "AOKI_Baobab"
+    ("255370", "3", "188731341330841600", "AOKI_Totor", 1953, 1961),
     # steam 76561198260508237 - "Luldo"
     ("1517585", "12", "288039767822696450", "Luldo", 1749, 1786),
-    # steam 76561199172849864 - in-game alias "*" (the id off the Insights URL)
+    # steam 76561199172849864 - live alias "*" (the id off the Insights URL)
     ("9702563", "22", "1095325131821289542", "Sharky aoe", 2370, 2405),
     # steam 76561198095459580 - "TabA_Leonidas"
     ("1210686", "54", "233075352564400128", "TabA_Leonidas", 2338, 2387),
-    # steam 76561198035758453 - in-game alias "Arc.Lighty"
-    ("738035", "65", "303660373100462080", "ATH | Lighty", 2376, 2493),
-    # steam 76561197991975995 - "Lylzz" (roster nickname kept)
+    # steam 76561198035758453 - roster nickname "ATH | Lighty"
+    ("738035", "65", "303660373100462080", "ARC.Lighty", 2376, 2493),
+    # steam 76561197991975995 - live alias "Lylzz" (roster nickname kept)
     ("9948633", "51", "844943719102545940", "Lylzor", 1695, 1800),
     # steam 76561198092963134 - "Mr.smeagoul"
     ("1715738", "77", "383689393086529557", "Mr.smeagoul", 1902, 2048),

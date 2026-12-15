@@ -17,6 +17,7 @@ from botforge.mods.pong.engine import PongSeasonEngine, _round_deadline
 from botforge.mods.pong.errors import (
     AlreadyValidated,
     BadScoreFormat,
+    CastNotFound,
     NoLiveTournament,
     NoPendingResult,
     NoSchedule,
@@ -27,6 +28,7 @@ from botforge.mods.pong.errors import (
     SelfContest,
     SelfValidation,
     TableNotFound,
+    TooManyCasts,
 )
 from botforge.mods.pong.pairing import (
     pair_montante_descendante,
@@ -165,15 +167,15 @@ def test_the_roster_seeds_from_the_live_elo() -> None:
         reverse=True,
     )
     assert seeded == [
-        (2415, "ATH | Lighty"),
+        (2415, "ARC.Lighty"),
         (2381, "Sharky aoe"),
         (2354, "TabA_Leonidas"),
-        (1955, "AOKI_Baobab"),
+        (1955, "AOKI_Totor"),
         (1950, "Mr.smeagoul"),
         (1826, "APM | Aramatu"),
         (1761, "Luldo"),
         (1730, "Lylzor"),
-        (1654, "TabA_Pas Charmant"),
+        (1654, "Le Zèbre Champion"),
         (1575, "TabA_Falcostrix"),
     ]
 
@@ -791,6 +793,113 @@ async def test_the_elo_refresh_ratchets_and_reseeds_the_roster() -> None:
     assert again["updated"] == 0
     assert again["unchanged"] == 1
     assert again["unknown"] == 9
+
+
+async def test_the_elo_refresh_renames_the_roster_and_the_round_documents() -> None:
+    """A live alias in the snapshot renames the roster AND the round.
+
+    The owner's 2026-12-15 direction: the refresh carries the current
+    in-game name - the registry entry takes it, the already-published
+    round documents follow (the modals, the boards and the recap read
+    the fresh names). A snapshot WITHOUT a display name leaves the
+    stored name alone.
+    """
+    engine, players = await _table_with_channel("guild-r7", "561")
+    first_id = str(players[0]["discord_id"])
+    summary = await engine.update_roster_elo(
+        [
+            {
+                "discord_id": first_id,
+                "current_elo": 1900,
+                "max_elo": 1900,
+                "display_name": "FreshAlias",
+            }
+        ],
+        now=1010,
+    )
+    renamed = next(item for item in summary["roster"] if str(item.get("discord_id")) == first_id)
+    assert renamed["display_name"] == "FreshAlias", "the roster entry takes the live alias"
+    round_document = await engine.latest_round()
+    table_player = next(
+        player
+        for table in round_document["tables"]
+        for player in table["players"]
+        if str(player["discord_id"]) == first_id
+    )
+    assert table_player["display_name"] == "FreshAlias", (
+        "the round document's players follow the rename (the panels read the current name)"
+    )
+    # no display_name in the snapshot: the stored name stands
+    await engine.update_roster_elo(
+        [{"discord_id": first_id, "current_elo": 1900, "max_elo": 1900}], now=1011
+    )
+    kept = next(
+        player
+        for table in (await engine.latest_round())["tables"]
+        for player in table["players"]
+        if str(player["discord_id"]) == first_id
+    )
+    assert kept["display_name"] == "FreshAlias"
+
+
+async def test_the_cast_records_hold_two_live_casts_max() -> None:
+    """record/list/update/cancel: the caster panel's storage and guards.
+
+    The owner's 2026-12-15 direction: a caster holds at most TWO live
+    casts; a cancelled cast frees the slot.
+    """
+    engine = PongSeasonEngine(guild_id="guild-c1", database=FakeDatabase())
+
+    def _cast(event_id: str) -> dict[str, Any]:
+        return {
+            "caster_id": "caster-1",
+            "round_id": "round-1",
+            "table_name": "R1-T1",
+            "channel_id": "555",
+            "at": 2000,
+            "end": 7200,
+            "location": "https://twitch.tv/example",
+            "event_id": event_id,
+        }
+
+    one = await engine.record_cast(_cast("event-1"), now=1000)
+    assert one["status"] == "active" and one["_id"] == "guild-c1:event-1"
+    two = await engine.record_cast(_cast("event-2"), now=1001)
+    with pytest.raises(TooManyCasts):
+        await engine.record_cast(_cast("event-3"), now=1002)
+    listed = await engine.list_casts()
+    assert {str(item["event_id"]) for item in listed} == {"event-1", "event-2"}
+    updated = await engine.update_cast("event-1", {"at": 5000}, now=1003)
+    assert updated["at"] == 5000 and updated["updated_at"] == 1003
+    cancelled = await engine.cancel_cast("event-2", now=1004)
+    assert cancelled["status"] == "cancelled"
+    three = await engine.record_cast(_cast("event-3"), now=1005)
+    assert three["status"] == "active", "a cancelled cast frees the slot"
+    with pytest.raises(CastNotFound):
+        await engine.update_cast("event-none", {}, now=1006)
+    with pytest.raises(ValueError):
+        await engine.record_cast({"caster_id": "", "event_id": ""}, now=1007)
+
+
+async def test_reset_wipes_the_cast_records() -> None:
+    """The reset's cleanup drops the guild's cast records with the rounds."""
+    engine = PongSeasonEngine(guild_id="guild-c2", database=FakeDatabase())
+    await engine.record_cast(
+        {
+            "caster_id": "caster-1",
+            "round_id": "round-1",
+            "table_name": "R1-T1",
+            "channel_id": "555",
+            "at": 2000,
+            "end": 7200,
+            "location": "https://twitch.tv/example",
+            "event_id": "event-1",
+        },
+        now=1000,
+    )
+    summary = await engine.reset(now=1001)
+    assert summary["casts"] == 1
+    assert await engine.list_casts() == []
 
 
 async def _started_engine(guild_id: str) -> tuple[PongSeasonEngine, str]:

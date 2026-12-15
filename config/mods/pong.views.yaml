@@ -115,3 +115,20 @@ views:
         action: engine_preview
       - label: ui.views.menu.mod.pong.settings.civ_preset
         action: engine_civ_preset
+
+  # The caster panel (🎙️ caster-panel, the admin group's declared
+  # channel): the casters' scheduling surface - two buttons, the
+  # schedule-a-cast flow (pick a round's table, a Discord event
+  # follows: when, where, how long) and the management flow
+  # (reschedule, change the match, cancel). The declared access keeps
+  # the salon to the casters and the admins; the handlers re-check
+  # the role anyway. The panel message is PINNED and refreshed by the
+  # cog at every lifecycle move, like the settings panel.
+  panel:mod:pong:caster:
+    kind: panel
+    scope: mods/admin
+    buttons:
+      - label: ui.views.menu.mod.pong.caster.create
+        action: cast_create
+      - label: ui.views.menu.mod.pong.caster.manage
+        action: cast_manage

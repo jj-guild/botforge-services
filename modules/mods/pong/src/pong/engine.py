@@ -38,6 +38,7 @@ from botforge.core.services.tournament_registry import (
 from botforge.mods.pong.errors import (
     AlreadyValidated,
     BadScoreFormat,
+    CastNotFound,
     NoLiveTournament,
     NoPendingResult,
     NoSchedule,
@@ -48,6 +49,7 @@ from botforge.mods.pong.errors import (
     SelfContest,
     SelfValidation,
     TableNotFound,
+    TooManyCasts,
 )
 from botforge.mods.pong.pairing import (
     pair_montante_descendante,
@@ -516,6 +518,7 @@ class PongSeasonEngine:
             tournament_id, ratings=ratings, now=now
         )
         roster = await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED)
+        await self._sync_round_names(tournament_id, roster)
         return {
             "tournament": str(document.get("name") or ""),
             **counts,
@@ -530,6 +533,92 @@ class PongSeasonEngine:
                 for entry in roster
             ],
         }
+
+    async def _sync_round_names(
+        self, tournament_id: str, roster: list[dict[str, Any]]
+    ) -> None:
+        """Fold the roster's display names into the round documents.
+
+        The tables' players carry a display_name snapshot at the
+        opening; the live alias refresh renames the roster entries
+        (the owner's 2026-12-15 direction: the panels read the current
+        in-game name) - the already-published round documents follow so
+        the modals, the boards and the recap read the fresh names too.
+        """
+        names = {
+            str(entry.get("discord_id") or ""): str(entry.get("display_name") or "")
+            for entry in roster
+            if str(entry.get("display_name") or "")
+        }
+        if not names:
+            return
+        for document in await self._load_rounds(tournament_id):
+            changed = False
+            for table in document.get("tables") or ():
+                for player in table.get("players") or ():
+                    fresh = names.get(str(player.get("discord_id") or ""))
+                    if fresh and fresh != str(player.get("display_name") or ""):
+                        player["display_name"] = fresh
+                        changed = True
+            if changed:
+                await self._save_round(document)
+
+    async def record_cast(self, cast: dict[str, Any], *, now: int) -> dict[str, Any]:
+        """Store one caster's scheduled event (the caster panel's door).
+
+        A caster holds at most TWO live casts (the owner's 2026-12-15
+        direction): the guard counts the guild's active records before
+        the write. The document keys on the Discord event id so the
+        panel's edits and cancels address the exact event.
+        """
+        caster_id = str(cast.get("caster_id") or "")
+        event_id = str(cast.get("event_id") or "")
+        if not caster_id or not event_id:
+            raise ValueError("cast without caster_id or event_id")
+        live = 0
+        for item in await self.list_casts():
+            if str(item.get("status") or "") == "active" and str(
+                item.get("caster_id") or ""
+            ) == caster_id:
+                live += 1
+        if live >= 2:
+            raise TooManyCasts(f"caster {caster_id!r} already holds two live casts")
+        document = {
+            **cast,
+            "_id": f"{self._guild_id}:{event_id}",
+            "guild_id": self._guild_id,
+            "caster_id": caster_id,
+            "event_id": event_id,
+            "status": "active",
+            "created_at": int(now),
+        }
+        await self._casts().replace_one({"_id": document["_id"]}, document, upsert=True)
+        return document
+
+    async def list_casts(self) -> list[dict[str, Any]]:
+        """Every cast record of this guild (the panel's and the guards' read)."""
+        cursor = self._casts().find({"guild_id": self._guild_id})
+        return [dict(item) async for item in cursor]
+
+    async def update_cast(
+        self, event_id: str, patch: dict[str, Any], *, now: int
+    ) -> dict[str, Any]:
+        """Merge one patch into the addressed cast record (the edits)."""
+        cast_id = f"{self._guild_id}:{str(event_id)}"
+        document = await self._casts().find_one({"_id": cast_id})
+        if document is None:
+            raise CastNotFound(f"no cast rides the event {event_id!r}")
+        merged = {
+            **document,
+            **{key: value for key, value in patch.items() if key != "_id"},
+            "updated_at": int(now),
+        }
+        await self._casts().replace_one({"_id": cast_id}, merged, upsert=True)
+        return merged
+
+    async def cancel_cast(self, event_id: str, *, now: int) -> dict[str, Any]:
+        """Mark the addressed cast cancelled (the Discord event left first)."""
+        return await self.update_cast(event_id, {"status": "cancelled"}, now=now)
 
     async def pairing_preview(self, *, move_policy: str | None = None) -> dict[str, Any]:
         """Project the next round's draw WITHOUT persisting it (D-PONG-013).
@@ -907,6 +996,8 @@ class PongSeasonEngine:
                     names.append(name)
         for tournament_id in sorted(tournament_ids):
             rounds += await self._delete_rounds(tournament_id)
+        cast_result = await self._casts().delete_many({"guild_id": self._guild_id})
+        casts = int(getattr(cast_result, "deleted_count", 0))
         live = await self.live_tournament()
         outcome = "none"
         roster = 0
@@ -932,6 +1023,7 @@ class PongSeasonEngine:
             "tournament": outcome,
             "roster": roster,
             "rounds": rounds,
+            "casts": casts,
             "channels": channels,
             "names": names,
         }
@@ -943,6 +1035,10 @@ class PongSeasonEngine:
     def _settings(self) -> Any:
         """The guilds' settings override documents (the organizer's door)."""
         return ModStorage(self._database, "pong").collection("settings")
+
+    def _casts(self) -> Any:
+        """The caster records' collection (the mod's storage seam, R8)."""
+        return ModStorage(self._database, "pong").collection("casts")
 
     async def _save_round(self, document: dict[str, Any]) -> None:
         """Upsert one round document (the round id is the stable id)."""

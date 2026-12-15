@@ -56,6 +56,9 @@ def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
     assert action_is_wired("menu:mod:pong:manage", "engine_update_elo")
     assert action_is_wired("menu:mod:pong:manage", "engine_preview")
     assert action_is_wired("menu:mod:pong:manage", "engine_civ_preset")
+    # the caster panel (🎙️ caster-panel): the casters' two doors
+    assert action_is_wired("panel:mod:pong:caster", "cast_create")
+    assert action_is_wired("panel:mod:pong:caster", "cast_manage")
 
 
 def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> None:
@@ -144,6 +147,13 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
             "the DECLARED settings panel rides ONE action row (the declared views' "
             "cap, platform #506); the handbook door rides the dynamic view only"
         )
+        caster = get_view("panel:mod:pong:caster")
+        assert caster is not None
+        assert [button.action for button in caster.buttons if button.action] == [
+            "cast_create",
+            "cast_manage",
+        ]
+        assert len(caster.buttons) == 2, "the caster panel rides one row: two doors"
     finally:
         for decl in generated:
             register_view(decl)

@@ -137,7 +137,7 @@ channels:
       view: [member, admin]
   - key: records
     display_name: 🎞️ records
-    description: Normalized results + drafts/recs zips for casters and admins
+    description: The rounds' results recaps at closure + drafts/recs zips for casters and admins
     group: ladder
     access:
       everyone_view: false
@@ -192,6 +192,19 @@ channels:
     access:
       everyone_view: false
       view: [admin]
+  # the caster panel (2026-12-15): the casters' own surface inside the staff
+  # group - the pinned board carries the live casts and the two buttons
+  # (schedule a Discord event off a round's table, manage one's own -
+  # reschedule, change the match, cancel; two live casts each). The
+  # declared access keeps it to the casters and the admins; the handlers
+  # re-check the role anyway (the defense in depth).
+  - key: caster_panel
+    display_name: 🎙️ caster-panel
+    description: The casters' scheduling surface - pinned casts board and the Discord event doors
+    group: admin
+    access:
+      everyone_view: false
+      view: [pong_caster, admin]
 roles:
   # the standard trio under its standard keys (kingdom-style) — the
   # parser auto-adds them anyway, declaring them under mod-specific keys
