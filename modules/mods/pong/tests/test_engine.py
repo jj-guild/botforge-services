@@ -126,16 +126,25 @@ def test_import_players_returns_the_dumped_roster() -> None:
     assert players[0]["profile"]["current_elo"] == 1778
     assert all(player["profile"]["current_elo"] > 0 for player in players)
     assert len({player["discord_id"] for player in players}) == 10
-    # four players' in-game alias drifted: their relic id stays pending
-    # (an empty profile id hides the Insights link, the refresh reports
-    # them unknown) until the organizer completes the mapping
-    pending = [player for player in players if not player["profile"]["profile_id"]]
-    assert [player["display_name"] for player in pending] == [
-        "TabA_Pas Charmant",
-        "AOKI_Baobab",
-        "Sharky aoe",
-        "ATH | Lighty",
-    ]
+    # the mapping is COMPLETE (the 2026-12-15 round resolved the last
+    # four drifted aliases off the organizer's names): every player
+    # carries a relic id - the Insights links and the stats refresh
+    # address the whole roster
+    assert all(player["profile"]["profile_id"] for player in players), (
+        "an empty profile id would hide the Insights link"
+    )
+    assert {player["profile"]["profile_id"] for player in players} == {
+        "1326949",
+        "1915175",
+        "14834421",
+        "255370",
+        "1517585",
+        "9702563",
+        "1210686",
+        "738035",
+        "9948633",
+        "1715738",
+    }
 
 
 def test_the_roster_seeds_from_the_live_elo() -> None:

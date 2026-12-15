@@ -109,11 +109,10 @@ panel's purge button sweeps ahead of it).
 The salon's intro carries the round's contract in short airy sections:
 the two players with their [aoe2insights](https://www.aoe2insights.com)
 links (the player's RELIC profile id — the
-`aoe2insights.com/user/<id>` namespace, also the stats API's id; a
-player whose roster entry carries no profile id renders without the
-link — the test roster ships four such pending players, their
-in-game alias drifted and their relic id waits for the organizer),
-the map and civ presets, the deadline as a Discord timestamp,
+`aoe2insights.com/user/<id>` namespace, also the stats API's id; the
+mapping is complete — the roster's ten ids were resolved off each
+player's steam id, the last four off the organizer's current
+aliases), the map and civ presets, the deadline as a Discord timestamp,
 the schedule flow, the handbook line and the results flow. Every URL
 (presets, hammertime, handbook) renders as a bare link — the
 angle-bracket form, no embed preview card.

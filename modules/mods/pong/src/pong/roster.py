@@ -20,26 +20,26 @@ from typing import Any
 #: the round documents carry so the intro's Insights links render. The
 #: ids were resolved off each player's steam id (the WE API answers a
 #: profile whose name embeds "/steam/<steam64>"); the four players
-#: whose in-game alias has drifted away from the roster's nickname
-#: stay EMPTY (the intro hides the link, the stats refresh reports
-#: them unknown) until the organizer hands their relic ids over.
+#: whose in-game alias had drifted away were resolved off the
+#: organizer's aliases (2026-12-15: Arc.Lighty, AOKI_Totor, Le Zèbre
+#: Champion; Sharky's id came off the Insights URL).
 _TEST_PLAYERS: tuple[tuple[str, str, str, str, int, int], ...] = (
     # steam 76561197960547142 - "APM | Aramatu"
     ("1326949", "1", "273150953233055744", "APM | Aramatu", 1778, 1922),
-    # steam 76561198067900453 - alias drifted, relic id pending
-    ("", "6", "1457839620447539251", "TabA_Pas Charmant", 1607, 1749),
+    # steam 76561198067900453 - in-game alias "Le Zèbre Champion"
+    ("1915175", "6", "1457839620447539251", "TabA_Pas Charmant", 1607, 1749),
     # steam 76561198384511531 - "TabA_Falcostrix"
     ("14834421", "5", "691563061861023764", "TabA_Falcostrix", 1518, 1691),
-    # steam 76561197969185271 - alias drifted, relic id pending
-    ("", "3", "188731341330841600", "AOKI_Baobab", 1953, 1961),
+    # steam 76561197969185271 - in-game alias "AOKI_Totor"
+    ("255370", "3", "188731341330841600", "AOKI_Baobab", 1953, 1961),
     # steam 76561198260508237 - "Luldo"
     ("1517585", "12", "288039767822696450", "Luldo", 1749, 1786),
-    # steam 76561199172849864 - alias drifted, relic id pending
-    ("", "22", "1095325131821289542", "Sharky aoe", 2370, 2405),
+    # steam 76561199172849864 - in-game alias "*" (the id off the Insights URL)
+    ("9702563", "22", "1095325131821289542", "Sharky aoe", 2370, 2405),
     # steam 76561198095459580 - "TabA_Leonidas"
     ("1210686", "54", "233075352564400128", "TabA_Leonidas", 2338, 2387),
-    # steam 76561198035758453 - alias drifted, relic id pending
-    ("", "65", "303660373100462080", "ATH | Lighty", 2376, 2493),
+    # steam 76561198035758453 - in-game alias "Arc.Lighty"
+    ("738035", "65", "303660373100462080", "ATH | Lighty", 2376, 2493),
     # steam 76561197991975995 - "Lylzz" (roster nickname kept)
     ("9948633", "51", "844943719102545940", "Lylzor", 1695, 1800),
     # steam 76561198092963134 - "Mr.smeagoul"
@@ -54,8 +54,7 @@ def import_players() -> list[dict[str, Any]]:
     at import, the freeze seeds from it (D-PONG-007); the aoe2 relic
     profile id (NOT the steam id - the stats API and the Insights
     links both address the relic namespace) keeps the game binding on
-    the round documents. An empty profile id hides the player's
-    Insights link until the organizer completes the mapping.
+    the round documents.
     """
     return [
         {
