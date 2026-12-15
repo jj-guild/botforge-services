@@ -660,7 +660,7 @@ async def _mod_channel_decls(
 
 
 def _mod_group_access(definition: Any) -> tuple[tuple[str, str], ...]:
-    """The declared private groups' access bands: (group display name, "admin") pairs."""
+    """Return the declared private groups' access bands: (group, "admin") pairs."""
     return tuple((group, "admin") for group in getattr(definition, "admin_groups", ()) or ())
 
 
