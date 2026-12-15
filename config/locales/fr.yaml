@@ -690,6 +690,13 @@ fr:
         validate: "Valider le résultat"
         contest: "Contester le résultat"
         override: "Éditer le résultat (admin)"
+        schedule: "Planifier le match"
+      menu.mod.pong.settings:
+        round: "Ouvrir la ronde"
+        close: "Fermer la ronde"
+        sweep: "Purger les archives"
+        preview: "Aperçu du tirage"
+        civ_preset: "Générer un preset de test"
     mods:
       homes:
         ladder: Ladder

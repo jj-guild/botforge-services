@@ -79,6 +79,14 @@ settings:
   close_tables: true
   salon_retention_days: 7         # D-PONG-033 - an archived table salon is swept this many
                                 # days after its result
+  timezone: Europe/Paris         # the rounds' deadline anchor (the DISPLAY stays a
+                                # Discord timestamp - each viewer reads their own
+                                # clock; the stored epoch is stable)
+  handbook_url: ""               # the tournament's handbook (the tables' intro links
+                                # it; empty hides the line until the owner pins one)
+  admin_doc_url: https://github.com/jj-guild/botforge-services/blob/vibe/mod-pong/modules/mods/pong/docs/ADMIN.md
+                                # the admin guide the helper links (docs/ADMIN.md,
+                                # maintained with the mod)
   planning_requirement: "two 3h consecutive slots in 17h-23h (FR tz)"
   # records_provider (D-PONG-010, phase 2): auto rec-zip via replaypacker (no-spoiler BO5)
 channel_groups:

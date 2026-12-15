@@ -37,12 +37,19 @@ def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
     cogs.register(_Bot(), None)  # type: ignore[arg-type]
     assert not added
     assert action_is_wired("menu:mod:pong", "register")
-    # the table salons' results panel (D-PONG-032/033): four wired actions -
-    # declare, validate, contest, the admin edit (the forced score)
+    # the table salons' results panel (D-PONG-032/033): five wired actions -
+    # declare, validate, contest, the schedule button, the admin edit
     assert action_is_wired("panel:mod:pong:table", "table_result")
     assert action_is_wired("panel:mod:pong:table", "table_validate")
     assert action_is_wired("panel:mod:pong:table", "table_contest")
+    assert action_is_wired("panel:mod:pong:table", "table_schedule")
     assert action_is_wired("panel:mod:pong:table", "table_override")
+    # the settings panel (⚙️ paramètres): the tournament's control surface
+    assert action_is_wired("panel:mod:pong:settings", "engine_round")
+    assert action_is_wired("panel:mod:pong:settings", "engine_close")
+    assert action_is_wired("panel:mod:pong:settings", "engine_sweep")
+    assert action_is_wired("panel:mod:pong:settings", "engine_preview")
+    assert action_is_wired("panel:mod:pong:settings", "engine_civ_preset")
     # the manage menu's three actions (the admin menu is full, platform #506)
     assert action_is_wired("menu:mod:pong:manage", "engine_update_elo")
     assert action_is_wired("menu:mod:pong:manage", "engine_preview")
@@ -116,10 +123,23 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
             "table_result",
             "table_validate",
             "table_contest",
+            "table_schedule",
             "table_override",
         ]
-        assert len(table.buttons) == 4, (
+        assert len(table.buttons) == 5, (
             "the panel rides ONE action row: Discord caps five children"
+        )
+        settings = get_view("panel:mod:pong:settings")
+        assert settings is not None
+        assert [button.action for button in settings.buttons if button.action] == [
+            "engine_round",
+            "engine_close",
+            "engine_sweep",
+            "engine_preview",
+            "engine_civ_preset",
+        ]
+        assert len(settings.buttons) == 5, (
+            "the settings panel rides ONE action row: Discord caps five children"
         )
     finally:
         for decl in generated:

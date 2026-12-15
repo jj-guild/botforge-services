@@ -2,16 +2,19 @@
 
 Pure data in, pure data out (R6: no Discord, no I/O). The draw is
 deterministic: the same roster produces the same tables, so a replay
-or a test reproduces the round exactly. The tables carry the
-R{round}-T{n} names the engine stamps (the owner's direction,
-2026-12-11, revising D-PONG-014: the admin reads the position
-straight off the name, and no two rounds share a salon name). The
-round-2+ movements ride two rules (the owner's split, pinned
-2026-12-11): the NORMAL montante/descendante walks the whole chain -
-every winner climbs one table, every loser drops one, across every
-boundary; the SEMI-BLOCKED rule seals the boundaries: the movement
-stays inside each 2-table series, and an odd count groups the lowest
-three tables on the chain instead of seating a forced rematch.
+or a test reproduces the round exactly. The tables arrive in the
+round document's order, HIGHEST LEVEL FIRST (the owner's direction,
+2026-12-15): T1 seats the top of the ladder, Tn the bottom, and the
+tables carry the R{round}-T{n} names the engine stamps (the owner's
+direction, 2026-12-11, revising D-PONG-014: the admin reads the
+position straight off the name, and no two rounds share a salon
+name). The round-2+ movements ride two rules (the owner's split,
+pinned 2026-12-11): the NORMAL montante/descendante walks the whole
+chain - every winner climbs one table towards T1, every loser drops
+one towards Tn, across every boundary; the SEMI-BLOCKED rule seals
+the boundaries: the movement stays inside each 2-table series, and
+an odd count groups the lowest three tables on the chain instead of
+seating a forced rematch.
 """
 
 from __future__ import annotations
@@ -22,16 +25,18 @@ from typing import Any
 def pair_seed_adjacent(
     entries: list[dict[str, Any]],
 ) -> tuple[list[list[dict[str, Any]]], list[dict[str, Any]]]:
-    """Pair the roster seed-adjacently (the round-1 rule).
+    """Pair the roster seed-adjacently, highest seed first (the round-1 rule).
 
-    The entries sort by (seed, display name): equal seeds (the v0 test
-    roster) fall back to a stable alphabetical order. Tables are
-    players/2 (D-PONG-008); an odd player waits at the exact slot
+    The entries sort by (seed, display name) DESCENDING (the owner's
+    direction, 2026-12-15): T1 seats the two highest seeds, Tn the two
+    lowest; equal seeds (the v0 test roster) fall back to a stable
+    alphabetical order. Tables are players/2 (D-PONG-008); an odd
+    player waits at the exact slot - the LOWEST level waits
     (D-PONG-015/017/019: no reshuffle, the admin pairing decides).
     """
     ordered = sorted(
         entries,
-        key=lambda entry: (int(entry.get("seed") or 0), str(entry.get("display_name") or "")),
+        key=lambda entry: (-int(entry.get("seed") or 0), str(entry.get("display_name") or "")),
     )
     tables = [ordered[index : index + 2] for index in range(0, len(ordered) - 1, 2)]
     waitlist = ordered[-1:] if len(ordered) % 2 else []
@@ -43,22 +48,22 @@ def pair_semi_blocked(
 ) -> tuple[list[list[dict[str, Any]]], list[dict[str, Any]]]:
     """Pair the next round inside each 2-table series (the semi-blocked rule).
 
-    The tables arrive in the round document's order, lowest level
-    first. The boundaries between the series are SEALED: inside each
-    2-table series the low table's winner climbs to the high table
-    and the high table's loser drops to the low one - the winners
-    meet on the high table, the losers on the low one (the levels
-    smooth out and rematches thin out: A stays on the high table, C
-    climbs there, B drops to the low table, D stays - the next round
-    seats A vs C and B vs D). The staying player keeps their slot,
-    the arriving one takes the other slot. An odd table count GROUPS
-    THE LOWEST THREE TABLES (the owner's direction, 2026-12-11: no
-    forced rematch): the group rides the chain movement internally -
-    the bottom's loser stays, the top's winner stays, the middles
-    walk - while the tables above keep sealing their 2-table series.
-    A waiting player returns at the lowest table's loser seat and
-    that loser becomes the next waiting player (the lowest level
-    waits).
+    The tables arrive in the round document's order, highest level
+    first (T1 = the top). The boundaries between the series are
+    SEALED: inside each 2-table series the LOW table's winner climbs
+    to the HIGH table and the high table's loser drops to the low
+    one - the winners meet on the high table, the losers on the low
+    one (the levels smooth out and rematches thin out: A stays on
+    the high table, C climbs there, B drops to the low table, D
+    stays - the next round seats A vs C and B vs D). The staying
+    player keeps their slot, the arriving one takes the other slot.
+    An odd table count GROUPS THE LOWEST THREE TABLES (the owner's
+    direction, 2026-12-11: no forced rematch): the group rides the
+    chain movement internally - the bottom's loser stays, the top's
+    winner stays, the middles walk - while the tables above keep
+    sealing their 2-table series. A waiting player returns at the
+    BOTTOM table's loser seat and that loser becomes the next
+    waiting player (the lowest level waits).
 
     Every table must carry a VALIDATED result (the admin's forced
     scores count): anything unsettled raises ValueError, which the
@@ -68,18 +73,18 @@ def pair_semi_blocked(
     """
     for table in tables:
         _settled_outcome(table)
-    new_pairs: list[list[dict[str, Any]]] = []
-    # an odd count groups the lowest three tables on the chain; the
-    # tables above keep sealing their 2-table series
+    # an odd count groups the LOWEST three tables (the last ones in the
+    # document's highest-first order) on the chain; the tables above
+    # keep sealing their 2-table series
     grouped = 3 if len(tables) % 2 else 0
-    if grouped:
-        new_pairs.extend(_chain_pairs(tables[:grouped]))
-    for index in range(grouped, len(tables) - 1, 2):
-        low, high = tables[index], tables[index + 1]
-        low_winner, low_loser = _settled_outcome(low)
+    series_count = len(tables) - grouped
+    new_pairs: list[list[dict[str, Any]]] = []
+    for index in range(0, series_count, 2):
+        high, low = tables[index], tables[index + 1]
         high_winner, high_loser = _settled_outcome(high)
-        low_players = list(low.get("players") or ())
+        low_winner, low_loser = _settled_outcome(low)
         high_players = list(high.get("players") or ())
+        low_players = list(low.get("players") or ())
         # winners together on the high table, losers together on the low one;
         # the stayer keeps their slot, the arriving player takes the other
         high_seats: list[dict[str, Any]] = [{}, {}]
@@ -90,8 +95,10 @@ def pair_semi_blocked(
         stayer_slot = _slot_of(low_loser, low_players)
         low_seats[stayer_slot] = _moved(low_loser, "stay", low)
         low_seats[1 - stayer_slot] = _moved(high_loser, "down", high)
-        new_pairs.append(low_seats)
         new_pairs.append(high_seats)
+        new_pairs.append(low_seats)
+    if grouped:
+        new_pairs.extend(_chain_pairs(tables[-grouped:]))
     return _rejoin_waitlist(tables, new_pairs, waitlist)
 
 
@@ -100,21 +107,22 @@ def pair_montante_descendante(
 ) -> tuple[list[list[dict[str, Any]]], list[dict[str, Any]]]:
     """Pair the next round over the WHOLE chain (the normal rule).
 
-    The tables arrive in the round document's order, lowest level
-    first. Every winner climbs ONE table and every loser drops ONE
-    table, across every boundary: the winners' stream flows towards
-    the top and the losers' towards the bottom, so the levels spread
-    round after round (on two tables the rule seats A vs C and B vs
-    D - the same draw as the semi-blocked rule, the two splits only
-    differ from three tables up). The top table's winner stays
-    (nothing sits above), keeping their slot while the climber from
-    below takes the other seat; the bottom table's loser stays
-    (nothing sits below), keeping their slot while the dropper from
-    above takes the other seat; on every middle table the climber
-    inherits the outgoing winner's slot and the dropper the outgoing
-    loser's. A waiting player returns at the bottom table's loser
-    seat and that loser becomes the next waiting player (the lowest
-    level waits).
+    The tables arrive in the round document's order, highest level
+    first (T1 = the top). Every winner climbs ONE table towards T1
+    and every loser drops ONE table towards Tn, across every
+    boundary: the winners' stream flows towards the top and the
+    losers' towards the bottom, so the levels spread round after
+    round (on two tables the rule seats A vs C on the high table and
+    B vs D on the low one - the same draw as the semi-blocked rule,
+    the two splits only differ from three tables up). The TOP
+    table's winner stays (nothing sits above), keeping their slot
+    while the climber from below takes the other seat; the BOTTOM
+    table's loser stays (nothing sits below), keeping their slot
+    while the dropper from above takes the other seat; on every
+    middle table the climber inherits the outgoing winner's slot and
+    the dropper the outgoing loser's. A waiting player returns at
+    the bottom table's loser seat and that loser becomes the next
+    waiting player (the lowest level waits).
 
     Every table must carry a VALIDATED result (the admin's forced
     scores count): anything unsettled raises ValueError, which the
@@ -130,15 +138,16 @@ def pair_montante_descendante(
 def _chain_pairs(tables: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     """Walk the chain movement over the given tables (no waitlist).
 
-    Every winner climbs ONE table and every loser drops ONE, across
-    every boundary of the given slice: the top's winner stays
-    (nothing sits above), keeping their slot while the climber from
-    below takes the other seat; the bottom's loser stays (nothing
-    sits below), keeping their slot while the dropper from above
-    takes the other seat; on every middle table the climber inherits
-    the outgoing winner's slot and the dropper the outgoing loser's.
-    A single table seats its rematch: both players stay at their
-    slot. The tables arrive settled (validated); the caller owns the
+    Every winner climbs ONE table towards index 0 (the top) and every
+    loser drops ONE towards the last index (the bottom), across every
+    boundary of the given slice: the top's winner stays (nothing sits
+    above), keeping their slot while the climber from below takes the
+    other seat; the bottom's loser stays (nothing sits below), keeping
+    their slot while the dropper from above takes the other seat; on
+    every middle table the climber from below inherits the outgoing
+    winner's slot and the dropper from above the outgoing loser's. A
+    single table seats its rematch: both players stay at their slot.
+    The tables arrive settled (validated); the caller owns the
     waitlist seating.
     """
     outcomes = [_settled_outcome(table) for table in tables]
@@ -159,20 +168,20 @@ def _chain_pairs(tables: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
         loser_slot = 1 - winner_slot
         seats: list[dict[str, Any]] = [{}, {}]
         if index == 0:
-            # the bottom: the loser stays (keeps their slot), the dropper
-            # from above takes the outgoing winner's seat
-            seats[loser_slot] = _moved(loser, "stay", table)
-            seats[winner_slot] = _moved(outcomes[1][1], "down", tables[1])
-        elif index == len(tables) - 1:
             # the top: the winner stays (keeps their slot), the climber
             # from below takes the outgoing loser's seat
             seats[winner_slot] = _moved(winner, "stay", table)
-            seats[loser_slot] = _moved(outcomes[index - 1][0], "up", tables[index - 1])
+            seats[loser_slot] = _moved(outcomes[1][0], "up", tables[1])
+        elif index == len(tables) - 1:
+            # the bottom: the loser stays (keeps their slot), the dropper
+            # from above takes the outgoing winner's seat
+            seats[loser_slot] = _moved(loser, "stay", table)
+            seats[winner_slot] = _moved(outcomes[index - 1][1], "down", tables[index - 1])
         else:
-            # a middle table: the climber inherits the outgoing winner's
-            # slot, the dropper the outgoing loser's
-            seats[winner_slot] = _moved(outcomes[index - 1][0], "up", tables[index - 1])
-            seats[loser_slot] = _moved(outcomes[index + 1][1], "down", tables[index + 1])
+            # a middle table: the climber from below inherits the outgoing
+            # winner's slot, the dropper from above the outgoing loser's
+            seats[winner_slot] = _moved(outcomes[index + 1][0], "up", tables[index + 1])
+            seats[loser_slot] = _moved(outcomes[index - 1][1], "down", tables[index - 1])
         new_pairs.append(seats)
     return new_pairs
 
@@ -184,24 +193,25 @@ def _rejoin_waitlist(
 ) -> tuple[list[list[dict[str, Any]]], list[dict[str, Any]]]:
     """Seat the waiting player at the bottom table's loser seat (both rules).
 
-    The rejoining player takes the bottom table's loser seat and that
-    loser becomes the next waiting player (the lowest level waits);
-    further waiting players stay waiting.
+    The rejoining player takes the BOTTOM table's (Tn, the lowest
+    level) loser seat and that loser becomes the next waiting
+    player (the lowest level waits); further waiting players stay
+    waiting.
     """
     new_waitlist: list[dict[str, Any]] = []
     if waitlist and new_pairs:
-        # the waiting player returns at the lowest table's loser seat;
+        # the waiting player returns at the bottom table's loser seat;
         # that loser waits (the lowest level sits the round out)
         rejoining = _moved(waitlist[0], "rejoin", {"name": ""})
-        _, low_loser = _settled_outcome(tables[0])
+        _, low_loser = _settled_outcome(tables[-1])
         seat = next(
             position
-            for position, player in enumerate(new_pairs[0])
+            for position, player in enumerate(new_pairs[-1])
             if str(player.get("discord_id") or "") == str(low_loser.get("discord_id") or "")
         )
-        exiting = dict(new_pairs[0].pop(seat))
+        exiting = dict(new_pairs[-1].pop(seat))
         exiting["move"] = "waitlisted"
-        new_pairs[0].insert(seat, rejoining)
+        new_pairs[-1].insert(seat, rejoining)
         new_waitlist.append(exiting)
     elif waitlist:
         new_waitlist.append(_moved(waitlist[0], "waitlisted", {"name": ""}))

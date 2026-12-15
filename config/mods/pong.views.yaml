@@ -66,7 +66,7 @@ views:
       - label: ui.views.menu.mod.pong.manage.civ_preset
         action: engine_civ_preset
 
-  # The table salons' results panel (D-PONG-032/033, RG-RES): four
+  # The table salons' results panel (D-PONG-032/033, RG-RES): five
   # actions, one row (Discord caps five children), sent by the round
   # provisioning with each salon's intro (the salons are generated
   # per round, D-PONG-014 - the panel is never pinned). The score
@@ -74,8 +74,11 @@ views:
   # slash command), the validation belongs to the table's other
   # player, and the admin's single arbitration move is the EDIT -
   # a forced final score (the players own the validation,
-  # RG-RES-2); the admin guard lives in the handler, the panel
-  # stays visible to all.
+  # RG-RES-2); the fifth slot is the SCHEDULE button (the owner's
+  # planning flow: either player pins the match's Discord timestamp
+  # - hammertime hands it over - and the planning board follows);
+  # the admin guard lives in the handler, the panel stays visible
+  # to all.
   panel:mod:pong:table:
     kind: panel
     scope: mods/tables
@@ -86,5 +89,29 @@ views:
         action: table_validate
       - label: ui.views.menu.mod.pong.table.contest
         action: table_contest
+      - label: ui.views.menu.mod.pong.table.schedule
+        action: table_schedule
       - label: ui.views.menu.mod.pong.table.override
         action: table_override
+
+  # The settings panel (⚙️ paramètres, the admin group's declared
+  # channel): the tournament's control surface - the lifecycle
+  # (open/close the round), the archives' purge (ahead of the
+  # retention) and the read-only probes (the draw preview, the civ
+  # draft test). The panel message is PINNED and refreshed by the
+  # cog at every lifecycle move; the admin guard lives in the
+  # handlers, the panel itself stays in the admin-only channel.
+  panel:mod:pong:settings:
+    kind: panel
+    scope: mods/admin
+    buttons:
+      - label: ui.views.menu.mod.pong.settings.round
+        action: engine_round
+      - label: ui.views.menu.mod.pong.settings.close
+        action: engine_close
+      - label: ui.views.menu.mod.pong.settings.sweep
+        action: engine_sweep
+      - label: ui.views.menu.mod.pong.settings.preview
+        action: engine_preview
+      - label: ui.views.menu.mod.pong.settings.civ_preset
+        action: engine_civ_preset

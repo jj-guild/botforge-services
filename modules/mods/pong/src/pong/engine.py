@@ -16,8 +16,10 @@ R6: no Discord, no network - the cog renders, the engine decides.
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import yaml
 
@@ -38,8 +40,10 @@ from botforge.mods.pong.errors import (
     BadScoreFormat,
     NoLiveTournament,
     NoPendingResult,
+    NoSchedule,
     NotTablePlayer,
     ResultContested,
+    RoundClosed,
     RoundIncomplete,
     SelfContest,
     SelfValidation,
@@ -75,8 +79,9 @@ def _round_table_names(round_index: int, count: int) -> list[str]:
     The name replaces the neutral draw of D-PONG-014: the admin reads
     the round and the position straight off the name, and no two
     rounds share a salon name - an archived salon never gets reused,
-    the next round always provisions a fresh one. T1 sits at the
-    lowest level, Tn at the top (the document's order).
+    the next round always provisions a fresh one. T1 sits at the top
+    (the highest level), Tn at the bottom (the owner's direction,
+    2026-12-15): the ladder reads top-down like a classic ladder.
     """
     return [f"R{round_index}-T{position + 1}" for position in range(count)]
 
@@ -116,6 +121,36 @@ def _salon_retention_days() -> int:
     return int(_declared_settings().get("salon_retention_days") or 7)
 
 
+def _declared_timezone() -> str:
+    """The declared tournament timezone (mod.yaml's settings; Paris)."""
+    return str(_declared_settings().get("timezone") or "Europe/Paris")
+
+
+def _round_deadline(now: int, *, window: str, timezone: str) -> int:
+    """The round's deadline epoch (the window's closing day, 23:59 local).
+
+    wed_tue closes on the Tuesday after the opening (the owner's
+    round window), any other window value rides a flat 7 days. The
+    closing lands at 23:59 in the declared timezone - the DISPLAY is
+    a Discord timestamp (each viewer reads their own clock), the
+    stored value is the stable epoch. A round opened on the closing
+    day itself keeps a full window: the anchor sits 48 hours past
+    the opening before the closing day resolves.
+    """
+    if window != "wed_tue":
+        return now + 7 * 86400
+    try:
+        tz = ZoneInfo(timezone)
+    except Exception:  # noqa: BLE001 - an unknown zone degrades to the flat window
+        return now + 7 * 86400
+    anchor = datetime.fromtimestamp(now + 2 * 86400, tz)
+    days_ahead = (1 - anchor.weekday()) % 7  # Tuesday is weekday() 1
+    closing = (anchor + timedelta(days=days_ahead)).replace(
+        hour=23, minute=59, second=0, microsecond=0
+    )
+    return int(closing.timestamp())
+
+
 _SCORE_RE = re.compile(r"^([0-9]+)-([0-9]+)$")
 
 
@@ -142,6 +177,7 @@ def _result_payload(
     """Project one table's answer for the cog (plain data, R6)."""
     return {
         "round": int(document.get("round") or 0),
+        "round_id": str(document.get("_id") or ""),
         "table": str(table.get("name") or ""),
         "result": dict(table.get("result") or {}),
         "players": list(table.get("players") or ()),
@@ -203,8 +239,9 @@ class PongSeasonEngine:
     ) -> dict[str, Any]:
         """Open the next round: the R{round}-T{n} tables, presets, the round's pairing.
 
-        Round 1 pairs the roster seed-adjacently (the level spread).
-        EVERY later round walks a movement off the previous one
+        Round 1 pairs the roster seed-adjacently (the level spread,
+        the highest level first - T1 reads at the top). EVERY later
+        round walks a movement off the previous one
         (D-PONG-013's ladder): the previous round must be complete -
         every table validated, the admin's forced scores count - else
         the typed RoundIncomplete door refuses; the movement rides
@@ -248,10 +285,16 @@ class PongSeasonEngine:
             "_id": f"{tournament_id}:round:{round_index}",
             "tournament_id": tournament_id,
             "tournament_name": str(document.get("name") or ""),
+            "tournament_locale": str(document.get("locale") or "en"),
             "round": round_index,
             "move_policy": policy,
             "bo_format": int(settings.get("bo_format") or 5),
             "round_window": str(settings.get("round_window") or "wed_tue"),
+            "deadline": _round_deadline(
+                now,
+                window=str(settings.get("round_window") or "wed_tue"),
+                timezone=_declared_timezone(),
+            ),
             "civs_remaining": int(settings.get("civs_remaining") or 0),
             "map_pool_preset": str(settings.get("draft_map_preset") or ""),
             "civ_draft_base_preset": settings.get("civ_draft_base_preset"),
@@ -341,6 +384,8 @@ class PongSeasonEngine:
         edit - the forced score - settles any change, RG-RES-2).
         """
         document, table = await self._table_by_channel(channel_id)
+        if document.get("closed_at"):
+            raise RoundClosed("the round is closed - the admin settles it")
         players = list(table.get("players") or ())
         ids = {str(player.get("discord_id") or "") for player in players}
         if str(reporter_id) not in ids:
@@ -376,6 +421,8 @@ class PongSeasonEngine:
         the flag instead.
         """
         document, table = await self._table_by_channel(channel_id)
+        if document.get("closed_at"):
+            raise RoundClosed("the round is closed - the admin settles it")
         ids = {str(player.get("discord_id") or "") for player in table.get("players") or ()}
         if str(validator_id) not in ids:
             raise NotTablePlayer(f"{validator_id!r} is not one of the table's players")
@@ -409,6 +456,8 @@ class PongSeasonEngine:
         RG-RES-3).
         """
         document, table = await self._table_by_channel(channel_id)
+        if document.get("closed_at"):
+            raise RoundClosed("the round is closed - the admin settles it")
         ids = {str(player.get("discord_id") or "") for player in table.get("players") or ()}
         if str(contestant_id) not in ids:
             raise NotTablePlayer(f"{contestant_id!r} is not one of the table's players")
@@ -476,8 +525,9 @@ class PongSeasonEngine:
         """Project the next round's draw WITHOUT persisting it (D-PONG-013).
 
         The admin checks the draw before the round actually opens:
-        round 1 projects the SAME seed-adjacent pairing as open_round;
-        EVERY later round projects the declared movement off the
+        round 1 projects the SAME seed-adjacent pairing as open_round
+        (the highest level first - T1 reads at the top); EVERY later
+        round projects the declared movement off the
         previous round (the same door as the real opening - a previous
         round with an unsettled table refuses with RoundIncomplete;
         classic - the whole-chain montante/descendante, the default -
@@ -587,6 +637,51 @@ class PongSeasonEngine:
         document, table = await self._table_by_channel(channel_id)
         return _result_payload(document, table)
 
+    async def set_table_schedule(
+        self, *, channel_id: str, player_id: str, at: int, now: int
+    ) -> dict[str, Any]:
+        """Pin the table's planned meeting (the schedule button's door).
+
+        Either player may set or REPLACE the plan (the two players
+        agree off-band - hammertime hands them the Discord timestamp,
+        the cog parses it, the engine stores the stable epoch);
+        the plan rides the round document so the planning board and
+        the settings panel read it straight. A closed round refuses
+        (the tables play no more), a stranger refuses too.
+        """
+        document, table = await self._table_by_channel(channel_id)
+        if document.get("closed_at"):
+            raise RoundClosed("the round is closed - the admin settles it")
+        ids = {str(player.get("discord_id") or "") for player in table.get("players") or ()}
+        if str(player_id) not in ids:
+            raise NotTablePlayer(f"{player_id!r} is not one of the table's players")
+        table["schedule"] = {"at": int(at), "by": str(player_id), "set_at": now}
+        await self._save_round(document)
+        return _result_payload(document, table, scheduled_at=int(at))
+
+    async def cancel_table_schedule(
+        self, *, channel_id: str, player_id: str, now: int
+    ) -> dict[str, Any]:
+        """Drop the table's plan (either player; the board follows).
+
+        A table without a plan refuses (there is nothing to drop);
+        the planning board reads the round document, so the line
+        disappears on the next refresh - the answer carries the
+        former epoch so the cog confirms honestly.
+        """
+        document, table = await self._table_by_channel(channel_id)
+        if document.get("closed_at"):
+            raise RoundClosed("the round is closed - the admin settles it")
+        ids = {str(player.get("discord_id") or "") for player in table.get("players") or ()}
+        if str(player_id) not in ids:
+            raise NotTablePlayer(f"{player_id!r} is not one of the table's players")
+        schedule = dict(table.get("schedule") or {})
+        if not schedule:
+            raise NoSchedule("the table declares no schedule")
+        table["schedule"] = None
+        await self._save_round(document)
+        return _result_payload(document, table, cancelled_at=int(schedule.get("at") or 0))
+
     async def override_table_result(
         self, *, channel_id: str, admin_id: str, score: str, now: int
     ) -> dict[str, Any]:
@@ -639,15 +734,20 @@ class PongSeasonEngine:
         await self._save_round(document)
         return _result_payload(document, table, retention_days=_salon_retention_days())
 
-    async def sweepable_salons(self, *, now: int) -> list[dict[str, Any]]:
+    async def sweepable_salons(
+        self, *, now: int, force: bool = False
+    ) -> list[dict[str, Any]]:
         """The guild's archived salons past their retention (the sweeper's list).
 
         The sweep is the engine's data side: every archived salon of
         this guild whose retention window passed and whose deletion
         is not pinned yet rides the list; the cog owns the Discord
-        side (the channel deletion) and books it below.
+        side (the channel deletion) and books it below. The settings
+        panel's purge button rides ``force=True`` (the cutoff becomes
+        now - the admin sweeps ahead of the retention, the pinned
+        deletions and the live salons stay out either way).
         """
-        cutoff = now - _salon_retention_days() * 86400
+        cutoff = now if force else now - _salon_retention_days() * 86400
         prefix = f"tournament:{self._guild_id}:"
         swept: list[dict[str, Any]] = []
         for document in await self._all_rounds():
@@ -676,6 +776,55 @@ class PongSeasonEngine:
         table["salon_deleted_at"] = now
         await self._save_round(document)
         return _result_payload(document, table)
+
+    # --- the admin's lifecycle doors: close, panels, board ---------------
+
+    async def latest_round(self) -> dict[str, Any] | None:
+        """The live tournament's highest round (None when none rides).
+
+        The planning board, the settings panel and the helper all
+        read the CURRENT round - the one the guild plays - whatever
+        the storage holds below.
+        """
+        document = await self.live_tournament()
+        if document is None:
+            return None
+        rounds = await self._load_rounds(str(document["_id"]))
+        if not rounds:
+            return None
+        return max(rounds, key=lambda item: int(item.get("round") or 0))
+
+    async def round_state(self, round_id: str) -> dict[str, Any] | None:
+        """Load one round document by id (the cog's read-only doors)."""
+        return await self._load_round(round_id)
+
+    async def close_round(self, *, admin_id: str, now: int) -> dict[str, Any]:
+        """Close the live tournament's current round (the admin's door).
+
+        The tables stop accepting results (the typed RoundClosed
+        guards), the cog archives every salon still standing - the
+        admin closes ahead of the deadline or settles a stalled
+        round, the FORCED scores ride the admin's edit as always.
+        The door is idempotent: closing a closed round answers with
+        the document instead of refusing, so a double click or a
+        re-run lands honest.
+        """
+        document = await self.live_tournament()
+        if document is None:
+            raise NoLiveTournament("no live tournament rides the guild")
+        rounds = await self._load_rounds(str(document["_id"]))
+        if not rounds:
+            raise ValueError("no round to close")
+        round_document = max(rounds, key=lambda item: int(item.get("round") or 0))
+        if not round_document.get("closed_at"):
+            round_document["closed_at"] = now
+            round_document["closed_by"] = str(admin_id)
+            await self._save_round(round_document)
+        return round_document
+
+    def declared_settings(self) -> dict[str, Any]:
+        """The mod's declared settings (the panels' read-only door)."""
+        return _declared_settings()
 
     async def reset( self, *, now: int) -> dict[str, Any]:
         """Tear down the guild's test data (the admin's cleanup door).

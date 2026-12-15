@@ -108,3 +108,17 @@ class RoundIncomplete(PongError):
 
     code = "ROUND_INCOMPLETE"
     user_key = "pong.engine.round_incomplete"
+
+
+class RoundClosed(PongError):
+    """The round is closed; the players' doors refuse (the admin settles)."""
+
+    code = "ROUND_CLOSED"
+    user_key = "pong.table.round_closed"
+
+
+class NoSchedule(PongError):
+    """The table carries no appointment to cancel."""
+
+    code = "NO_SCHEDULE"
+    user_key = "pong.table.no_schedule"

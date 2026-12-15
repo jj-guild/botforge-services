@@ -80,7 +80,7 @@ class PongServiceImpl(PongContract):
     async def engine_open_round(
         self, guild_id: str, tournament_id: str, now: int, move_policy: str | None = None
     ) -> dict[str, Any]:
-        """Open the next round: the declared movement, neutral tables, presets."""
+        """Open the next round: the declared movement, the R{round}-T{n} tables, presets."""
         return await self._engine(guild_id).open_round(tournament_id, now=now, move_policy=move_policy)
 
     async def engine_record_channels(
@@ -129,13 +129,31 @@ class PongServiceImpl(PongContract):
             channel_id=channel_id, admin_id=admin_id, score=score, now=now
         )
 
+    async def engine_set_schedule(
+        self, guild_id: str, channel_id: str, player_id: str, at: int, now: int
+    ) -> dict[str, Any]:
+        """Pin the table's planned meeting (the schedule button)."""
+        return await self._engine(guild_id).set_table_schedule(
+            channel_id=channel_id, player_id=player_id, at=at, now=now
+        )
+
+    async def engine_cancel_schedule(
+        self, guild_id: str, channel_id: str, player_id: str, now: int
+    ) -> dict[str, Any]:
+        """Drop the table's plan (either player; the board follows)."""
+        return await self._engine(guild_id).cancel_table_schedule(
+            channel_id=channel_id, player_id=player_id, now=now
+        )
+
     async def engine_archive_salon(self, guild_id: str, channel_id: str, now: int) -> dict[str, Any]:
         """Pin the salon's archival (the cog locked the writes)."""
         return await self._engine(guild_id).archive_salon(channel_id=channel_id, now=now)
 
-    async def engine_sweepable_salons(self, guild_id: str, now: int) -> list[dict[str, Any]]:
-        """The archived salons past their retention (the sweeper's list)."""
-        return await self._engine(guild_id).sweepable_salons(now=now)
+    async def engine_sweepable_salons(
+        self, guild_id: str, now: int, force: bool = False
+    ) -> list[dict[str, Any]]:
+        """The archived salons past their retention (force sweeps ahead)."""
+        return await self._engine(guild_id).sweepable_salons(now=now, force=force)
 
     async def engine_mark_salon_deleted(self, guild_id: str, channel_id: str, now: int) -> dict[str, Any]:
         """Pin the salon's deletion (the sweeper's bookkeeping)."""
@@ -162,3 +180,21 @@ class PongServiceImpl(PongContract):
     async def engine_civ_draft_pool_additions(self, guild_id: str) -> list[str]:
         """Return the declared civ-draft pool additions (D-PONG-009)."""
         return self._engine(guild_id).civ_draft_pool_additions()
+
+    async def engine_latest_round(self, guild_id: str) -> dict[str, Any] | None:
+        """The live tournament's current round (the boards' read)."""
+        return await self._engine(guild_id).latest_round()
+
+    async def engine_round_state(self, guild_id: str, round_id: str) -> dict[str, Any] | None:
+        """Load one round document by id (the read-only doors)."""
+        return await self._engine(guild_id).round_state(round_id)
+
+    async def engine_close_round(
+        self, guild_id: str, admin_id: str, now: int
+    ) -> dict[str, Any]:
+        """Close the current round (the admin's settings door)."""
+        return await self._engine(guild_id).close_round(admin_id=admin_id, now=now)
+
+    async def engine_declared_settings(self, guild_id: str) -> dict[str, Any]:
+        """The mod's declared settings (the panels' read)."""
+        return self._engine(guild_id).declared_settings()

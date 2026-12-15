@@ -1,0 +1,120 @@
+# AOE Pong — admin guide
+
+This guide documents the tournament's Discord surface for the admin
+staff. It is maintained with the mod; the pinned helper in
+🤖 bot-commands links here (`admin_doc_url` in `conf/mod.yaml`).
+
+## Where things live
+
+| Place | What |
+| --- | --- |
+| /home > Mods > Pong | The mod's front door: registration and the admin menus |
+| 📣 annonces | Round openings: the deadline, the tables with their players |
+| 📅 planification | The planning board: one pinned message per round, the scheduled matches sorted chronologically |
+| 🏓 ᴛᴀʙʟᴇs | The table salons, generated per round (`R{round}-T{n}`) |
+| 🗄️ ᴀʀᴄʜɪᴠᴇs | The settled salons, swept after the retention window |
+| ⚙️ ᴘᴏɴɢ-ꜱᴛᴀꜰꜰ | The settings panel, the journal, the candidates |
+| 🤖 bot-commands | The pinned helper: what is running, where to register |
+
+The ladder reads top-down: **T1 is the highest level**, Tn the bottom
+(owner direction 2026-12-15). Round 1 pairs the roster seed-adjacently
+(the two best seeds meet on T1); every later round walks a movement
+off the previous one.
+
+## The admin menus
+
+- **menu:mod:pong:admin** (five buttons): setup (create the live
+  tournament and import the test roster), validate (enroll the
+  candidates), start (freeze and seed the roster), round (open the
+  next round), reset (confirmed teardown of the test data).
+- **menu:mod:pong:manage** (three buttons): refresh the live elo from
+  the stats provider, preview the next round's draw (read-only),
+  generate a test civ draft preset.
+
+Round 2+ asks which movement rides:
+- **Normal** (default): the montante/descendante over the whole chain —
+  every winner climbs one table towards T1, every loser drops one
+  towards Tn; T1's winner and Tn's loser stay.
+- **Semi-blocked**: sealed 2-table series; on an odd count the bottom
+  three tables group and chain internally.
+
+The previous round must be complete (every table validated; the
+admin's forced scores count) before the next round opens.
+
+## The settings panel (⚙️ paramètres)
+
+A pinned state message plus five buttons:
+
+1. **Open the next round** — same door as the admin menu's round.
+2. **Close the round** — confirmed: the tables stop accepting
+   results, every salon still standing archives, the boards refresh.
+   The admin's forced score still settles closed tables (arbitration
+   owns the last word). Idempotent.
+3. **Purge the archives now** — confirmed: the archived salons delete
+   immediately, ahead of the declared retention (`salon_retention_days`).
+4. **Preview the draw** — the read-only projection of the next round.
+5. **Generate a test preset** — a civ draft draw through the aoe2cm
+   provider (the declared base preset plus the pool additions).
+
+The panel refreshes at every lifecycle move (setup, validate, start,
+round, close, sweep, reset) and shows the tournament state, the
+current round with its deadline, the settled-tables count, the
+retention, the timezone and the key channels.
+
+## The table salons
+
+Each `R{round}-T{n}` salon carries a five-button panel:
+
+- **Declare the result** — a modal opens (score X-Y against the BO
+  format); the declaration is pending.
+- **Validate the result** — the table's OTHER player confirms.
+- **Contest the result** — an admin settles; the salon stays pending.
+- **Schedule the match** — either player opens the appointment doors:
+  - *Set the date*: paste a Discord timestamp (build one at
+    [hammertime](https://hammertime.cyou/en)) or a plain
+    `2026-12-17 20:30` (read in the declared timezone).
+  - *Cancel the appointment*: either player drops the plan.
+- **Edit the result (admin)** — the forced final score: whatever sits
+  on the table (pending, contested, validated, nothing — the forfeit
+  door) lands validated with the provenance kept.
+
+A validated or forced result archives the salon: the writes lock, the
+players keep read access, the salon moves to 🗄️ ᴀʀᴄʜɪᴠᴇs, and the
+retention sweeper deletes it after the declared window (the settings
+panel's purge button sweeps ahead of it).
+
+The salon's intro carries the round's contract: the two players with
+their [aoe2insights](https://www.aoe2insights.com) links, the map and
+civ presets, the deadline as a Discord timestamp, the schedule flow,
+the handbook line and the results flow.
+
+## The planning board (📅 planification)
+
+One pinned message per round, refreshed at every schedule or result
+move: the scheduled matches, sorted chronologically; a match leaves
+the board as soon as its result is validated (it was played). The
+board renders in the tournament's language.
+
+## The helper (🤖 bot-commands)
+
+A pinned message refreshed at every lifecycle move: the running
+tournament and round, where to register, the results and schedule
+flows, the key channels and the links (handbook + this guide).
+
+## The declared settings (conf/mod.yaml)
+
+| Key | Meaning |
+| --- | --- |
+| `bo_format` | The BO every table plays (BO5) |
+| `round_window` | `wed_tue`: the round closes Tuesday 23:59 in the declared timezone |
+| `timezone` | The deadline anchor (the display stays a Discord timestamp) |
+| `salon_retention_days` | Days an archived salon waits before the sweep |
+| `handbook_url` | The tournament handbook (the tables' intro links it; empty hides the line) |
+| `admin_doc_url` | This guide (the helper links it) |
+| `draft_map_preset` | The map pool preset |
+| `civ_draft_base_preset` + `civ_draft_pool_additions` | The civ drafts' base and pool |
+| `move_policy` | The default movement (`classic`) |
+
+Every player-facing string renders from the mod's i18n catalog
+(`conf/locales/en.yaml`, `fr.yaml`) in the **tournament's** language —
+the round document carries the locale, nothing is hard-coded.
