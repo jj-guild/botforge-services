@@ -65,6 +65,10 @@ class ChannelDecl:
     # the resolver — the display name is renamable, like the channels;
     # never a name lookup at apply time)
     view_role_ids: tuple[str, ...] = ()
+    # the policy's POST roles resolved to ids (the salons-as-data
+    # gating: a role may read without writing); empty = the view roles
+    # carry the send (the pre-post backward compatibility)
+    post_role_ids: tuple[str, ...] = ()
     access: str = "public"
     position: int | None = None
 
@@ -108,6 +112,13 @@ class ScopeSpec:
     # restriction applied to the category itself.
     category_access: str = "public"
     panels: tuple[PanelSpec, ...] = field(default_factory=tuple)
+    # the GROUP categories' access bands (the salons-as-data gating):
+    # (group display name, access) pairs — an ``admin`` group is born
+    # private (@everyone loses the view, the bot keeps it), its
+    # channels grant their own roles at channel level (a channel allow
+    # beats the category deny, so a caster panel stays visible to the
+    # casters inside an admin group)
+    group_access: tuple[tuple[str, str], ...] = ()
 
 
 _REGISTRY: dict[str, ScopeSpec] = {}

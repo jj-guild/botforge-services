@@ -107,24 +107,80 @@ channel_groups:
     display_name: ⚙️ ᴘᴏɴɢ-ꜱᴛᴀꜰꜰ
     admin_only: true
 channels:
-  # access.view entries reference the roles' LOGICAL KEYS (candidate,
-  # member, admin, pong_waitlist, pong_caster); the provisioning
-  # resolves key -> persisted mapping -> Discord role ID (never a
-  # display-name match): display names are renamable.
+  # access matrix (owner direction 2026-12-15): the declaration is the
+  # truth, the Repair channels & roles button re-applies it.
+  #   access.view   = the roles that SEE the salon (logical keys; a
+  #                   display name matches too — the resolver takes
+  #                   the key first)
+  #   access.post   = the roles that WRITE; empty = the view roles
+  #                   carry the send (the older declarations stay valid)
+  #   everyone_view = @everyone sees the salon (false hides it)
+  #   everyone_post = @everyone may write a visible salon (false makes
+  #                   it read-only for @everyone — the RO menu surfaces)
+  # Tournament admins are RW everywhere; a guild Administrator bypasses
+  # every deny anyway (Discord's rule).
+  #
+  # the standard surfaces (general/admin/seasons/candidates/participants)
+  # are declared HERE (the SDK keeps a mod's own declaration over its
+  # injected default): accueil is the scope's front door — read-only
+  # for everyone, the pinned home menu's surface.
+  - key: general
+    display_name: 🚪 accueil
+    description: The tournament's front door — the pinned home menu (read-only)
+    access:
+      everyone_view: true
+      everyone_post: false
+      view: [admin]
+      post: [admin]
+  - key: admin
+    display_name: 🔒 admin
+    description: The mod scope's back-end admin channel
+    admin_only: true
+    access:
+      everyone_view: false
+      view: [admin]
+      post: [admin]
+  - key: seasons
+    display_name: 📅 saisons
+    description: The seasonal lifecycle pins (the admin rides the ephemeral bars)
+    access:
+      everyone_view: true
+      everyone_post: false
+      view: [admin]
+      post: [admin]
+  - key: candidates
+    display_name: 🧡 candidats
+    description: The season's candidate applications (the validation's input)
+    access:
+      everyone_view: true
+      everyone_post: false
+      view: [admin]
+      post: [admin]
+  - key: participants
+    display_name: 👥 participants
+    description: The enrolled roster with the live elo lines (the season's pin)
+    access:
+      everyone_view: true
+      everyone_post: false
+      view: [admin]
+      post: [admin]
   - key: announcements
     display_name: 📣 annonces-pong
     description: Round openings/closures, tables list (no level order) and per-table civ presets
     group: ladder
     access:
-      everyone_view: false
-      view: [member, admin]
+      everyone_view: true
+      everyone_post: false
+      view: [admin]
+      post: [admin]
   - key: bot_commands
     display_name: 🤖 bot-commands
     description: The mod's front door — /home > Mods > Pong (the registration flows from the home)
     group: ladder
     access:
       everyone_view: false
-      view: [candidate, pong_waitlist, member, admin]
+      view: [candidate, pong_waitlist, member, pong_caster, admin]
+      post: [admin]
   # planning is a forum-style match scheduling salon; the channel kind is
   # hardcoded to text by the current provisioning — the forum gap is
   # tracked for the core, the key stays out of the declaration
@@ -134,46 +190,34 @@ channels:
     group: ladder
     access:
       everyone_view: false
-      view: [member, admin]
+      view: [member, pong_caster, admin]
+      post: [admin]
   - key: records
     display_name: 🎞️ records
-    description: The rounds' results recaps at closure + drafts/recs zips for casters and admins
+    description: The validated results lines + drafts/recs zips for casters and admins
     group: ladder
     access:
       everyone_view: false
       view: [member, pong_caster, admin]
+      post: [member, pong_caster, admin]
+  - key: recap
+    display_name: 🏁 recaps
+    description: The rounds' results recap posted at each closure (read-only for everyone)
+    group: ladder
+    access:
+      everyone_view: true
+      everyone_post: false
+      view: [admin]
+      post: [admin]
   - key: casting
     display_name: 🎙️ casting
     description: Cast announcements (open stream — "AOE Pong" in the title)
     group: ladder
     access:
       everyone_view: true
+      everyone_post: false
       view: [pong_caster, admin]
-  # the platform's seasonal pins (season_panels.py): the lifecycle pins
-  # resolve their channels through these logical keys - without them the
-  # pins land nowhere (the empty "paramètres" of 2026-12-09)
-  - key: seasons
-    display_name: 📅 saisons
-    description: The seasonal lifecycle pins (the admin rides the ephemeral bars)
-    group: ladder
-    access:
-      everyone_view: true
-      view: [candidate, pong_waitlist, member, pong_caster, admin]
-  - key: candidates
-    display_name: 🧡 candidats
-    description: The season's candidate applications (the validation's input)
-    group: admin
-    admin_only: true
-    access:
-      everyone_view: false
-      view: [admin]
-  - key: participants
-    display_name: 👥 inscrits
-    description: The enrolled roster with the live elo lines (the season's pin)
-    group: ladder
-    access:
-      everyone_view: true
-      view: [candidate, member, admin]
+      post: [pong_caster, admin]
   # table salons (pong:table_<slug>) are GENERATED per round (open_round op) with
   # R{round}-T{n} names — never statically declared here (D-PONG-014 revised)
   - key: settings
@@ -184,6 +228,7 @@ channels:
     access:
       everyone_view: false
       view: [admin]
+      post: [admin]
   - key: admin_log
     display_name: 📜 journal-admin
     description: Timestamped admin actions (blocks, admin results, seed corrections, roster moves)
@@ -192,12 +237,15 @@ channels:
     access:
       everyone_view: false
       view: [admin]
+      post: [admin]
   # the caster panel (2026-12-15): the casters' own surface inside the staff
   # group - the pinned board carries the live casts and the two buttons
   # (schedule a Discord event off a round's table, manage one's own -
   # reschedule, change the match, cancel; two live casts each). The
-  # declared access keeps it to the casters and the admins; the handlers
-  # re-check the role anyway (the defense in depth).
+  # declared access keeps it to the casters and the admins — the group's
+  # category is private to the admins, the channel-level grants keep the
+  # panel visible to the casters; the handlers re-check the role anyway
+  # (the defense in depth).
   - key: caster_panel
     display_name: 🎙️ caster-panel
     description: The casters' scheduling surface - pinned casts board and the Discord event doors
@@ -205,6 +253,7 @@ channels:
     access:
       everyone_view: false
       view: [pong_caster, admin]
+      post: [pong_caster, admin]
 roles:
   # the standard trio under its standard keys (kingdom-style) — the
   # parser auto-adds them anyway, declaring them under mod-specific keys

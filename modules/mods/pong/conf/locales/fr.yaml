@@ -189,6 +189,7 @@ fr:
       btn_preview: "Aperçu du tirage"
       btn_civ_preset: "Générer un preset de test"
       btn_handbook: "Définir le Handbook"
+      btn_update: "Actualiser les elo"
       handbook_modal_title: "Le Handbook du tournoi"
       handbook_modal_label: "URL du Handbook (vide = aucun)"
       handbook_set: "Le lien du Handbook est en place : {url}"
@@ -201,7 +202,7 @@ fr:
       progress: "Tables réglées : {count}"
       retention: "Rétention des archives : {days} jours"
       timezone: "Fuseau : {timezone}"
-      hint: "Les boutons ci-dessous pilotent le cycle du tournoi - ouvrir la prochaine ronde, fermer l'actuelle, purger les archives avant la rétention, apercevoir le tirage, tester le preset de civs."
+      hint: "Les boutons ci-dessous pilotent le cycle du tournoi - ouvrir la prochaine ronde, fermer l'actuelle, purger les archives avant la rétention, apercevoir le tirage, tester le preset de civs, définir le handbook, actualiser les elo."
       channels: "Canaux - annonces : {announcements} - planification : {planning}"
     helper:
       title: "## 🏓 AOE Pong - la saison en un coup d'œil"
@@ -223,10 +224,12 @@ fr:
       link_handbook: "▸ Handbook : {handbook}"
       link_admin: "▸ Guide admin : {admin_doc}"
     recap:
-      title: "### Ronde {round} - les résultats"
-      head: "| Table | Résultat |"
-      row: "| {table} | {result} |"
-      row_pending: "| {table} | {players} - pas de résultat |"
+      title: "🏁 Ronde {round} - les résultats"
+      row: "{result}"
+      row_pending: "⏳ {players} - pas de résultat"
+    records:
+      line_validated: "**{table}** - {score} - validé par {author}"
+      line_forced: "**{table}** - {score} - forcé par {author}"
     cast:
       panel_title: "### 🎙️ Panneau des casters"
       empty: "Aucun cast en cours - le bouton Planifier un cast en ouvre un."

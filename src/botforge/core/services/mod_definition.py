@@ -90,6 +90,10 @@ class ModDefinition:
     enabled: bool = True
     seasonal: bool | None = None
     channel_categories: tuple[ChannelCategoryDef, ...] = field(default_factory=tuple)
+    # the channel GROUPS declared private (the group's ``admin_only``
+    # flag): display names — the group rides the channels as a display
+    # name, so the access band rides the same value
+    admin_groups: tuple[str, ...] = ()
     roles: tuple[RoleDef, ...] = field(default_factory=tuple)
     workflows: tuple[str, ...] = field(default_factory=tuple)
     commands: tuple[str, ...] = field(default_factory=tuple)

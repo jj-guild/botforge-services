@@ -52,10 +52,10 @@ def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
     assert action_is_wired("panel:mod:pong:settings", "engine_civ_preset")
     # the organizer's handbook door (the panel's sixth button, second row)
     assert action_is_wired("panel:mod:pong:settings", "engine_handbook")
-    # the manage menu's three actions (the admin menu is full, platform #506)
-    assert action_is_wired("menu:mod:pong:manage", "engine_update_elo")
-    assert action_is_wired("menu:mod:pong:manage", "engine_preview")
-    assert action_is_wired("menu:mod:pong:manage", "engine_civ_preset")
+    # the live elo refresh (the retired manage menu's action, the panel's
+    # seventh door, second row): the draw and the elo live in the settings
+    # panel, the home carries no second admin door
+    assert action_is_wired("panel:mod:pong:settings", "engine_update_elo")
     # the caster panel (🎙️ caster-panel): the casters' two doors
     assert action_is_wired("panel:mod:pong:caster", "cast_create")
     assert action_is_wired("panel:mod:pong:caster", "cast_manage")
@@ -111,17 +111,8 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
         assert [button.action for button in home.buttons if button.action] == ["register"]
         assert [button.target for button in home.buttons if button.target] == [
             "menu:mod:pong:admin",
-            "menu:mod:pong:manage",
-        ]
-        manage = get_view("menu:mod:pong:manage")
-        assert manage is not None
-        assert manage.admin_surface is True
-        assert [button.action for button in manage.buttons if button.action] == [
-            "engine_update_elo",
-            "engine_preview",
-            "engine_civ_preset",
-        ]
-        assert len(manage.buttons) == 3, "the manage menu rides one row under Discord's cap"
+        ], "the manage menu is retired: the home carries the admin flip alone"
+        assert get_view("menu:mod:pong:manage") is None, "the manage menu is retired (2026-12-15)"
         table = get_view("panel:mod:pong:table")
         assert table is not None
         assert [button.action for button in table.buttons if button.action] == [
@@ -222,12 +213,12 @@ def test_the_settings_panel_hides_the_round_button_while_a_round_runs() -> None:
     from botforge.mods.pong import cogs
 
     full = cogs._settings_panel_view("en", include_round=True)
-    assert len(full.children) == 6, "the idle panel carries its six doors (two rows)"
+    assert len(full.children) == 7, "the idle panel carries its seven doors (two rows)"
     running = cogs._settings_panel_view("en", include_round=False)
-    assert len(running.children) == 5, "the running round leaves no opening door"
+    assert len(running.children) == 6, "the running round leaves no opening door"
     # the round door is the FIRST button of the full row (the lifecycle's
-    # head): the slim row carries the other five, in the same order - the
-    # handbook door rides last (the second row's head)
+    # head): the slim row carries the other six, in the same order - the
+    # handbook and elo doors ride last (the second row)
     full_labels = [str(getattr(child, "label", "") or "") for child in full.children]
     slim_labels = [str(getattr(child, "label", "") or "") for child in running.children]
     assert slim_labels == full_labels[1:], (

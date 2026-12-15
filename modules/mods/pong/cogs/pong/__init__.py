@@ -254,6 +254,21 @@ async def _staff_role_mention(bot: Any, guild_id: str, role_key: str) -> str:
     return f"<@&{role_id}>" if role_id.isdigit() else ""
 
 
+async def _staff_role_id(bot: Any, guild_id: str, role_key: str) -> str:
+    """One declared mod role's Discord id (empty when unresolved)."""
+    resolver = getattr(bot, "mod_roles_service", None)
+    resolve = getattr(resolver, "resolve_role_id", None)
+    if resolve is None:
+        return ""
+    try:
+        value = resolve(guild_id, "pong", role_key)
+        if hasattr(value, "__await__"):
+            value = await value
+        return str(value or "")
+    except Exception:  # noqa: BLE001 - an unresolved role degrades to empty
+        return ""
+
+
 def _insights_link(player: dict[str, Any]) -> str:
     """One player's aoe2insights profile link (empty when the id is unknown)."""
     profile_id = str(player.get("profile_id") or "")
@@ -744,7 +759,7 @@ async def _provision_table_salons(
         sent = False
         if channel is not None:
             try:
-                await _apply_table_overwrites(guild, channel, table)
+                await _apply_table_overwrites(bot, guild, channel, table)
                 civdraft = await _table_civdraft(round_document, table)
                 await channel.send(
                     _table_intro(
@@ -774,13 +789,15 @@ async def _provision_table_salons(
     return mapping, failed
 
 async def _apply_table_overwrites(
-    guild: discord.Guild, channel: discord.TextChannel, table: dict[str, Any]
+    bot: Any, guild: discord.Guild, channel: discord.TextChannel, table: dict[str, Any]
 ) -> None:
-    """Per-table overwrites: the two players (the present ones), no one else.
+    """Per-table overwrites: the two players, the casters, the admins.
 
     A guild administrator bypasses the denies (Discord's rule), so the
     staff keeps watch; the mod-role overwrites land with the waitlist
-    pairing ingest.
+    pairing ingest. The CASTER and ADMIN roles ride along (owner
+    direction 2026-12-15): a caster prepares a table's cast without
+    the players' help and an admin arbitrates in place.
     """
     await channel.set_permissions(
         guild.default_role,
@@ -789,6 +806,18 @@ async def _apply_table_overwrites(
         read_message_history=False,
         reason="pong: the table's salon is private to its players",
     )
+    for role_key in ("pong_caster", "admin"):
+        role_id = await _staff_role_id(bot, str(guild.id), role_key)
+        role = guild.get_role(int(role_id)) if role_id.isdigit() else None
+        if role is None:
+            continue
+        await channel.set_permissions(
+            role,
+            view_channel=True,
+            send_messages=True,
+            read_message_history=True,
+            reason=f"pong: the table's {role_key}",
+        )
     for player in table.get("players") or ():
         discord_id = str(player.get("discord_id") or "")
         member = guild.get_member(int(discord_id)) if discord_id.isdigit() else None
@@ -1440,26 +1469,28 @@ def _bold_winner(players: list[dict[str, Any]], score: str) -> str:
 async def _post_round_recap(
     bot: Any, guild_id: str, closed: dict[str, Any], locale: str
 ) -> bool:
-    """Post the round's results table to the 🎞️ records salon.
+    """Post the round's results recap to the 🏁 recaps salon.
 
     The owner's 2026-12-15 direction: the round's closure publishes a
-    recap by itself - a markdown table, one row per table, the winner
-    bolded. The unsettled tables ride a "no result" row (the admin's
-    edit lands after the close, the next refresh of this board is
-    the season's own recap). Best-effort: a missing salon or a failed
-    post logs and never blocks the close.
+    recap by itself in its OWN read-only salon (visible to everyone,
+    even outside the pong roles). Discord renders no markdown table -
+    the recap rides an EMBED, one field per table, the winner bolded;
+    the unsettled tables carry a pending field (the admin's edit lands
+    after the close, the next refresh of this board is the season's
+    own recap). Best-effort: a missing salon or a failed post logs
+    and never blocks the close.
     """
     from botforge.discord.ui.panels_provisioning import stored_channel_id
 
-    channel_id = str(await stored_channel_id(guild_id, "mod/pong", "records") or "")
+    channel_id = str(await stored_channel_id(guild_id, "mod/pong", "recap") or "")
     channel = bot.get_channel(int(channel_id)) if channel_id.isdigit() else None
     if not isinstance(channel, discord.TextChannel):
-        logger.warning("PONG RECAP: the records salon is unusable (stored id %r)", channel_id)
+        logger.warning("PONG RECAP: the recaps salon is unusable (stored id %r)", channel_id)
         return False
-    lines = [
-        _tr("pong.recap.title", locale, round=int(closed.get("round") or 0)),
-        _tr("pong.recap.head", locale),
-    ]
+    embed = discord.Embed(
+        title=_tr("pong.recap.title", locale, round=int(closed.get("round") or 0)),
+        color=0xF1C40F,
+    )
     rows = 0
     for table in closed.get("tables") or ():
         name = str(table.get("name") or "")
@@ -1469,25 +1500,64 @@ async def _post_round_recap(
         players = list(table.get("players") or ())
         score = str(result.get("score") or "")
         if score:
-            lines.append(_tr("pong.recap.row", locale, table=name, result=_bold_winner(players, score)))
-        else:
-            lines.append(
-                _tr(
-                    "pong.recap.row_pending",
-                    locale,
-                    table=name,
-                    players=f"{_side_name(players, 0)} - {_side_name(players, 1)}",
-                )
+            value = _tr(
+                "pong.recap.row",
+                locale,
+                result=_bold_winner(players, score),
             )
+        else:
+            value = _tr(
+                "pong.recap.row_pending",
+                locale,
+                players=f"{_side_name(players, 0)} - {_side_name(players, 1)}",
+            )
+        embed.add_field(name=name, value=value, inline=True)
         rows += 1
     if not rows:
         return False
     try:
-        await channel.send("\n".join(lines))
+        await channel.send(embed=embed)
     except Exception:  # noqa: BLE001 - the recap degrades, the close stands
         logger.warning("PONG RECAP: the post failed on guild %s", guild_id, exc_info=True)
         return False
     return True
+
+
+async def _post_records_result(
+    bot: Any,
+    guild_id: str,
+    payload: dict[str, Any],
+    result: dict[str, Any],
+    locale: str,
+    *,
+    forced: bool,
+) -> None:
+    """Post one settled result's line to the 🎞️ records salon (v1).
+
+    The owner's 2026-12-15 direction: the records salon carries the
+    results as they settle - a player's validation or an admin's
+    forced score posts its line there right away (the round's closure
+    adds the recap in its own salon). The auto-fetched games (v2,
+    the provider's match history) stay a separate discussion.
+    Best-effort: a missing salon or a failed post logs, the result
+    stands.
+    """
+    from botforge.discord.ui.panels_provisioning import stored_channel_id
+
+    try:
+        channel_id = str(await stored_channel_id(guild_id, "mod/pong", "records") or "")
+        channel = bot.get_channel(int(channel_id)) if channel_id.isdigit() else None
+        if not isinstance(channel, discord.TextChannel):
+            logger.warning("PONG RECORDS: the salon is unusable (stored id %r)", channel_id)
+            return
+        score = _labeled_score(payload, result)
+        author = f"<@{str(result.get('validator') or '')}>"
+        key = "pong.records.line_forced" if forced else "pong.records.line_validated"
+        await channel.send(
+            _tr(key, locale, table=str(payload.get("table") or ""), score=score, author=author)
+        )
+    except Exception:  # noqa: BLE001 - the line degrades, the result stands
+        logger.warning("PONG RECORDS: the result line failed on guild %s", guild_id, exc_info=True)
 
 
 _SETTINGS_VIEW_ID = "panel:mod:pong:settings"
@@ -1500,9 +1570,12 @@ def _settings_panel_view(locale: str, *, include_round: bool = True) -> discord.
     owner's 2026-12-15 direction: no second opening by mistake); the
     refresh brings it back once the round closes or every table
     settles, and the engine's RoundIncomplete door guards the race
-    anyway (two admins, two clicks). The sixth button - the
-    organizer's HANDBOOK door (the pinned override, 2026-12-15) -
-    wraps onto the view's second row (Discord caps five a row).
+    anyway (two admins, two clicks). The sixth and seventh buttons -
+    the organizer's HANDBOOK door (the pinned override, 2026-12-15)
+    and the live ELO refresh (the retired manage menu's action,
+    2026-12-15: the draw and the elo live HERE, the home carries no
+    second admin door) - wrap onto the view's second row (Discord
+    caps five a row).
     """
     view = discord.ui.View(timeout=None)
     for action, key in (
@@ -1512,6 +1585,7 @@ def _settings_panel_view(locale: str, *, include_round: bool = True) -> discord.
         ("engine_preview", "pong.settings.btn_preview"),
         ("engine_civ_preset", "pong.settings.btn_civ_preset"),
         ("engine_handbook", "pong.settings.btn_handbook"),
+        ("engine_update_elo", "pong.settings.btn_update"),
     ):
         if action == "engine_round" and not include_round:
             continue
@@ -2681,6 +2755,10 @@ def _table_validate_handler(bot: Any, service: Any) -> Any:
             # progress follows (best-effort)
             await _refresh_planning(bot, guild_id, service)
             await _refresh_settings_panel(bot, guild_id, service)
+            # the settled result's line lands in the records salon (v1)
+            await _post_records_result(
+                bot, guild_id, payload, result, guild_locale, forced=False
+            )
             await _post_admin_journal(
                 bot,
                 guild_id,
@@ -3017,6 +3095,10 @@ class _OverrideModal(discord.ui.Modal):
         # progress follows (best-effort)
         await _refresh_planning(self._bot, guild_id, self._service)
         await _refresh_settings_panel(self._bot, guild_id, self._service)
+        # the forced result's line lands in the records salon (v1)
+        await _post_records_result(
+            self._bot, guild_id, payload, result, guild_locale, forced=True
+        )
         await _post_admin_journal(
             self._bot,
             guild_id,
@@ -3951,7 +4033,7 @@ def _close_round_handler(bot: Any, service: Any) -> Any:
                 view=None,
             )
             # the closure publishes the results recap on its own (the
-            # records salon's table, best-effort - 2026-12-15)
+            # recaps salon's embed, best-effort - 2026-12-15)
             await _post_round_recap(bot, guild_id, closed, round_locale)
             await _refresh_planning(bot, guild_id, service)
             await _refresh_settings_panel(bot, guild_id, service)
@@ -4101,12 +4183,6 @@ def register(bot: Any, config: Any) -> None:
     # owner's 2026-12-15 direction
     wire_action("menu:mod:pong:admin", "engine_round", _round_door_handler(bot, service))
     wire_action("menu:mod:pong:admin", "engine_reset", _reset_handler(bot, service))
-    # the season's management surface (D-PONG-007/013): the live elo
-    # refresh and the read-only draw projection - the admin menu is full
-    # (five buttons on one row, platform #506), the manage menu carries them
-    wire_action("menu:mod:pong:manage", "engine_update_elo", _update_elo_handler(bot, service))
-    wire_action("menu:mod:pong:manage", "engine_preview", _preview_handler(bot, service))
-    wire_action("menu:mod:pong:manage", "engine_civ_preset", _civ_preset_handler(bot, service))
     # the table salons' results panel (D-PONG-032/033): declare, validate, contest,
     # the schedule button (the planning flow), the admin edit (the forced score),
     # then the retention sweeper
@@ -4124,6 +4200,9 @@ def register(bot: Any, config: Any) -> None:
     wire_action(_SETTINGS_VIEW_ID, "engine_civ_preset", _civ_preset_handler(bot, service))
     # the organizer's handbook override (the panel's sixth door, second row)
     wire_action(_SETTINGS_VIEW_ID, "engine_handbook", _handbook_handler(bot, service))
+    # the live elo refresh (the retired manage menu's action, the
+    # panel's seventh door): the seeds follow the provider, D-PONG-007
+    wire_action(_SETTINGS_VIEW_ID, "engine_update_elo", _update_elo_handler(bot, service))
     # the caster panel (🎙️ the caster_panel salon): the casters schedule
     # their Discord events and manage their own (two live casts max)
     wire_action(_CASTER_VIEW_ID, "cast_create", _cast_create_handler(bot, service))
@@ -4135,9 +4214,11 @@ def _home_view_decl() -> ViewDecl:
     """The mod's home declaration (the config/mods/pong.views.yaml mirror).
 
     The registry is last-wins: this mirror carries the register action next
-    to the standard admin flip plus the manage menu's target (the elo
-    refresh and the draw preview ride their own admin menu, #506's cap),
-    where the boot-time generated home carries the flip alone.
+    to the standard admin flip, where the boot-time generated home carries
+    the flip alone. The manage menu is RETIRED (owner direction
+    2026-12-15): the draw preview already lives in the settings panel
+    and the elo refresh moved there too - the home carries no second
+    admin door.
     """
     return ViewDecl(
         id="menu:mod:pong",
@@ -4146,11 +4227,6 @@ def _home_view_decl() -> ViewDecl:
         buttons=(
             ButtonDecl(label_key="ui.views.menu.mod.pong.register", action="register"),
             ButtonDecl(target="menu:mod:pong:admin", label_key="ui.homes.btn_admin", admin=True),
-            ButtonDecl(
-                target="menu:mod:pong:manage",
-                label_key="ui.views.menu.mod.pong.manage_target",
-                admin=True,
-            ),
         ),
     )
 
@@ -4249,36 +4325,6 @@ def _settings_view_decl() -> ViewDecl:
     )
 
 
-def _manage_view_decl() -> ViewDecl:
-    """The season's management declaration: the elo, the draw, the civs.
-
-    The engine's admin menu is FULL (five buttons on one row - the
-    platform's #506 cap), so the management actions ride their own
-    admin menu: the live elo refresh (the seeds follow the provider,
-    D-PONG-007), the next round's read-only projection (the admin
-    checks the level spread before the draw, D-PONG-013) and the civ
-    draft test draw (the aoe2cm provider seam, D-PONG-009).
-    """
-    return ViewDecl(
-        id="menu:mod:pong:manage",
-        kind="menu",
-        scope="mods/admin",
-        admin_surface=True,
-        title_emoji="📊",
-        buttons=(
-            ButtonDecl(
-                label_key="ui.views.menu.mod.pong.manage.update", action="engine_update_elo"
-            ),
-            ButtonDecl(
-                label_key="ui.views.menu.mod.pong.manage.preview", action="engine_preview"
-            ),
-            ButtonDecl(
-                label_key="ui.views.menu.mod.pong.manage.civ_preset", action="engine_civ_preset"
-            ),
-        ),
-    )
-
-
 def _caster_view_decl() -> ViewDecl:
     """The caster panel's declaration (the yaml file's mirror).
 
@@ -4321,7 +4367,6 @@ def setup_hook(bot: Any) -> None:
     register_view(_admin_view_decl())
     register_view(_table_view_decl())
     register_view(_settings_view_decl())
-    register_view(_manage_view_decl())
     register_view(_caster_view_decl())
 
 

@@ -13,8 +13,9 @@ staff. It is maintained with the mod; the pinned helper in
 | 📅 planification | The planning board: ONE pinned message (all rounds), the scheduled matches sorted chronologically |
 | 🏓 ᴛᴀʙʟᴇs | The table salons, generated per round (`R{round}-T{n}`) |
 | 🗄️ ᴀʀᴄʜɪᴠᴇs | The settled salons, swept after the retention window |
-| 🎞️ records | The rounds' results recaps (posted at each closure) + the recs zips for casters |
-| ⚙️ ᴘᴏɴɢ-ꜱᴛᴀꜰꜰ | The settings panel, the journal, the candidates |
+| 🎞️ records | The settled results' lines (posted as they settle) + the recs zips for casters |
+| 🏁 recaps | The round's results recap (an embed, posted at each closure) |
+| ⚙️ ᴘᴏɴɢ-ꜱᴛᴀꜰꜰ | The settings panel, the journal, the caster panel |
 | 🎙️ caster-panel | The casters' scheduling surface: the pinned casts board and the Discord event doors (casters + admins) |
 | 🤖 bot-commands | The pinned helper: what is running, where to register |
 
@@ -29,13 +30,14 @@ off the previous one.
   tournament and import the test roster), validate (enroll the
   candidates), start (freeze and seed the roster), round (open the
   next round), reset (confirmed teardown of the test data).
-- **menu:mod:pong:manage** (three buttons): refresh the live elo from
-  the stats provider (the refresh also syncs the provider's history
-  first, so a profile the store has never touched reads honestly
-  instead of "unknown"; the snapshot's current in-game alias renames
-  the roster entry and the round documents — the panels read the
-  current name), preview the next round's draw (read-only), generate
-  a test civ draft preset.
+- The **menu:mod:pong:manage** menu is RETIRED (2026-12-15): its elo
+  refresh moved to the settings panel (seventh button) and its draw
+  preview / civ preset doors already lived there. The home carries
+  the admin flip alone — the draw and the elo live in ⚙️ paramètres.
+  The elo refresh also syncs the provider's history first, so a
+  profile the store has never touched reads honestly instead of
+  "unknown"; the snapshot's current in-game alias renames the roster
+  entry and the round documents — the panels read the current name.
 
 Round 2+ asks which movement rides (the preview asks for the same
 pick before projecting):
@@ -50,8 +52,8 @@ admin's forced scores count) before the next round opens.
 
 ## The settings panel (⚙️ paramètres)
 
-A pinned state message plus six buttons (the sixth wraps onto the
-panel's second row):
+A pinned state message plus seven buttons (the sixth and seventh wrap
+onto the panel's second row):
 
 1. **Open the next round** — same door as the admin menu's round. The
    button disappears from the panel while a round still runs
@@ -67,9 +69,9 @@ panel's second row):
    policy and the deadline open together).
 2. **Close the round** — confirmed: the tables stop accepting
    results, every salon still standing archives, the boards refresh,
-   and the 🎞️ records salon receives the round's results recap (a
-   markdown table, one row per table, the winner bolded — posted by
-   itself at the closure). The admin's forced score still settles
+   and the 🏁 recaps salon receives the round's results recap (an
+   embed, one field per table, the winner bolded — posted by itself
+   at the closure). The admin's forced score still settles
    closed tables (arbitration owns the last word). Idempotent.
 3. **Purge the archives now** — confirmed: the archived salons delete
    immediately, ahead of the declared retention (`salon_retention_days`),
@@ -85,6 +87,10 @@ panel's second row):
    the bot-commands helper). The override survives the test env's
    reset; the declared `handbook_url` stays the read-only fallback
    (empty hides the line).
+7. **Refresh the elo** — the retired manage menu's action: the live
+   elo refresh from the stats provider, with the provider's history
+   synced first and the current in-game aliases carried into the
+   roster and the round documents.
 
 The panel refreshes at every lifecycle move (setup, validate, start,
 round, close, sweep, reset) and shows the tournament state, the
@@ -136,12 +142,49 @@ tournament's language. The reset's cleanup deletes the board, unpins
 the bot's leftovers in the salon and clears the stored key — the
 planning messages are test data, they go with the Nettoyer.
 
-## The round recap (🎞️ records)
+## The round recap (🏁 recaps) and the records salon (🎞️ records)
 
-At each round's closure the bot posts the results table by itself:
-one markdown row per table (`| R3-T1 | **Aramatu** 3-1 Falcostrix |`),
-the winner bolded, the unsettled tables marked "no result". The
-records salon also carries the drafts/recs zips for the casters.
+- **Records (v1, live)**: every SETTLED result posts its line in the
+  records salon as it settles — a player's validation or an admin's
+  forced score (`**R3-T1** — Aramatu 3-1 Falcostrix — validated by …`).
+  The salon also carries the drafts/recs zips for the casters and is
+  RW for the players, the casters and the admins.
+- **Recap (the closure's summary)**: at each round's closure the bot
+  posts an EMBED in its OWN read-only 🏁 recaps salon (visible to
+  everyone, even outside the pong roles): one field per table, the
+  winner bolded, the unsettled tables marked "no result". Discord
+  renders no markdown table — the embed replaces the earlier raw
+  pipe rows.
+- **Auto-fetched games (v2, design pending)**: pulling the results
+  from the provider's match history (private matches, incomplete
+  data, duplicate maps) stays a separate discussion; the proposed
+  fallback tags the table's two players in their salon and asks for
+  the recs zip whenever the fetch cannot settle a table.
+
+## The channel access matrix (the declaration is the truth)
+
+`conf/mod.yaml` declares every salon's access (`view` = who sees,
+`post` = who writes, `everyone_view`/`everyone_post` = the @everyone
+baseline); the platform provisions and re-applies it, so the
+**Repair channels & roles** button (the ⚙️ Admin menu of the Pong
+catalog post) is the one-stop heal for a drifted server. It also
+CREATES any newly declared salon (recaps, caster-panel) and renames
+the moved ones — a deployed declaration never applies to the live
+server until that button runs.
+
+| Salon | Access |
+| --- | --- |
+| 🚪 accueil | RO for everyone, RW admins (the scope's front door — renamed from 🛡️ général) |
+| 📅 saisons / 🧡 candidats / 👥 participants | RO for everyone, RW admins |
+| 🔒 admin | hidden from @everyone (a Discord Administrator bypasses the deny) |
+| 📣 annonces-pong | RO for everyone, RW admins |
+| 🤖 bot-commands | RO for players + casters, RW admins |
+| 📅 planification | RO for players + casters, RW admins |
+| 🎞️ records | RW for players + casters + admins (hidden from the others) |
+| 🏁 recaps | RO for everyone, RW admins |
+| 🎙️ casting | RO for players, RW casters + admins |
+| ⚙️ paramètres / 📜 journal-admin / 🎙️ caster-panel | the private ⚙️ PONG-STAFF group (admins; the caster-panel grants the casters at channel level) |
+| R{round}-T{n} salons + archives | RW for the table's two players + the caster and admin roles; invisible to the other players |
 
 ## The caster panel (🎙️ caster-panel)
 

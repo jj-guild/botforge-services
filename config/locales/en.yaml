@@ -671,7 +671,6 @@ en:
         title: 🏓 Pong
         description: "The AOE Pong home — register for the season (consent required)"
         register: "Register for the tournament"
-        manage_target: "📊 Elo & draw"
       menu.mod.pong.admin:
         title: 🏓 Pong
         description: "The AOE Pong admin surface — the season panel lands with the engine"
@@ -680,12 +679,6 @@ en:
         start: "Start the tournament"
         round: "Open the next round"
         reset: "Clean up the test data"
-      menu.mod.pong.manage:
-        title: 📊 Pong
-        description: "The AOE Pong management - the elo refresh, the draw preview and the civ draft preset"
-        update: "Refresh the elo"
-        preview: "Preview the draw"
-        civ_preset: "Generate a test preset"
       menu.mod.pong.table:
         result: "Declare the result"
         validate: "Validate the result"

@@ -34,9 +34,6 @@ views:
       - target: menu:mod:pong:admin
         label: ui.homes.btn_admin
         admin: true
-      - target: menu:mod:pong:manage
-        label: ui.views.menu.mod.pong.manage_target
-        admin: true
   menu:mod:pong:admin:
     kind: menu
     scope: mods/admin
@@ -53,18 +50,6 @@ views:
         action: engine_round
       - label: ui.views.menu.mod.pong.admin.reset
         action: engine_reset
-  menu:mod:pong:manage:
-    kind: menu
-    scope: mods/admin
-    admin_surface: true
-    title_emoji: 📊
-    buttons:
-      - label: ui.views.menu.mod.pong.manage.update
-        action: engine_update_elo
-      - label: ui.views.menu.mod.pong.manage.preview
-        action: engine_preview
-      - label: ui.views.menu.mod.pong.manage.civ_preset
-        action: engine_civ_preset
 
   # The table salons' results panel (D-PONG-032/033, RG-RES): five
   # actions, one row (Discord caps five children), sent by the round
@@ -101,6 +86,11 @@ views:
   # draft test). The panel message is PINNED and refreshed by the
   # cog at every lifecycle move; the admin guard lives in the
   # handlers, the panel itself stays in the admin-only channel.
+  # The DYNAMIC view (the cog's _settings_panel_view) adds two more
+  # buttons on a second row beyond the five declared here: the
+  # handbook door and the live elo refresh (the retired manage menu's
+  # action, owner direction 2026-12-15 - the home carries no second
+  # admin door, the draw and the elo live in this panel).
   panel:mod:pong:settings:
     kind: panel
     scope: mods/admin

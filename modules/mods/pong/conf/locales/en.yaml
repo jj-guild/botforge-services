@@ -188,6 +188,7 @@ en:
       btn_preview: "Preview the draw"
       btn_civ_preset: "Generate a test preset"
       btn_handbook: "Set the handbook"
+      btn_update: "Refresh the elo"
       handbook_modal_title: "The tournament's handbook"
       handbook_modal_label: "Handbook URL (empty = none)"
       handbook_set: "The handbook link is pinned: {url}"
@@ -200,7 +201,7 @@ en:
       progress: "Tables settled: {count}"
       retention: "Archive retention: {days} days"
       timezone: "Timezone: {timezone}"
-      hint: "The buttons below drive the tournament's lifecycle - open the next round, close the current one, purge the archives ahead of the retention, preview the draw, test the civ preset."
+      hint: "The buttons below drive the tournament's lifecycle - open the next round, close the current one, purge the archives ahead of the retention, preview the draw, test the civ preset, pin the handbook, refresh the elo."
       channels: "Channels - announcements: {announcements} - planning: {planning}"
     helper:
       title: "## 🏓 AOE Pong - the season at a glance"
@@ -222,10 +223,12 @@ en:
       link_handbook: "▸ Handbook: {handbook}"
       link_admin: "▸ Admin guide: {admin_doc}"
     recap:
-      title: "### Round {round} - the results"
-      head: "| Table | Result |"
-      row: "| {table} | {result} |"
-      row_pending: "| {table} | {players} - no result |"
+      title: "🏁 Round {round} - the results"
+      row: "{result}"
+      row_pending: "⏳ {players} - no result"
+    records:
+      line_validated: "**{table}** - {score} - validated by {author}"
+      line_forced: "**{table}** - {score} - forced by {author}"
     cast:
       panel_title: "### 🎙️ The casters' panel"
       empty: "No live cast yet - the Schedule a cast button opens one."
