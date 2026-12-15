@@ -111,7 +111,9 @@ the two players with their [aoe2insights](https://www.aoe2insights.com)
 links (the player's RELIC profile id — the
 `aoe2insights.com/user/<id>` namespace, also the stats API's id; a
 player whose roster entry carries no profile id renders without the
-link), the map and civ presets, the deadline as a Discord timestamp,
+link — the test roster ships four such pending players, their
+in-game alias drifted and their relic id waits for the organizer),
+the map and civ presets, the deadline as a Discord timestamp,
 the schedule flow, the handbook line and the results flow. Every URL
 (presets, hammertime, handbook) renders as a bare link — the
 angle-bracket form, no embed preview card.
