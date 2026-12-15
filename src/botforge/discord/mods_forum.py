@@ -610,11 +610,13 @@ async def provision_mod_channels(bot: Any, guild_id: str, mod_name: str) -> int:
         str(getattr(role, "display_name", "")): str(getattr(role, "key", ""))
         for role in (getattr(definition, "roles", ()) or ())
     }
-    declared_role_keys = {str(getattr(role, "key", "")) for role in (getattr(definition, "roles", ()) or ())}
 
     async def _resolve_policy_ids(policy: Any) -> tuple[tuple[str, ...], tuple[str, ...]]:
         if roles_service is None:
             return (), ()
+        declared_role_keys = {
+            str(getattr(role, "key", "")) for role in (getattr(definition, "roles", ()) or ())
+        }
 
         async def _ids(names: Any) -> tuple[str, ...]:
             ids: list[str] = []
@@ -638,30 +640,35 @@ async def provision_mod_channels(bot: Any, guild_id: str, mod_name: str) -> int:
     catalog = _catalog(bot)
     locale = await _locale_of(bot, guild_id)
     category_name = _tr_key(catalog, f"ui.mods.homes.{mod_name}", locale, mod_name)
-    channels: list[ChannelDecl] = []
-    for channel in declared:
-        policy = getattr(channel, "access", None)
-        view_ids, post_ids = await _resolve_policy_ids(policy)
-        channels.append(
-            ChannelDecl(
-                key=channel.key,
-                label_key=channel.display_name,
-                kind="text",
-                access="admin" if getattr(channel, "admin_only", False) else "public",
-                group=str(getattr(channel, "group", "") or ""),
-                policy=policy,
-                view_role_ids=view_ids,
-                post_role_ids=post_ids,
+
+    async def _mod_scope_spec(category_name: str) -> ScopeSpec:
+        """Build the mod's scope spec: one ChannelDecl per declared channel."""
+        channels: list[ChannelDecl] = []
+        for channel in declared:
+            policy = getattr(channel, "access", None)
+            view_ids, post_ids = await _resolve_policy_ids(policy)
+            channels.append(
+                ChannelDecl(
+                    key=channel.key,
+                    label_key=channel.display_name,
+                    kind="text",
+                    access="admin" if getattr(channel, "admin_only", False) else "public",
+                    group=str(getattr(channel, "group", "") or ""),
+                    policy=policy,
+                    view_role_ids=view_ids,
+                    post_role_ids=post_ids,
+                )
             )
+        return ScopeSpec(
+            scope=f"mod/{mod_name}",
+            category_key=category_name,
+            channels=tuple(channels),
+            group_access=tuple(
+                (group, "admin") for group in getattr(definition, "admin_groups", ()) or ()
+            ),
         )
-    spec = ScopeSpec(
-        scope=f"mod/{mod_name}",
-        category_key=category_name,
-        channels=tuple(channels),
-        group_access=tuple(
-            (group, "admin") for group in getattr(definition, "admin_groups", ()) or ()
-        ),
-    )
+
+    spec = await _mod_scope_spec(category_name)
 
     def _translate(key: str, _locale: str) -> str:
         rendered: str = catalog.render(key, _locale)
