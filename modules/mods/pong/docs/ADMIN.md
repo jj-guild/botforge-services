@@ -52,7 +52,7 @@ admin's forced scores count) before the next round opens.
 
 ## The settings panel (⚙️ paramètres)
 
-A pinned state message plus seven buttons (the sixth and seventh wrap
+A pinned state message plus eight buttons (the sixth to eighth wrap
 onto the panel's second row):
 
 1. **Open the next round** — same door as the admin menu's round. The
@@ -91,6 +91,15 @@ onto the panel's second row):
    elo refresh from the stats provider, with the provider's history
    synced first and the current in-game aliases carried into the
    roster and the round documents.
+8. **Repair channels & roles** — the platform's mod repair button: it
+   re-provisions the pong scope's declared channels and roles (the
+   install pass). The newly declared salons appear (🏁 recaps, 🎙️
+   caster-panel), the renamed ones move (🛡️ général → 🚪 accueil) and
+   the access matrix re-applies. A deployed declaration never touches
+   the live server until this door runs — and it is the ONLY reachable
+   repair for the pong scope: the admin menu's single row carries the
+   five engine actions (#506), so the generated menu's repair flip
+   lives here.
 
 The panel refreshes at every lifecycle move (setup, validate, start,
 round, close, sweep, reset) and shows the tournament state, the
@@ -166,8 +175,8 @@ planning messages are test data, they go with the Nettoyer.
 `conf/mod.yaml` declares every salon's access (`view` = who sees,
 `post` = who writes, `everyone_view`/`everyone_post` = the @everyone
 baseline); the platform provisions and re-applies it, so the
-**Repair channels & roles** button (the ⚙️ Admin menu of the Pong
-catalog post) is the one-stop heal for a drifted server. It also
+**Repair channels & roles** button (the settings panel's eighth door,
+⚙️ paramètres) is the one-stop heal for a drifted server. It also
 CREATES any newly declared salon (recaps, caster-panel) and renames
 the moved ones — a deployed declaration never applies to the live
 server until that button runs.

@@ -213,14 +213,22 @@ def test_the_settings_panel_hides_the_round_button_while_a_round_runs() -> None:
     from botforge.mods.pong import cogs
 
     full = cogs._settings_panel_view("en", include_round=True)
-    assert len(full.children) == 7, "the idle panel carries its seven doors (two rows)"
+    assert len(full.children) == 8, "the idle panel carries its eight doors (two rows)"
     running = cogs._settings_panel_view("en", include_round=False)
-    assert len(running.children) == 6, "the running round leaves no opening door"
+    assert len(running.children) == 7, "the running round leaves no opening door"
     # the round door is the FIRST button of the full row (the lifecycle's
-    # head): the slim row carries the other six, in the same order - the
-    # handbook and elo doors ride last (the second row)
+    # head): the slim row carries the other seven, in the same order -
+    # the handbook, elo and repair doors ride last (the second row)
     full_labels = [str(getattr(child, "label", "") or "") for child in full.children]
     slim_labels = [str(getattr(child, "label", "") or "") for child in running.children]
     assert slim_labels == full_labels[1:], (
-        "the hidden door is the round's, the five other doors stay in order"
+        "the hidden door is the round's, the other doors stay in order"
+    )
+    # the repair door rides the row's tail: the platform's mod repair
+    # button, the pong scope's only reachable re-provisioning door
+    # (the generated admin menu's sync flip was evicted by the five
+    # engine actions, the declared menu's single row - #506)
+    repair_label = str(getattr(full.children[-1], "label", "") or "")
+    assert repair_label == "Repair channels & roles", (
+        "the settings panel's last door is the pong repair button"
     )

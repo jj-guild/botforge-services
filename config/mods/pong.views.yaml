@@ -86,11 +86,14 @@ views:
   # draft test). The panel message is PINNED and refreshed by the
   # cog at every lifecycle move; the admin guard lives in the
   # handlers, the panel itself stays in the admin-only channel.
-  # The DYNAMIC view (the cog's _settings_panel_view) adds two more
+  # The DYNAMIC view (the cog's _settings_panel_view) adds three more
   # buttons on a second row beyond the five declared here: the
-  # handbook door and the live elo refresh (the retired manage menu's
+  # handbook door, the live elo refresh (the retired manage menu's
   # action, owner direction 2026-12-15 - the home carries no second
-  # admin door, the draw and the elo live in this panel).
+  # admin door, the draw and the elo live in this panel) and the
+  # platform's repair door (the generated admin menu's evicted sync
+  # flip: the declared channels and roles re-provision from the
+  # panel, 2026-12-16).
   panel:mod:pong:settings:
     kind: panel
     scope: mods/admin

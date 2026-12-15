@@ -190,6 +190,7 @@ fr:
       btn_civ_preset: "Générer un preset de test"
       btn_handbook: "Définir le Handbook"
       btn_update: "Actualiser les elo"
+      btn_repair: "Réparer salons & rôles"
       handbook_modal_title: "Le Handbook du tournoi"
       handbook_modal_label: "URL du Handbook (vide = aucun)"
       handbook_set: "Le lien du Handbook est en place : {url}"

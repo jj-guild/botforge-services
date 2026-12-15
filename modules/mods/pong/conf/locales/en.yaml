@@ -189,6 +189,7 @@ en:
       btn_civ_preset: "Generate a test preset"
       btn_handbook: "Set the handbook"
       btn_update: "Refresh the elo"
+      btn_repair: "Repair channels & roles"
       handbook_modal_title: "The tournament's handbook"
       handbook_modal_label: "Handbook URL (empty = none)"
       handbook_set: "The handbook link is pinned: {url}"

@@ -51,10 +51,11 @@ a Discord timestamp off hammertime - or cancels it) and the 📅
 planning board follows (one pinned message per round, the scheduled
 matches sorted chronologically, a played match leaves the board).
 The ⚙️ paramètres salon carries the settings panel (a pinned state
-message plus six buttons: open the round - through the deadline modal,
+message plus eight buttons: open the round - through the deadline modal,
 the organizer pins the round's custom close epoch - close it, purge
 the archives ahead of the retention, preview the draw, test the civ
-preset, set the organizer's handbook override) and the 🤖
+preset, set the organizer's handbook override, refresh the live elo,
+repair the declared channels and roles) and the 🤖
 bot-commands salon carries the pinned helper (the
 running tournament, where to register, the flows, the links -
 refreshed at every lifecycle move); the multi-step flows
@@ -1570,12 +1571,14 @@ def _settings_panel_view(locale: str, *, include_round: bool = True) -> discord.
     owner's 2026-12-15 direction: no second opening by mistake); the
     refresh brings it back once the round closes or every table
     settles, and the engine's RoundIncomplete door guards the race
-    anyway (two admins, two clicks). The sixth and seventh buttons -
-    the organizer's HANDBOOK door (the pinned override, 2026-12-15)
-    and the live ELO refresh (the retired manage menu's action,
+    anyway (two admins, two clicks). The sixth to eighth buttons -
+    the organizer's HANDBOOK door (the pinned override, 2026-12-15),
+    the live ELO refresh (the retired manage menu's action,
     2026-12-15: the draw and the elo live HERE, the home carries no
-    second admin door) - wrap onto the view's second row (Discord
-    caps five a row).
+    second admin door) and the platform's REPAIR door (the generated
+    admin menu's evicted sync flip, 2026-12-16: the declared channels
+    and roles re-provision from here) - wrap onto the view's second
+    row (Discord caps five a row).
     """
     view = discord.ui.View(timeout=None)
     for action, key in (
@@ -1590,6 +1593,17 @@ def _settings_panel_view(locale: str, *, include_round: bool = True) -> discord.
         if action == "engine_round" and not include_round:
             continue
         view.add_item(ActionButton(_SETTINGS_VIEW_ID, action, _tr(key, locale)))
+    # the eighth door (the second row's tail): the platform's mod
+    # repair button - the generated admin menu's sync flip, evicted
+    # when the engine's five actions filled the declared menu's
+    # single row (#506). It re-provisions the declared channels AND
+    # roles (the install pass): the newly declared salons appear
+    # (recaps, caster-panel), the renamed ones move (général becomes
+    # accueil) and the access matrix re-applies - a deployed
+    # declaration never touches the live server until this door runs.
+    from botforge.discord.mods_forum import ModRepairButton
+
+    view.add_item(ModRepairButton("pong", _tr("pong.settings.btn_repair", locale)))
     return view
 
 
