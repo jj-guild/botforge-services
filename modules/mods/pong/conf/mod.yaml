@@ -14,6 +14,11 @@ emoji: "🏓"
 seasonal: true
 settings:
   # references: botforge docs/MODS/pong/DECISIONS.md (PR botforge#231)
+  locale: en                    # the tournament's publication language (D-PONG-040):
+                                # every publication (intros, announcements, boards,
+                                # panels, helper) renders in it; the declared value
+                                # rides the tournament at setup, never the clicker's
+                                # client language
   season_name_format: "AOE Pong S<N>"
   bo_format: 5
   civs_remaining: 15

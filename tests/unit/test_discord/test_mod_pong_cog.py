@@ -194,3 +194,28 @@ def test_every_archive_call_carries_the_full_seven_argument_contract() -> None:
             f"_archive_table_salon at line {call.lineno}: the seven positional "
             "arguments (service, bot, guild, channel, payload, locale, now)"
         )
+
+
+def test_the_settings_panel_hides_the_round_button_while_a_round_runs() -> None:
+    """The panel's ROUND door disappears while the current round still runs.
+
+    The owner's 2026-12-15 direction: no second opening by mistake -
+    the refresh renders the panel WITHOUT the round button while the
+    round is open and unsettled (the engine's RoundIncomplete door
+    guards the race anyway); the button returns once the round closes
+    or every table settles.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs
+
+    full = cogs._settings_panel_view("en", include_round=True)
+    assert len(full.children) == 5, "the idle panel carries its five doors"
+    running = cogs._settings_panel_view("en", include_round=False)
+    assert len(running.children) == 4, "the running round leaves no opening door"
+    # the round door is the FIRST button of the full row (the lifecycle's
+    # head): the slim row carries the other four, in the same order
+    full_labels = [str(getattr(child, "label", "") or "") for child in full.children]
+    slim_labels = [str(getattr(child, "label", "") or "") for child in running.children]
+    assert slim_labels == full_labels[1:], (
+        "the hidden door is the round's, the four other doors stay in order"
+    )

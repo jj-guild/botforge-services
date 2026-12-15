@@ -258,6 +258,17 @@ def _insights_link(player: dict[str, Any]) -> str:
     return f"https://www.aoe2insights.com/user/{profile_id}/" if profile_id else ""
 
 
+def _bare_link(value: str) -> str:
+    """One URL in Discord's angle-bracket form (no embed preview).
+
+    The owner's 2026-12-15 direction: every link the publications
+    carry renders as a bare clickable link, never a preview card -
+    the angle brackets suppress the embed.
+    """
+    text = str(value or "")
+    return f"<{text}>" if text.startswith("http") else text
+
+
 def _player_tag(player: dict[str, Any]) -> str:
     """One player's publication tag: the Discord mention, the name as fallback."""
     discord_id = str(player.get("discord_id") or "")
@@ -267,11 +278,19 @@ def _player_tag(player: dict[str, Any]) -> str:
 
 
 async def _step_setup(bot: Any, service: Any, interaction: discord.Interaction, locale: str) -> str:
-    """The setup step: the live tournament, the roster import, the bridge."""
+    """The setup step: the live tournament, the roster import, the bridge.
+
+    The tournament's language is DECLARED data (mod.yaml's ``locale``,
+    D-PONG-040) - never the clicker's client language: every
+    publication (intros, announcements, boards, panels, helper)
+    renders in the tournament's own language, so the tournament
+    itself must carry it from the start.
+    """
     guild_id = str(interaction.guild_id or "")
     name = await _active_season_name(bot, guild_id) or "Test"
     players = await service.engine_roster()
-    result = await service.engine_setup(guild_id, name, locale, now=int(time.time()))
+    setup_locale = await _declared_setting(bot, guild_id, service, "locale", "en")
+    result = await service.engine_setup(guild_id, name, setup_locale, now=int(time.time()))
     bridged, bridge_reason = await _bridge_applications(bot, guild_id, players, accept=False)
     logger.info(
         "PONG ENGINE setup guild=%s tournament=%s imported=%s kept=%s bridged=%s",
@@ -753,7 +772,10 @@ def _table_intro(
     timestamp (each viewer reads their own clock), the schedule flow
     (hammertime builds the timestamp, either player sets it, either
     cancels), the handbook line (declared URL + the admin tag) and
-    the results flow. ``civdraft`` carries the table's DRAWN pool
+    the results flow. The layout reads in short airy sections (the
+    owner's 2026-12-15 direction: keep the sense, lighten the form)
+    and every URL rides the angle-bracket form - a bare link, never
+    a preview card. ``civdraft`` carries the table's DRAWN pool
     preset when the provisioning generated one (the provider seam);
     None falls back to the declared base note. Everything renders
     from the tournament's locale (the round document carries it).
@@ -769,7 +791,9 @@ def _table_intro(
             locale,
             round=int(round_document.get("round") or 0),
             tournament=str(round_document.get("tournament_name") or ""),
-        )
+        ),
+        "",
+        _tr("pong.table.intro_players", locale),
     ]
     for side, with_link, no_link in (
         (first, "pong.table.intro_player_a", "pong.table.intro_player_a_no_link"),
@@ -781,49 +805,57 @@ def _table_intro(
             lines.append(_tr(with_link, locale, tag=tag, link=link))
         else:
             lines.append(_tr(no_link, locale, tag=tag))
-    lines.append(
-        _tr(
-            "pong.table.intro_map",
-            locale,
-            preset=str(round_document.get("map_pool_preset") or "")
-            or _tr("pong.engine.preset_missing", locale),
+    lines.extend(
+        (
+            "",
+            _tr("pong.table.intro_presets", locale),
+            _tr(
+                "pong.table.intro_map",
+                locale,
+                preset=_bare_link(
+                    str(round_document.get("map_pool_preset") or "")
+                    or _tr("pong.engine.preset_missing", locale)
+                ),
+            ),
+            _tr(
+                "pong.table.intro_civ",
+                locale,
+                preset=_bare_link(
+                    civdraft if civdraft is not None else _civdraft_note(round_document, locale)
+                ),
+            ),
         )
     )
-    lines.append(
-        _tr(
-            "pong.table.intro_civ",
-            locale,
-            preset=civdraft if civdraft is not None else _civdraft_note(round_document, locale),
-        )
-    )
-    lines.append(
-        _tr(
-            "pong.table.intro_deadline",
-            locale,
-            deadline=f"<t:{deadline}:F>" if deadline else "-",
-        )
-    )
-    lines.append(
-        _tr(
-            "pong.table.intro_schedule_help",
-            locale,
-            button=f"**{_tr('pong.table.btn_schedule', locale)}**",
-        )
-    )
-    lines.append(
-        _tr(
-            "pong.table.intro_cancel_help",
-            locale,
-            button=f"**{_tr('pong.table.btn_schedule_cancel', locale)}**",
+    lines.extend(
+        (
+            "",
+            _tr(
+                "pong.table.intro_deadline",
+                locale,
+                deadline=f"<t:{deadline}:F>" if deadline else "-",
+            ),
+            "",
+            _tr(
+                "pong.table.intro_schedule_help",
+                locale,
+                button=f"**{_tr('pong.table.btn_schedule', locale)}**",
+            ),
+            _tr(
+                "pong.table.intro_cancel_help",
+                locale,
+                button=f"**{_tr('pong.table.btn_schedule_cancel', locale)}**",
+            ),
         )
     )
     handbook = str(declared.get("handbook_url") or "")
     if handbook:
         lines.append(
-            _tr("pong.table.intro_handbook", locale, url=handbook, admin=admin_mention)
+            _tr("pong.table.intro_handbook", locale, url=_bare_link(handbook), admin=admin_mention)
         )
     lines.extend(
         (
+            "",
+            _tr("pong.table.intro_results", locale),
             _tr("pong.table.intro_results_hint", locale),
             _tr("pong.table.intro_results_flow", locale),
             _tr("pong.table.intro_results_contest", locale),
@@ -1225,8 +1257,15 @@ async def _refresh_planning(bot: Any, guild_id: str, service: Any) -> None:
 _SETTINGS_VIEW_ID = "panel:mod:pong:settings"
 
 
-def _settings_panel_view(locale: str) -> discord.ui.View:
-    """The settings panel's action row: the lifecycle, the purge, the probes."""
+def _settings_panel_view(locale: str, *, include_round: bool = True) -> discord.ui.View:
+    """The settings panel's action row: the lifecycle, the purge, the probes.
+
+    The ROUND door leaves the panel while a round still runs (the
+    owner's 2026-12-15 direction: no second opening by mistake); the
+    refresh brings it back once the round closes or every table
+    settles, and the engine's RoundIncomplete door guards the race
+    anyway (two admins, two clicks).
+    """
     view = discord.ui.View(timeout=None)
     for action, key in (
         ("engine_round", "pong.settings.btn_round"),
@@ -1235,6 +1274,8 @@ def _settings_panel_view(locale: str) -> discord.ui.View:
         ("engine_preview", "pong.settings.btn_preview"),
         ("engine_civ_preset", "pong.settings.btn_civ_preset"),
     ):
+        if action == "engine_round" and not include_round:
+            continue
         view.add_item(ActionButton(_SETTINGS_VIEW_ID, action, _tr(key, locale)))
     return view
 
@@ -1308,16 +1349,41 @@ async def _settings_body(bot: Any, guild_id: str, service: Any, locale: str) -> 
 
 
 async def _refresh_settings_panel(bot: Any, guild_id: str, service: Any) -> None:
-    """Refresh the ⚙️ settings panel (the pinned control surface)."""
+    """Refresh the ⚙️ settings panel (the pinned control surface).
+
+    The panel renders in the TOURNAMENT's language (the round
+    document's locale, the declared ``locale`` the fallback - never
+    the guild's), and its round door disappears while the current
+    round still runs (unsettled tables, not closed yet): a second
+    opening click finds no button, the engine's RoundIncomplete door
+    guards the race anyway.
+    """
     try:
-        locale = await stored_guild_locale(bot, guild_id)
+        round_document = None
+        try:
+            round_document = await service.engine_latest_round(guild_id)
+        except Exception:  # noqa: BLE001 - the panel renders without the round
+            round_document = None
+        locale = (
+            str((round_document or {}).get("tournament_locale") or "")
+            or await _declared_setting(bot, guild_id, service, "locale", "en")
+        )
+        include_round = True
+        if round_document is not None and not round_document.get("closed_at"):
+            tables = list(round_document.get("tables") or ())
+            settled = sum(
+                1
+                for table in tables
+                if str((table.get("result") or {}).get("status") or "") == "validated"
+            )
+            include_round = settled >= len(tables)
         await _refresh_board(
             bot,
             guild_id,
             channel_key="settings",
             message_key="msg:settings",
             body=await _settings_body(bot, guild_id, service, locale),
-            view=_settings_panel_view(locale),
+            view=_settings_panel_view(locale, include_round=include_round),
         )
     except Exception:  # noqa: BLE001 - the panel degrades, the action stands
         logger.warning("PONG SETTINGS: the panel refresh failed on guild %s", guild_id, exc_info=True)
@@ -1387,8 +1453,8 @@ async def _refresh_helper(bot: Any, guild_id: str, service: Any) -> None:
             _tr(
                 "pong.helper.links",
                 locale,
-                handbook=str(settings.get("handbook_url") or "") or "-",
-                admin_doc=str(settings.get("admin_doc_url") or "") or "-",
+                handbook=_bare_link(str(settings.get("handbook_url") or "") or "-"),
+                admin_doc=_bare_link(str(settings.get("admin_doc_url") or "") or "-"),
             )
         )
         await _refresh_board(
@@ -2255,6 +2321,143 @@ def _update_elo_handler(bot: Any, service: Any) -> Any:
     return handler
 
 
+def _preview_body(payload: dict[str, Any], locale: str) -> str:
+    """Render the preview's projection (the shared body, any movement pick)."""
+    lines = [
+        _tr(
+            "pong.engine.preview_title", locale, tournament=str(payload.get("tournament") or "")
+        ),
+        _tr("pong.engine.preview_round", locale, count=int(payload.get("round") or 0)),
+    ]
+    policy = str(payload.get("move_policy") or "")
+    if policy in _MOVE_POLICY_LABELS:
+        lines.append(
+            _tr(
+                "pong.engine.preview_move",
+                locale,
+                move=_tr(_MOVE_POLICY_LABELS[policy], locale),
+            )
+        )
+
+    def _move_note(player: dict[str, Any]) -> str:
+        """The player's movement suffix ("" on the round-1 projection).
+
+        The montante/descendante rides the round-2+ projections: each
+        player carries their move and origin table (the ups and downs
+        the admin reads before opening), the round-1 draw carries none.
+        """
+        move = str(player.get("move") or "")
+        origin = str(player.get("moved_from") or "")
+        if move == "up":
+            return f", {_tr('pong.engine.preview_move_up', locale, table=origin)}"
+        if move == "down":
+            return f", {_tr('pong.engine.preview_move_down', locale, table=origin)}"
+        if move == "stay":
+            return f", {_tr('pong.engine.preview_move_stay', locale, table=origin)}"
+        if move == "rejoin":
+            return f", {_tr('pong.engine.preview_move_rejoin', locale)}"
+        if move == "waitlisted":
+            return f", {_tr('pong.engine.preview_move_waitlisted', locale)}"
+        return ""
+
+    for table in payload.get("tables") or ():
+        players = list(table.get("players") or ())
+        name = str(table.get("name") or "")
+        if len(players) == 2:
+            lines.append(
+                f"- **{name}** {str(players[0].get('display_name') or '')}"
+                f" ({int(players[0].get('current_elo') or 0)}"
+                f"{_move_note(players[0])}) vs"
+                f" {str(players[1].get('display_name') or '')}"
+                f" ({int(players[1].get('current_elo') or 0)}"
+                f"{_move_note(players[1])})"
+            )
+        else:
+            lines.append(f"- **{name}**")
+    waiting = [
+        str(item.get("display_name") or "") + _move_note(item)
+        for item in payload.get("waitlist") or ()
+    ]
+    if waiting:
+        lines.append(_tr("pong.engine.preview_waitlist", locale, names=", ".join(waiting)))
+    lines.append(_tr("pong.engine.preview_note", locale))
+    return "\n".join(lines)
+
+
+async def _ask_preview_movement(
+    bot: Any, service: Any, interaction: discord.Interaction, locale: str
+) -> None:
+    """Ask which movement the PREVIEW projects (the ephemeral choice).
+
+    The same pick the opening asks for (the owner's 2026-12-15
+    direction): the confirm side projects the NORMAL
+    montante/descendante over the whole chain, the cancel side the
+    SEMI-BLOCKED series - read-only either way, nothing lands in
+    storage until the real opening.
+    """
+    guild_id = str(interaction.guild_id or "")
+
+    async def _render(click: discord.Interaction, policy: str) -> None:
+        click_locale = _locale(click)
+        await click.response.defer()
+        try:
+            payload = await service.engine_preview(guild_id, move_policy=policy)
+        except PongError as exc:
+            await click.followup.edit_message(
+                click.message.id, content=_tr(exc.user_key, click_locale), view=None
+            )
+            return
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning(
+                "PONG ENGINE preview (%s) failed on guild %s: %s",
+                policy,
+                guild_id,
+                reason,
+                exc_info=True,
+            )
+            await click.followup.edit_message(
+                click.message.id,
+                content=_tr("pong.engine.error", click_locale, reason=reason),
+                view=None,
+            )
+            return
+        await click.followup.edit_message(
+            click.message.id, content=_preview_body(payload, click_locale), view=None
+        )
+        logger.info("PONG ENGINE preview guild=%s policy=%s", guild_id, policy)
+        await _post_admin_journal(
+            bot,
+            guild_id,
+            (
+                _tr(
+                    "pong.journal.action",
+                    click_locale,
+                    action=_tr("pong.journal.step_preview", click_locale),
+                ),
+                _tr("pong.journal.by", click_locale, player=f"<@{click.user.id}>"),
+                _tr("pong.journal.at", click_locale, time=_utc_stamp()),
+            ),
+        )
+
+    async def on_confirm(click: discord.Interaction) -> None:
+        await _render(click, "classic")
+
+    async def on_cancel(click: discord.Interaction) -> None:
+        await _render(click, "semi_blocked")
+
+    view = ConfirmationView(
+        mod="pong",
+        confirm_label=_tr("pong.engine.move_normal", locale),
+        cancel_label=_tr("pong.engine.move_semi", locale),
+        on_confirm=on_confirm,
+        on_cancel=on_cancel,
+    )
+    await interaction.followup.send(
+        content=_tr("pong.engine.move_choose", locale), view=view, ephemeral=True
+    )
+
+
 def _preview_handler(bot: Any, service: Any) -> Any:
     """Build the preview action: the next round's projection (read-only)."""
 
@@ -2282,71 +2485,22 @@ def _preview_handler(bot: Any, service: Any) -> Any:
                 _tr("pong.engine.error", locale, reason=reason), ephemeral=True
             )
             return
-        lines = [
-            _tr(
-                "pong.engine.preview_title", locale, tournament=str(payload.get("tournament") or "")
-            ),
-            _tr("pong.engine.preview_round", locale, count=int(payload.get("round") or 0)),
-        ]
-        policy = str(payload.get("move_policy") or "")
-        if policy in _MOVE_POLICY_LABELS:
-            lines.append(
-                _tr(
-                    "pong.engine.preview_move",
-                    locale,
-                    move=_tr(_MOVE_POLICY_LABELS[policy], locale),
-                )
-            )
-
-        def _move_note(player: dict[str, Any]) -> str:
-            """The player's movement suffix ("" on the round-1 projection).
-
-            The montante/descendante rides the round-2+ projections: each
-            player carries their move and origin table (the ups and downs
-            the admin reads before opening), the round-1 draw carries none.
-            """
-            move = str(player.get("move") or "")
-            origin = str(player.get("moved_from") or "")
-            if move == "up":
-                return f", {_tr('pong.engine.preview_move_up', locale, table=origin)}"
-            if move == "down":
-                return f", {_tr('pong.engine.preview_move_down', locale, table=origin)}"
-            if move == "stay":
-                return f", {_tr('pong.engine.preview_move_stay', locale, table=origin)}"
-            if move == "rejoin":
-                return f", {_tr('pong.engine.preview_move_rejoin', locale)}"
-            if move == "waitlisted":
-                return f", {_tr('pong.engine.preview_move_waitlisted', locale)}"
-            return ""
-
-        for table in payload.get("tables") or ():
-            players = list(table.get("players") or ())
-            name = str(table.get("name") or "")
-            if len(players) == 2:
-                lines.append(
-                    f"- **{name}** {str(players[0].get('display_name') or '')}"
-                    f" ({int(players[0].get('current_elo') or 0)}"
-                    f"{_move_note(players[0])}) vs"
-                    f" {str(players[1].get('display_name') or '')}"
-                    f" ({int(players[1].get('current_elo') or 0)}"
-                    f"{_move_note(players[1])})"
-                )
-            else:
-                lines.append(f"- **{name}**")
-        waiting = [
-            str(item.get("display_name") or "") + _move_note(item)
-            for item in payload.get("waitlist") or ()
-        ]
-        if waiting:
-            lines.append(_tr("pong.engine.preview_waitlist", locale, names=", ".join(waiting)))
-        lines.append(_tr("pong.engine.preview_note", locale))
-        await interaction.followup.send("\n".join(lines), ephemeral=True)
+        if int(payload.get("round") or 0) > 1:
+            # round 2+ projects a movement: the admin picks which, the
+            # same choice the opening asks for (read-only either way)
+            await _ask_preview_movement(bot, service, interaction, locale)
+            return
+        await interaction.followup.send(_preview_body(payload, locale), ephemeral=True)
         logger.info("PONG ENGINE preview guild=%s round=%s", guild_id, payload.get("round"))
         await _post_admin_journal(
             bot,
             guild_id,
             (
-                _tr("pong.journal.action", locale, action=_tr("pong.journal.step_preview", locale)),
+                _tr(
+                    "pong.journal.action",
+                    locale,
+                    action=_tr("pong.journal.step_preview", locale),
+                ),
                 _tr("pong.journal.by", locale, player=f"<@{interaction.user.id}>"),
                 _tr("pong.journal.at", locale, time=_utc_stamp()),
             ),
@@ -2551,7 +2705,9 @@ async def _sweep_archived_salons(
     the settings panel's purge button rides ``force=True`` (the admin
     sweeps ahead of the retention - the cutoff becomes now). The
     pinned deletions and the live salons stay out either way; the
-    answer counts the swept salons.
+    answer counts the swept salons. The archives CATEGORY leaves
+    with its last salon (the owner's 2026-12-15 direction: the
+    purge clears the archives, the category included).
     """
     del bot  # the sweep touches the guild's channels directly
     guild_id = str(guild.id)
@@ -2579,7 +2735,47 @@ async def _sweep_archived_salons(
             continue
         swept += 1
         logger.info("PONG SWEEP: salon %s swept on guild %s", channel_id, guild_id)
+    try:
+        await _drop_empty_archives_category(guild)
+    except Exception:  # noqa: BLE001 - the category cleanup degrades quietly
+        logger.warning("PONG SWEEP: the archives category cleanup failed", exc_info=True)
     return swept
+
+
+async def _drop_empty_archives_category(guild: discord.Guild) -> bool:
+    """Drop the archives category once its last salon left (best-effort).
+
+    The purge button and the hourly loop both ride here (the owner's
+    2026-12-15 direction): the archives category exists only while
+    archived salons live under it, an empty one leaves with the
+    sweep's last deletion and its stored resolution clears so the
+    next archival recreates it lazily. A category still holding
+    salons (the pending sweep's tail, a fresh archival) never
+    leaves.
+    """
+    from botforge.discord.ui.panels_provisioning import persist_resolutions, stored_channel_id
+
+    guild_id = str(guild.id)
+    group_name = _group_display_name("archives")
+    if not group_name:
+        return False
+    storage_key = f"cat:{group_name}"
+    category_id = str(await stored_channel_id(guild_id, "mod/pong", storage_key) or "")
+    if not category_id.isdigit():
+        return False
+    category = guild.get_channel(int(category_id))
+    if not isinstance(category, discord.CategoryChannel):
+        return False
+    if category.channels:
+        return False
+    try:
+        await category.delete(reason="pong: the archives category left with its last salon")
+    except discord.HTTPException:
+        logger.warning("PONG SWEEP: the archives category undeletable", exc_info=True)
+        return False
+    await persist_resolutions(guild_id, "mod/pong", {storage_key: ""})
+    logger.info("PONG SWEEP: the archives category %s left on guild %s", category_id, guild_id)
+    return True
 
 
 def _start_salon_sweeper(bot: Any, service: Any) -> None:

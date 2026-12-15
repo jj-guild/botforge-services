@@ -169,9 +169,11 @@ class PongServiceImpl(PongContract):
         """Re-ratchet the roster's ratings from a live snapshot (D-PONG-007)."""
         return await self._engine(guild_id).update_roster_elo(ratings, now=now)
 
-    async def engine_preview(self, guild_id: str) -> dict[str, Any]:
+    async def engine_preview(
+        self, guild_id: str, move_policy: str | None = None
+    ) -> dict[str, Any]:
         """Project the next round's draw without persisting (D-PONG-013)."""
-        return await self._engine(guild_id).pairing_preview()
+        return await self._engine(guild_id).pairing_preview(move_policy=move_policy)
 
     async def engine_civ_draft_base(self, guild_id: str) -> str:
         """Return the declared civ-draft base preset URL (D-PONG-009)."""

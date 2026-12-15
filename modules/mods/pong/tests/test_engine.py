@@ -1200,5 +1200,9 @@ def test_the_declared_settings_read_the_mods_declaration() -> None:
     engine = PongSeasonEngine(guild_id="guild-s7", database=FakeDatabase())
     settings = engine.declared_settings()
     assert str(settings.get("timezone") or "") == "Europe/Paris"
+    assert str(settings.get("locale") or "en") == "en", (
+        "the tournament's publication language is declared data (D-PONG-040),"
+        " never the setup clicker's client language"
+    )
     assert "handbook_url" in settings, "the intro's handbook line reads the declaration"
     assert str(settings.get("admin_doc_url") or "").endswith("docs/ADMIN.md")

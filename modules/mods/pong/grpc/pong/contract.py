@@ -130,8 +130,15 @@ class PongContract(Protocol):
         """Re-ratchet the roster's ratings from a live snapshot (D-PONG-007)."""
         ...
 
-    async def engine_preview(self, guild_id: str) -> dict[str, Any]:
-        """Project the next round's draw without persisting (D-PONG-013)."""
+    async def engine_preview(
+        self, guild_id: str, move_policy: str | None = None
+    ) -> dict[str, Any]:
+        """Project the next round's draw without persisting (D-PONG-013).
+
+        ``move_policy`` rides the round-2+ projections (the same
+        normal/semi_blocked pick the opening asks for, D-PONG-006);
+        round 1 ignores it (the seed-adjacent spread has none).
+        """
         ...
 
     async def engine_civ_draft_base(self, guild_id: str) -> str:

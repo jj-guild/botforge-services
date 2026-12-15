@@ -31,7 +31,8 @@ off the previous one.
   the stats provider, preview the next round's draw (read-only),
   generate a test civ draft preset.
 
-Round 2+ asks which movement rides:
+Round 2+ asks which movement rides (the preview asks for the same
+pick before projecting):
 - **Normal** (default): the montante/descendante over the whole chain —
   every winner climbs one table towards T1, every loser drops one
   towards Tn; T1's winner and Tn's loser stay.
@@ -45,21 +46,30 @@ admin's forced scores count) before the next round opens.
 
 A pinned state message plus five buttons:
 
-1. **Open the next round** — same door as the admin menu's round.
+1. **Open the next round** — same door as the admin menu's round. The
+   button disappears from the panel while a round still runs
+   (unsettled tables, not closed): no second opening by mistake. It
+   returns once the round closes or every table settles; the engine
+   refuses a double opening anyway (the previous round must be
+   complete).
 2. **Close the round** — confirmed: the tables stop accepting
    results, every salon still standing archives, the boards refresh.
    The admin's forced score still settles closed tables (arbitration
    owns the last word). Idempotent.
 3. **Purge the archives now** — confirmed: the archived salons delete
-   immediately, ahead of the declared retention (`salon_retention_days`).
-4. **Preview the draw** — the read-only projection of the next round.
+   immediately, ahead of the declared retention (`salon_retention_days`),
+   and the archives category leaves with its last salon.
+4. **Preview the draw** — the read-only projection of the next round;
+   round 2+ asks which movement to project (the same pick as the
+   opening).
 5. **Generate a test preset** — a civ draft draw through the aoe2cm
    provider (the declared base preset plus the pool additions).
 
 The panel refreshes at every lifecycle move (setup, validate, start,
 round, close, sweep, reset) and shows the tournament state, the
 current round with its deadline, the settled-tables count, the
-retention, the timezone and the key channels.
+retention, the timezone and the key channels. It renders in the
+tournament's language.
 
 ## The table salons
 
@@ -83,10 +93,12 @@ players keep read access, the salon moves to 🗄️ ᴀʀᴄʜɪᴠᴇs, and th
 retention sweeper deletes it after the declared window (the settings
 panel's purge button sweeps ahead of it).
 
-The salon's intro carries the round's contract: the two players with
-their [aoe2insights](https://www.aoe2insights.com) links, the map and
-civ presets, the deadline as a Discord timestamp, the schedule flow,
-the handbook line and the results flow.
+The salon's intro carries the round's contract in short airy sections:
+the two players with their [aoe2insights](https://www.aoe2insights.com)
+links, the map and civ presets, the deadline as a Discord timestamp,
+the schedule flow, the handbook line and the results flow. Every URL
+(presets, hammertime, handbook) renders as a bare link — the
+angle-bracket form, no embed preview card.
 
 ## The planning board (📅 planification)
 
@@ -105,6 +117,7 @@ flows, the key channels and the links (handbook + this guide).
 
 | Key | Meaning |
 | --- | --- |
+| `locale` | The tournament's publication language: every rendered message (intros, announcement, boards, panels, helper) follows it, and the tournament itself is created with it — never the admin's client language |
 | `bo_format` | The BO every table plays (BO5) |
 | `round_window` | `wed_tue`: the round closes Tuesday 23:59 in the declared timezone |
 | `timezone` | The deadline anchor (the display stays a Discord timestamp) |
