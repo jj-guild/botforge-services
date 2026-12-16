@@ -428,6 +428,16 @@ def test_the_recorded_cast_carries_the_discord_event_id() -> None:
         )
 
 
+def _refuses_the_past(node: ast.AST) -> bool:
+    """Whether one on_submit compares the parsed start to the clock."""
+    for sub in ast.walk(node):
+        if not isinstance(sub, ast.Compare) or not isinstance(sub.left, ast.Name):
+            continue
+        if sub.left.id == "at" and any(isinstance(op, ast.Lt) for op in sub.ops):
+            return True
+    return False
+
+
 def test_the_schedule_doors_refuse_the_past() -> None:
     """Every schedule door refuses a start in the past (2026-12-16):
     the owner could schedule a match (and a cast) in the past - the
@@ -445,35 +455,25 @@ def test_the_schedule_doors_refuse_the_past() -> None:
         assert root is not None, "the past-time guard needs the repo checkout"
         source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
     tree = ast.parse(source.read_text(encoding="utf-8"))
-
-    def refuses_the_past(node: ast.AST) -> bool:
-        for sub in ast.walk(node):
-            if not isinstance(sub, ast.Compare):
-                continue
-            if not isinstance(sub.left, ast.Name) or sub.left.id != "at":
-                continue
-            if any(isinstance(op, ast.Lt) for op in sub.ops):
-                return True
-        return False
-
-    guarded = 0
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.ClassDef) or node.name not in {
-            "_CastModal",
-            "_CastRescheduleModal",
-            "_ScheduleModal",
-        }:
-            continue
-        for item in node.body:
-            if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name == "on_submit":
-                assert refuses_the_past(item), (
-                    f"{node.name}.on_submit must refuse a start in the past "
-                    "(the owner's 2026-12-16 direction: no ghost match, no ghost cast)"
-                )
-                guarded += 1
-    assert guarded == 3, "the three schedule doors must each refuse the past"
-
-
+    modals = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef)
+        and node.name in {"_CastModal", "_CastRescheduleModal", "_ScheduleModal"}
+    ]
+    assert len(modals) == 3, "the three schedule doors must exist"
+    for modal in modals:
+        submits = [
+            item
+            for item in modal.body
+            if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and item.name == "on_submit"
+        ]
+        assert submits, f"{modal.name} must carry its on_submit"
+        assert _refuses_the_past(submits[0]), (
+            f"{modal.name}.on_submit must refuse a start in the past "
+            "(the owner's 2026-12-16 direction: no ghost match, no ghost cast)"
+        )
 def test_the_recap_reads_one_line_per_match() -> None:
     """The round recap reads one line per match (2026-12-16): the owner
     reads the round in the title and the table's position on the line -
