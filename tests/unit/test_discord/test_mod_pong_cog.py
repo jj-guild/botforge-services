@@ -419,7 +419,7 @@ def test_the_recorded_cast_carries_the_discord_event_id() -> None:
         )
         event_id = next(
             value
-            for key, value in zip(cast.keys, cast.values)
+            for key, value in zip(cast.keys, cast.values, strict=False)
             if isinstance(key, ast.Constant) and key.value == "event_id"
         )
         rendered = ast.unparse(event_id)
