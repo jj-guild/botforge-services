@@ -54,6 +54,9 @@ jobs:
   test:
     name: Unit tests (pytest)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -61,8 +64,21 @@ jobs:
           python-version: "3.12"
       - name: Run pytest
         run: |
-          uv sync
-          uv run pytest
+          set -o pipefail
+          uv sync 2>&1 | tee sync-out.txt
+          uv run pytest 2>&1 | tee pytest-out.txt
+      - name: Report the pytest output on the PR
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tail -n 150 pytest-out.txt > pytest-tail.txt || true
+          jq -Rs '{body: .}' pytest-tail.txt > payload.json
+          curl -sf -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            --data-binary @payload.json \
+            "https://api.github.com/repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments"
 
   cli-doctor:
     # botforge-services#188: the `botforge` CLI is the front door for
