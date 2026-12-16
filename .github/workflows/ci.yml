@@ -40,8 +40,9 @@ jobs:
         run: |
           uv sync
           set -o pipefail
-          uv run ruff check src/ tests/ --output-format=concise 2>&1 | tee ruff-out.txt
+          uv run ruff check src/ tests/ --output-format=concise 2>&1 | tee ruff-out.txt || true
           uv run ruff check src/ tests/ --fix --diff 2>&1 | tee ruff-fixdiff.txt || true
+          uv run ruff check src/ tests/ --output-format=concise >/dev/null 2>&1
       - name: Report the ruff output on the PR
         if: failure() && github.event_name == 'pull_request'
         env:
