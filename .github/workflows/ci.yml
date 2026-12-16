@@ -39,21 +39,20 @@ jobs:
       - name: Run ruff
         run: |
           uv sync
-          set +e
-          uv run ruff check src/ tests/ --output-format=concise > /tmp/ruff.txt 2>&1
-          rc=$?
-          set -e
-          cat /tmp/ruff.txt
-          if [ $rc -ne 0 ]; then
-            {
-              echo "**TEMP ruff reporter - the findings below, to be reverted with the fix**"
-              echo '```'
-              cat /tmp/ruff.txt
-              echo '```'
-            } > /tmp/ruff_comment.md
-            gh pr comment 500 --body-file /tmp/ruff_comment.md || true
-            exit $rc
-          fi
+          set -o pipefail
+          uv run ruff check src/ tests/ --output-format=concise 2>&1 | tee ruff-out.txt
+      - name: Report the ruff output on the PR
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tail -n 150 ruff-out.txt > ruff-tail.txt || true
+          jq -Rs '{body: .}' ruff-tail.txt > payload.json
+          curl -sf -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            --data-binary @payload.json \
+            "https://api.github.com/repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments"
 
   typecheck:
     name: Typecheck (mypy strict)
