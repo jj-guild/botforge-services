@@ -531,7 +531,6 @@ def _seasonal_standard_channels(definition: Any) -> tuple[Any, ...]:
     declared = tuple(getattr(definition, "channel_categories", ()) or ())
     from botforge.core.services.mod_definition import ChannelAccessPolicy, ChannelCategoryDef
 
-    standard_keys = {"general", "admin", "seasons", "candidates", "participants"}
     declared_keys = {str(channel.key) for channel in declared}
     # a DECLARED standard key keeps the mod's own entry — the 2026-12-16
     # empty-folder incident (#510): this filter used to drop it, and the
