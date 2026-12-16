@@ -95,7 +95,11 @@ The scope's **Repair channels & roles** door rides the HOME menu
 (/home > Mods > Pong), not this panel: a repair door must survive its
 own folder - an uninstall that drops the channels takes every pinned
 door with them (the 2026-12-16 brick), while the home menu opens from
-the mods menu, outside the folder.
+the mods menu, outside the folder. The door is single-flight per
+guild: a second click while a repair is already running gets a busy
+reply instead of a second overlapping provisioning pass (the 2026-12-16
+double-install: two Install clicks four seconds apart each built the
+folder from scratch).
 
 The panel refreshes at every lifecycle move (setup, validate, start,
 round, close, sweep, reset) and shows the tournament state, the

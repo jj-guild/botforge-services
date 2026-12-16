@@ -182,6 +182,7 @@ en:
       hint: "The players schedule their match from their table salon (the Schedule button); a played match leaves this board."
     repair:
       done: "Repaired: {roles} roles, {channels} channels re-provisioned (the access matrix re-applied)."
+      busy: "A repair is already running on this server, let it finish first."
     settings:
       title: "### Pong settings - {tournament}"
       btn_round: "Open the next round"

@@ -183,6 +183,7 @@ fr:
       hint: "Les joueurs planifient leur match depuis leur salon de table (le bouton Planifier) ; un match joué quitte ce tableau."
     repair:
       done: "Réparé : {roles} rôles, {channels} salons re-provisionnés (la matrice des droits est ré-appliquée)."
+      busy: "Une réparation est déjà en cours sur ce serveur, laissez-la finir."
     settings:
       title: "### Réglages Pong - {tournament}"
       btn_round: "Ouvrir la ronde"

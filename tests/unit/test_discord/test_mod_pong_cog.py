@@ -9,7 +9,9 @@ modules/mods/pong/tests (botforge-services#440).
 from __future__ import annotations
 
 import ast
+import asyncio
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from botforge.core.services.mod_entrypoint import load_mod_package
@@ -230,3 +232,44 @@ def test_the_settings_panel_hides_the_round_button_while_a_round_runs() -> None:
     assert slim_labels == full_labels[1:], (
         "the hidden door is the round's, the five other doors stay in order"
     )
+
+
+def test_the_repair_door_refuses_an_overlapping_click() -> None:
+    """The repair door is single-flight per guild (2026-12-16): the
+    catalog's Install button ran twice four seconds apart and each pass
+    built the whole scope from scratch - the double folder. A click
+    that lands while a repair is already provisioning gets the busy
+    reply and starts no second pass.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong.cogs.pong import _REPAIR_IN_FLIGHT, _repair_handler
+
+    handler = _repair_handler(None, None)
+
+    class _Response:
+        async def defer(self, **_: Any) -> None:
+            pass
+
+    class _Followup:
+        def __init__(self) -> None:
+            self.sent: list[str] = []
+
+        async def send(self, content: str, **_: Any) -> None:
+            self.sent.append(content)
+
+    followup = _Followup()
+    interaction = SimpleNamespace(
+        guild_id=1458216584425246744,
+        guild=SimpleNamespace(preferred_locale=None),
+        user=SimpleNamespace(guild_permissions=SimpleNamespace(administrator=True)),
+        locale="en",
+        response=_Response(),
+        followup=followup,
+    )
+    _REPAIR_IN_FLIGHT.add(interaction.guild_id)
+    try:
+        asyncio.run(handler(interaction))
+    finally:
+        _REPAIR_IN_FLIGHT.discard(interaction.guild_id)
+    assert len(followup.sent) == 1
+    assert "already running" in followup.sent[0]
