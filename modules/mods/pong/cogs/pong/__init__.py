@@ -1909,7 +1909,7 @@ async def _find_scheduled_event(guild: discord.Guild, event_id: str) -> Any:
 
 
 def _exc_reason(exc: BaseException, limit: int = 240) -> str:
-    """The cast boundary's reason: the whole exception folded to one line.
+    """Fold the whole exception into the boundary reply's one-line reason.
 
     The 2026-12-16 live 50035 read as a bare "Invalid Form Body" in the
     ephemeral reply - the field's detail ("In privacy_level: This field
