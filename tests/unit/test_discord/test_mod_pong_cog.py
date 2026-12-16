@@ -377,3 +377,52 @@ def test_the_cast_event_creation_carries_the_privacy_level() -> None:
             "the event creation must pass privacy_level: discord.py 2.7 omits it "
             "otherwise and Discord answers 50035 (Invalid Form Body)"
         )
+
+
+def test_the_recorded_cast_carries_the_discord_event_id() -> None:
+    """The cast dict sent to engine_record_cast carries event_id (2026-12-16):
+    the engine keys every cast record on the Discord event id and its
+    record_cast guard rejects the bare form - the live failure read
+    "cast without caster_id or event_id" and rolled the freshly created
+    event back, right after the 50035 fix had made the creation pass.
+    A structural guard watches the one cast literal (the 2ca7c40
+    precedent: py_compile passes, nothing else exercises the click path).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the event id guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    casts = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Dict)
+        and any(
+            isinstance(key, ast.Constant) and key.value == "caster_id" for key in node.keys
+        )
+    ]
+    assert casts, "the cast modal must build a cast dict with caster_id"
+    for cast in casts:
+        names = {
+            key.value
+            for key in cast.keys
+            if isinstance(key, ast.Constant) and isinstance(key.value, str)
+        }
+        assert "event_id" in names, (
+            "the recorded cast must carry the Discord event id: the engine keys "
+            "the record on it and rejects the bare form (ValueError: cast "
+            "without caster_id or event_id)"
+        )
+        event_id = next(
+            value
+            for key, value in zip(cast.keys, cast.values)
+            if isinstance(key, ast.Constant) and key.value == "event_id"
+        )
+        rendered = ast.unparse(event_id)
+        assert "event" in rendered, (
+            "the event_id field must read the created event's id, not a placeholder"
+        )
