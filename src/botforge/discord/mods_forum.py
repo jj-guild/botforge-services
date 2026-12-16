@@ -533,7 +533,11 @@ def _seasonal_standard_channels(definition: Any) -> tuple[Any, ...]:
 
     standard_keys = {"general", "admin", "seasons", "candidates", "participants"}
     declared_keys = {str(channel.key) for channel in declared}
-    out = [channel for channel in declared if str(channel.key) not in standard_keys]
+    # a DECLARED standard key keeps the mod's own entry — the 2026-12-16
+    # empty-folder incident (#510): this filter used to drop it, and the
+    # injections below only fire for ABSENT keys, so a mod declaring its
+    # own standard surfaces provisioned neither
+    out = list(declared)
     if "general" not in declared_keys:
         out.append(
             ChannelCategoryDef(
