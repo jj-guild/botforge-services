@@ -4213,10 +4213,14 @@ def _repair_handler(bot: Any, service: Any) -> Any:
             roles = await provision_mod_roles(bot, guild_id, "pong")
             channels = await provision_mod_channels(bot, guild_id, "pong")
             await ensure_mod_pins(bot, guild_id, "pong")
-            # the boards follow the fresh resolutions: the settings panel
-            # and the helper re-land in the (re)created salons
+            # the boards follow the fresh resolutions: the settings panel,
+            # the helper and the caster board re-land in the (re)created
+            # salons - the caster board rides the repair too (the owner's
+            # 2026-12-16 direction): an empty board, its "no live cast"
+            # line and doors, beats a bare channel until the first round
             await _refresh_settings_panel(bot, guild_id, service)
             await _refresh_helper(bot, guild_id, service)
+            await _refresh_caster_panel(bot, guild_id, service)
         finally:
             _REPAIR_IN_FLIGHT.discard(interaction.guild_id)
         await interaction.followup.send(

@@ -14,6 +14,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 from botforge.core.services.mod_entrypoint import load_mod_package
 from botforge.core.services.mod_layout import default_repo_root
 from botforge.discord.views_registry import ButtonDecl, ViewDecl, get_view, register_view
@@ -275,3 +277,70 @@ def test_the_repair_door_refuses_an_overlapping_click() -> None:
         cogs._REPAIR_IN_FLIGHT.discard(interaction.guild_id)
     assert len(followup.sent) == 1
     assert "already running" in followup.sent[0]
+
+
+def test_the_repair_door_lands_the_caster_board(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The repair door refreshes the caster board too (2026-12-16): the
+    board otherwise lands only on the round lifecycle - a repaired scope
+    left a bare caster-panel salon until the next round opened. The
+    owner's direction: an empty board (its "no live cast" line and its
+    two doors) beats a bare channel.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.discord import mods_forum, scope_pins
+    from botforge.mods.pong import cogs
+
+    refreshed: list[str] = []
+
+    async def _roles(bot: Any, guild_id: str, mod: str) -> int:
+        return 5
+
+    async def _channels(bot: Any, guild_id: str, mod: str) -> int:
+        return 17
+
+    async def _pins(bot: Any, guild_id: str, mod: str) -> int:
+        return 0
+
+    async def _settings(bot: Any, guild_id: str, service: Any) -> None:
+        refreshed.append("settings")
+
+    async def _helper(bot: Any, guild_id: str, service: Any) -> None:
+        refreshed.append("helper")
+
+    async def _caster(bot: Any, guild_id: str, service: Any) -> None:
+        refreshed.append("caster")
+
+    monkeypatch.setattr(mods_forum, "provision_mod_roles", _roles)
+    monkeypatch.setattr(mods_forum, "provision_mod_channels", _channels)
+    monkeypatch.setattr(scope_pins, "ensure_mod_pins", _pins)
+    monkeypatch.setattr(cogs, "_refresh_settings_panel", _settings)
+    monkeypatch.setattr(cogs, "_refresh_helper", _helper)
+    monkeypatch.setattr(cogs, "_refresh_caster_panel", _caster)
+
+    class _Response:
+        async def defer(self, **_: Any) -> None:
+            pass
+
+    class _Followup:
+        def __init__(self) -> None:
+            self.sent: list[str] = []
+
+        async def send(self, content: str, **_: Any) -> None:
+            self.sent.append(content)
+
+    followup = _Followup()
+    interaction = SimpleNamespace(
+        guild_id=1458216584425246744,
+        guild=SimpleNamespace(preferred_locale=None),
+        user=SimpleNamespace(guild_permissions=SimpleNamespace(administrator=True)),
+        locale="en",
+        response=_Response(),
+        followup=followup,
+    )
+    handler = cogs._repair_handler(None, None)
+    asyncio.run(handler(interaction))
+    assert refreshed == ["settings", "helper", "caster"], (
+        "the repair lands every board, the caster board with them"
+    )
+    assert len(followup.sent) == 1, "the happy pass answers the counted reply alone"
+
