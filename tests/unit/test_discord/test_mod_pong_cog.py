@@ -242,9 +242,11 @@ def test_the_repair_door_refuses_an_overlapping_click() -> None:
     reply and starts no second pass.
     """
     load_mod_package("pong", default_repo_root())
-    from botforge.mods.pong.cogs.pong import _REPAIR_IN_FLIGHT, _repair_handler
+    # the cog module IS the cogs import (mod_entrypoint's _load_package_at):
+    # botforge.mods.pong.cogs is the cog itself, no .pong submodule
+    from botforge.mods.pong import cogs
 
-    handler = _repair_handler(None, None)
+    handler = cogs._repair_handler(None, None)
 
     class _Response:
         async def defer(self, **_: Any) -> None:
@@ -266,10 +268,10 @@ def test_the_repair_door_refuses_an_overlapping_click() -> None:
         response=_Response(),
         followup=followup,
     )
-    _REPAIR_IN_FLIGHT.add(interaction.guild_id)
+    cogs._REPAIR_IN_FLIGHT.add(interaction.guild_id)
     try:
         asyncio.run(handler(interaction))
     finally:
-        _REPAIR_IN_FLIGHT.discard(interaction.guild_id)
+        cogs._REPAIR_IN_FLIGHT.discard(interaction.guild_id)
     assert len(followup.sent) == 1
     assert "already running" in followup.sent[0]
