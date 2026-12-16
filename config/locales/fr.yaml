@@ -670,6 +670,7 @@ fr:
         title: 🏓 Pong
         description: "L'accueil AOE Pong — inscription à la saison (consentement requis)"
         register: "S'inscrire au tournoi"
+        repair: "Réparer salons & rôles"
       menu.mod.pong.admin:
         title: 🏓 Pong
         description: "La surface admin AOE Pong — le panneau de saison arrive avec le moteur"

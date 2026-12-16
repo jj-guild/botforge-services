@@ -181,6 +181,8 @@ fr:
       line: "{channel} : {first} vs {second} - {time}"
       empty: "Aucun match planifié pour le moment."
       hint: "Les joueurs planifient leur match depuis leur salon de table (le bouton Planifier) ; un match joué quitte ce tableau."
+    repair:
+      done: "Réparé : {roles} rôles, {channels} salons re-provisionnés (la matrice des droits est ré-appliquée)."
     settings:
       title: "### Réglages Pong - {tournament}"
       btn_round: "Ouvrir la ronde"
@@ -190,7 +192,6 @@ fr:
       btn_civ_preset: "Générer un preset de test"
       btn_handbook: "Définir le Handbook"
       btn_update: "Actualiser les elo"
-      btn_repair: "Réparer salons & rôles"
       handbook_modal_title: "Le Handbook du tournoi"
       handbook_modal_label: "URL du Handbook (vide = aucun)"
       handbook_set: "Le lien du Handbook est en place : {url}"

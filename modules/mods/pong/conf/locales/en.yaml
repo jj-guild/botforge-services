@@ -180,6 +180,8 @@ en:
       line: "{channel} : {first} vs {second} - {time}"
       empty: "No match scheduled yet."
       hint: "The players schedule their match from their table salon (the Schedule button); a played match leaves this board."
+    repair:
+      done: "Repaired: {roles} roles, {channels} channels re-provisioned (the access matrix re-applied)."
     settings:
       title: "### Pong settings - {tournament}"
       btn_round: "Open the next round"
@@ -189,7 +191,6 @@ en:
       btn_civ_preset: "Generate a test preset"
       btn_handbook: "Set the handbook"
       btn_update: "Refresh the elo"
-      btn_repair: "Repair channels & roles"
       handbook_modal_title: "The tournament's handbook"
       handbook_modal_label: "Handbook URL (empty = none)"
       handbook_set: "The handbook link is pinned: {url}"

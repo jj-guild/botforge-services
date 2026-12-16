@@ -51,7 +51,7 @@ a Discord timestamp off hammertime - or cancels it) and the 📅
 planning board follows (one pinned message per round, the scheduled
 matches sorted chronologically, a played match leaves the board).
 The ⚙️ paramètres salon carries the settings panel (a pinned state
-message plus eight buttons: open the round - through the deadline modal,
+message plus seven buttons: open the round - through the deadline modal,
 the organizer pins the round's custom close epoch - close it, purge
 the archives ahead of the retention, preview the draw, test the civ
 preset, set the organizer's handbook override, refresh the live elo,
@@ -1571,14 +1571,14 @@ def _settings_panel_view(locale: str, *, include_round: bool = True) -> discord.
     owner's 2026-12-15 direction: no second opening by mistake); the
     refresh brings it back once the round closes or every table
     settles, and the engine's RoundIncomplete door guards the race
-    anyway (two admins, two clicks). The sixth to eighth buttons -
+    anyway (two admins, two clicks). The sixth and seventh buttons -
     the organizer's HANDBOOK door (the pinned override, 2026-12-15),
     the live ELO refresh (the retired manage menu's action,
     2026-12-15: the draw and the elo live HERE, the home carries no
-    second admin door) and the platform's REPAIR door (the generated
-    admin menu's evicted sync flip, 2026-12-16: the declared channels
-    and roles re-provision from here) - wrap onto the view's second
-    row (Discord caps five a row).
+    second admin door) - wrap onto the view's second row (Discord
+    caps five a row). The scope's repair door does NOT live here
+    (2026-12-16): it rides the home menu, the one surface that
+    survives the mod's own folder.
     """
     view = discord.ui.View(timeout=None)
     for action, key in (
@@ -1593,17 +1593,6 @@ def _settings_panel_view(locale: str, *, include_round: bool = True) -> discord.
         if action == "engine_round" and not include_round:
             continue
         view.add_item(ActionButton(_SETTINGS_VIEW_ID, action, _tr(key, locale)))
-    # the eighth door (the second row's tail): the platform's mod
-    # repair button - the generated admin menu's sync flip, evicted
-    # when the engine's five actions filled the declared menu's
-    # single row (#506). It re-provisions the declared channels AND
-    # roles (the install pass): the newly declared salons appear
-    # (recaps, caster-panel), the renamed ones move (général becomes
-    # accueil) and the access matrix re-applies - a deployed
-    # declaration never touches the live server until this door runs.
-    from botforge.discord.mods_forum import ModRepairButton
-
-    view.add_item(ModRepairButton("pong", _tr("pong.settings.btn_repair", locale)))
     return view
 
 
@@ -4173,6 +4162,49 @@ def _sweep_handler(bot: Any, service: Any) -> Any:
     return handler
 
 
+def _repair_handler(bot: Any, service: Any) -> Any:
+    """Build the home menu's repair door: re-provision the pong scope.
+
+    The door rides the mod's HOME menu - the one surface that survives
+    the mod's own folder (the 2026-12-16 brick: an uninstall that drops
+    the channels takes the settings pin and every repair door that lived
+    inside them; the home menu opens from the mods menu, outside the
+    folder). One click re-provisions the declared roles and channels
+    (the install pass), re-lands the mod's pins and refreshes the
+    boards: a fresh folder with the access matrix applied, whatever the
+    server did to the old one.
+    """
+
+    async def handler(interaction: discord.Interaction) -> None:
+        """Provision the declared roles, channels and pins (guarded)."""
+        locale = _locale(interaction)
+        if interaction.guild is None or not _is_admin(interaction):
+            await interaction.response.send_message(
+                _tr("pong.engine.admin_only", locale), ephemeral=True
+            )
+            return
+        guild_id = str(interaction.guild_id or "")
+        # the pass can exceed Discord's 3s window: the visible thinking
+        # state first (never silent work)
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        from botforge.discord.mods_forum import provision_mod_channels, provision_mod_roles
+        from botforge.discord.scope_pins import ensure_mod_pins
+
+        roles = await provision_mod_roles(bot, guild_id, "pong")
+        channels = await provision_mod_channels(bot, guild_id, "pong")
+        await ensure_mod_pins(bot, guild_id, "pong")
+        # the boards follow the fresh resolutions: the settings panel
+        # and the helper re-land in the (re)created salons
+        await _refresh_settings_panel(bot, guild_id, service)
+        await _refresh_helper(bot, guild_id, service)
+        await interaction.followup.send(
+            _tr("pong.repair.done", locale, roles=roles, channels=channels),
+            ephemeral=True,
+        )
+
+    return handler
+
+
 def register(bot: Any, config: Any) -> None:
     """Wire the cog onto the bot: the declared actions, nothing else.
 
@@ -4184,6 +4216,10 @@ def register(bot: Any, config: Any) -> None:
     """
     service = mod_service("pong").PongServiceImpl()
     wire_action("menu:mod:pong", "register", _register_handler(service))
+    # the home menu's repair door (2026-12-16): the one provisioning
+    # surface that survives the mod's own folder - the settings pin
+    # and its door died with the salons on the uninstall test
+    wire_action("menu:mod:pong", "repair_scope", _repair_handler(bot, service))
     # the v0 season engine's admin actions (single-step, storage-backed;
     # the wizard engine lands with the round options flow, D-PONG-028)
     for action_id, step in (
@@ -4227,12 +4263,16 @@ def register(bot: Any, config: Any) -> None:
 def _home_view_decl() -> ViewDecl:
     """The mod's home declaration (the config/mods/pong.views.yaml mirror).
 
-    The registry is last-wins: this mirror carries the register action next
-    to the standard admin flip, where the boot-time generated home carries
-    the flip alone. The manage menu is RETIRED (owner direction
-    2026-12-15): the draw preview already lives in the settings panel
-    and the elo refresh moved there too - the home carries no second
-    admin door.
+    The registry is last-wins: this mirror carries the register action and
+    the repair door next to the standard admin flip, where the boot-time
+    generated home carries the flip alone. The REPAIR door (2026-12-16):
+    the one provisioning surface that survives the mod's own folder - an
+    uninstall that drops the channels takes every pinned door with them
+    (the settings pin included), so the re-provisioning door lives on the
+    home menu, opened from the mods menu, outside the folder. The manage
+    menu is RETIRED (owner direction 2026-12-15): the draw preview
+    already lives in the settings panel and the elo refresh moved there
+    too - the home carries no second admin door.
     """
     return ViewDecl(
         id="menu:mod:pong",
@@ -4240,6 +4280,12 @@ def _home_view_decl() -> ViewDecl:
         scope="mods/general",
         buttons=(
             ButtonDecl(label_key="ui.views.menu.mod.pong.register", action="register"),
+            ButtonDecl(
+                label_key="ui.views.menu.mod.pong.repair",
+                action="repair_scope",
+                emoji="🔧",
+                admin=True,
+            ),
             ButtonDecl(target="menu:mod:pong:admin", label_key="ui.homes.btn_admin", admin=True),
         ),
     )

@@ -1,9 +1,12 @@
 # Pong's declared navigation: the mod's OWN buttons on its generated
 # home (menu:mod:pong is auto-generated per enabled mod — mod_views.py;
 # this declaration OVERRIDES the generated one, last wins in the
-# registry). One custom ACTION button (register: the consent-gated
-# registration flow, behavior wired in the mod's cog at boot through
-# wire_action) next to the standard admin flip the home rule requires.
+# registry). Two custom ACTION buttons (register: the consent-gated
+# registration flow; repair_scope: the scope's re-provisioning door,
+# the one surface that survives the mod's own folder - the 2026-12-16
+# brick taught it: an uninstall that drops the channels takes every
+# pinned door with them, the settings pin included) next to the
+# standard admin flip the home rule requires.
 # The labels resolve in the platform catalog (config/locales): the
 # views builder renders button labels there, the mod's own catalog
 # (modules/mods/pong/conf/locales) carries the flow copy.
@@ -31,6 +34,10 @@ views:
     buttons:
       - label: ui.views.menu.mod.pong.register
         action: register
+      - label: ui.views.menu.mod.pong.repair
+        action: repair_scope
+        emoji: 🔧
+        admin: true
       - target: menu:mod:pong:admin
         label: ui.homes.btn_admin
         admin: true
@@ -86,14 +93,13 @@ views:
   # draft test). The panel message is PINNED and refreshed by the
   # cog at every lifecycle move; the admin guard lives in the
   # handlers, the panel itself stays in the admin-only channel.
-  # The DYNAMIC view (the cog's _settings_panel_view) adds three more
+  # The DYNAMIC view (the cog's _settings_panel_view) adds two more
   # buttons on a second row beyond the five declared here: the
-  # handbook door, the live elo refresh (the retired manage menu's
+  # handbook door and the live elo refresh (the retired manage menu's
   # action, owner direction 2026-12-15 - the home carries no second
-  # admin door, the draw and the elo live in this panel) and the
-  # platform's repair door (the generated admin menu's evicted sync
-  # flip: the declared channels and roles re-provision from the
-  # panel, 2026-12-16).
+  # admin door, the draw and the elo live in this panel). The scope's
+  # repair door rides the HOME menu instead (2026-12-16: a repair
+  # door must survive its own folder).
   panel:mod:pong:settings:
     kind: panel
     scope: mods/admin
