@@ -344,3 +344,35 @@ def test_the_repair_door_lands_the_caster_board(monkeypatch: pytest.MonkeyPatch)
     )
     assert len(followup.sent) == 1, "the happy pass answers the counted reply alone"
 
+
+def test_the_cast_event_creation_carries_the_privacy_level() -> None:
+    """The cast's event creation passes privacy_level (2026-12-16):
+    discord.py 2.7 leaves the field out of the payload unless it is
+    passed, and the API rejects the bare form - the live 50035 read "In
+    privacy_level: This field is required". A structural guard watches
+    the one creation site (the 2ca7c40 precedent: py_compile passes,
+    nothing else exercises the click path).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the privacy guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "create_scheduled_event"
+    ]
+    assert calls, "the cast modal must create the guild's scheduled event"
+    for call in calls:
+        names = {keyword.arg for keyword in call.keywords}
+        assert "privacy_level" in names, (
+            "the event creation must pass privacy_level: discord.py 2.7 omits it "
+            "otherwise and Discord answers 50035 (Invalid Form Body)"
+        )

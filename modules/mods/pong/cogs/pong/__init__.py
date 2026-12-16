@@ -1908,6 +1908,17 @@ async def _find_scheduled_event(guild: discord.Guild, event_id: str) -> Any:
         return None
 
 
+def _exc_reason(exc: BaseException, limit: int = 240) -> str:
+    """The cast boundary's reason: the whole exception folded to one line.
+
+    The 2026-12-16 live 50035 read as a bare "Invalid Form Body" in the
+    ephemeral reply - the field's detail ("In privacy_level: This field
+    is required") rides on the lines AFTER the first, and only the log
+    told which field Discord refused. Whitespace-folded, capped.
+    """
+    return " ".join(str(exc).split())[:limit]
+
+
 class _CastModal(discord.ui.Modal):
     """The cast's inputs: when, where, how long (the event's door)."""
 
@@ -1984,12 +1995,17 @@ class _CastModal(discord.ui.Modal):
                     players=f"{_side_name(players, 0)} vs {_side_name(players, 1)}",
                 ),
                 entity_type=discord.EntityType.external,
+                # discord.py 2.7 leaves privacy_level out of the payload
+                # unless it is passed - and the API requires it (the
+                # 2026-12-16 live 50035: "In privacy_level: This field
+                # is required")
+                privacy_level=discord.PrivacyLevel.guild_only,
                 start_time=datetime.fromtimestamp(at, tz=ZoneInfo("UTC")),
                 end_time=datetime.fromtimestamp(at + hours * 3600, tz=ZoneInfo("UTC")),
                 location=location,
             )
         except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
-            reason = str(exc).split("\n")[0][:180]
+            reason = _exc_reason(exc)
             logger.warning("PONG CAST: the event failed on guild %s: %s", guild_id, reason, exc_info=True)
             await interaction.followup.send(
                 _tr("pong.cast.event_failed", locale, reason=reason), ephemeral=True
@@ -2014,7 +2030,7 @@ class _CastModal(discord.ui.Modal):
             await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
             return
         except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
-            reason = str(exc).split("\n")[0][:180]
+            reason = _exc_reason(exc)
             try:
                 await event.delete()
             except discord.HTTPException:  # noqa: BLE001,S110 - the rollback degrades
@@ -2055,7 +2071,7 @@ def _cast_create_handler(bot: Any, service: Any) -> Any:
         try:
             round_document = await service.engine_latest_round(guild_id)
         except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
-            reason = str(exc).split("\n")[0][:180]
+            reason = _exc_reason(exc)
             logger.warning("PONG CAST: the round read failed: %s", reason, exc_info=True)
             await interaction.response.send_message(
                 _tr("pong.cast.event_failed", locale, reason=reason), ephemeral=True
@@ -2188,7 +2204,7 @@ class _CastRescheduleModal(discord.ui.Modal):
                 end_time=datetime.fromtimestamp(at + hours * 3600, tz=ZoneInfo("UTC")),
             )
         except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
-            reason = str(exc).split("\n")[0][:180]
+            reason = _exc_reason(exc)
             logger.warning("PONG CAST: the reschedule failed: %s", reason, exc_info=True)
             await interaction.followup.send(
                 _tr("pong.cast.event_failed", locale, reason=reason), ephemeral=True
@@ -2225,7 +2241,7 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
         try:
             casts = list(await service.engine_list_casts(guild_id))
         except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
-            reason = str(exc).split("\n")[0][:180]
+            reason = _exc_reason(exc)
             logger.warning("PONG CAST: the list failed: %s", reason, exc_info=True)
             await interaction.response.send_message(
                 _tr("pong.cast.event_failed", locale, reason=reason), ephemeral=True
@@ -2348,7 +2364,7 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                             ),
                         )
                     except Exception as exc:  # noqa: BLE001 - the boundary replies
-                        reason = str(exc).split("\n")[0][:180]
+                        reason = _exc_reason(exc)
                         logger.warning("PONG CAST: the retable failed: %s", reason, exc_info=True)
                         await pick.response.send_message(
                             _tr("pong.cast.event_failed", pick_locale, reason=reason),
@@ -2401,7 +2417,7 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                             confirm_guild_id, event_id, int(time.time())
                         )
                     except Exception as exc:  # noqa: BLE001 - the boundary replies
-                        reason = str(exc).split("\n")[0][:180]
+                        reason = _exc_reason(exc)
                         logger.warning("PONG CAST: the cancel failed: %s", reason, exc_info=True)
                         await click.followup.send(
                             _tr("pong.cast.event_failed", confirm_locale, reason=reason),
