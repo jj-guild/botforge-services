@@ -28,6 +28,9 @@ jobs:
   lint:
     name: Lint (ruff)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -36,7 +39,21 @@ jobs:
       - name: Run ruff
         run: |
           uv sync
-          uv run ruff check src/ tests/
+          set +e
+          uv run ruff check src/ tests/ --output-format=concise > /tmp/ruff.txt 2>&1
+          rc=$?
+          set -e
+          cat /tmp/ruff.txt
+          if [ $rc -ne 0 ]; then
+            {
+              echo "**TEMP ruff reporter - the findings below, to be reverted with the fix**"
+              echo '```'
+              cat /tmp/ruff.txt
+              echo '```'
+            } > /tmp/ruff_comment.md
+            gh pr comment 500 --body-file /tmp/ruff_comment.md || true
+            exit $rc
+          fi
 
   typecheck:
     name: Typecheck (mypy strict)
