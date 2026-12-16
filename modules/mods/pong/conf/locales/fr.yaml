@@ -139,6 +139,7 @@ fr:
       schedule_modal_title: "Planifier le match"
       schedule_modal_input: "Date (timestamp Discord ou 2026-12-17 20:30)"
       schedule_bad: "Je n'ai pas pu lire cette date - collez un timestamp Discord (<t:...>) ou une date comme 2026-12-17 20:30."
+      schedule_past: "Cette date est dans le passé - un match se joue dans le futur. Choisissez un moment à venir."
       schedule_set: "Le match est planifié : {time}"
       schedule_cancelled: "Le rendez-vous est annulé."
       no_schedule: "Cette table ne déclare aucun rendez-vous."
@@ -228,11 +229,8 @@ fr:
       link_admin: "▸ Guide admin : {admin_doc}"
     recap:
       title: "🏁 Ronde {round} - les résultats"
-      row: "{result}"
-      row_pending: "⏳ {players} - pas de résultat"
-    records:
-      line_validated: "**{table}** - {score} - validé par {author}"
-      line_forced: "**{table}** - {score} - forcé par {author}"
+      row: "**__{table}__** : {result}"
+      row_pending: "**__{table}__** : ⏳ {players} - pas de résultat"
     cast:
       panel_title: "### 🎙️ Panneau des casters"
       empty: "Aucun cast en cours - le bouton Planifier un cast en ouvre un."
@@ -249,6 +247,7 @@ fr:
       location_label: "Où (URL du stream ou lieu)"
       duration_label: "Durée en heures (1-12, défaut 2)"
       bad_time: "Je n'ai pas pu lire cette date - collez un timestamp Discord (<t:...>) ou une date comme 2026-12-17 20:30."
+      past_time: "Cette date est dans le passé - un cast se planifie dans le futur. Choisissez un moment à venir."
       bad_duration: "La durée doit être entre 1 et 12 heures."
       event_name: "Cast AOE Pong - {table}"
       event_desc: "{players} - le stream ouvert AOE Pong."

@@ -138,6 +138,7 @@ en:
       schedule_modal_title: "Schedule the match"
       schedule_modal_input: "Date (Discord timestamp or 2026-12-17 20:30)"
       schedule_bad: "I could not read that date - paste a Discord timestamp (<t:...>) or a date like 2026-12-17 20:30."
+      schedule_past: "That date is in the past - a match is played in the future. Pick a coming time."
       schedule_set: "The match is scheduled: {time}"
       schedule_cancelled: "The appointment is cancelled."
       no_schedule: "This table declares no appointment."
@@ -227,11 +228,8 @@ en:
       link_admin: "▸ Admin guide: {admin_doc}"
     recap:
       title: "🏁 Round {round} - the results"
-      row: "{result}"
-      row_pending: "⏳ {players} - no result"
-    records:
-      line_validated: "**{table}** - {score} - validated by {author}"
-      line_forced: "**{table}** - {score} - forced by {author}"
+      row: "**__{table}__** : {result}"
+      row_pending: "**__{table}__** : ⏳ {players} - no result"
     cast:
       panel_title: "### 🎙️ The casters' panel"
       empty: "No live cast yet - the Schedule a cast button opens one."
@@ -248,6 +246,7 @@ en:
       location_label: "Where (stream URL or venue)"
       duration_label: "Length in hours (1-12, default 2)"
       bad_time: "I could not read that date - paste a Discord timestamp (<t:...>) or a date like 2026-12-17 20:30."
+      past_time: "That date is in the past - a cast is scheduled in the future. Pick a coming time."
       bad_duration: "The length must be between 1 and 12 hours."
       event_name: "AOE Pong cast - {table}"
       event_desc: "{players} - the AOE Pong open stream."

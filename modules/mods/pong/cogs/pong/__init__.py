@@ -1467,6 +1467,18 @@ def _bold_winner(players: list[dict[str, Any]], score: str) -> str:
     return f"{first} {score} {second}"
 
 
+def _recap_table_label(name: str) -> str:
+    """Strip the round prefix off one table's name (the recap's label).
+
+    The engine stamps the round document's tables R{round}-T{n}; the
+    recap's title already carries the round, so the line carries the
+    position alone (the owner's 2026-12-16 direction: one line per
+    match, the table underlined, no round prefix).
+    """
+    label = str(name or "")
+    return label.split("-", 1)[-1] if "-" in label else label
+
+
 async def _post_round_recap(
     bot: Any, guild_id: str, closed: dict[str, Any], locale: str
 ) -> bool:
@@ -1475,11 +1487,12 @@ async def _post_round_recap(
     The owner's 2026-12-15 direction: the round's closure publishes a
     recap by itself in its OWN read-only salon (visible to everyone,
     even outside the pong roles). Discord renders no markdown table -
-    the recap rides an EMBED, one field per table, the winner bolded;
-    the unsettled tables carry a pending field (the admin's edit lands
-    after the close, the next refresh of this board is the season's
-    own recap). Best-effort: a missing salon or a failed post logs
-    and never blocks the close.
+    the recap rides an EMBED, ONE LINE PER MATCH in the description
+    (2026-12-16: the table's position underlined, the round rides the
+    title, the winner bolded); the unsettled tables carry a pending
+    line (the admin's edit lands after the close, the next refresh of
+    this board is the season's own recap). Best-effort: a missing
+    salon or a failed post logs and never blocks the close.
     """
     from botforge.discord.ui.panels_provisioning import stored_channel_id
 
@@ -1488,11 +1501,7 @@ async def _post_round_recap(
     if not isinstance(channel, discord.TextChannel):
         logger.warning("PONG RECAP: the recaps salon is unusable (stored id %r)", channel_id)
         return False
-    embed = discord.Embed(
-        title=_tr("pong.recap.title", locale, round=int(closed.get("round") or 0)),
-        color=0xF1C40F,
-    )
-    rows = 0
+    lines: list[str] = []
     for table in closed.get("tables") or ():
         name = str(table.get("name") or "")
         if not name:
@@ -1500,65 +1509,38 @@ async def _post_round_recap(
         result = dict(table.get("result") or {})
         players = list(table.get("players") or ())
         score = str(result.get("score") or "")
+        label = _recap_table_label(name)
         if score:
-            value = _tr(
-                "pong.recap.row",
-                locale,
-                result=_bold_winner(players, score),
+            lines.append(
+                _tr(
+                    "pong.recap.row",
+                    locale,
+                    table=label,
+                    result=_bold_winner(players, score),
+                )
             )
         else:
-            value = _tr(
-                "pong.recap.row_pending",
-                locale,
-                players=f"{_side_name(players, 0)} - {_side_name(players, 1)}",
+            lines.append(
+                _tr(
+                    "pong.recap.row_pending",
+                    locale,
+                    table=label,
+                    players=f"{_side_name(players, 0)} - {_side_name(players, 1)}",
+                )
             )
-        embed.add_field(name=name, value=value, inline=True)
-        rows += 1
-    if not rows:
+    if not lines:
         return False
+    embed = discord.Embed(
+        title=_tr("pong.recap.title", locale, round=int(closed.get("round") or 0)),
+        description="\n".join(lines),
+        color=0xF1C40F,
+    )
     try:
         await channel.send(embed=embed)
     except Exception:  # noqa: BLE001 - the recap degrades, the close stands
         logger.warning("PONG RECAP: the post failed on guild %s", guild_id, exc_info=True)
         return False
     return True
-
-
-async def _post_records_result(
-    bot: Any,
-    guild_id: str,
-    payload: dict[str, Any],
-    result: dict[str, Any],
-    locale: str,
-    *,
-    forced: bool,
-) -> None:
-    """Post one settled result's line to the 🎞️ records salon (v1).
-
-    The owner's 2026-12-15 direction: the records salon carries the
-    results as they settle - a player's validation or an admin's
-    forced score posts its line there right away (the round's closure
-    adds the recap in its own salon). The auto-fetched games (v2,
-    the provider's match history) stay a separate discussion.
-    Best-effort: a missing salon or a failed post logs, the result
-    stands.
-    """
-    from botforge.discord.ui.panels_provisioning import stored_channel_id
-
-    try:
-        channel_id = str(await stored_channel_id(guild_id, "mod/pong", "records") or "")
-        channel = bot.get_channel(int(channel_id)) if channel_id.isdigit() else None
-        if not isinstance(channel, discord.TextChannel):
-            logger.warning("PONG RECORDS: the salon is unusable (stored id %r)", channel_id)
-            return
-        score = _labeled_score(payload, result)
-        author = f"<@{str(result.get('validator') or '')}>"
-        key = "pong.records.line_forced" if forced else "pong.records.line_validated"
-        await channel.send(
-            _tr(key, locale, table=str(payload.get("table") or ""), score=score, author=author)
-        )
-    except Exception:  # noqa: BLE001 - the line degrades, the result stands
-        logger.warning("PONG RECORDS: the result line failed on guild %s", guild_id, exc_info=True)
 
 
 _SETTINGS_VIEW_ID = "panel:mod:pong:settings"
@@ -1980,6 +1962,12 @@ class _CastModal(discord.ui.Modal):
             return
         if raw:
             hours = int(raw)
+        # the cast rides a FUTURE event (2026-12-16, the owner's
+        # direction): a start in the past is a slip of the input, the
+        # door refuses it instead of scheduling a ghost
+        if at < int(time.time()):
+            await interaction.followup.send(_tr("pong.cast.past_time", locale), ephemeral=True)
+            return
         if guild is None:
             await interaction.followup.send(_tr("pong.cast.event_failed", locale, reason="no guild"), ephemeral=True)
             return
@@ -2193,6 +2181,11 @@ class _CastRescheduleModal(discord.ui.Modal):
             return
         if raw:
             hours = int(raw)
+        # the reschedule rides a FUTURE event too (2026-12-16): the
+        # same past-time door as the schedule modal
+        if at < int(time.time()):
+            await interaction.followup.send(_tr("pong.cast.past_time", locale), ephemeral=True)
+            return
         event = (
             await _find_scheduled_event(guild, str(self._cast.get("event_id") or ""))
             if guild is not None
@@ -2779,10 +2772,8 @@ def _table_validate_handler(bot: Any, service: Any) -> Any:
             # progress follows (best-effort)
             await _refresh_planning(bot, guild_id, service)
             await _refresh_settings_panel(bot, guild_id, service)
-            # the settled result's line lands in the records salon (v1)
-            await _post_records_result(
-                bot, guild_id, payload, result, guild_locale, forced=False
-            )
+            # the records salon carries no result line (2026-12-16,
+            # the owner's direction): the recap owns the results
             await _post_admin_journal(
                 bot,
                 guild_id,
@@ -2901,6 +2892,12 @@ class _ScheduleModal(discord.ui.Modal):
         await interaction.response.defer(ephemeral=True)
         if at is None:
             await interaction.followup.send(_tr("pong.table.schedule_bad", locale), ephemeral=True)
+            return
+        # a match is played in the FUTURE (2026-12-16, the owner's
+        # direction): a plan in the past is a slip of the input, the
+        # door refuses it instead of boarding a ghost match
+        if at < int(time.time()):
+            await interaction.followup.send(_tr("pong.table.schedule_past", locale), ephemeral=True)
             return
         try:
             payload = await self._service.engine_set_schedule(
@@ -3119,10 +3116,8 @@ class _OverrideModal(discord.ui.Modal):
         # progress follows (best-effort)
         await _refresh_planning(self._bot, guild_id, self._service)
         await _refresh_settings_panel(self._bot, guild_id, self._service)
-        # the forced result's line lands in the records salon (v1)
-        await _post_records_result(
-            self._bot, guild_id, payload, result, guild_locale, forced=True
-        )
+        # the records salon carries no result line (2026-12-16,
+        # the owner's direction): the recap owns the results
         await _post_admin_journal(
             self._bot,
             guild_id,

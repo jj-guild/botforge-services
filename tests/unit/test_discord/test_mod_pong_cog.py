@@ -426,3 +426,131 @@ def test_the_recorded_cast_carries_the_discord_event_id() -> None:
         assert "event" in rendered, (
             "the event_id field must read the created event's id, not a placeholder"
         )
+
+
+def test_the_schedule_doors_refuse_the_past() -> None:
+    """Every schedule door refuses a start in the past (2026-12-16):
+    the owner could schedule a match (and a cast) in the past - the
+    doors now guard the parsed epoch against the wall clock. A
+    structural guard watches the three modals' on_submit (the 2ca7c40
+    precedent: py_compile passes, nothing else exercises the click
+    path).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the past-time guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    def refuses_the_past(node: ast.AST) -> bool:
+        for sub in ast.walk(node):
+            if not isinstance(sub, ast.Compare):
+                continue
+            if not isinstance(sub.left, ast.Name) or sub.left.id != "at":
+                continue
+            if any(isinstance(op, ast.Lt) for op in sub.ops):
+                return True
+        return False
+
+    guarded = 0
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ClassDef) or node.name not in {
+            "_CastModal",
+            "_CastRescheduleModal",
+            "_ScheduleModal",
+        }:
+            continue
+        for item in node.body:
+            if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name == "on_submit":
+                assert refuses_the_past(item), (
+                    f"{node.name}.on_submit must refuse a start in the past "
+                    "(the owner's 2026-12-16 direction: no ghost match, no ghost cast)"
+                )
+                guarded += 1
+    assert guarded == 3, "the three schedule doors must each refuse the past"
+
+
+def test_the_recap_reads_one_line_per_match() -> None:
+    """The round recap reads one line per match (2026-12-16): the owner
+    reads the round in the title and the table's position on the line -
+    the recap embed's description joins the rows, no inline fields, and
+    the label drops the round prefix. A structural guard (2ca7c40).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the recap guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    recap = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "_post_round_recap"
+    )
+    joined = [
+        call
+        for call in ast.walk(recap)
+        if isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and isinstance(call.func.value, ast.Constant)
+        and call.func.value.value == "\n"
+        and call.func.attr == "join"
+    ]
+    assert joined, "the recap must join one line per match into the description"
+    for call in ast.walk(recap):
+        if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute):
+            assert call.func.attr != "add_field", (
+                "the recap must not ride inline fields: the owner reads one line per match"
+            )
+    for call in ast.walk(recap):
+        if (
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and call.func.id == "_tr"
+            and call.args
+            and isinstance(call.args[0], ast.Constant)
+            and str(call.args[0].value).startswith("pong.recap.row")
+        ):
+            names = {kw.arg for kw in call.keywords}
+            assert "table" in names, (
+                "the recap's rows must carry the table's label (the round rides the title)"
+            )
+    label = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "_recap_table_label"
+    )
+    assert label is not None, "the recap needs the round-prefix stripper"
+
+
+def test_the_records_salon_carries_no_result_line() -> None:
+    """The records salon carries no result line (2026-12-16): the recap
+    owns the results, the records salon waits for the auto-fetched
+    games (v2). A structural guard: the poster is gone and no code
+    addresses the records locale keys (2ca7c40).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the records guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            assert node.name != "_post_records_result", (
+                "the records salon carries no result line (the owner's 2026-12-16 direction)"
+            )
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            assert not node.value.startswith("pong.records."), (
+                "no code may address the records locale keys anymore"
+            )
