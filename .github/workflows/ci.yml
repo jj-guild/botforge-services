@@ -54,6 +54,10 @@ jobs:
   test:
     name: Unit tests (pytest)
     runs-on: ubuntu-latest
+    # TEMP DIAGNOSTIC (revert after read): the failing pytest pass posts
+    # its own output on the PR - Actions logs are unreadable for the roster.
+    permissions:
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -62,7 +66,24 @@ jobs:
       - name: Run pytest
         run: |
           uv sync
-          uv run pytest
+          set +e
+          uv run pytest 2>&1 | tee /tmp/pytest-diag.log
+          status="${PIPESTATUS[0]}"
+          if [ "$status" -ne 0 ] && [ -n "$PR_NUMBER" ]; then
+            {
+              echo "<!-- temp-ci-diagnostic (revert after read) -->"
+              echo "## TEMP CI DIAGNOSTIC - Unit tests (pytest) failed"
+              echo ""
+              echo '~~~'
+              tail -n 160 /tmp/pytest-diag.log
+              echo '~~~'
+            } > /tmp/ci-diag.md
+            gh pr comment "$PR_NUMBER" --body-file /tmp/ci-diag.md || true
+          fi
+          exit "$status"
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
 
   cli-doctor:
     # botforge-services#188: the `botforge` CLI is the front door for
@@ -281,6 +302,10 @@ jobs:
   external-services:
     name: External services (real provider batteries)
     runs-on: ubuntu-latest
+    # TEMP DIAGNOSTIC (revert after read): the failing battery posts its
+    # own output on the PR - Actions logs are unreadable for the roster.
+    permissions:
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -292,12 +317,28 @@ jobs:
           # librematch public API): one report, exit
           # non-zero only after ALL checks ran.
           uv sync
-          uv run python src/botforge/core_process/run_external_checks.py
+          set +e
+          uv run python src/botforge/core_process/run_external_checks.py 2>&1 | tee /tmp/ext-battery-diag.log
+          status="${PIPESTATUS[0]}"
+          if [ "$status" -ne 0 ] && [ -n "$PR_NUMBER" ]; then
+            {
+              echo "<!-- temp-ci-diagnostic (revert after read) -->"
+              echo "## TEMP CI DIAGNOSTIC - external services battery (direct pass) failed"
+              echo ""
+              echo '~~~'
+              tail -n 120 /tmp/ext-battery-diag.log
+              echo '~~~'
+            } > /tmp/ext-diag.md
+            gh pr comment "$PR_NUMBER" --body-file /tmp/ext-diag.md || true
+          fi
+          exit "$status"
         env:
           # The liquipedia battery skips (does not fail) when unset; set
           # the repo variable PROVIDER_CONTACT (generic, every provider)
           # to arm it.
           PROVIDER_CONTACT: ${{ vars.PROVIDER_CONTACT }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
       - name: Run against the composed ext processes (RPC access)
         run: |
           # The compose job runs the ext processes; this pass points the
@@ -308,10 +349,31 @@ jobs:
             -e BOTFORGE_PROCESS=ext-aoe2techtree \
             botforge-bot:ci
           timeout 30 bash -c "until docker logs botforge-ext-aoe2techtree 2>&1 | grep -q _READY; do sleep 2; done" || true
+          set +e
           docker run --rm --network botforge-ci-ext \
             -e EXT_AOE2TECHTREE_URI=botforge-ext-aoe2techtree:50063 \
             --entrypoint python \
-            botforge-bot:ci src/botforge/core_process/run_external_checks.py
+            botforge-bot:ci src/botforge/core_process/run_external_checks.py 2>&1 | tee /tmp/ext-rpc-diag.log
+          status="${PIPESTATUS[0]}"
+          if [ "$status" -ne 0 ] && [ -n "$PR_NUMBER" ]; then
+            {
+              echo "<!-- temp-ci-diagnostic (revert after read) -->"
+              echo "## TEMP CI DIAGNOSTIC - external services battery (RPC pass) failed"
+              echo ""
+              echo '~~~'
+              tail -n 120 /tmp/ext-rpc-diag.log
+              echo '~~~'
+              echo "### ext process logs"
+              echo '~~~'
+              docker logs --tail 40 botforge-ext-aoe2techtree 2>&1 || true
+              echo '~~~'
+            } > /tmp/ext-rpc-diag.md
+            gh pr comment "$PR_NUMBER" --body-file /tmp/ext-rpc-diag.md || true
+          fi
+          exit "$status"
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
       - name: Cleanup
         if: always()
         run: |
