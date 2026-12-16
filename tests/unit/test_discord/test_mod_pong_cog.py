@@ -287,8 +287,9 @@ def test_the_repair_door_lands_the_caster_board(monkeypatch: pytest.MonkeyPatch)
     two doors) beats a bare channel.
     """
     load_mod_package("pong", default_repo_root())
-    from botforge.discord import mods_forum, scope_pins
     from botforge.mods.pong import cogs
+
+    from botforge.discord import mods_forum, scope_pins
 
     refreshed: list[str] = []
 
