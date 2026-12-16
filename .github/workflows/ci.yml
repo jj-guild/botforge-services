@@ -41,13 +41,15 @@ jobs:
           uv sync
           set -o pipefail
           uv run ruff check src/ tests/ --output-format=concise 2>&1 | tee ruff-out.txt
+          uv run ruff check src/ tests/ --fix --diff 2>&1 | tee ruff-fixdiff.txt || true
       - name: Report the ruff output on the PR
         if: failure() && github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tail -n 150 ruff-out.txt > ruff-tail.txt || true
-          jq -Rs '{body: .}' ruff-tail.txt > payload.json
+          { echo '**TEMP ruff reporter - findings then the auto-fix diff (revert with the fix)**'; echo '```'; cat ruff-out.txt; echo '```'; echo '**The auto-fix diff**'; echo '```'; cat ruff-fixdiff.txt; echo '```'; } > ruff-tail.txt || true
+          head -c 6000 ruff-tail.txt > ruff-final.txt || true
+          jq -Rs '{body: .}' ruff-final.txt > payload.json
           curl -sf -X POST \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
