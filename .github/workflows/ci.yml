@@ -54,9 +54,6 @@ jobs:
   test:
     name: Unit tests (pytest)
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -65,36 +62,7 @@ jobs:
       - name: Run pytest
         run: |
           uv sync
-          set +e
-          uv run pytest > /tmp/pytest.log 2>&1
-          code=$?
-          set -e
-          echo "pytest exited $code"
-          exit $code
-      - name: Report the pytest failure to the PR (temporary reporter)
-        if: failure() && github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          {
-            echo "Temporary CI reporter - pytest failure excerpt:"
-            echo ""
-            echo '```'
-            sed -n '/=== FAILURES ===/,$p' /tmp/pytest.log | head -c 30000
-            echo '```'
-          } > /tmp/body.md
-          python3 - << 'EOF'
-          import json, os, urllib.request
-          body = open("/tmp/body.md").read()
-          req = urllib.request.Request(
-              "https://api.github.com/repos/%s/issues/%s/comments" % (
-                  os.environ["GITHUB_REPOSITORY"], os.environ["PR_NUMBER"]),
-              data=json.dumps({"body": body}).encode(),
-              headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"],
-                       "Accept": "application/vnd.github+json"})
-          print(urllib.request.urlopen(req).status)
-          EOF
+          uv run pytest
 
   cli-doctor:
     # botforge-services#188: the `botforge` CLI is the front door for

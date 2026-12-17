@@ -766,7 +766,7 @@ def test_the_test_cycle_lives_in_the_admin_only_tester_channel() -> None:
     def _decl_actions(name: str) -> set[str]:
         builder = _cog_function(tree, name)
         return {
-            keyword.value
+            keyword.value.value
             for node in ast.walk(builder)
             if isinstance(node, ast.Call)
             and isinstance(node.func, ast.Name)
