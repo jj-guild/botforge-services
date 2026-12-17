@@ -139,6 +139,11 @@ def _register_handler(service: Any) -> Any:
             )
             known = None
         if known is not None:
+            # the recognized player's aoe2 account binds right here
+            # (2026-12-17): the old tournament's relic ids make them a
+            # KNOWN platform player - the #joueurs post follows the
+            # profile.bound event; a failed bind never blocks the door
+            await _bridge_bindings(interaction.client, guild_id, [known])
             state = str(known.get("state") or "")
             key = (
                 "pong.register.known_enrolled"
@@ -200,6 +205,57 @@ def _register_handler(service: Any) -> Any:
             on_cancel=on_cancel,
         )
         await interaction.response.send_message(content=_tr("pong.register.consent", locale), view=view, ephemeral=True)
+
+    return handler
+
+
+def _register_caster_handler(bot: Any) -> Any:
+    """Build the caster door: one click toggles the declared caster role.
+
+    The owner's 2026-12-17 direction: a self-service door beside the
+    tournament's register - a member joins the casters or leaves them
+    at any time, the organizer never manages the roles by hand. The
+    toggle rides the DECLARED pong_caster role (the resolver reads the
+    persisted mapping, never a display-name match); the caster
+    panel's access follows the role (the handlers re-check it
+    anyway), so the door is the whole lifecycle.
+    """
+
+    async def handler(interaction: discord.Interaction) -> None:
+        """The caster role's toggle (one ephemeral answer)."""
+        locale = _locale(interaction)
+        member = interaction.user
+        if interaction.guild_id is None or not isinstance(member, discord.Member):
+            await interaction.response.send_message(
+                _tr("pong.caster.guild_only", locale), ephemeral=True
+            )
+            return
+        guild_id = str(interaction.guild_id)
+        role_id = await _staff_role_id(bot, guild_id, "pong_caster")
+        role = interaction.guild.get_role(int(role_id)) if role_id.isdigit() else None
+        if role is None:
+            await interaction.response.send_message(
+                _tr("pong.caster.missing", locale), ephemeral=True
+            )
+            return
+        try:
+            if role in member.roles:
+                await member.remove_roles(role)
+                await interaction.response.send_message(
+                    _tr("pong.caster.left", locale), ephemeral=True
+                )
+            else:
+                await member.add_roles(role)
+                await interaction.response.send_message(
+                    _tr("pong.caster.joined", locale), ephemeral=True
+                )
+        except discord.HTTPException as exc:  # noqa: BLE001 - the move degrades to the answer
+            logger.warning(
+                "PONG CASTER: the role move failed on guild %s: %s", guild_id, str(exc)[:180]
+            )
+            await interaction.response.send_message(
+                _tr("pong.errors.unexpected", locale), ephemeral=True
+            )
 
     return handler
 
@@ -275,6 +331,53 @@ async def _bridge_applications(
         bridged += 1
     logger.info("PONG BRIDGE: %s/%s bridged on guild %s", bridged, len(players), guild_id)
     return bridged, first_reason
+
+
+async def _bridge_bindings(
+    bot: Any, guild_id: str, players: list[dict[str, Any]]
+) -> tuple[int, str]:
+    """Bind the roster's aoe2 accounts onto the platform (the adoption bridge).
+
+    The owner's 2026-12-17 direction: a tournament imported from the
+    old bot carries its players' aoe2 relic ids - binding them here
+    makes every player a KNOWN player on the platform: the #joueurs
+    post, the pseudo links, the match cards, the whole live feed. The
+    bridge rides the registration service's own seam (validate then
+    bind, once per profile): a profile already bound to its user is
+    skipped, a profile another user holds is refused (the service's
+    guard), one failed validation never blocks the batch. The emitted
+    profile.bound event feeds the players forum's reconcile.
+    """
+    registration = getattr(bot, "registration_service", None)
+    if registration is None:
+        logger.warning("PONG BINDING: no registration service wired on guild %s", guild_id)
+        return 0, "no registration service"
+    bound = 0
+    first_reason = ""
+    for player in players:
+        discord_id = str(player.get("discord_id") or "")
+        profile_id = str((player.get("profile") or {}).get("profile_id") or "")
+        if not discord_id or not profile_id:
+            continue
+        try:
+            existing = await registration.list_bindings(discord_id)
+        except Exception:  # noqa: BLE001 - the skip degrades to the bind attempt
+            existing = []
+        if any(str(item.get("profile_id") or "") == profile_id for item in existing):
+            continue
+        try:
+            await registration.bind_profile(discord_id, "aoe2", profile_id)
+        except Exception as exc:  # noqa: BLE001 - one bad binding never blocks the batch
+            reason = str(exc).split("\n")[0][:160]
+            if not first_reason:
+                first_reason = reason
+            logger.warning(
+                "PONG BINDING: %s not bound (%s)", discord_id, reason, exc_info=True
+            )
+            continue
+        bound += 1
+    logger.info("PONG BINDING: %s/%s bound on guild %s", bound, len(players), guild_id)
+    return bound, first_reason
 
 
 def _slug(name: str) -> str:
@@ -359,22 +462,27 @@ async def _step_setup(bot: Any, service: Any, interaction: discord.Interaction, 
     setup_locale = await _declared_setting(bot, guild_id, service, "locale", "en")
     result = await service.engine_setup(guild_id, name, setup_locale, now=int(time.time()))
     bridged, bridge_reason = await _bridge_applications(bot, guild_id, players, accept=False)
+    bound, bind_reason = await _bridge_bindings(bot, guild_id, players)
     logger.info(
-        "PONG ENGINE setup guild=%s tournament=%s imported=%s kept=%s bridged=%s",
+        "PONG ENGINE setup guild=%s tournament=%s imported=%s kept=%s bridged=%s bound=%s",
         guild_id,
         result.get("tournament_id"),
         result.get("imported"),
         result.get("kept"),
         bridged,
+        bound,
     )
     lines = [
         _tr("pong.engine.setup_name", locale, name=name),
         _tr("pong.engine.setup_imported", locale, count=result["imported"]),
         _tr("pong.engine.setup_kept", locale, count=result["kept"]),
         _tr("pong.engine.setup_bridged", locale, count=bridged),
+        _tr("pong.engine.setup_bound", locale, count=bound),
     ]
     if bridge_reason:
         lines.append(_tr("pong.engine.bridge_failed", locale, reason=bridge_reason))
+    if bind_reason:
+        lines.append(_tr("pong.engine.bind_failed", locale, reason=bind_reason))
     # the boards pick the fresh tournament up (best-effort)
     await _refresh_settings_panel(bot, guild_id, service)
     await _refresh_helper(bot, guild_id, service)
@@ -388,23 +496,27 @@ async def _step_validate(bot: Any, service: Any, interaction: discord.Interactio
     if live is None:
         return _tr("pong.engine.setup_first", locale)
     result = await service.engine_validate(guild_id, str(live["_id"]), now=int(time.time()))
-    bridged, bridge_reason = await _bridge_applications(
-        bot, guild_id, await service.engine_roster(), accept=True
-    )
+    roster = await service.engine_roster()
+    bridged, bridge_reason = await _bridge_applications(bot, guild_id, roster, accept=True)
+    bound, bind_reason = await _bridge_bindings(bot, guild_id, roster)
     logger.info(
-        "PONG ENGINE validate guild=%s enrolled=%s participants=%s bridged=%s",
+        "PONG ENGINE validate guild=%s enrolled=%s participants=%s bridged=%s bound=%s",
         guild_id,
         result.get("enrolled"),
         result.get("participants"),
         bridged,
+        bound,
     )
     lines = [
         _tr("pong.engine.validate_enrolled", locale, count=result["enrolled"]),
         _tr("pong.engine.validate_participants", locale, count=result["participants"]),
         _tr("pong.engine.validate_bridged", locale, count=bridged),
+        _tr("pong.engine.validate_bound", locale, count=bound),
     ]
     if bridge_reason:
         lines.append(_tr("pong.engine.bridge_failed", locale, reason=bridge_reason))
+    if bind_reason:
+        lines.append(_tr("pong.engine.bind_failed", locale, reason=bind_reason))
     # the boards pick the enrollment up (best-effort)
     await _refresh_settings_panel(bot, guild_id, service)
     await _refresh_helper(bot, guild_id, service)
@@ -4307,6 +4419,9 @@ def register(bot: Any, config: Any) -> None:
     """
     service = mod_service("pong").PongServiceImpl()
     wire_action("menu:mod:pong", "register", _register_handler(service))
+    # the caster door (2026-12-17): the self-service role toggle beside
+    # the register - one click joins the casters, one click leaves
+    wire_action("menu:mod:pong", "register_caster", _register_caster_handler(bot))
     # the home menu's repair door (2026-12-16): the one provisioning
     # surface that survives the mod's own folder - the settings pin
     # and its door died with the salons on the uninstall test
@@ -4354,8 +4469,10 @@ def register(bot: Any, config: Any) -> None:
 def _home_view_decl() -> ViewDecl:
     """The mod's home declaration (the config/mods/pong.views.yaml mirror).
 
-    The registry is last-wins: this mirror carries the register action and
-    the repair door next to the standard admin flip, where the boot-time
+    The registry is last-wins: this mirror carries the register action,
+    the caster door (2026-12-17: the self-service role toggle beside the
+    register - one click joins the casters, one click leaves) and the
+    repair door next to the standard admin flip, where the boot-time
     generated home carries the flip alone. The REPAIR door (2026-12-16):
     the one provisioning surface that survives the mod's own folder - an
     uninstall that drops the channels takes every pinned door with them
@@ -4371,6 +4488,10 @@ def _home_view_decl() -> ViewDecl:
         scope="mods/general",
         buttons=(
             ButtonDecl(label_key="ui.views.menu.mod.pong.register", action="register"),
+            ButtonDecl(
+                label_key="ui.views.menu.mod.pong.caster_register",
+                action="register_caster",
+            ),
             ButtonDecl(
                 label_key="ui.views.menu.mod.pong.repair",
                 action="repair_scope",

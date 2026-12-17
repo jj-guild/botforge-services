@@ -1,12 +1,15 @@
 # Pong's declared navigation: the mod's OWN buttons on its generated
 # home (menu:mod:pong is auto-generated per enabled mod — mod_views.py;
 # this declaration OVERRIDES the generated one, last wins in the
-# registry). Two custom ACTION buttons (register: the consent-gated
-# registration flow; repair_scope: the scope's re-provisioning door,
-# the one surface that survives the mod's own folder - the 2026-12-16
-# brick taught it: an uninstall that drops the channels takes every
-# pinned door with them, the settings pin included) next to the
-# standard admin flip the home rule requires.
+# registry). Three custom ACTION buttons (register: the consent-gated
+# registration flow; register_caster: the caster role's self-service
+# toggle - one click joins the casters, one click leaves, the
+# organizer never manages the roles by hand (2026-12-17);
+# repair_scope: the scope's re-provisioning door, the one surface
+# that survives the mod's own folder - the 2026-12-16 brick taught
+# it: an uninstall that drops the channels takes every pinned door
+# with them, the settings pin included) next to the standard admin
+# flip the home rule requires.
 # The labels resolve in the platform catalog (config/locales): the
 # views builder renders button labels there, the mod's own catalog
 # (modules/mods/pong/conf/locales) carries the flow copy.
@@ -34,6 +37,8 @@ views:
     buttons:
       - label: ui.views.menu.mod.pong.register
         action: register
+      - label: ui.views.menu.mod.pong.caster_register
+        action: register_caster
       - label: ui.views.menu.mod.pong.repair
         action: repair_scope
         emoji: 🔧

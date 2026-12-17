@@ -41,6 +41,9 @@ def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
     cogs.register(_Bot(), None)  # type: ignore[arg-type]
     assert not added
     assert action_is_wired("menu:mod:pong", "register")
+    # the caster door (2026-12-17): the self-service role toggle beside
+    # the register - one click joins the casters, one click leaves
+    assert action_is_wired("menu:mod:pong", "register_caster")
     # the home menu's repair door (2026-12-16): the one provisioning
     # surface that survives the mod's own folder
     assert action_is_wired("menu:mod:pong", "repair_scope")
@@ -117,6 +120,7 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
         assert home is not None
         assert [button.action for button in home.buttons if button.action] == [
             "register",
+            "register_caster",
             "repair_scope",
         ]
         assert [button.target for button in home.buttons if button.target] == [
@@ -643,4 +647,76 @@ def test_the_consenting_newcomer_joins_the_tournament() -> None:
     )
     assert _calls_named(finish, "register_player"), (
         "the consent gate must keep its trace (the slice's register stays)"
+    )
+
+
+def test_the_caster_door_toggles_the_declared_role() -> None:
+    """The caster door toggles the declared role (2026-12-17): one click
+    joins the casters, one click leaves them - the organizer never
+    manages the roles by hand. A structural guard (the 2ca7c40
+    precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the caster guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    builder = _cog_function(tree, "_register_caster_handler")
+    handler = _cog_function(builder, "handler")
+    assert _calls_named(handler, "add_roles"), "the caster door must add the declared role"
+    assert _calls_named(handler, "remove_roles"), (
+        "the caster door must remove it too - a caster may leave at any time"
+    )
+    assert any(
+        isinstance(node, ast.Constant) and node.value == "pong_caster"
+        for node in ast.walk(builder)
+    ), "the door rides the DECLARED caster role (the resolver's logical key)"
+    keys = {
+        node.value
+        for node in ast.walk(builder)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and node.value.startswith("pong.caster.")
+    }
+    assert {"pong.caster.joined", "pong.caster.left"} <= keys, (
+        "the toggle must answer with the caster's own keys (join and leave)"
+    )
+
+
+def test_the_roster_import_binds_the_aoe2_accounts() -> None:
+    """The roster import binds the aoe2 accounts (2026-12-17): the old
+    tournament's relic ids make every imported player a KNOWN platform
+    player - the #joueurs post, the pseudo links, the match cards (the
+    adoption bridge the owner asked for). A structural guard (the
+    2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the binding guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    bridge = _cog_function(tree, "_bridge_bindings")
+    assert _calls_named(bridge, "bind_profile"), (
+        "the bridge must ride the registration service's own seam (validate then bind)"
+    )
+    setup = _cog_function(tree, "_step_setup")
+    assert _calls_of_name(setup, "_bridge_bindings"), (
+        "the setup step must bind the imported roster's aoe2 accounts"
+    )
+    validate = _cog_function(tree, "_step_validate")
+    assert _calls_of_name(validate, "_bridge_bindings"), (
+        "the validate step must re-bind the players who joined since the setup"
+    )
+    register = _cog_function(tree, "_register_handler")
+    handler = _cog_function(register, "handler")
+    assert _calls_of_name(handler, "_bridge_bindings"), (
+        "a player recognized at the register door must bind right there"
     )

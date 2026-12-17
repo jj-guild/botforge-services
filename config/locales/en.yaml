@@ -671,6 +671,7 @@ en:
         title: 🏓 Pong
         description: "The AOE Pong home — register for the season (consent required)"
         register: "Register for the tournament"
+        caster_register: "Register as a caster"
         repair: "Repair channels & roles"
       menu.mod.pong.admin:
         title: 🏓 Pong
