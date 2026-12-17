@@ -45,6 +45,21 @@ def _group_display(declared: object, group_ref: str, source: Path) -> str:
     raise ValueError(f"{source}: the channel's group {group_ref!r} is not declared in channel_groups")
 
 
+def _admin_groups(declared: object, source: Path) -> tuple[str, ...]:
+    """Collect the private groups' display names (``admin_only: true``)."""
+    if not isinstance(declared, list):
+        return ()
+    names: list[str] = []
+    for group in declared:
+        if not (isinstance(group, dict) and bool(group.get("admin_only", False))):
+            continue
+        display = group.get("display_name")
+        if not isinstance(display, str) or not display:
+            raise ValueError(f"{source}: an admin_only group needs 'display_name'")
+        names.append(display)
+    return tuple(names)
+
+
 def _parse_channel_categories(
     declared: object, groups: object, source: Path
 ) -> list[ChannelCategoryDef]:
@@ -166,6 +181,7 @@ def _parse_mod_yaml(data: dict[str, object], source: Path) -> ModDefinition:
         default_active=default_active,
         emoji=emoji,
         channel_categories=tuple(categories),
+        admin_groups=_admin_groups(data.get("channel_groups"), source),
         roles=tuple(roles),
         workflows=tuple(workflows),
         commands=tuple(commands),

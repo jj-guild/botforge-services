@@ -29,6 +29,8 @@ from typing import Any
 
 import discord
 
+from botforge.discord.ui.panels import ChannelDecl
+
 logger = logging.getLogger("botforge.discord.mods_forum")
 
 CATALOG_POSTS_COLLECTION = "mod_catalog_posts"
@@ -517,52 +519,152 @@ def _seasonal_standard_channels(definition: Any) -> tuple[Any, ...]:
     declares); every SEASONAL mod adds the enrollment surfaces
     (owner spec 2026-11-14): seasons (the management panel), candidates
     (admin-only, the apply + the queue), enrolled (the members list).
-    Injected by the SDK — the mod declares nothing; a mod overriding
-    a standard key keeps its own; the generic surfaces are NEVER
-    redeclared (postuler/candidatures were the drift, 2026-11-14).
+    Injected by the SDK — a mod overriding a standard key KEEPS ITS OWN
+    declaration (the display name and the access policy are the mod's
+    data, owner direction 2026-12-15: the pong scope renames its
+    general salon and makes it read-only); the generic surfaces are
+    NEVER re-injected (postuler/candidatures were the drift,
+    2026-11-14). The injected admin salon is born admin-only: its
+    default policy carried everyone_view=True and the policy branch
+    used to leak it public.
     """
     declared = tuple(getattr(definition, "channel_categories", ()) or ())
-    from botforge.core.services.mod_definition import ChannelCategoryDef
+    from botforge.core.services.mod_definition import ChannelAccessPolicy, ChannelCategoryDef
 
-    standard_keys = {"general", "admin", "seasons", "candidates", "participants"}
-    out = [channel for channel in declared if str(channel.key) not in standard_keys]
-    out.extend(
-        [
+    declared_keys = {str(channel.key) for channel in declared}
+    # a DECLARED standard key keeps the mod's own entry — the 2026-12-16
+    # empty-folder incident (#510): this filter used to drop it, and the
+    # injections below only fire for ABSENT keys, so a mod declaring its
+    # own standard surfaces provisioned neither
+    out = list(declared)
+    if "general" not in declared_keys:
+        out.append(
             ChannelCategoryDef(
                 key="general",
                 display_name="🛡️ général",
                 description="The mod scope's back-end general channel",
-            ),
+            )
+        )
+    if "admin" not in declared_keys:
+        out.append(
             ChannelCategoryDef(
                 key="admin",
                 display_name="🔒 admin",
                 description="The mod scope's back-end admin channel",
                 admin_only=True,
-            ),
-        ]
-    )
+                access=ChannelAccessPolicy(everyone_view=False),
+            )
+        )
     if getattr(definition, "seasonal", False):
-        out.extend(
-            [
+        if "seasons" not in declared_keys:
+            out.append(
                 ChannelCategoryDef(
                     key="seasons",
                     display_name="📅 saisons",
                     description="The seasons management panel",
-                ),
+                )
+            )
+        if "candidates" not in declared_keys:
+            out.append(
                 ChannelCategoryDef(
                     key="candidates",
                     display_name="🧡 candidats",
                     description="The enrollment queue (admin only)",
                     admin_only=True,
-                ),
+                    access=ChannelAccessPolicy(everyone_view=False),
+                )
+            )
+        if "participants" not in declared_keys:
+            out.append(
                 ChannelCategoryDef(
                     key="participants",
                     display_name="👥 participants",
                     description="The season's participants list",
-                ),
-            ]
-        )
+                )
+            )
     return tuple(out)
+
+
+def _mod_role_maps(definition: Any) -> tuple[dict[str, str], frozenset[str]]:
+    """Map the declared roles: display name to logical key, plus the key set."""
+    roles = tuple(getattr(definition, "roles", ()) or ())
+    role_keys_by_name = {
+        str(getattr(role, "display_name", "")): str(getattr(role, "key", "")) for role in roles
+    }
+    declared_role_keys = frozenset(str(getattr(role, "key", "")) for role in roles)
+    return role_keys_by_name, declared_role_keys
+
+
+async def _mod_policy_role_ids(
+    roles_service: Any,
+    guild_id: str,
+    mod_name: str,
+    role_keys_by_name: dict[str, str],
+    declared_role_keys: frozenset[str],
+    policy: Any,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Resolve one declared access policy into (view role ids, post role ids).
+
+    The ids ride the persisted mapping (the display name is renamable —
+    the stored id is the resolver, exactly like the channels). A declared
+    entry matches by the role's LOGICAL KEY first (the declaration's
+    contract — the display name is renamable data), the display name
+    second (the kingdom declarations' de-facto shape).
+    """
+    if roles_service is None:
+        return (), ()
+
+    async def _ids(names: Any) -> tuple[str, ...]:
+        ids: list[str] = []
+        for name in names or ():
+            text = str(name)
+            role_key = text if text in declared_role_keys else role_keys_by_name.get(text, "")
+            if not role_key:
+                logger.warning(
+                    "catalog: the declared access role %r is not a declared role — skipped", name
+                )
+                continue
+            role_id = await roles_service.resolve_role_id(guild_id, mod_name, role_key)
+            if role_id:
+                ids.append(str(role_id))
+        return tuple(ids)
+
+    return await _ids(getattr(policy, "view", ())), await _ids(getattr(policy, "post", ()))
+
+
+async def _mod_channel_decls(
+    declared: tuple[Any, ...],
+    roles_service: Any,
+    guild_id: str,
+    mod_name: str,
+    role_keys_by_name: dict[str, str],
+    declared_role_keys: frozenset[str],
+) -> tuple[ChannelDecl, ...]:
+    """Build the mod's ChannelDecls: one per declared channel, the roles as ids."""
+    channels: list[ChannelDecl] = []
+    for channel in declared:
+        policy = getattr(channel, "access", None)
+        view_ids, post_ids = await _mod_policy_role_ids(
+            roles_service, guild_id, mod_name, role_keys_by_name, declared_role_keys, policy
+        )
+        channels.append(
+            ChannelDecl(
+                key=channel.key,
+                label_key=channel.display_name,
+                kind="text",
+                access="admin" if getattr(channel, "admin_only", False) else "public",
+                group=str(getattr(channel, "group", "") or ""),
+                policy=policy,
+                view_role_ids=view_ids,
+                post_role_ids=post_ids,
+            )
+        )
+    return tuple(channels)
+
+
+def _mod_group_access(definition: Any) -> tuple[tuple[str, str], ...]:
+    """Return the declared private groups' access bands: (group, "admin") pairs."""
+    return tuple((group, "admin") for group in getattr(definition, "admin_groups", ()) or ())
 
 
 async def provision_mod_channels(bot: Any, guild_id: str, mod_name: str) -> int:
@@ -573,7 +675,7 @@ async def provision_mod_channels(bot: Any, guild_id: str, mod_name: str) -> int:
     ids live under the ``mod/<name>`` scope, the heal and the repair
     button work exactly like the games'.
     """
-    from botforge.discord.ui.panels import ChannelDecl, ScopeSpec
+    from botforge.discord.ui.panels import ScopeSpec
     from botforge.discord.ui.panels_provisioning import persist_resolutions, provision_scope
 
     guild = bot.get_guild(int(guild_id)) if guild_id.isdigit() else None
@@ -584,31 +686,11 @@ async def provision_mod_channels(bot: Any, guild_id: str, mod_name: str) -> int:
     declared = _seasonal_standard_channels(definition)
     if not declared:
         return 0
-    # the declared view roles resolve to IDS through the persisted
-    # mapping (the display name is renamable — the stored id is the
-    # resolver, exactly like the channels): name -> the declared role's
-    # key -> resolve_role_id
+    # the heavy lifting lives at module level (the access matrix, the
+    # role resolution): this function stays a thin orchestration shell
     roles_service = getattr(bot, "mod_roles_service", None)
-    role_keys_by_name = {
-        str(getattr(role, "display_name", "")): str(getattr(role, "key", ""))
-        for role in (getattr(definition, "roles", ()) or ())
-    }
+    role_keys_by_name, declared_role_keys = _mod_role_maps(definition)
 
-    async def _resolve_view_ids(policy: Any) -> tuple[str, ...]:
-        if roles_service is None:
-            return ()
-        ids: list[str] = []
-        for name in (getattr(policy, "view", ()) or ()):
-            role_key = role_keys_by_name.get(str(name), "")
-            if not role_key:
-                logger.warning(
-                    "catalog: the view role %r is not a declared role — skipped", name
-                )
-                continue
-            role_id = await roles_service.resolve_role_id(guild_id, mod_name, role_key)
-            if role_id:
-                ids.append(str(role_id))
-        return tuple(ids)
     from botforge.discord.scope_pins import _catalog, _locale_of
     from botforge.discord.scope_pins import _tr as _tr_key
 
@@ -618,20 +700,10 @@ async def provision_mod_channels(bot: Any, guild_id: str, mod_name: str) -> int:
     spec = ScopeSpec(
         scope=f"mod/{mod_name}",
         category_key=category_name,
-        channels=tuple(
-            [
-                ChannelDecl(
-                    key=channel.key,
-                    label_key=channel.display_name,
-                    kind="text",
-                    access="admin" if getattr(channel, "admin_only", False) else "public",
-                    group=str(getattr(channel, "group", "") or ""),
-                    policy=getattr(channel, "access", None),
-                    view_role_ids=await _resolve_view_ids(getattr(channel, "access", None)),
-                )
-                for channel in declared
-            ]
+        channels=await _mod_channel_decls(
+            declared, roles_service, guild_id, mod_name, role_keys_by_name, declared_role_keys
         ),
+        group_access=_mod_group_access(definition),
     )
 
     def _translate(key: str, _locale: str) -> str:

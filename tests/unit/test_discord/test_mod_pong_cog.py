@@ -1,0 +1,796 @@
+"""The pong cog's Discord wiring: the platform-side seam.
+
+R6 (tests/architecture/test_layering.py) keeps every discord import out
+of the mod's own tree outside its cogs, so the declared-action wiring
+assertion lives here — with the platform's discord tests — instead of
+modules/mods/pong/tests (botforge-services#440).
+"""
+
+from __future__ import annotations
+
+import ast
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from botforge.core.services.mod_entrypoint import load_mod_package
+from botforge.core.services.mod_layout import default_repo_root
+from botforge.discord.views_registry import ButtonDecl, ViewDecl, get_view, register_view
+from botforge.discord.views_routing import action_is_wired
+
+
+def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
+    """D-PONG-037 (owner direction 2026-11-24): the cog adds NO slash command
+    (the surface rides /home, /admin and the auto-generated menus) and wires
+    the one declared action (config/mods/pong.views.yaml) instead."""
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs
+
+    added: list[Any] = []
+
+    class _Tree:
+        def add_command(self, command: Any) -> None:
+            added.append(command)
+
+    class _Bot:
+        tree = _Tree()
+
+    cogs.register(_Bot(), None)  # type: ignore[arg-type]
+    assert not added
+    assert action_is_wired("menu:mod:pong", "register")
+    # the caster door (2026-12-17): the self-service role toggle beside
+    # the register - one click joins the casters, one click leaves
+    assert action_is_wired("menu:mod:pong", "register_caster")
+    # the home menu's repair door (2026-12-16): the one provisioning
+    # surface that survives the mod's own folder
+    assert action_is_wired("menu:mod:pong", "repair_scope")
+    # the test cycle (the owner's 2026-12-17 clean split): the TEST
+    # tournament's prep rides the admin-only tester panel - the prod
+    # surfaces never carry it
+    assert action_is_wired("panel:mod:pong:tester", "engine_setup")
+    assert action_is_wired("panel:mod:pong:tester", "engine_validate")
+    assert action_is_wired("panel:mod:pong:tester", "engine_civ_preset")
+    assert action_is_wired("panel:mod:pong:tester", "engine_reset")
+    # the table salons' results panel (D-PONG-032/033): five wired actions -
+    # declare, validate, contest, the schedule button, the admin edit
+    assert action_is_wired("panel:mod:pong:table", "table_result")
+    assert action_is_wired("panel:mod:pong:table", "table_validate")
+    assert action_is_wired("panel:mod:pong:table", "table_contest")
+    assert action_is_wired("panel:mod:pong:table", "table_schedule")
+    assert action_is_wired("panel:mod:pong:table", "table_override")
+    # the settings panel (⚙️ paramètres): the PROD control surface - the
+    # start, the round lifecycle, the purge, the probes
+    assert action_is_wired("panel:mod:pong:settings", "engine_round")
+    assert action_is_wired("panel:mod:pong:settings", "engine_close")
+    assert action_is_wired("panel:mod:pong:settings", "engine_start")
+    assert action_is_wired("panel:mod:pong:settings", "engine_sweep")
+    assert action_is_wired("panel:mod:pong:settings", "engine_preview")
+    # the organizer's handbook door (the panel's sixth button, second row)
+    assert action_is_wired("panel:mod:pong:settings", "engine_handbook")
+    # the live elo refresh (the retired manage menu's action, the panel's
+    # seventh door, second row): the draw and the elo live in the settings
+    # panel, the home carries no second admin door
+    assert action_is_wired("panel:mod:pong:settings", "engine_update_elo")
+    # the caster panel (🎙️ caster-panel): the casters' two doors
+    assert action_is_wired("panel:mod:pong:caster", "cast_create")
+    assert action_is_wired("panel:mod:pong:caster", "cast_manage")
+
+
+def _view_buttons(view_id: str) -> Any:
+    """The declared view's live buttons (the one-row cap counts)."""
+    view = get_view(view_id)
+    assert view is not None, f"the declared view {view_id} is missing"
+    return view.buttons
+
+
+def _view_actions(view_id: str) -> list[Any]:
+    """The declared view's button actions (the flip's target, the panels)."""
+    return [button.action for button in _view_buttons(view_id) if button.action]
+
+
+def _view_targets(view_id: str) -> list[Any]:
+    """The declared view's button targets (the home's admin flip)."""
+    return [button.target for button in _view_buttons(view_id) if button.target]
+
+
+def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> None:
+    """The cog's setup_hook re-declares menu:mod:pong(:admin) with the mod's own
+
+    buttons: the platform's config merge misses a modular §7 mod's views
+    file (the loader resolves the declarations without the repo root), so
+    the boot-time generated menus (the standard buttons only) would win
+    without the hook's last-wins re-declaration.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs
+
+    generated = (
+        ViewDecl(
+            id="menu:mod:pong",
+            kind="menu",
+            scope="mods/general",
+            buttons=(
+                ButtonDecl(target="menu:mod:pong:admin", label_key="ui.homes.btn_admin", admin=True),
+            ),
+        ),
+        ViewDecl(
+            id="menu:mod:pong:admin",
+            kind="menu",
+            scope="mods/admin",
+            admin_surface=True,
+            title_emoji="🔓",
+            buttons=(ButtonDecl(label_key="ui.homes.btn_sync", sync=True),),
+        ),
+    )
+    for decl in generated:
+        register_view(decl)
+    try:
+        cogs.setup_hook(None)
+        assert _view_actions("menu:mod:pong:admin") == [], (
+            "the admin flip's target carries no engine door anymore "
+            "(the owner's 2026-12-17 clean split: the test cycle moved to the tester panel)"
+        )
+        assert any(button.sync for button in _view_buttons("menu:mod:pong:admin")), (
+            "the admin menu keeps the platform's own sync door (the generated default)"
+        )
+        assert _view_actions("menu:mod:pong") == [
+            "register",
+            "register_caster",
+            "repair_scope",
+        ]
+        assert _view_targets("menu:mod:pong") == [
+            "menu:mod:pong:admin",
+        ], "the manage menu is retired: the home carries the admin flip alone"
+        assert get_view("menu:mod:pong:manage") is None, "the manage menu is retired (2026-12-15)"
+        assert _view_actions("panel:mod:pong:table") == [
+            "table_result",
+            "table_validate",
+            "table_contest",
+            "table_schedule",
+            "table_override",
+        ]
+        assert len(_view_buttons("panel:mod:pong:table")) == 5, (
+            "the panel rides ONE action row: Discord caps five children"
+        )
+        assert _view_actions("panel:mod:pong:settings") == [
+            "engine_round",
+            "engine_close",
+            "engine_start",
+            "engine_sweep",
+            "engine_preview",
+        ]
+        assert len(_view_buttons("panel:mod:pong:settings")) == 5, (
+            "the DECLARED settings panel rides ONE action row (the declared views' "
+            "cap, platform #506); the handbook door rides the dynamic view only"
+        )
+        assert _view_actions("panel:mod:pong:tester") == [
+            "engine_setup",
+            "engine_validate",
+            "engine_civ_preset",
+            "engine_reset",
+        ]
+        assert len(_view_buttons("panel:mod:pong:tester")) == 4, (
+            "the tester panel rides one row: the TEST cycle's four doors"
+        )
+        assert _view_actions("panel:mod:pong:caster") == [
+            "cast_create",
+            "cast_manage",
+        ]
+        assert len(_view_buttons("panel:mod:pong:caster")) == 2, (
+            "the caster panel rides one row: two doors"
+        )
+    finally:
+        for decl in generated:
+            register_view(decl)
+
+
+def test_the_generated_category_keys_follow_the_platform_group_contract() -> None:
+    """The generated categories (the tables per round, the archives at
+    settling) store under the platform's own group key (cat:<group
+    display name>, never the group's logical key) so the platform's
+    repair and heal adopt them.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs
+
+    tables = cogs._group_display_name("tables")
+    assert tables and tables != "tables"
+    archives = cogs._group_display_name("archives")
+    assert archives and archives != "archives"
+
+
+def test_every_archive_call_carries_the_full_seven_argument_contract() -> None:
+    """The archive helper takes SEVEN positional arguments (2ca7c40's
+    regression: a truncated call never reaches CI - py_compile passes,
+    nothing exercises the click path - so a structural guard watches the
+    wiring: every call site must carry the whole contract or the settled
+    salons stop archiving silently).
+    """
+    load_mod_package("pong", default_repo_root())
+    # §7: cogs/<mod>/ loads AS botforge.mods.<mod>.cogs (mod_entrypoint's
+    # _load_package_at) - the cog module IS the cogs import, no submodule.
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the archive guard needs the repo checkout"
+        source = (
+            root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+        )
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "_archive_table_salon"
+    ]
+    assert calls, "the cog must archive the settled salons (validate + override)"
+    for call in calls:
+        assert len(call.args) == 7 and not call.keywords, (
+            f"_archive_table_salon at line {call.lineno}: the seven positional "
+            "arguments (service, bot, guild, channel, payload, locale, now)"
+        )
+
+
+def test_the_settings_panel_hides_the_round_button_while_a_round_runs() -> None:
+    """The panel's ROUND door disappears while the current round still runs.
+
+    The owner's 2026-12-15 direction: no second opening by mistake -
+    the refresh renders the panel WITHOUT the round button while the
+    round is open and unsettled (the engine's RoundIncomplete door
+    guards the race anyway); the button returns once the round closes
+    or every table settles.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs
+
+    full = cogs._settings_panel_view("en", include_round=True)
+    assert len(full.children) == 7, "the idle panel carries its seven doors (two rows)"
+    running = cogs._settings_panel_view("en", include_round=False)
+    assert len(running.children) == 6, "the running round leaves no opening door"
+    # the round door is the FIRST button of the full row (the lifecycle's
+    # head): the slim row carries the other six, in the same order - the
+    # handbook and elo doors ride last (the second row)
+    full_labels = [str(getattr(child, "label", "") or "") for child in full.children]
+    slim_labels = [str(getattr(child, "label", "") or "") for child in running.children]
+    assert slim_labels == full_labels[1:], (
+        "the hidden door is the round's, the five other doors stay in order"
+    )
+
+
+def test_the_repair_door_refuses_an_overlapping_click() -> None:
+    """The repair door is single-flight per guild (2026-12-16): the
+    catalog's Install button ran twice four seconds apart and each pass
+    built the whole scope from scratch - the double folder. A click
+    that lands while a repair is already provisioning gets the busy
+    reply and starts no second pass.
+    """
+    load_mod_package("pong", default_repo_root())
+    # the cog module IS the cogs import (mod_entrypoint's _load_package_at):
+    # botforge.mods.pong.cogs is the cog itself, no .pong submodule
+    from botforge.mods.pong import cogs
+
+    handler = cogs._repair_handler(None, None)
+
+    class _Response:
+        async def defer(self, **_: Any) -> None:
+            pass
+
+    class _Followup:
+        def __init__(self) -> None:
+            self.sent: list[str] = []
+
+        async def send(self, content: str, **_: Any) -> None:
+            self.sent.append(content)
+
+    followup = _Followup()
+    interaction = SimpleNamespace(
+        guild_id=1458216584425246744,
+        guild=SimpleNamespace(preferred_locale=None),
+        user=SimpleNamespace(guild_permissions=SimpleNamespace(administrator=True)),
+        locale="en",
+        response=_Response(),
+        followup=followup,
+    )
+    cogs._REPAIR_IN_FLIGHT.add(interaction.guild_id)
+    try:
+        asyncio.run(handler(interaction))
+    finally:
+        cogs._REPAIR_IN_FLIGHT.discard(interaction.guild_id)
+    assert len(followup.sent) == 1
+    assert "already running" in followup.sent[0]
+
+
+def test_the_repair_door_lands_the_caster_board(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The repair door refreshes the caster board too (2026-12-16): the
+    board otherwise lands only on the round lifecycle - a repaired scope
+    left a bare caster-panel salon until the next round opened. The
+    owner's direction: an empty board (its "no live cast" line and its
+    two doors) beats a bare channel.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs
+
+    from botforge.discord import mods_forum, scope_pins
+
+    refreshed: list[str] = []
+
+    async def _roles(bot: Any, guild_id: str, mod: str) -> int:
+        return 5
+
+    async def _channels(bot: Any, guild_id: str, mod: str) -> int:
+        return 17
+
+    async def _pins(bot: Any, guild_id: str, mod: str) -> int:
+        return 0
+
+    async def _settings(bot: Any, guild_id: str, service: Any) -> None:
+        refreshed.append("settings")
+
+    async def _helper(bot: Any, guild_id: str, service: Any) -> None:
+        refreshed.append("helper")
+
+    async def _caster(bot: Any, guild_id: str, service: Any) -> None:
+        refreshed.append("caster")
+
+    monkeypatch.setattr(mods_forum, "provision_mod_roles", _roles)
+    monkeypatch.setattr(mods_forum, "provision_mod_channels", _channels)
+    monkeypatch.setattr(scope_pins, "ensure_mod_pins", _pins)
+    monkeypatch.setattr(cogs, "_refresh_settings_panel", _settings)
+    monkeypatch.setattr(cogs, "_refresh_helper", _helper)
+    monkeypatch.setattr(cogs, "_refresh_caster_panel", _caster)
+
+    class _Response:
+        async def defer(self, **_: Any) -> None:
+            pass
+
+    class _Followup:
+        def __init__(self) -> None:
+            self.sent: list[str] = []
+
+        async def send(self, content: str, **_: Any) -> None:
+            self.sent.append(content)
+
+    followup = _Followup()
+    interaction = SimpleNamespace(
+        guild_id=1458216584425246744,
+        guild=SimpleNamespace(preferred_locale=None),
+        user=SimpleNamespace(guild_permissions=SimpleNamespace(administrator=True)),
+        locale="en",
+        response=_Response(),
+        followup=followup,
+    )
+    handler = cogs._repair_handler(None, None)
+    asyncio.run(handler(interaction))
+    assert refreshed == ["settings", "helper", "caster"], (
+        "the repair lands every board, the caster board with them"
+    )
+    assert len(followup.sent) == 1, "the happy pass answers the counted reply alone"
+
+
+def test_the_cast_event_creation_carries_the_privacy_level() -> None:
+    """The cast's event creation passes privacy_level (2026-12-16):
+    discord.py 2.7 leaves the field out of the payload unless it is
+    passed, and the API rejects the bare form - the live 50035 read "In
+    privacy_level: This field is required". A structural guard watches
+    the one creation site (the 2ca7c40 precedent: py_compile passes,
+    nothing else exercises the click path).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the privacy guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "create_scheduled_event"
+    ]
+    assert calls, "the cast modal must create the guild's scheduled event"
+    for call in calls:
+        names = {keyword.arg for keyword in call.keywords}
+        assert "privacy_level" in names, (
+            "the event creation must pass privacy_level: discord.py 2.7 omits it "
+            "otherwise and Discord answers 50035 (Invalid Form Body)"
+        )
+
+
+def test_the_recorded_cast_carries_the_discord_event_id() -> None:
+    """The cast dict sent to engine_record_cast carries event_id (2026-12-16):
+    the engine keys every cast record on the Discord event id and its
+    record_cast guard rejects the bare form - the live failure read
+    "cast without caster_id or event_id" and rolled the freshly created
+    event back, right after the 50035 fix had made the creation pass.
+    A structural guard watches the one cast literal (the 2ca7c40
+    precedent: py_compile passes, nothing else exercises the click path).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the event id guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    casts = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Dict)
+        and any(
+            isinstance(key, ast.Constant) and key.value == "caster_id" for key in node.keys
+        )
+    ]
+    assert casts, "the cast modal must build a cast dict with caster_id"
+    for cast in casts:
+        names = {
+            key.value
+            for key in cast.keys
+            if isinstance(key, ast.Constant) and isinstance(key.value, str)
+        }
+        assert "event_id" in names, (
+            "the recorded cast must carry the Discord event id: the engine keys "
+            "the record on it and rejects the bare form (ValueError: cast "
+            "without caster_id or event_id)"
+        )
+        event_id = next(
+            value
+            for key, value in zip(cast.keys, cast.values, strict=False)
+            if isinstance(key, ast.Constant) and key.value == "event_id"
+        )
+        rendered = ast.unparse(event_id)
+        assert "event" in rendered, (
+            "the event_id field must read the created event's id, not a placeholder"
+        )
+
+
+def _refuses_the_past(node: ast.AST) -> bool:
+    """Whether one on_submit compares the parsed start to the clock."""
+    for sub in ast.walk(node):
+        if not isinstance(sub, ast.Compare) or not isinstance(sub.left, ast.Name):
+            continue
+        if sub.left.id == "at" and any(isinstance(op, ast.Lt) for op in sub.ops):
+            return True
+    return False
+
+
+def test_the_schedule_doors_refuse_the_past() -> None:
+    """Every schedule door refuses a start in the past (2026-12-16):
+    the owner could schedule a match (and a cast) in the past - the
+    doors now guard the parsed epoch against the wall clock. A
+    structural guard watches the three modals' on_submit (the 2ca7c40
+    precedent: py_compile passes, nothing else exercises the click
+    path).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the past-time guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    modals = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef)
+        and node.name in {"_CastModal", "_CastRescheduleModal", "_ScheduleModal"}
+    ]
+    assert len(modals) == 3, "the three schedule doors must exist"
+    for modal in modals:
+        submits = [
+            item
+            for item in modal.body
+            if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and item.name == "on_submit"
+        ]
+        assert submits, f"{modal.name} must carry its on_submit"
+        assert _refuses_the_past(submits[0]), (
+            f"{modal.name}.on_submit must refuse a start in the past "
+            "(the owner's 2026-12-16 direction: no ghost match, no ghost cast)"
+        )
+def test_the_recap_reads_one_line_per_match() -> None:
+    """The round recap reads one line per match (2026-12-16): the owner
+    reads the round in the title and the table's position on the line -
+    the recap embed's description joins the rows, no inline fields, and
+    the label drops the round prefix. A structural guard (2ca7c40).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the recap guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    recap = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "_post_round_recap"
+    )
+    joined = [
+        call
+        for call in ast.walk(recap)
+        if isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and isinstance(call.func.value, ast.Constant)
+        and call.func.value.value == "\n"
+        and call.func.attr == "join"
+    ]
+    assert joined, "the recap must join one line per match into the description"
+    for call in ast.walk(recap):
+        if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute):
+            assert call.func.attr != "add_field", (
+                "the recap must not ride inline fields: the owner reads one line per match"
+            )
+    for call in ast.walk(recap):
+        if (
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and call.func.id == "_tr"
+            and call.args
+            and isinstance(call.args[0], ast.Constant)
+            and str(call.args[0].value).startswith("pong.recap.row")
+        ):
+            names = {kw.arg for kw in call.keywords}
+            assert "table" in names, (
+                "the recap's rows must carry the table's label (the round rides the title)"
+            )
+    label = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "_recap_table_label"
+    )
+    assert label is not None, "the recap needs the round-prefix stripper"
+
+
+def test_the_records_salon_carries_no_result_line() -> None:
+    """The records salon carries no result line (2026-12-16): the recap
+    owns the results, the records salon waits for the auto-fetched
+    games (v2). A structural guard: the poster is gone and no code
+    addresses the records locale keys (2ca7c40).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the records guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            assert node.name != "_post_records_result", (
+                "the records salon carries no result line (the owner's 2026-12-16 direction)"
+            )
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            assert not node.value.startswith("pong.records."), (
+                "no code may address the records locale keys anymore"
+            )
+
+
+def _calls_named(node: ast.AST, attr: str) -> list[ast.Call]:
+    """Every method call riding this name (the guards' shared read)."""
+    return [
+        call
+        for call in ast.walk(node)
+        if isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and call.func.attr == attr
+    ]
+
+
+def _calls_of_name(node: ast.AST, name: str) -> list[ast.Call]:
+    """Every plain-name call riding this identifier (the guards' shared read)."""
+    return [
+        call
+        for call in ast.walk(node)
+        if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == name
+    ]
+
+
+def _cog_function(node: ast.AST, name: str) -> ast.AST:
+    """One function of the cog's source, whatever its nesting (the guards' read)."""
+    return next(
+        item
+        for item in ast.walk(node)
+        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name == name
+    )
+
+
+def test_the_register_door_recognizes_the_roster() -> None:
+    """The register door recognizes the roster (2026-12-17): a player the
+    live tournament already knows answers with their nickname and their
+    seat - no consent form, the owner's reassurance for the uneasy
+    ones. A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the register guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    builder = _cog_function(tree, "_register_handler")
+    handler = _cog_function(builder, "handler")
+    lookups = _calls_named(handler, "engine_roster_lookup")
+    views = _calls_of_name(handler, "ConfirmationView")
+    assert lookups, "the register door must look the player up in the live roster first"
+    assert views, "the register door must keep the consent view for the newcomers"
+    assert lookups[0].lineno < views[0].lineno, (
+        "the roster lookup must precede the consent view: a known player never sees the form"
+    )
+    keys = {
+        node.value
+        for node in ast.walk(builder)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and node.value.startswith("pong.register.known_")
+    }
+    assert keys == {"pong.register.known_candidate", "pong.register.known_enrolled"}, (
+        "the recognized player must read their seat (candidate or enrolled)"
+    )
+
+
+def test_the_consenting_newcomer_joins_the_tournament() -> None:
+    """A consenting newcomer joins the live tournament (2026-12-17): the
+    register door lands a CANDIDATE seat the organizer's validation
+    enrolls, while the consent gate keeps its trace. A structural
+    guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the join guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    builder = _cog_function(tree, "_register_handler")
+    finish = _cog_function(builder, "_finish")
+    assert _calls_named(finish, "engine_register_candidate"), (
+        "a consenting newcomer must join the live tournament as a candidate"
+    )
+    assert _calls_named(finish, "register_player"), (
+        "the consent gate must keep its trace (the slice's register stays)"
+    )
+
+
+def test_the_caster_door_toggles_the_declared_role() -> None:
+    """The caster door toggles the declared role (2026-12-17): one click
+    joins the casters, one click leaves them - the organizer never
+    manages the roles by hand. A structural guard (the 2ca7c40
+    precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the caster guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    builder = _cog_function(tree, "_register_caster_handler")
+    handler = _cog_function(builder, "handler")
+    assert _calls_named(handler, "add_roles"), "the caster door must add the declared role"
+    assert _calls_named(handler, "remove_roles"), (
+        "the caster door must remove it too - a caster may leave at any time"
+    )
+    assert any(
+        isinstance(node, ast.Constant) and node.value == "pong_caster"
+        for node in ast.walk(builder)
+    ), "the door rides the DECLARED caster role (the resolver's logical key)"
+    keys = {
+        node.value
+        for node in ast.walk(builder)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and node.value.startswith("pong.caster.")
+    }
+    assert {"pong.caster.joined", "pong.caster.left"} <= keys, (
+        "the toggle must answer with the caster's own keys (join and leave)"
+    )
+
+
+def test_the_roster_import_binds_the_aoe2_accounts() -> None:
+    """The roster import binds the aoe2 accounts (2026-12-17): the old
+    tournament's relic ids make every imported player a KNOWN platform
+    player - the #joueurs post, the pseudo links, the match cards (the
+    adoption bridge the owner asked for). A structural guard (the
+    2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the binding guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    bridge = _cog_function(tree, "_bridge_bindings")
+    assert _calls_named(bridge, "bind_profile"), (
+        "the bridge must ride the registration service's own seam (validate then bind)"
+    )
+    setup = _cog_function(tree, "_step_setup")
+    assert _calls_of_name(setup, "_bridge_bindings"), (
+        "the setup step must bind the imported roster's aoe2 accounts"
+    )
+    validate = _cog_function(tree, "_step_validate")
+    assert _calls_of_name(validate, "_bridge_bindings"), (
+        "the validate step must re-bind the players who joined since the setup"
+    )
+    register = _cog_function(tree, "_register_handler")
+    handler = _cog_function(register, "handler")
+    assert _calls_of_name(handler, "_bridge_bindings"), (
+        "a player recognized at the register door must bind right there"
+    )
+
+
+def test_the_test_cycle_lives_in_the_admin_only_tester_channel() -> None:
+    """The test cycle lives in the tester channel (2026-12-17): the
+    TEST tournament's prep - the test-roster setup, the bulk
+    validation, the test civ preset, the cleanup - rides the 🧪
+    tester panel alone; the prod surfaces (the settings panel, the
+    admin flip's target) never carry it. A structural guard (the
+    2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the tester guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    def _decl_actions(name: str) -> set[str]:
+        builder = _cog_function(tree, name)
+        return {
+            keyword.value.value
+            for node in ast.walk(builder)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "ButtonDecl"
+            for keyword in node.keywords
+            if keyword.arg == "action" and isinstance(keyword.value, ast.Constant)
+        }
+
+    assert _decl_actions("_tester_view_decl") == {
+        "engine_setup",
+        "engine_validate",
+        "engine_civ_preset",
+        "engine_reset",
+    }, "the tester panel carries the TEST cycle's four doors"
+    settings_actions = _decl_actions("_settings_view_decl")
+    assert "engine_civ_preset" not in settings_actions, (
+        "the test preset door left the prod panel (the 2026-12-17 clean split)"
+    )
+    assert "engine_start" in settings_actions, "the prod start lives on the prod panel"
+    assert not _decl_actions("_admin_view_decl"), (
+        "the admin flip's target carries no engine door anymore"
+    )
+    refresh = _cog_function(tree, "_refresh_tester_panel")
+    assert any(
+        isinstance(node, ast.Constant) and node.value == "tester"
+        for node in ast.walk(refresh)
+    ), "the tester board pins in the DECLARED tester salon (its own channel)"

@@ -1,0 +1,151 @@
+# Pong's declared navigation: the mod's OWN buttons on its generated
+# home (menu:mod:pong is auto-generated per enabled mod — mod_views.py;
+# this declaration OVERRIDES the generated one, last wins in the
+# registry). Three custom ACTION buttons (register: the consent-gated
+# registration flow; register_caster: the caster role's self-service
+# toggle - one click joins the casters, one click leaves, the
+# organizer never manages the roles by hand (2026-12-17);
+# repair_scope: the scope's re-provisioning door, the one surface
+# that survives the mod's own folder - the 2026-12-16 brick taught
+# it: an uninstall that drops the channels takes every pinned door
+# with them, the settings pin included) next to the standard admin
+# flip the home rule requires.
+# The labels resolve in the platform catalog (config/locales): the
+# views builder renders button labels there, the mod's own catalog
+# (modules/mods/pong/conf/locales) carries the flow copy.
+#
+# The admin view mirror (menu:mod:pong:admin) is declared explicitly:
+# the registry validates cross-references BOTH ways, and the button
+# target menu:mod:pong:admin would be an undeclared drift in any
+# context that loads the declarations without the boot-time mod
+# generation (the CI pytest views fixtures). The owner's 2026-12-17
+# clean split: the admin flip's target carries the platform's sync
+# door alone (the generated default) - the TEST cycle moved to the
+# panel:mod:pong:tester board and the prod lifecycle to
+# panel:mod:pong:settings.
+#
+# NOTE (2026-12-08): the platform's config merge (_load_mod_views) misses a
+# modular §7 mod today (it resolves the declarations without the repo root),
+# so this file stays dormant in deployed containers; the cog's setup_hook
+# re-declares the same views at boot (the registry is last-wins) until the
+# platform fix lands. Keep this file the source of truth for the declarations.
+views:
+  menu:mod:pong:
+    kind: menu
+    scope: mods/general
+    buttons:
+      - label: ui.views.menu.mod.pong.register
+        action: register
+      - label: ui.views.menu.mod.pong.caster_register
+        action: register_caster
+      - label: ui.views.menu.mod.pong.repair
+        action: repair_scope
+        emoji: 🔧
+        admin: true
+      - target: menu:mod:pong:admin
+        label: ui.homes.btn_admin
+        admin: true
+  menu:mod:pong:admin:
+    kind: menu
+    scope: mods/admin
+    admin_surface: true
+    title_emoji: 🔓
+    buttons:
+      - label: ui.homes.btn_sync
+        sync: true
+
+  # The table salons' results panel (D-PONG-032/033, RG-RES): five
+  # actions, one row (Discord caps five children), sent by the round
+  # provisioning with each salon's intro (the salons are generated
+  # per round, D-PONG-014 - the panel is never pinned). The score
+  # rides a modal that names the table's two sides (D-PONG-037: no
+  # slash command), the validation belongs to the table's other
+  # player, and the admin's single arbitration move is the EDIT -
+  # a forced final score (the players own the validation,
+  # RG-RES-2); the fifth slot is the SCHEDULE button (the owner's
+  # planning flow: either player pins the match's Discord timestamp
+  # - hammertime hands it over - and the planning board follows);
+  # the admin guard lives in the handler, the panel stays visible
+  # to all.
+  panel:mod:pong:table:
+    kind: panel
+    scope: mods/tables
+    buttons:
+      - label: ui.views.menu.mod.pong.table.result
+        action: table_result
+      - label: ui.views.menu.mod.pong.table.validate
+        action: table_validate
+      - label: ui.views.menu.mod.pong.table.contest
+        action: table_contest
+      - label: ui.views.menu.mod.pong.table.schedule
+        action: table_schedule
+      - label: ui.views.menu.mod.pong.table.override
+        action: table_override
+
+  # The settings panel (⚙️ paramètres, the admin group's declared
+  # channel): the PROD control surface (the owner's 2026-12-17 clean
+  # split) - the tournament's start, the round lifecycle (open/close),
+  # the archives' purge (ahead of the retention) and the read-only
+  # probes (the draw preview). The test machinery lives on the 🧪
+  # tester panel, never here. The panel message is PINNED and
+  # refreshed by the cog at every lifecycle move; the admin guard
+  # lives in the handlers, the panel itself stays in the admin-only
+  # channel. The DYNAMIC view (the cog's _settings_panel_view) adds
+  # two more buttons on a second row beyond the five declared here:
+  # the handbook door and the live elo refresh (the retired manage
+  # menu's action, owner direction 2026-12-15 - the home carries no
+  # second admin door, the draw and the elo live in this panel). The
+  # scope's repair door rides the HOME menu instead (2026-12-16: a
+  # repair door must survive its own folder).
+  panel:mod:pong:settings:
+    kind: panel
+    scope: mods/admin
+    buttons:
+      - label: ui.views.menu.mod.pong.settings.round
+        action: engine_round
+      - label: ui.views.menu.mod.pong.settings.close
+        action: engine_close
+      - label: ui.views.menu.mod.pong.settings.start
+        action: engine_start
+      - label: ui.views.menu.mod.pong.settings.sweep
+        action: engine_sweep
+      - label: ui.views.menu.mod.pong.settings.preview
+        action: engine_preview
+
+  # The tester panel (🧪 tester, the admin group's declared channel):
+  # the TEST tournament's whole prep cycle (the owner's 2026-12-17
+  # clean split) - prepare (the test roster's bulk import), validate
+  # (the bulk enrollment), the civ draft test preset and the cleanup.
+  # Four buttons, one row; the salon is admin-only (the declaration's
+  # access matrix) and the handlers re-check the guild administrators
+  # anyway. The board message is PINNED and refreshed by the cog at
+  # every lifecycle move, like the settings panel.
+  panel:mod:pong:tester:
+    kind: panel
+    scope: mods/admin
+    buttons:
+      - label: ui.views.menu.mod.pong.tester.setup
+        action: engine_setup
+      - label: ui.views.menu.mod.pong.tester.validate
+        action: engine_validate
+      - label: ui.views.menu.mod.pong.tester.civ_preset
+        action: engine_civ_preset
+      - label: ui.views.menu.mod.pong.tester.reset
+        action: engine_reset
+
+  # The caster panel (🎙️ caster-panel, the admin group's declared
+  # channel): the casters' scheduling surface - two buttons, the
+  # schedule-a-cast flow (pick a round's table, a Discord event
+  # follows: when, where, how long) and the management flow
+  # (reschedule, change the match, cancel). The declared access keeps
+  # the salon to the casters and the admins; the handlers re-check
+  # the role anyway. The panel message is PINNED and refreshed by the
+  # cog at every lifecycle move, like the settings panel.
+  panel:mod:pong:caster:
+    kind: panel
+    scope: mods/admin
+    buttons:
+      - label: ui.views.menu.mod.pong.caster.create
+        action: cast_create
+      - label: ui.views.menu.mod.pong.caster.manage
+        action: cast_manage

@@ -208,11 +208,19 @@ async def _apply_access(  # noqa: C901 - the band
         policy = getattr(decl, "policy", None)
         if policy is not None:
             # the DECLARED policy (the salons-as-data gating, #216
-            # tranche I): @everyone's view is data, the view roles are
-            # data — the roles resolve by their provisioned display
-            # name (the mod's roles are provisioned from the same
-            # declaration)
-            if not getattr(policy, "everyone_view", True):
+            # tranche I): @everyone's view AND post are data, the view
+            # and post roles are data — the roles resolve by their
+            # provisioned id (the persisted mapping is the resolver — a
+            # renamed role keeps its grant; never a name lookup at
+            # apply time). The admin band stays the gate of last
+            # resort: an admin_only channel denies @everyone whatever
+            # its default policy says (the default policy's
+            # everyone_view=True used to leak the injected admin salon
+            # public — owner direction 2026-12-15)
+            everyone_view = bool(getattr(policy, "everyone_view", True))
+            if decl.access == "admin":
+                everyone_view = False
+            if not everyone_view:
                 desired = discord.PermissionOverwrite(view_channel=False)
                 if not _overwrite_matches(channel.overwrites_for(guild.default_role), desired):
                     await channel.set_permissions(
@@ -220,10 +228,25 @@ async def _apply_access(  # noqa: C901 - the band
                         overwrite=desired,
                         reason="botforge: the declared policy gates @everyone",
                     )
-            # the view roles ride as RESOLVED IDS (the persisted
-            # mapping is the resolver — a renamed role keeps its grant;
-            # never a name lookup at apply time)
-            for role_id in getattr(decl, "view_role_ids", ()) or ():
+            elif not bool(getattr(policy, "everyone_post", False)):
+                # a public channel with everyone_post=False is a READ-ONLY
+                # surface: @everyone keeps the view and loses the send
+                # (the declared policy is enforced, #57 — a missing deny
+                # left every menu salon writable)
+                desired = discord.PermissionOverwrite(send_messages=False, add_reactions=True)
+                if not _overwrite_matches(channel.overwrites_for(guild.default_role), desired):
+                    await channel.set_permissions(
+                        guild.default_role,
+                        overwrite=desired,
+                        reason="botforge: the declared policy makes the salon read-only",
+                    )
+            # the declared POST roles are the senders; without any the
+            # VIEW roles carry the send (the pre-post behavior, the
+            # other mods' declarations stay valid)
+            view_ids = tuple(getattr(decl, "view_role_ids", ()) or ())
+            post_ids = tuple(getattr(decl, "post_role_ids", ()) or ())
+            senders = post_ids or view_ids
+            for role_id in dict.fromkeys(view_ids + post_ids):
                 role = guild.get_role(int(role_id)) if str(role_id).isdigit() else None
                 if role is None:
                     logger.warning(
@@ -233,14 +256,14 @@ async def _apply_access(  # noqa: C901 - the band
                     continue
                 desired = discord.PermissionOverwrite(
                     view_channel=True,
-                    send_messages=not getattr(policy, "everyone_post", False),
+                    send_messages=role_id in senders,
                     read_message_history=True,
                 )
                 if not _overwrite_matches(channel.overwrites_for(role), desired):
                     await channel.set_permissions(
                         role,
                         overwrite=desired,
-                        reason="botforge: the declared policy grants the view role",
+                        reason="botforge: the declared policy grants the role",
                     )
         elif decl.access == "readonly":
             # a readonly channel inside a PRIVATE category keeps the
@@ -432,7 +455,10 @@ async def _decl_category(
         return category_id
     channel_category = group_categories.get(group_name, "")
     if not channel_category:
-        channel_category = await _ensure_group_category(guild, platform, spec.scope, group_name)
+        group_access = dict(spec.group_access).get(group_name, "public")
+        channel_category = await _ensure_group_category(
+            guild, platform, spec.scope, group_name, group_access
+        )
         group_categories[group_name] = channel_category
         resolved[f"cat:{group_name}"] = channel_category
     return channel_category
@@ -443,12 +469,18 @@ async def _ensure_group_category(
     platform: _Platform,
     scope: str,
     group_name: str,
+    group_access: str = "public",
 ) -> str:
     """Resolve (or create) one GROUP category of a scope (the mods' structure).
 
     Stored under ``cat:<group>`` inside the scope — the group's
     channels keep their own resolution keys; a label refresh renames
-    in place, never a duplicate.
+    in place, never a duplicate. An ``admin`` group is born PRIVATE
+    (the declared gating, owner direction 2026-12-15): the creation
+    overwrites carry the bot's view allow and @everyone's view deny,
+    and the adopted/existing path heals to the same band — the
+    channels inside grant their own roles at channel level (a channel
+    allow beats the category deny).
     """
     storage_key = f"cat:{group_name}"
     stored = await stored_channel_id(str(guild.id), scope, storage_key)
@@ -459,11 +491,16 @@ async def _ensure_group_category(
                 await category.edit(
                     name=group_name, reason="botforge: panels provisioning (label refresh)"
                 )
+            if group_access == "admin":
+                await _apply_private_category_band(guild, category, scope)
             return stored
     for category in guild.categories:
         if category.name == group_name:
+            if group_access == "admin":
+                await _apply_private_category_band(guild, category, scope)
             return str(category.id)
-    return await platform.ensure_category(group_name)
+    overwrites = _private_category_overwrites(guild) if group_access == "admin" else None
+    return await platform.ensure_category(group_name, overwrites)
 
 
 async def provision_scope(

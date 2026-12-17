@@ -1,0 +1,242 @@
+# AOE Pong — admin guide
+
+This guide documents the tournament's Discord surface for the admin
+staff. It is maintained with the mod; the pinned helper in
+🤖 bot-commands links here (`admin_doc_url` in `conf/mod.yaml`).
+
+## Where things live
+
+| Place | What |
+| --- | --- |
+| /home > Mods > Pong | The mod's front door: registration, the scope's repair door and the admin menus |
+| 📣 annonces | Round openings: the deadline, the tables with their players |
+| 📅 planification | The planning board: ONE pinned message (all rounds), the scheduled matches sorted chronologically |
+| 🏓 ᴛᴀʙʟᴇs | The table salons, generated per round (`R{round}-T{n}`) |
+| 🗄️ ᴀʀᴄʜɪᴠᴇs | The settled salons, swept after the retention window |
+| 🎞️ records | The settled results' lines (posted as they settle) + the recs zips for casters |
+| 🏁 recaps | The round's results recap (an embed, posted at each closure) |
+| ⚙️ ᴘᴏɴɢ-ꜱᴛᴀꜰꜰ | The settings panel, the journal, the caster panel |
+| 🎙️ caster-panel | The casters' scheduling surface: the pinned casts board and the Discord event doors (casters + admins) |
+| 🤖 bot-commands | The pinned helper: what is running, where to register |
+
+The ladder reads top-down: **T1 is the highest level**, Tn the bottom
+(owner direction 2026-12-15). Round 1 pairs the roster seed-adjacently
+(the two best seeds meet on T1); every later round walks a movement
+off the previous one.
+
+## The admin menus
+
+- **menu:mod:pong:admin** (five buttons): setup (create the live
+  tournament and import the test roster), validate (enroll the
+  candidates), start (freeze and seed the roster), round (open the
+  next round), reset (confirmed teardown of the test data).
+- The **menu:mod:pong:manage** menu is RETIRED (2026-12-15): its elo
+  refresh moved to the settings panel (seventh button) and its draw
+  preview / civ preset doors already lived there. The home carries
+  the admin flip alone — the draw and the elo live in ⚙️ paramètres.
+  The elo refresh also syncs the provider's history first, so a
+  profile the store has never touched reads honestly instead of
+  "unknown"; the snapshot's current in-game alias renames the roster
+  entry and the round documents — the panels read the current name.
+
+Round 2+ asks which movement rides (the preview asks for the same
+pick before projecting):
+- **Normal** (default): the montante/descendante over the whole chain —
+  every winner climbs one table towards T1, every loser drops one
+  towards Tn; T1's winner and Tn's loser stay.
+- **Semi-blocked**: sealed 2-table series; on an odd count the bottom
+  three tables group and chain internally.
+
+The previous round must be complete (every table validated; the
+admin's forced scores count) before the next round opens.
+
+## The settings panel (⚙️ paramètres)
+
+A pinned state message plus seven buttons (the sixth and seventh wrap
+onto the panel's second row):
+
+1. **Open the next round** — same door as the admin menu's round. The
+   button disappears from the panel while a round still runs
+   (unsettled tables, not closed): no second opening by mistake. It
+   returns once the round closes or every table settles; the engine
+   refuses a double opening anyway (the previous round must be
+   complete). The door opens a DEADLINE modal first: paste a Discord
+   timestamp (off [hammertime](https://hammertime.cyou/)) or a plain
+   `YYYY-MM-DD HH:MM` (the declared timezone) to pin the round's
+   custom close; leave it empty to keep the declared window
+   (wed→tue, 23:59 in the declared timezone). Round 1 opens straight
+   on submit; a later round asks the movement first (the picked
+   policy and the deadline open together).
+2. **Close the round** — confirmed: the tables stop accepting
+   results, every salon still standing archives, the boards refresh,
+   and the 🏁 recaps salon receives the round's results recap (an
+   embed, one field per table, the winner bolded — posted by itself
+   at the closure). The admin's forced score still settles
+   closed tables (arbitration owns the last word). Idempotent.
+3. **Purge the archives now** — confirmed: the archived salons delete
+   immediately, ahead of the declared retention (`salon_retention_days`),
+   and the archives category leaves with its last salon.
+4. **Preview the draw** — the read-only projection of the next round;
+   round 2+ asks which movement to project (the same pick as the
+   opening).
+5. **Generate a test preset** — a civ draft draw through the aoe2cm
+   provider (the declared base preset plus the pool additions).
+6. **Set the handbook** — the organizer's handbook link: a modal that
+   pins (a full `https://` URL) or clears (an empty input) the
+   override every surface reads (the table intros' handbook line,
+   the bot-commands helper). The override survives the test env's
+   reset; the declared `handbook_url` stays the read-only fallback
+   (empty hides the line).
+7. **Refresh the elo** — the retired manage menu's action: the live
+   elo refresh from the stats provider, with the provider's history
+   synced first and the current in-game aliases carried into the
+   roster and the round documents.
+The scope's **Repair channels & roles** door rides the HOME menu
+(/home > Mods > Pong), not this panel: a repair door must survive its
+own folder - an uninstall that drops the channels takes every pinned
+door with them (the 2026-12-16 brick), while the home menu opens from
+the mods menu, outside the folder. The door is single-flight per
+guild: a second click while a repair is already running gets a busy
+reply instead of a second overlapping provisioning pass (the 2026-12-16
+double-install: two Install clicks four seconds apart each built the
+folder from scratch).
+
+The panel refreshes at every lifecycle move (setup, validate, start,
+round, close, sweep, reset) and shows the tournament state, the
+current round with its deadline, the settled-tables count, the
+retention, the timezone and the key channels. It renders in the
+tournament's language.
+
+## The table salons
+
+Each `R{round}-T{n}` salon carries a five-button panel:
+
+- **Declare the result** — a modal opens (score X-Y against the BO
+  format); the declaration is pending.
+- **Validate the result** — the table's OTHER player confirms.
+- **Contest the result** — an admin settles; the salon stays pending.
+- **Schedule the match** — either player opens the appointment doors:
+  - *Set the date*: paste a Discord timestamp (build one at
+    [hammertime](https://hammertime.cyou/en)) or a plain
+    `2026-12-17 20:30` (read in the declared timezone).
+  - *Cancel the appointment*: either player drops the plan.
+- **Edit the result (admin)** — the forced final score: whatever sits
+  on the table (pending, contested, validated, nothing — the forfeit
+  door) lands validated with the provenance kept.
+
+A validated or forced result archives the salon: the writes lock, the
+players keep read access, the salon moves to 🗄️ ᴀʀᴄʜɪᴠᴇs, and the
+retention sweeper deletes it after the declared window (the settings
+panel's purge button sweeps ahead of it).
+
+The salon's intro carries the round's contract in short airy sections:
+the two players with their [aoe2insights](https://www.aoe2insights.com)
+links (the player's RELIC profile id — the
+`aoe2insights.com/user/<id>` namespace, also the stats API's id; the
+mapping is complete — the roster's ten ids were resolved off each
+player's steam id, the last four off the organizer's current
+aliases), the map and civ presets, the deadline as a Discord timestamp,
+the schedule flow, the handbook line and the results flow. Every URL
+(presets, hammertime, handbook) renders as a bare link — the
+angle-bracket form, no embed preview card.
+
+## The planning board (📅 planification)
+
+ONE pinned message for every round (the earlier per-round pins no
+longer stack: a fresh board sweeps the bot's stale pins first),
+refreshed at every schedule or result move: the scheduled matches,
+sorted chronologically; a match leaves the board as soon as its
+result is validated (it was played). The board renders in the
+tournament's language. The reset's cleanup deletes the board, unpins
+the bot's leftovers in the salon and clears the stored key — the
+planning messages are test data, they go with the Nettoyer.
+
+## The round recap (🏁 recaps) and the records salon (🎞️ records)
+
+- **Records (v1, live)**: every SETTLED result posts its line in the
+  records salon as it settles — a player's validation or an admin's
+  forced score (`**R3-T1** — Aramatu 3-1 Falcostrix — validated by …`).
+  The salon also carries the drafts/recs zips for the casters and is
+  RW for the players, the casters and the admins.
+- **Recap (the closure's summary)**: at each round's closure the bot
+  posts an EMBED in its OWN read-only 🏁 recaps salon (visible to
+  everyone, even outside the pong roles): one field per table, the
+  winner bolded, the unsettled tables marked "no result". Discord
+  renders no markdown table — the embed replaces the earlier raw
+  pipe rows.
+- **Auto-fetched games (v2, design pending)**: pulling the results
+  from the provider's match history (private matches, incomplete
+  data, duplicate maps) stays a separate discussion; the proposed
+  fallback tags the table's two players in their salon and asks for
+  the recs zip whenever the fetch cannot settle a table.
+
+## The channel access matrix (the declaration is the truth)
+
+`conf/mod.yaml` declares every salon's access (`view` = who sees,
+`post` = who writes, `everyone_view`/`everyone_post` = the @everyone
+baseline); the platform provisions and re-applies it, so the
+**Repair channels & roles** button (the pong home menu's door,
+/home > Mods > Pong) is the one-stop heal for a drifted server. It also
+CREATES any newly declared salon (recaps, caster-panel) and renames
+the moved ones — a deployed declaration never applies to the live
+server until that button runs.
+
+| Salon | Access |
+| --- | --- |
+| 🚪 accueil | RO for everyone, RW admins (the scope's front door — renamed from 🛡️ général) |
+| 📅 saisons / 🧡 candidats / 👥 participants | RO for everyone, RW admins |
+| 🔒 admin | hidden from @everyone (a Discord Administrator bypasses the deny) |
+| 📣 annonces-pong | RO for everyone, RW admins |
+| 🤖 bot-commands | RO for players + casters, RW admins |
+| 📅 planification | RO for players + casters, RW admins |
+| 🎞️ records | RW for players + casters + admins (hidden from the others) |
+| 🏁 recaps | RO for everyone, RW admins |
+| 🎙️ casting | RO for players, RW casters + admins |
+| ⚙️ paramètres / 📜 journal-admin / 🎙️ caster-panel | the private ⚙️ PONG-STAFF group (admins; the caster-panel grants the casters at channel level) |
+| R{round}-T{n} salons + archives | RW for the table's two players + the caster and admin roles; invisible to the other players |
+
+## The caster panel (🎙️ caster-panel)
+
+The casters' own surface (the declared access keeps the salon to the
+casters and the admins; the handlers re-check the role anyway):
+
+- **Schedule a cast** — pick a round's table, then a modal asks when
+  (a Discord timestamp or `YYYY-MM-DD HH:MM` in the declared
+  timezone), where (the stream URL) and the length in hours (1-12,
+  default 2): the bot creates the linked Discord scheduled event and
+  records the cast. A caster holds at most TWO live casts.
+- **My casts** — pick one of your live casts (the admins see every
+  cast): reschedule it (a new start/length edits the event), change
+  the match (the new table edits the event's title and description),
+  or cancel it (confirmed: the event deletes, the slot frees).
+
+The pinned board lists the guild's live casts and refreshes at every
+lifecycle move and every cast action. The panel renders in the
+tournament's language.
+
+## The helper (🤖 bot-commands)
+
+A pinned message refreshed at every lifecycle move, in airy sections:
+the running tournament and round (the deadline as a Discord
+timestamp), the four-step flow (register, the tables, the result,
+the schedule), the key channels (annonces, planification, records,
+casting) and the links (handbook + this guide).
+
+## The declared settings (conf/mod.yaml)
+
+| Key | Meaning |
+| --- | --- |
+| `locale` | The tournament's publication language: every rendered message (intros, announcement, boards, panels, helper) follows it, and the tournament itself is created with it — never the admin's client language |
+| `bo_format` | The BO every table plays (BO5) |
+| `round_window` | `wed_tue`: the round closes Tuesday 23:59 in the declared timezone |
+| `timezone` | The deadline anchor (the display stays a Discord timestamp) |
+| `salon_retention_days` | Days an archived salon waits before the sweep |
+| `handbook_url` | The tournament handbook's DECLARED default (the tables' intro links it; empty hides the line). The organizer's **Set the handbook** button pins the guild's override — the effective link every surface reads |
+| `admin_doc_url` | This guide (the helper links it) |
+| `draft_map_preset` | The map pool preset |
+| `civ_draft_base_preset` + `civ_draft_pool_additions` | The civ drafts' base and pool |
+| `move_policy` | The default movement (`classic`) |
+
+Every player-facing string renders from the mod's i18n catalog
+(`conf/locales/en.yaml`, `fr.yaml`) in the **tournament's** language —
+the round document carries the locale, nothing is hard-coded.
