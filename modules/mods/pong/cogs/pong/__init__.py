@@ -485,6 +485,7 @@ async def _step_setup(bot: Any, service: Any, interaction: discord.Interaction, 
         lines.append(_tr("pong.engine.bind_failed", locale, reason=bind_reason))
     # the boards pick the fresh tournament up (best-effort)
     await _refresh_settings_panel(bot, guild_id, service)
+    await _refresh_tester_panel(bot, guild_id, service)
     await _refresh_helper(bot, guild_id, service)
     return "\n".join(lines)
 
@@ -519,6 +520,7 @@ async def _step_validate(bot: Any, service: Any, interaction: discord.Interactio
         lines.append(_tr("pong.engine.bind_failed", locale, reason=bind_reason))
     # the boards pick the enrollment up (best-effort)
     await _refresh_settings_panel(bot, guild_id, service)
+    await _refresh_tester_panel(bot, guild_id, service)
     await _refresh_helper(bot, guild_id, service)
     return "\n".join(lines)
 
@@ -532,6 +534,7 @@ async def _step_start(bot: Any, service: Any, interaction: discord.Interaction, 
     result = await service.engine_start(guild_id, str(live["_id"]), now=int(time.time()))
     # the boards pick the running tournament up (best-effort)
     await _refresh_settings_panel(bot, guild_id, service)
+    await _refresh_tester_panel(bot, guild_id, service)
     await _refresh_helper(bot, guild_id, service)
     return _tr("pong.engine.start_done", locale, count=len(result["roster"]))
 
@@ -580,6 +583,7 @@ async def _open_round_body(
     # pick the new state up
     await _refresh_planning(bot, guild_id, service)
     await _refresh_settings_panel(bot, guild_id, service)
+    await _refresh_tester_panel(bot, guild_id, service)
     await _refresh_helper(bot, guild_id, service)
     await _refresh_caster_panel(bot, guild_id, service)
     round_index = int(round_document["round"])
@@ -1707,14 +1711,18 @@ async def _post_round_recap(
 _SETTINGS_VIEW_ID = "panel:mod:pong:settings"
 
 
-def _settings_panel_view(locale: str, *, include_round: bool = True) -> discord.ui.View:
-    """The settings panel's buttons: the lifecycle, the purge, the probes, the handbook.
+def _settings_panel_view(locale: str, *, include_round: bool = True, include_start: bool = True) -> discord.ui.View:
+    """The settings panel's buttons: the prod lifecycle, the purge, the probes, the handbook.
 
-    The ROUND door leaves the panel while a round still runs (the
-    owner's 2026-12-15 direction: no second opening by mistake); the
-    refresh brings it back once the round closes or every table
-    settles, and the engine's RoundIncomplete door guards the race
-    anyway (two admins, two clicks). The sixth and seventh buttons -
+    The owner's 2026-12-17 clean split: this panel is the PROD
+    control surface - the tournament's start, the round lifecycle,
+    the archives' purge, the probes. The test machinery lives on the
+    🧪 tester panel, never here. The ROUND door leaves the panel
+    while a round still runs and the START door leaves it while the
+    tournament runs; the refresh brings them back once the round
+    closes or every table settles, and the engine's typed doors guard
+    the race anyway (two admins, two clicks). The sixth and seventh
+    buttons -
     the organizer's HANDBOOK door (the pinned override, 2026-12-15),
     the live ELO refresh (the retired manage menu's action,
     2026-12-15: the draw and the elo live HERE, the home carries no
@@ -1727,15 +1735,41 @@ def _settings_panel_view(locale: str, *, include_round: bool = True) -> discord.
     for action, key in (
         ("engine_round", "pong.settings.btn_round"),
         ("engine_close", "pong.settings.btn_close"),
+        ("engine_start", "pong.settings.btn_start"),
         ("engine_sweep", "pong.settings.btn_sweep"),
         ("engine_preview", "pong.settings.btn_preview"),
-        ("engine_civ_preset", "pong.settings.btn_civ_preset"),
         ("engine_handbook", "pong.settings.btn_handbook"),
         ("engine_update_elo", "pong.settings.btn_update"),
     ):
         if action == "engine_round" and not include_round:
             continue
+        if action == "engine_start" and not include_start:
+            continue
         view.add_item(ActionButton(_SETTINGS_VIEW_ID, action, _tr(key, locale)))
+    return view
+
+
+_TESTER_VIEW_ID = "panel:mod:pong:tester"
+
+
+def _tester_panel_view(locale: str) -> discord.ui.View:
+    """The tester panel's buttons: the TEST tournament's prep cycle alone.
+
+    The owner's 2026-12-17 clean split: the test machinery (the test
+    roster's bulk import, the bulk enrollment, the civ draft test
+    preset, the cleanup) rides this admin-only board - the prod
+    panels never carry it. The salon is admin-only and the handlers
+    re-check the guild administrators anyway (R6: the engine never
+    sees Discord permissions).
+    """
+    view = discord.ui.View(timeout=None)
+    for action, key in (
+        ("engine_setup", "pong.tester.btn_setup"),
+        ("engine_validate", "pong.tester.btn_validate"),
+        ("engine_civ_preset", "pong.tester.btn_civ_preset"),
+        ("engine_reset", "pong.tester.btn_reset"),
+    ):
+        view.add_item(ActionButton(_TESTER_VIEW_ID, action, _tr(key, locale)))
     return view
 
 
@@ -1836,16 +1870,65 @@ async def _refresh_settings_panel(bot: Any, guild_id: str, service: Any) -> None
                 if str((table.get("result") or {}).get("status") or "") == "validated"
             )
             include_round = settled >= len(tables)
+        include_start = True
+        try:
+            live = await service.engine_live(guild_id)
+        except Exception:  # noqa: BLE001 - the panel renders without the tournament
+            live = None
+        if live is not None and str(live.get("state") or "") == "running":
+            include_start = False
         await _refresh_board(
             bot,
             guild_id,
             channel_key="settings",
             message_key="msg:settings",
             body=await _settings_body(bot, guild_id, service, locale),
-            view=_settings_panel_view(locale, include_round=include_round),
+            view=_settings_panel_view(locale, include_round=include_round, include_start=include_start),
         )
     except Exception:  # noqa: BLE001 - the panel degrades, the action stands
         logger.warning("PONG SETTINGS: the panel refresh failed on guild %s", guild_id, exc_info=True)
+
+
+async def _refresh_tester_panel(bot: Any, guild_id: str, service: Any) -> None:
+    """Refresh the 🧪 tester panel (the test cycle's pinned board).
+
+    The owner's 2026-12-17 clean split: the TEST tournament's prep
+    cycle owns this admin-only board; it renders the live state (the
+    prod panels keep the prod lifecycle). The board renders in the
+    TOURNAMENT's language like the settings panel, and the same
+    best-effort rules apply: a failed refresh never blocks the
+    action that triggered it.
+    """
+    try:
+        round_document = None
+        try:
+            round_document = await service.engine_latest_round(guild_id)
+        except Exception:  # noqa: BLE001 - the panel renders without the round
+            round_document = None
+        locale = (
+            str((round_document or {}).get("tournament_locale") or "")
+            or await _declared_setting(bot, guild_id, service, "locale", "en")
+        )
+        live = None
+        try:
+            live = await service.engine_live(guild_id)
+        except Exception:  # noqa: BLE001 - the panel renders without the tournament
+            live = None
+        lines = [_tr("pong.tester.title", locale)]
+        if live is None:
+            lines.append(_tr("pong.tester.no_tournament", locale))
+        else:
+            lines.append(_tr("pong.tester.state", locale, state=str(live.get("state") or "")))
+        await _refresh_board(
+            bot,
+            guild_id,
+            channel_key="tester",
+            message_key="msg:tester",
+            body="\n".join(lines),
+            view=_tester_panel_view(locale),
+        )
+    except Exception:  # noqa: BLE001 - the panel degrades, the action stands
+        logger.warning("PONG TESTER: the panel refresh failed on guild %s", guild_id, exc_info=True)
 
 
 async def _refresh_helper(bot: Any, guild_id: str, service: Any) -> None:
@@ -2697,6 +2780,7 @@ class _HandbookModal(discord.ui.Modal):
         )
         await interaction.followup.send(line, ephemeral=True)
         await _refresh_settings_panel(self._bot, guild_id, self._service)
+        await _refresh_tester_panel(self._bot, guild_id, self._service)
         await _refresh_helper(self._bot, guild_id, self._service)
 
 
@@ -2933,6 +3017,7 @@ def _table_validate_handler(bot: Any, service: Any) -> Any:
             # progress follows (best-effort)
             await _refresh_planning(bot, guild_id, service)
             await _refresh_settings_panel(bot, guild_id, service)
+            await _refresh_tester_panel(bot, guild_id, service)
             # the records salon carries no result line (2026-12-16,
             # the owner's direction): the recap owns the results
             await _post_admin_journal(
@@ -3277,6 +3362,7 @@ class _OverrideModal(discord.ui.Modal):
         # progress follows (best-effort)
         await _refresh_planning(self._bot, guild_id, self._service)
         await _refresh_settings_panel(self._bot, guild_id, self._service)
+        await _refresh_tester_panel(self._bot, guild_id, self._service)
         # the records salon carries no result line (2026-12-16,
         # the owner's direction): the recap owns the results
         await _post_admin_journal(
@@ -3957,6 +4043,7 @@ def _reset_handler(bot: Any, service: Any) -> Any:
             # the planning messages join the test data, 2026-12-15)
             await _clear_planning_board(bot, str(guild.id))
             await _refresh_settings_panel(bot, str(guild.id), service)
+            await _refresh_tester_panel(bot, str(guild.id), service)
             await _refresh_helper(bot, str(guild.id), service)
             await _refresh_caster_panel(bot, str(guild.id), service)
             await _post_admin_journal(
@@ -4217,6 +4304,7 @@ def _close_round_handler(bot: Any, service: Any) -> Any:
             await _post_round_recap(bot, guild_id, closed, round_locale)
             await _refresh_planning(bot, guild_id, service)
             await _refresh_settings_panel(bot, guild_id, service)
+            await _refresh_tester_panel(bot, guild_id, service)
             await _refresh_helper(bot, guild_id, service)
             await _refresh_caster_panel(bot, guild_id, service)
             await _post_admin_journal(
@@ -4303,6 +4391,7 @@ def _sweep_handler(bot: Any, service: Any) -> Any:
             await click.followup.edit_message(click.message.id, content=content, view=None)
             logger.info("PONG ENGINE sweep guild=%s swept=%s", guild_id, swept)
             await _refresh_settings_panel(bot, guild_id, service)
+            await _refresh_tester_panel(bot, guild_id, service)
             await _post_admin_journal(
                 bot,
                 guild_id,
@@ -4396,6 +4485,7 @@ def _repair_handler(bot: Any, service: Any) -> Any:
             # 2026-12-16 direction): an empty board, its "no live cast"
             # line and doors, beats a bare channel until the first round
             await _refresh_settings_panel(bot, guild_id, service)
+            await _refresh_tester_panel(bot, guild_id, service)
             await _refresh_helper(bot, guild_id, service)
             await _refresh_caster_panel(bot, guild_id, service)
         finally:
@@ -4426,19 +4516,17 @@ def register(bot: Any, config: Any) -> None:
     # surface that survives the mod's own folder - the settings pin
     # and its door died with the salons on the uninstall test
     wire_action("menu:mod:pong", "repair_scope", _repair_handler(bot, service))
-    # the v0 season engine's admin actions (single-step, storage-backed;
-    # the wizard engine lands with the round options flow, D-PONG-028)
+    # the test cycle (the owner's 2026-12-17 clean split): the TEST
+    # tournament's prep rides the admin-only 🧪 tester panel - the
+    # prod surfaces (the settings panel, the admin flip's target)
+    # never carry it; the admin menu keeps the platform's sync door
     for action_id, step in (
         ("engine_setup", _step_setup),
         ("engine_validate", _step_validate),
-        ("engine_start", _step_start),
     ):
-        wire_action("menu:mod:pong:admin", action_id, _engine_action(bot, service, step, action_id))
-    # the round door opens the deadline modal first (the raw response
-    # cannot ride the deferring wrapper): the custom close epoch is the
-    # owner's 2026-12-15 direction
-    wire_action("menu:mod:pong:admin", "engine_round", _round_door_handler(bot, service))
-    wire_action("menu:mod:pong:admin", "engine_reset", _reset_handler(bot, service))
+        wire_action(_TESTER_VIEW_ID, action_id, _engine_action(bot, service, step, action_id))
+    wire_action(_TESTER_VIEW_ID, "engine_civ_preset", _civ_preset_handler(bot, service))
+    wire_action(_TESTER_VIEW_ID, "engine_reset", _reset_handler(bot, service))
     # the table salons' results panel (D-PONG-032/033): declare, validate, contest,
     # the schedule button (the planning flow), the admin edit (the forced score),
     # then the retention sweeper
@@ -4451,9 +4539,11 @@ def register(bot: Any, config: Any) -> None:
     # the same builders the menus ride, wired under the panel's view id
     wire_action(_SETTINGS_VIEW_ID, "engine_round", _round_door_handler(bot, service))
     wire_action(_SETTINGS_VIEW_ID, "engine_close", _close_round_handler(bot, service))
+    # the tournament's start is a PROD door (the owner's 2026-12-17
+    # clean split): the settings panel owns the prod lifecycle
+    wire_action(_SETTINGS_VIEW_ID, "engine_start", _engine_action(bot, service, _step_start, "engine_start"))
     wire_action(_SETTINGS_VIEW_ID, "engine_sweep", _sweep_handler(bot, service))
     wire_action(_SETTINGS_VIEW_ID, "engine_preview", _preview_handler(bot, service))
-    wire_action(_SETTINGS_VIEW_ID, "engine_civ_preset", _civ_preset_handler(bot, service))
     # the organizer's handbook override (the panel's sixth door, second row)
     wire_action(_SETTINGS_VIEW_ID, "engine_handbook", _handbook_handler(bot, service))
     # the live elo refresh (the retired manage menu's action, the
@@ -4504,11 +4594,13 @@ def _home_view_decl() -> ViewDecl:
 
 
 def _admin_view_decl() -> ViewDecl:
-    """The mod's admin declaration: the engine's five actions — five buttons.
+    """The mod's admin declaration: the platform's default surface.
 
-    The platform renders a declared menu as ONE action row and Discord
-    caps a row at five children: the sync flip moves out (platform issue
-    #506 tracks the lift, the flip comes back the day it lands).
+    The owner's 2026-12-17 clean split: the test cycle moved to the
+    🧪 tester panel and the prod lifecycle lives on the settings
+    panel, so the admin flip's target carries the platform's own
+    sync door alone - the generated default this mirror used to
+    override with the engine's five doors.
     """
     return ViewDecl(
         id="menu:mod:pong:admin",
@@ -4516,13 +4608,7 @@ def _admin_view_decl() -> ViewDecl:
         scope="mods/admin",
         admin_surface=True,
         title_emoji="🔓",
-        buttons=(
-            ButtonDecl(label_key="ui.views.menu.mod.pong.admin.setup", action="engine_setup"),
-            ButtonDecl(label_key="ui.views.menu.mod.pong.admin.validate", action="engine_validate"),
-            ButtonDecl(label_key="ui.views.menu.mod.pong.admin.start", action="engine_start"),
-            ButtonDecl(label_key="ui.views.menu.mod.pong.admin.round", action="engine_round"),
-            ButtonDecl(label_key="ui.views.menu.mod.pong.admin.reset", action="engine_reset"),
-        ),
+        buttons=(ButtonDecl(label_key="ui.homes.btn_sync", sync=True),),
     )
 
 
@@ -4564,13 +4650,16 @@ def _table_view_decl() -> ViewDecl:
 def _settings_view_decl() -> ViewDecl:
     """The settings panel's declaration (the yaml file's mirror).
 
-    The ⚙️ paramètres salon's pinned control surface: the lifecycle
-    (open the round, close the current one), the archives' purge
-    (ahead of the retention) and the read-only probes (the draw
-    preview, the civ draft test). Five buttons, one row (the declared
-    views' cap, platform #506); the organizer's HANDBOOK door rides
-    the DYNAMIC view only (its sixth button, Discord's second row) -
-    the declaration cannot carry a sixth button.
+    The ⚙️ paramètres salon's pinned control surface: the PROD
+    lifecycle (the owner's 2026-12-17 clean split - start the
+    tournament, open the round, close the current one), the archives'
+    purge (ahead of the retention) and the read-only probes (the
+    draw preview). Five buttons, one row (the declared views' cap,
+    platform #506); the organizer's HANDBOOK door and the live elo
+    refresh ride the DYNAMIC view only (its sixth and seventh
+    buttons, Discord's second row) - the declaration cannot carry
+    them. The test machinery lives on the 🧪 tester panel, never
+    here.
     """
     return ViewDecl(
         id=_SETTINGS_VIEW_ID,
@@ -4584,15 +4673,42 @@ def _settings_view_decl() -> ViewDecl:
                 label_key="ui.views.menu.mod.pong.settings.close", action="engine_close"
             ),
             ButtonDecl(
+                label_key="ui.views.menu.mod.pong.settings.start", action="engine_start"
+            ),
+            ButtonDecl(
                 label_key="ui.views.menu.mod.pong.settings.sweep", action="engine_sweep"
             ),
             ButtonDecl(
                 label_key="ui.views.menu.mod.pong.settings.preview", action="engine_preview"
             ),
+        ),
+    )
+
+
+def _tester_view_decl() -> ViewDecl:
+    """The tester panel's declaration (the yaml file's mirror).
+
+    The 🧪 tester salon's pinned surface: the TEST tournament's whole
+    prep cycle (the owner's 2026-12-17 clean split) - prepare (the
+    test roster's bulk import), validate (the bulk enrollment), the
+    civ draft test preset and the cleanup. Four buttons, one row; the
+    salon is admin-only and the handlers re-check the guild
+    administrators anyway (R6: the engine never sees Discord).
+    """
+    return ViewDecl(
+        id=_TESTER_VIEW_ID,
+        kind="panel",
+        scope="mods/admin",
+        buttons=(
+            ButtonDecl(label_key="ui.views.menu.mod.pong.tester.setup", action="engine_setup"),
             ButtonDecl(
-                label_key="ui.views.menu.mod.pong.settings.civ_preset",
+                label_key="ui.views.menu.mod.pong.tester.validate", action="engine_validate"
+            ),
+            ButtonDecl(
+                label_key="ui.views.menu.mod.pong.tester.civ_preset",
                 action="engine_civ_preset",
             ),
+            ButtonDecl(label_key="ui.views.menu.mod.pong.tester.reset", action="engine_reset"),
         ),
     )
 
@@ -4639,6 +4755,7 @@ def setup_hook(bot: Any) -> None:
     register_view(_admin_view_decl())
     register_view(_table_view_decl())
     register_view(_settings_view_decl())
+    register_view(_tester_view_decl())
     register_view(_caster_view_decl())
 
 

@@ -674,12 +674,7 @@ fr:
         repair: "Réparer salons & rôles"
       menu.mod.pong.admin:
         title: 🏓 Pong
-        description: "La surface admin AOE Pong — le panneau de saison arrive avec le moteur"
-        setup: "Préparer le tournoi de test"
-        validate: "Valider les candidats"
-        start: "Démarrer le tournoi"
-        round: "Ouvrir la ronde"
-        reset: "Nettoyer les données de test"
+        description: "La surface admin AOE Pong — le flip de synchro (le cycle de test vit dans le salon tester, le cycle prod dans paramètres)"
       menu.mod.pong.table:
         result: "Déclarer le résultat"
         validate: "Valider le résultat"
@@ -688,10 +683,15 @@ fr:
         schedule: "Planifier le match"
       menu.mod.pong.settings:
         round: "Ouvrir la ronde"
+        start: "Démarrer le tournoi"
         close: "Fermer la ronde"
         sweep: "Purger les archives"
         preview: "Aperçu du tirage"
-        civ_preset: "Générer un preset de test"
+      menu.mod.pong.tester:
+        setup: "Préparer le tournoi de test"
+        validate: "Valider les candidats"
+        civ_preset: "Preset de draft civs de test"
+        reset: "Nettoyer les données de test"
       menu.mod.pong.caster:
         create: "Planifier un cast"
         manage: "Mes casts"

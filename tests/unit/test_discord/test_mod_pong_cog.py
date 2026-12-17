@@ -47,6 +47,13 @@ def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
     # the home menu's repair door (2026-12-16): the one provisioning
     # surface that survives the mod's own folder
     assert action_is_wired("menu:mod:pong", "repair_scope")
+    # the test cycle (the owner's 2026-12-17 clean split): the TEST
+    # tournament's prep rides the admin-only tester panel - the prod
+    # surfaces never carry it
+    assert action_is_wired("panel:mod:pong:tester", "engine_setup")
+    assert action_is_wired("panel:mod:pong:tester", "engine_validate")
+    assert action_is_wired("panel:mod:pong:tester", "engine_civ_preset")
+    assert action_is_wired("panel:mod:pong:tester", "engine_reset")
     # the table salons' results panel (D-PONG-032/033): five wired actions -
     # declare, validate, contest, the schedule button, the admin edit
     assert action_is_wired("panel:mod:pong:table", "table_result")
@@ -54,12 +61,13 @@ def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
     assert action_is_wired("panel:mod:pong:table", "table_contest")
     assert action_is_wired("panel:mod:pong:table", "table_schedule")
     assert action_is_wired("panel:mod:pong:table", "table_override")
-    # the settings panel (⚙️ paramètres): the tournament's control surface
+    # the settings panel (⚙️ paramètres): the PROD control surface - the
+    # start, the round lifecycle, the purge, the probes
     assert action_is_wired("panel:mod:pong:settings", "engine_round")
     assert action_is_wired("panel:mod:pong:settings", "engine_close")
+    assert action_is_wired("panel:mod:pong:settings", "engine_start")
     assert action_is_wired("panel:mod:pong:settings", "engine_sweep")
     assert action_is_wired("panel:mod:pong:settings", "engine_preview")
-    assert action_is_wired("panel:mod:pong:settings", "engine_civ_preset")
     # the organizer's handbook door (the panel's sixth button, second row)
     assert action_is_wired("panel:mod:pong:settings", "engine_handbook")
     # the live elo refresh (the retired manage menu's action, the panel's
@@ -69,6 +77,23 @@ def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
     # the caster panel (🎙️ caster-panel): the casters' two doors
     assert action_is_wired("panel:mod:pong:caster", "cast_create")
     assert action_is_wired("panel:mod:pong:caster", "cast_manage")
+
+
+def _view_buttons(view_id: str) -> Any:
+    """The declared view's live buttons (the one-row cap counts)."""
+    view = get_view(view_id)
+    assert view is not None, f"the declared view {view_id} is missing"
+    return view.buttons
+
+
+def _view_actions(view_id: str) -> list[Any]:
+    """The declared view's button actions (the flip's target, the panels)."""
+    return [button.action for button in _view_buttons(view_id) if button.action]
+
+
+def _view_targets(view_id: str) -> list[Any]:
+    """The declared view's button targets (the home's admin flip)."""
+    return [button.target for button in _view_buttons(view_id) if button.target]
 
 
 def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> None:
@@ -104,61 +129,59 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
         register_view(decl)
     try:
         cogs.setup_hook(None)
-        admin = get_view("menu:mod:pong:admin")
-        assert admin is not None
-        assert [button.action for button in admin.buttons if button.action] == [
-            "engine_setup",
-            "engine_validate",
-            "engine_start",
-            "engine_round",
-            "engine_reset",
-        ]
-        assert len(admin.buttons) == 5, (
-            "the platform renders a declared menu as ONE action row: Discord caps five children"
+        assert _view_actions("menu:mod:pong:admin") == [], (
+            "the admin flip's target carries no engine door anymore "
+            "(the owner's 2026-12-17 clean split: the test cycle moved to the tester panel)"
         )
-        home = get_view("menu:mod:pong")
-        assert home is not None
-        assert [button.action for button in home.buttons if button.action] == [
+        assert any(button.sync for button in _view_buttons("menu:mod:pong:admin")), (
+            "the admin menu keeps the platform's own sync door (the generated default)"
+        )
+        assert _view_actions("menu:mod:pong") == [
             "register",
             "register_caster",
             "repair_scope",
         ]
-        assert [button.target for button in home.buttons if button.target] == [
+        assert _view_targets("menu:mod:pong") == [
             "menu:mod:pong:admin",
         ], "the manage menu is retired: the home carries the admin flip alone"
         assert get_view("menu:mod:pong:manage") is None, "the manage menu is retired (2026-12-15)"
-        table = get_view("panel:mod:pong:table")
-        assert table is not None
-        assert [button.action for button in table.buttons if button.action] == [
+        assert _view_actions("panel:mod:pong:table") == [
             "table_result",
             "table_validate",
             "table_contest",
             "table_schedule",
             "table_override",
         ]
-        assert len(table.buttons) == 5, (
+        assert len(_view_buttons("panel:mod:pong:table")) == 5, (
             "the panel rides ONE action row: Discord caps five children"
         )
-        settings = get_view("panel:mod:pong:settings")
-        assert settings is not None
-        assert [button.action for button in settings.buttons if button.action] == [
+        assert _view_actions("panel:mod:pong:settings") == [
             "engine_round",
             "engine_close",
+            "engine_start",
             "engine_sweep",
             "engine_preview",
-            "engine_civ_preset",
         ]
-        assert len(settings.buttons) == 5, (
+        assert len(_view_buttons("panel:mod:pong:settings")) == 5, (
             "the DECLARED settings panel rides ONE action row (the declared views' "
             "cap, platform #506); the handbook door rides the dynamic view only"
         )
-        caster = get_view("panel:mod:pong:caster")
-        assert caster is not None
-        assert [button.action for button in caster.buttons if button.action] == [
+        assert _view_actions("panel:mod:pong:tester") == [
+            "engine_setup",
+            "engine_validate",
+            "engine_civ_preset",
+            "engine_reset",
+        ]
+        assert len(_view_buttons("panel:mod:pong:tester")) == 4, (
+            "the tester panel rides one row: the TEST cycle's four doors"
+        )
+        assert _view_actions("panel:mod:pong:caster") == [
             "cast_create",
             "cast_manage",
         ]
-        assert len(caster.buttons) == 2, "the caster panel rides one row: two doors"
+        assert len(_view_buttons("panel:mod:pong:caster")) == 2, (
+            "the caster panel rides one row: two doors"
+        )
     finally:
         for decl in generated:
             register_view(decl)
@@ -720,3 +743,54 @@ def test_the_roster_import_binds_the_aoe2_accounts() -> None:
     assert _calls_of_name(handler, "_bridge_bindings"), (
         "a player recognized at the register door must bind right there"
     )
+
+
+def test_the_test_cycle_lives_in_the_admin_only_tester_channel() -> None:
+    """The test cycle lives in the tester channel (2026-12-17): the
+    TEST tournament's prep - the test-roster setup, the bulk
+    validation, the test civ preset, the cleanup - rides the 🧪
+    tester panel alone; the prod surfaces (the settings panel, the
+    admin flip's target) never carry it. A structural guard (the
+    2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the tester guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    def _decl_actions(name: str) -> set[str]:
+        builder = _cog_function(tree, name)
+        return {
+            keyword.value
+            for node in ast.walk(builder)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "ButtonDecl"
+            for keyword in node.keywords
+            if keyword.arg == "action" and isinstance(keyword.value, ast.Constant)
+        }
+
+    assert _decl_actions("_tester_view_decl") == {
+        "engine_setup",
+        "engine_validate",
+        "engine_civ_preset",
+        "engine_reset",
+    }, "the tester panel carries the TEST cycle's four doors"
+    settings_actions = _decl_actions("_settings_view_decl")
+    assert "engine_civ_preset" not in settings_actions, (
+        "the test preset door left the prod panel (the 2026-12-17 clean split)"
+    )
+    assert "engine_start" in settings_actions, "the prod start lives on the prod panel"
+    assert not _decl_actions("_admin_view_decl"), (
+        "the admin flip's target carries no engine door anymore"
+    )
+    refresh = _cog_function(tree, "_refresh_tester_panel")
+    assert any(
+        isinstance(node, ast.Constant) and node.value == "tester"
+        for node in ast.walk(refresh)
+    ), "the tester board pins in the DECLARED tester salon (its own channel)"

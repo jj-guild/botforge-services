@@ -675,12 +675,7 @@ en:
         repair: "Repair channels & roles"
       menu.mod.pong.admin:
         title: 🏓 Pong
-        description: "The AOE Pong admin surface — the season panel lands with the engine"
-        setup: "Prepare the test tournament"
-        validate: "Validate the candidates"
-        start: "Start the tournament"
-        round: "Open the next round"
-        reset: "Clean up the test data"
+        description: "The AOE Pong admin surface — the sync flip (the test cycle lives in the tester salon, the prod lifecycle in paramètres)"
       menu.mod.pong.table:
         result: "Declare the result"
         validate: "Validate the result"
@@ -689,10 +684,15 @@ en:
         schedule: "Schedule the match"
       menu.mod.pong.settings:
         round: "Open the next round"
+        start: "Start the tournament"
         close: "Close the round"
         sweep: "Purge the archives now"
         preview: "Preview the draw"
-        civ_preset: "Generate a test preset"
+      menu.mod.pong.tester:
+        setup: "Prepare the test tournament"
+        validate: "Validate the candidates"
+        civ_preset: "Civ draft test preset"
+        reset: "Clean up the test data"
       menu.mod.pong.caster:
         create: "Schedule a cast"
         manage: "My casts"
