@@ -25,6 +25,16 @@ class PongContract(Protocol):
         """Register (or refuse) a player, honoring the consent gate (RG-REG-1)."""
         ...
 
+    async def engine_roster_lookup(self, guild_id: str, discord_id: str) -> dict[str, Any] | None:
+        """Return the player's roster entry when the live tournament knows them."""
+        ...
+
+    async def engine_register_candidate(
+        self, guild_id: str, discord_id: str, display_name: str, now: int
+    ) -> dict[str, Any]:
+        """Register one consenting player as a live-tournament candidate."""
+        ...
+
     async def engine_live(self, guild_id: str) -> dict[str, Any] | None:
         """Return the guild's live pong tournament (None when absent)."""
         ...

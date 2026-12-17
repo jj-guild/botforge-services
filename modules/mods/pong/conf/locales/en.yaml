@@ -24,6 +24,10 @@ en:
       refuse: "No, cancel"
       done: "You are registered as a candidate."
       already: "You were already registered; nothing changed."
+      known_candidate: "You are already in, **{name}** - a candidate seat. The organizer's validation enrolls you, nothing to do."
+      known_enrolled: "You are already in, **{name}** - a participant, ready to play. Nothing to do."
+      candidate: "You are in! Your candidate seat waits for the organizer's validation, then you play."
+      locked: "The tournament already started - registrations are closed. The organizer can still add you by hand."
       refused: "No data has been stored."
       no_season: "No active season yet: you will be enrolled when the next one starts."
     errors:

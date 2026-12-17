@@ -222,6 +222,59 @@ class PongSeasonEngine:
         """Bulk-import the roster as candidates (D-PONG-052)."""
         return await self._registry.import_candidates(tournament_id, players=players, now=now)
 
+    async def roster_lookup(self, discord_id: str) -> dict[str, Any] | None:
+        """Return the player's live-tournament roster entry (None when unknown).
+
+        The owner's 2026-12-17 direction: the register door recognizes
+        the imported roster on the spot - one click, their nickname,
+        their seat, no consent form for the players the tournament
+        already knows.
+        """
+        document = await self.live_tournament()
+        if document is None:
+            return None
+        tournament_id = str(document["_id"])
+        for state in (ROSTER_STATE_CANDIDATE, ROSTER_STATE_ENROLLED):
+            for entry in await self._registry.roster(tournament_id, state=state):
+                if str(entry.get("discord_id") or "") == str(discord_id):
+                    return dict(entry)
+        return None
+
+    async def register_candidate(
+        self, discord_id: str, display_name: str, *, now: int
+    ) -> dict[str, Any]:
+        """Register one consenting player as a roster candidate (RG-REG-1).
+
+        The owner's 2026-12-17 direction: the register door joins the
+        LIVE tournament - a newcomer lands a CANDIDATE seat the
+        organizer's validation enrolls (the bulk import's one-by-one
+        sibling, the same registry seams, the same no-downgrade guard).
+        A player the roster already knows answers "already"; a started
+        tournament answers "locked" (the registry's import guard); no
+        live tournament answers "no_tournament" (nothing persists).
+        """
+        document = await self.live_tournament()
+        if document is None:
+            return {"registered": False, "reason": "no_tournament"}
+        known = await self.roster_lookup(discord_id)
+        if known is not None:
+            return {"registered": True, "already": True, "state": str(known.get("state") or "")}
+        try:
+            await self._registry.import_candidates(
+                str(document["_id"]),
+                players=[
+                    {
+                        "discord_id": str(discord_id),
+                        "display_name": str(display_name or "") or str(discord_id),
+                        "profile": {},
+                    }
+                ],
+                now=now,
+            )
+        except TournamentStateError:
+            return {"registered": False, "reason": "locked"}
+        return {"registered": True, "already": False, "state": ROSTER_STATE_CANDIDATE}
+
     async def validate_candidates(self, tournament_id: str, *, now: int) -> dict[str, int]:
         """Enroll every candidate: the admin's deliberate validation."""
         candidates = await self._registry.roster(tournament_id, state=ROSTER_STATE_CANDIDATE)

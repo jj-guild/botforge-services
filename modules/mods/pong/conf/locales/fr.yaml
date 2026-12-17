@@ -25,6 +25,10 @@ fr:
       refuse: "Non, annuler"
       done: "Vous êtes inscrit·e comme candidat·e."
       already: "Vous étiez déjà inscrit·e ; rien n'a changé."
+      known_candidate: "Tu es déjà inscrit, **{name}** - un siège de candidat. La validation de l'organisateur t'inscrira, rien à faire."
+      known_enrolled: "Tu es déjà inscrit, **{name}** - participant·e, prêt·e à jouer. Rien à faire."
+      candidate: "Tu es inscrit ! Ton siège de candidat attend la validation de l'organisateur, ensuite tu joues."
+      locked: "Le tournoi a déjà commencé - les inscriptions sont fermées. L'organisateur peut encore t'ajouter à la main."
       refused: "Aucune donnée n'a été enregistrée."
       no_season: "Pas de saison active pour l'instant : vous serez inscrit·e au démarrage de la prochaine."
     errors:

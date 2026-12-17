@@ -120,21 +120,70 @@ def _register_handler(service: Any) -> Any:
     """Build the register action handler over the mod's callable surface."""
 
     async def handler(interaction: discord.Interaction) -> None:
-        """The consent-gated registration front door (one ephemeral flow)."""
+        """The roster-aware registration front door (one ephemeral flow).
+
+        The owner's 2026-12-17 direction: a player the live tournament
+        already knows (the imported roster) is recognized on the spot -
+        one click, their nickname, their seat, no consent form to scare
+        the uneasy ones; a newcomer rides the consent gate and lands a
+        CANDIDATE seat the organizer's validation enrolls.
+        """
         locale = _locale(interaction)
         guild_id = str(interaction.guild_id) if interaction.guild_id else ""
         discord_id = str(interaction.user.id)
+        try:
+            known = await service.engine_roster_lookup(guild_id, discord_id)
+        except Exception as exc:  # noqa: BLE001 - the recognition degrades to the consent flow
+            logger.warning(
+                "PONG REGISTER: the roster lookup failed on guild %s: %s", guild_id, str(exc)[:180]
+            )
+            known = None
+        if known is not None:
+            state = str(known.get("state") or "")
+            key = (
+                "pong.register.known_enrolled"
+                if state == "enrolled"
+                else "pong.register.known_candidate"
+            )
+            await interaction.response.send_message(
+                _tr(key, locale, name=str(known.get("display_name") or "")), ephemeral=True
+            )
+            return
 
         async def _finish(click: discord.Interaction, consent: bool) -> None:
             result = await service.register_player(guild_id, discord_id, consent)
-            if not result["registered"]:
+            joined: dict[str, Any] | None = None
+            if consent:
+                # the consenting newcomer joins the live tournament as a
+                # candidate (2026-12-17): the organizer's validation enrolls
+                try:
+                    joined = await service.engine_register_candidate(
+                        guild_id, discord_id, str(interaction.user.display_name), int(time.time())
+                    )
+                except Exception as exc:  # noqa: BLE001 - the join degrades to the slice's answer
+                    logger.warning(
+                        "PONG REGISTER: the candidate join failed on guild %s: %s",
+                        guild_id,
+                        str(exc)[:180],
+                    )
+            if not consent or not result["registered"]:
                 content = _tr("pong.register.refused", locale)
-            elif result.get("already_registered"):
-                content = _tr("pong.register.already", locale)
-            else:
+            elif joined is None:
                 content = "\n".join(
                     (_tr("pong.register.done", locale), _tr("pong.register.no_season", locale))
                 )
+            elif joined.get("reason") == "locked":
+                content = _tr("pong.register.locked", locale)
+            elif joined.get("already"):
+                state = str(joined.get("state") or "")
+                key = (
+                    "pong.register.known_enrolled"
+                    if state == "enrolled"
+                    else "pong.register.known_candidate"
+                )
+                content = _tr(key, locale, name=str(interaction.user.display_name))
+            else:
+                content = _tr("pong.register.candidate", locale)
             await click.response.edit_message(content=content, view=None)
 
         async def on_confirm(click: discord.Interaction) -> None:

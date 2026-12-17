@@ -554,3 +554,93 @@ def test_the_records_salon_carries_no_result_line() -> None:
             assert not node.value.startswith("pong.records."), (
                 "no code may address the records locale keys anymore"
             )
+
+
+def _calls_named(node: ast.AST, attr: str) -> list[ast.Call]:
+    """Every method call riding this name (the guards' shared read)."""
+    return [
+        call
+        for call in ast.walk(node)
+        if isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and call.func.attr == attr
+    ]
+
+
+def _calls_of_name(node: ast.AST, name: str) -> list[ast.Call]:
+    """Every plain-name call riding this identifier (the guards' shared read)."""
+    return [
+        call
+        for call in ast.walk(node)
+        if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == name
+    ]
+
+
+def _cog_function(node: ast.AST, name: str) -> ast.AST:
+    """One function of the cog's source, whatever its nesting (the guards' read)."""
+    return next(
+        item
+        for item in ast.walk(node)
+        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name == name
+    )
+
+
+def test_the_register_door_recognizes_the_roster() -> None:
+    """The register door recognizes the roster (2026-12-17): a player the
+    live tournament already knows answers with their nickname and their
+    seat - no consent form, the owner's reassurance for the uneasy
+    ones. A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the register guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    builder = _cog_function(tree, "_register_handler")
+    handler = _cog_function(builder, "handler")
+    lookups = _calls_named(handler, "engine_roster_lookup")
+    views = _calls_of_name(handler, "ConfirmationView")
+    assert lookups, "the register door must look the player up in the live roster first"
+    assert views, "the register door must keep the consent view for the newcomers"
+    assert lookups[0].lineno < views[0].lineno, (
+        "the roster lookup must precede the consent view: a known player never sees the form"
+    )
+    keys = {
+        node.value
+        for node in ast.walk(builder)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and node.value.startswith("pong.register.known_")
+    }
+    assert keys == {"pong.register.known_candidate", "pong.register.known_enrolled"}, (
+        "the recognized player must read their seat (candidate or enrolled)"
+    )
+
+
+def test_the_consenting_newcomer_joins_the_tournament() -> None:
+    """A consenting newcomer joins the live tournament (2026-12-17): the
+    register door lands a CANDIDATE seat the organizer's validation
+    enrolls, while the consent gate keeps its trace. A structural
+    guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the join guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    builder = _cog_function(tree, "_register_handler")
+    finish = _cog_function(builder, "_finish")
+    assert _calls_named(finish, "engine_register_candidate"), (
+        "a consenting newcomer must join the live tournament as a candidate"
+    )
+    assert _calls_named(finish, "register_player"), (
+        "the consent gate must keep its trace (the slice's register stays)"
+    )

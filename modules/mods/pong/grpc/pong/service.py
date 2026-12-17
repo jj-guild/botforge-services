@@ -54,6 +54,16 @@ class PongServiceImpl(PongContract):
         """Register (or refuse) a player, honoring the consent gate (RG-REG-1)."""
         return await self._service.register_with_consent(guild_id, discord_id, consent)
 
+    async def engine_roster_lookup(self, guild_id: str, discord_id: str) -> dict[str, Any] | None:
+        """Return the player's roster entry when the live tournament knows them."""
+        return await self._engine(guild_id).roster_lookup(discord_id)
+
+    async def engine_register_candidate(
+        self, guild_id: str, discord_id: str, display_name: str, now: int
+    ) -> dict[str, Any]:
+        """Register one consenting player as a live-tournament candidate."""
+        return await self._engine(guild_id).register_candidate(discord_id, display_name, now=now)
+
     async def engine_live(self, guild_id: str) -> dict[str, Any] | None:
         """Return the guild's live pong tournament (None when absent)."""
         return await self._engine(guild_id).live_tournament()
