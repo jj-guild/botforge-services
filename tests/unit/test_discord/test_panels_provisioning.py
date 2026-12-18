@@ -591,10 +591,12 @@ async def test_a_stale_category_id_retries_the_gate() -> None:
     calls = {"n": 0}
     set_permissions = category.set_permissions
 
+    from types import SimpleNamespace
+
     async def _storm_once(target: Any, overwrite: Any = None, **kwargs: Any) -> None:
         calls["n"] += 1
         if calls["n"] == 1:
-            raise discord.NotFound(object(), {"code": 10003})
+            raise discord.NotFound(SimpleNamespace(status=404), {"code": 10003})
         await set_permissions(target, overwrite=overwrite, **kwargs)
 
     category.set_permissions = _storm_once  # type: ignore[method-assign]
