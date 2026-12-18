@@ -552,6 +552,78 @@ class TestCategoryGate:
 
 
 @pytest.mark.asyncio
+async def test_the_home_policy_follows_the_machine_room_door() -> None:
+    """The home is public by design — but folded into a gated folder
+    (machine-room-v1) its read-only band must NOT pierce the door: the
+    @everyone overwrite leaves the view UNSET so the room inherits the
+    category's deny. An open folder keeps the plain public band."""
+    from botforge.discord.pinned_views import apply_read_only_policy
+    from botforge.discord.ui.panels_provisioning import _restore_category_access
+
+    guild = MockGuild()
+    await provision_scope(guild, GAMES_SCOPE, "fr", _translate)
+    category = guild.categories[0]
+    home = MockTextChannel(name="🏛-home", guild=guild, category=category)
+    guild._channels[home.id] = home
+    await apply_read_only_policy(guild, home, "home", "1")
+    overwrite = home.permission_overwrite_for(guild.default_role)
+    assert overwrite is not None
+    assert overwrite.view_channel is not True
+    assert overwrite.send_messages is False
+    # the reverse: the door restored, the band re-opens
+    await _restore_category_access(guild, str(category.id))
+    await apply_read_only_policy(guild, home, "home", "1")
+    overwrite = home.permission_overwrite_for(guild.default_role)
+    assert overwrite is not None
+    assert overwrite.view_channel is True
+
+
+@pytest.mark.asyncio
+async def test_a_stale_category_id_retries_the_gate() -> None:
+    """A 404 mid-REINIT storm (the stale gateway id) must not swallow the
+    gate: the band re-resolves the LIVE category and re-runs — the deny
+    lands instead of leaving the folder published."""
+    from botforge.discord.ui.panels_provisioning import _apply_category_access
+
+    guild = MockGuild()
+    category = MockCategoryChannel(name="staff", guild=guild)
+    guild._channels[category.id] = category
+    calls = {"n": 0}
+    set_permissions = category.set_permissions
+
+    async def _storm_once(target: Any, overwrite: Any = None, **kwargs: Any) -> None:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise discord.NotFound(object(), {"code": 10003})
+        await set_permissions(target, overwrite=overwrite, **kwargs)
+
+    category.set_permissions = _storm_once  # type: ignore[method-assign]
+    await _apply_category_access(guild, str(category.id))
+    assert calls["n"] >= 2
+    everyone = category.permission_overwrite_for(guild.default_role)
+    assert everyone is not None
+    assert everyone.view_channel is False
+
+
+@pytest.mark.asyncio
+async def test_a_lost_category_gate_is_reasserted() -> None:
+    """The gate is a state, not an event: a lost @everyone deny (a manual
+    permission edit, a swallowed storm failure) is re-written by the next
+    gate pass — the folder never stays published by accident."""
+    from botforge.discord.ui.panels_provisioning import _apply_category_access
+
+    guild = MockGuild()
+    category = MockCategoryChannel(name="staff", guild=guild)
+    guild._channels[category.id] = category
+    await _apply_category_access(guild, str(category.id))
+    # the manual loss: someone lifted @everyone's deny
+    category._permissions[(guild.default_role.id, True)] = None
+    await _apply_category_access(guild, str(category.id))
+    everyone = category.permission_overwrite_for(guild.default_role)
+    assert everyone is not None
+    assert everyone.view_channel is False
+
+@pytest.mark.asyncio
 async def test_the_boot_pass_gates_platform_categories_when_a_mod_is_installed(monkeypatch: Any) -> None:
     """The install rule is state-driven, not only event-driven: at boot,
     every guild with a mod installed gets the platform categories gated
