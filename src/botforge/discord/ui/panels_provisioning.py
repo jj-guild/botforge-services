@@ -636,10 +636,10 @@ async def _fresh_category(guild: discord.Guild, category_id: str) -> discord.Cat
     if isinstance(category, discord.CategoryChannel):
         return category
     try:
-        category = await guild.fetch_channel(int(category_id))
+        fetched = await guild.fetch_channel(int(category_id))
     except Exception:
         return None
-    return category if isinstance(category, discord.CategoryChannel) else None
+    return fetched if isinstance(fetched, discord.CategoryChannel) else None
 
 
 async def _apply_category_access_band(
