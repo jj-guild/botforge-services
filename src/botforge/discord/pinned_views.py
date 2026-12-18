@@ -179,18 +179,6 @@ async def apply_read_only_policy(
             read_message_history=True,
         )
         if channel is not None and isinstance(channel, discord.TextChannel):
-            # machine-room rule (the room follows its front door): an
-            # explicit @everyone view allow on the channel NULLIFIES the
-            # category's gate in Discord's resolution — a public service
-            # channel (the home) folded into a gated folder would show
-            # the whole folder to every passer-by. When the LIVE category
-            # denies @everyone's view the band leaves the view UNSET, so
-            # the room inherits the door's deny; a guild without a
-            # machine room keeps the plain public band.
-            from botforge.discord.ui.panels_provisioning import _category_denies_everyone
-
-            if _category_denies_everyone(channel):
-                overwrite = discord.PermissionOverwrite(send_messages=not read_only)
             await channel.set_permissions(
                 guild.default_role,
                 overwrite=overwrite,

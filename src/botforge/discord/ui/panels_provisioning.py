@@ -624,89 +624,6 @@ async def _ensure_group_category(
     return category_id
 
 
-async def _fresh_category(guild: discord.Guild, category_id: str) -> discord.CategoryChannel | None:
-    """Resolve the LIVE category, past the gateway cache when needed.
-
-    A REINIT's delete storm leaves stale ids in the gateway cache —
-    the fresh fetch (best-effort) finds the recreated folder, or None
-    when the folder is truly gone (the next provisioning pass
-    re-creates it, and its gate rides the same pass).
-    """
-    category = guild.get_channel(int(category_id)) if category_id.isdigit() else None
-    if isinstance(category, discord.CategoryChannel):
-        return category
-    try:
-        fetched = await guild.fetch_channel(int(category_id))
-    except Exception:
-        return None
-    return fetched if isinstance(fetched, discord.CategoryChannel) else None
-
-
-async def _apply_category_access_band(
-    guild: discord.Guild,
-    category: discord.CategoryChannel,
-    view_role_ids: tuple[str, ...] = (),
-    write_role_ids: tuple[str, ...] = (),
-    deny_role_ids: tuple[str, ...] = (),
-) -> None:
-    """Write one gated category's overwrites (the raw band, no swallow)."""
-    me = guild.me
-    if me is not None:
-        await category.set_permissions(
-            me,
-            overwrite=discord.PermissionOverwrite(
-                view_channel=True,
-                send_messages=True,
-                manage_messages=True,
-                manage_threads=True,
-                # without manage_channels on the category a private
-                # folder locks the bot out of creating/purging the
-                # rooms inside it (the console's blocker, #413)
-                manage_channels=True,
-                read_message_history=True,
-            ),
-            reason="botforge: the bot operates its own category",
-        )
-    await category.set_permissions(
-        guild.default_role,
-        overwrite=discord.PermissionOverwrite(view_channel=False),
-        reason="botforge: the declared category gate hides @everyone",
-    )
-    for role_id in _dedupe_ids(view_role_ids, write_role_ids) or ():
-        role = guild.get_role(int(role_id)) if str(role_id).isdigit() else None
-        if role is None:
-            logger.warning(
-                "panels provisioning: the category view role id %r is not resolved — skipped",
-                role_id,
-            )
-            continue
-        in_write = str(role_id) in {str(r) for r in (write_role_ids or ())}
-        await category.set_permissions(
-            role,
-            overwrite=discord.PermissionOverwrite(
-                view_channel=True,
-                read_message_history=True,
-                # a write subject may post in the folder; a pure read
-                # subject never gains the send (the band decides)
-                send_messages=in_write,
-            ),
-            reason="botforge: the declared category access grants the subject",
-        )
-    for role_id in deny_role_ids or ():
-        role = guild.get_role(int(role_id)) if str(role_id).isdigit() else None
-        if role is None:
-            logger.warning(
-                "panels provisioning: the category deny role id %r is not resolved — skipped",
-                role_id,
-            )
-            continue
-        await category.set_permissions(
-            role,
-            overwrite=discord.PermissionOverwrite(view_channel=False),
-            reason="botforge: the declared category access denies the subject",
-        )
-
-
 async def _apply_category_access(
     guild: discord.Guild,
     category_id: str,
@@ -714,7 +631,7 @@ async def _apply_category_access(
     write_role_ids: tuple[str, ...] = (),
     deny_role_ids: tuple[str, ...] = (),
 ) -> None:
-    """Apply the scope category's access contract (best-effort, convergent).
+    """Apply the scope category's access contract (best-effort).
 
     The bot's own member always carries an explicit allow — without it
     the category's ``view_channel=False`` for @everyone locks the bot
@@ -724,52 +641,72 @@ async def _apply_category_access(
     the view grant, the write subjects the send grant (a write subject
     always sees what it may post in), the deny subjects the explicit
     view deny (the inverse audience — it wins over the read band).
-
-    The gate is a STATE, never a lost event (the divider-gating
-    lesson): a swallowed failure — a 404 on a stale category id
-    mid-REINIT storm, an API refusal — must not leave the folder
-    published. The band is verified against the LIVE category
-    afterwards; when the @everyone deny is missing the category is
-    re-resolved FRESH (past the gateway cache) and the gate re-runs
-    once. A folder whose band lands costs zero extra calls.
     """
-    category = await _fresh_category(guild, category_id)
+    category = guild.get_channel(int(category_id)) if category_id.isdigit() else None
     if category is None:
         return
-    for _ in (1, 2):
-        try:
-            await _apply_category_access_band(
-                guild, category, view_role_ids, write_role_ids, deny_role_ids
+    try:
+        me = guild.me
+        if me is not None:
+            await category.set_permissions(
+                me,
+                overwrite=discord.PermissionOverwrite(
+                    view_channel=True,
+                    send_messages=True,
+                    manage_messages=True,
+                    manage_threads=True,
+                    # without manage_channels on the category a private
+                    # folder locks the bot out of creating/purging the
+                    # rooms inside it (the console's blocker, #413)
+                    manage_channels=True,
+                    read_message_history=True,
+                ),
+                reason="botforge: the bot operates its own category",
             )
-        except discord.NotFound:
-            # the delete storm's stale id — re-resolve the LIVE folder
-            category = await _fresh_category(guild, category_id)
-            if category is None:
+        await category.set_permissions(
+            guild.default_role,
+            overwrite=discord.PermissionOverwrite(view_channel=False),
+            reason="botforge: the declared category gate hides @everyone",
+        )
+        for role_id in _dedupe_ids(view_role_ids, write_role_ids) or ():
+            role = guild.get_role(int(role_id)) if str(role_id).isdigit() else None
+            if role is None:
                 logger.warning(
-                    "panels provisioning: the gated category %s is gone — "
-                    "the next provisioning pass re-gates it",
-                    category_id,
+                    "panels provisioning: the category view role id %r is not resolved — skipped",
+                    role_id,
                 )
-                return
-            continue
-        except Exception:
-            logger.warning(
-                "panels provisioning: the category gate apply failed — best-effort",
-                exc_info=True,
+                continue
+            in_write = str(role_id) in {str(r) for r in (write_role_ids or ())}
+            await category.set_permissions(
+                role,
+                overwrite=discord.PermissionOverwrite(
+                    view_channel=True,
+                    read_message_history=True,
+                    # a write subject may post in the folder; a pure read
+                    # subject never gains the send (the band decides)
+                    send_messages=in_write,
+                ),
+                reason="botforge: the declared category access grants the subject",
             )
-            return
-        live = guild.get_channel(int(category_id))
-        if isinstance(live, discord.CategoryChannel) and _category_denies_everyone(live):
-            return  # converged — the gate holds on the live folder
-        # the band landed on a stale object (or the deny was lost since)
-        category = await _fresh_category(guild, category_id)
-        if category is None:
-            return
-    logger.warning(
-        "panels provisioning: the category gate for %s did not converge — "
-        "the next pass re-asserts it",
-        category_id,
-    )
+        for role_id in deny_role_ids or ():
+            role = guild.get_role(int(role_id)) if str(role_id).isdigit() else None
+            if role is None:
+                logger.warning(
+                    "panels provisioning: the category deny role id %r is not resolved — skipped",
+                    role_id,
+                )
+                continue
+            await category.set_permissions(
+                role,
+                overwrite=discord.PermissionOverwrite(view_channel=False),
+                reason="botforge: the declared category access denies the subject",
+            )
+    except Exception:
+        logger.warning(
+            "panels provisioning: the category gate apply failed — best-effort",
+            exc_info=True,
+        )
+
 
 def _group_view_role_map(spec: ScopeSpec) -> dict[str, tuple[str, ...]]:
     """Map each declared group to the union of its view subjects.
