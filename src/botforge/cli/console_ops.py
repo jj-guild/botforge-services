@@ -156,6 +156,7 @@ async def _apply_action(
     propagate: bool,
     lang: str | None = None,
     categories: list[str] | None = None,
+    structure: bool = False,
 ) -> None:
     """Run one console action against one guild (the client is already ready)."""
     from botforge.discord.console import (
@@ -186,7 +187,7 @@ async def _apply_action(
     elif action == "adm-audit":
         from botforge.discord.adm_audit import _audit_parts, adm_audit_json, build_adm_audit
 
-        audit = await build_adm_audit(guild, getattr(guild, "client", None))
+        audit = await build_adm_audit(guild, getattr(guild, "client", None), with_content=not structure)
         parts = _audit_parts(audit)
         for index, part in enumerate(parts, start=1):
             print(f"--- adm-audit part {index}/{len(parts)} ---")
@@ -312,7 +313,10 @@ async def _run(
                 continue
             print(f"=== console {action} on guild {guild_id} ({guild.name}) ===")
             try:
-                await _apply_action(guild, action, mods, games, propagate, lang, categories)
+                structure = bool(getattr(args, "structure", False))
+                await _apply_action(
+                    guild, action, mods, games, propagate, lang, categories, structure
+                )
             except Exception:
                 logger.exception("console %s failed on guild %s", action, guild_id)
                 exit_code = 1
@@ -368,6 +372,11 @@ def main(argv: list[str] | None = None) -> int:
             "--confirm",
             default="",
             help="the destructive gate: REINIT for discord-init, NUKE for nuke",
+        )
+        action_parser.add_argument(
+            "--structure",
+            action="store_true",
+            help="adm-audit only: structure and gates only, no message content",
         )
     args = parser.parse_args(argv if argv is not None else sys.argv[1:])
 

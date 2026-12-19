@@ -431,7 +431,9 @@ def _role_entry(role: Any) -> dict[str, Any]:
     }
 
 
-async def build_adm_audit(guild: discord.Guild, bot: discord.Client | None = None) -> dict[str, Any]:
+async def build_adm_audit(
+    guild: discord.Guild, bot: discord.Client | None = None, with_content: bool = True
+) -> dict[str, Any]:
     """Dump the guild's live architecture — strictly read-only.
 
     Everything the ADM canvas renders comes from here: the machine
@@ -439,6 +441,10 @@ async def build_adm_audit(guild: discord.Guild, bot: discord.Client | None = Non
     categories and channels in their real positions, and every gate
     (per-target overwrites). No write ever happens — a second call
     returns the same guild unchanged.
+
+    ``with_content=False`` produces the structure-only dump (the
+    gates, no message history) — the machine-readable eyes for the
+    agents.
     """
     registry = getattr(bot, "registry", None)
     enabled = registry.enabled() if registry is not None and hasattr(registry, "enabled") else {}
@@ -492,11 +498,11 @@ async def build_adm_audit(guild: discord.Guild, bot: discord.Client | None = Non
         },
         "roles": [_role_entry(role) for role in roles],
         "categories": [
-            await _channel_entry(guild, cat, with_children=True, with_content=True)
+            await _channel_entry(guild, cat, with_children=True, with_content=with_content)
             for cat in categories
         ],
         "root_channels": [
-            await _channel_entry(guild, chan, with_content=True) for chan in root_channels
+            await _channel_entry(guild, chan, with_content=with_content) for chan in root_channels
         ],
     }
 
