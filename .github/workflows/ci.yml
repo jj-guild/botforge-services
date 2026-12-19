@@ -28,9 +28,6 @@ jobs:
   lint:
     name: Lint (ruff)
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -40,38 +37,6 @@ jobs:
         run: |
           uv sync
           uv run ruff check src/ tests/
-      # TEMPORARY diagnostic (round 24, PR #500): the lint job's ruff output
-      # is otherwise invisible without Actions UI access - this step posts
-      # the failure to the PR so the fix lands with the exact error in hand.
-      # Reverted to pristine in the same commit as the fix.
-      - name: Report the ruff failure on the PR (temporary, round 24)
-        if: failure()
-        run: |
-          uv run ruff check src/ tests/ --output-format concise > /tmp/ruff-failure.out 2>&1 || true
-          python3 -c 'import json, os, urllib.request
-          out = open("/tmp/ruff-failure.out", encoding="utf-8").read()[:6000]
-          token = os.environ["GITHUB_TOKEN"]
-          number = os.environ.get("PR_NUMBER") or "500"
-          body = json.dumps({
-              "body": "### Temporary ruff diagnostic (round 24, removed with the fix)\n\n```\n"
-              + out
-              + "\n```"
-          }).encode("utf-8")
-          request = urllib.request.Request(
-              "https://api.github.com/repos/jj-guild/botforge-services/issues/"
-              + number
-              + "/comments",
-              data=body,
-              headers={
-                  "Authorization": "Bearer " + token,
-                  "Accept": "application/vnd.github+json",
-              },
-              method="POST",
-          )
-          print("posted", urllib.request.urlopen(request).status)'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
 
   typecheck:
     name: Typecheck (mypy strict)

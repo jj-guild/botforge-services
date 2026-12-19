@@ -306,6 +306,15 @@ def test_the_repair_door_refuses_an_overlapping_click() -> None:
     assert "already running" in followup.sent[0]
 
 
+def _appender(refreshed: list[str], name: str) -> Any:
+    """One board-refresh fake: record the landing, await nothing (the guards' seam)."""
+
+    async def _refresh(bot: Any, guild_id: str, service: Any = None) -> None:
+        refreshed.append(name)
+
+    return _refresh
+
+
 def test_the_repair_door_lands_the_caster_board(monkeypatch: pytest.MonkeyPatch) -> None:
     """The repair door refreshes the caster board too (2026-12-16): the
     board otherwise lands only on the round lifecycle - a repaired scope
@@ -329,17 +338,10 @@ def test_the_repair_door_lands_the_caster_board(monkeypatch: pytest.MonkeyPatch)
     async def _pins(bot: Any, guild_id: str, mod: str) -> int:
         return 0
 
-    async def _settings(bot: Any, guild_id: str, service: Any) -> None:
-        refreshed.append("settings")
-
-    async def _helper(bot: Any, guild_id: str, service: Any) -> None:
-        refreshed.append("helper")
-
-    async def _tutorial(bot: Any, guild_id: str) -> None:
-        refreshed.append("tutorial")
-
-    async def _caster(bot: Any, guild_id: str, service: Any) -> None:
-        refreshed.append("caster")
+    _settings = _appender(refreshed, "settings")
+    _helper = _appender(refreshed, "helper")
+    _tutorial = _appender(refreshed, "tutorial")
+    _caster = _appender(refreshed, "caster")
 
     monkeypatch.setattr(mods_forum, "provision_mod_roles", _roles)
     monkeypatch.setattr(mods_forum, "provision_mod_channels", _channels)
