@@ -1456,6 +1456,28 @@ async def _verify_scope_rooms(guild_id: str, spec: ScopeSpec, guild: discord.Gui
                 f"{spec.scope}/{decl.key}: the room carries an @everyone overwrite "
                 "that pierces its folder's gate"
             )
+        # the ROLE vector (the category sync, Drasah 19/12): a channel-level
+        # ROLE allow also beats the folder's @everyone deny — every live role
+        # grant on a gated room must be DECLARED (its access contract's view
+        # subjects); anything else (a stale role, a manual grant) publishes
+        # the room to that role's holders and is named LOUD
+        declared = {str(r) for r in (getattr(decl, "view_role_ids", ()) or ())}
+        overwrites = getattr(channel, "overwrites", None)
+        if isinstance(overwrites, dict):
+            everyone_id = getattr(getattr(guild, "default_role", None), "id", None)
+            for target, target_overwrite in overwrites.items():
+                if not isinstance(target, discord.Role):
+                    continue  # member grants (the bot's own) ride elsewhere
+                if getattr(target, "id", None) == everyone_id:
+                    continue  # the @everyone band, checked above
+                if getattr(target_overwrite, "view_channel", None) is not True:
+                    continue
+                if str(getattr(target, "id", "")) in declared:
+                    continue
+                divergences.append(
+                    f"{spec.scope}/{decl.key}: the room carries an undeclared role view "
+                    f"allow ({getattr(target, 'name', '?')}, id {getattr(target, 'id', '?')})"
+                )
     return divergences
 
 
