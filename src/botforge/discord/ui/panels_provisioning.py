@@ -660,7 +660,8 @@ async def _live_channel(guild: discord.Guild, channel_id: int) -> discord.abc.Gu
     if not callable(fetch):
         return guild.get_channel(channel_id)
     try:
-        return await fetch(channel_id)
+        fetched: discord.abc.GuildChannel | None = await fetch(channel_id)
+        return fetched
     except Exception:
         return None
 
@@ -1342,7 +1343,7 @@ async def _verify_scope_placements(guild_id: str, spec: ScopeSpec, guild: discor
         stored = await stored_channel_id(guild_id, spec.scope, decl.key)
         if not stored or not str(stored).isdigit():
             continue
-        channel = guild.get_channel(int(stored))
+        channel: discord.abc.GuildChannel | None = guild.get_channel(int(stored))
         if channel is None:
             # the gateway cache lags the storm's own writes — consult
             # the LIVE tree before declaring the resolution lost
