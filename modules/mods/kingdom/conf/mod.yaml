@@ -18,10 +18,13 @@ owner_discord_ids:
 # the visual identity is data (#334)
 emoji: "👑"
 seasonal: true
-# NOTE (owner 2026-12-04): the HOME folder carries NO gate keys here —
-# the home is CORE LAW (position 90, read [bot-admins, kingdom_*, admin],
-# write [bot-admins]); the players' surfaces are the declared channel
-# groups (the Conscription door), never the home plumbing.
+# NOTE (owner 2026-12-04, AMENDED 2026-12-19): the HOME folder carries
+# NO gate keys here — the home is CORE LAW (position 90, read
+# [bot-admins, admin], write [bot-admins]); the players' surfaces are
+# the declared channel groups (the Conscription door), never the home
+# plumbing. THE AMENDMENT: kingdom_* (the player-role glob) is GONE —
+# a category allow beats the salon denies, the players never see the
+# machine rooms (Drasah 19/12: a fresh king saw the whole plumbing).
 settings: {}
 # architecture-salons-v1 (Drasah 24/11) : l'ordre de la sidebar est une
 # RÈGLE — ✒️ conscription, ⚔️ champs de bataille, 🏰 Kingdom-Gaïa, puis les
@@ -54,10 +57,13 @@ channel_groups:
     display_name: ⚙️ ᴀᴅᴍɪɴ
     # the access contract (the one vocabulary - STABLE role keys,
     # never display names): the ADMIN machine room is staff-only and
-    # sinks to the sidebar's tail with the home folder
+    # sinks to the sidebar's tail with the home folder. AMENDED
+    # (Drasah 19/12): the PLAYER roles (kingdom_king, kingdom_lord)
+    # are GONE from the band — a category-level role allow beats every
+    # salon-level @everyone deny, so they pierced the whole room.
     position: 90
     access:
-      read: [bot-admins, kingdom_king, kingdom_lord, kingdom_admin]
+      read: [bot-admins, kingdom_admin]
       write: [bot-admins]
 channels:
   # conscription-4-salons (Drasah 20/11): la CONSCRIPTION EST le

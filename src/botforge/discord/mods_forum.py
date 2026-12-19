@@ -663,21 +663,25 @@ async def _build_mod_scope_spec(
     category_name = _tr_key(catalog, f"ui.mods.homes.{mod_name}", locale, mod_name)
 
     # the mod's HOME folder is CORE LAW, never mod-declared (owner
-    # 2026-12-04): every home is the machine room — position 90 (the
-    # sidebar's tail), read [bot-admins, <mod>_*, admin] (the
-    # platform's band, the mod's namespaced role keys and its standard
-    # admin role), write [bot-admins]. The players' surfaces are the
-    # declared channel groups, never the home
+    # 2026-12-04, AMENDED 2026-12-19): every home is the machine room —
+    # position 90 (the sidebar's tail), read [bot-admins, admin] (the
+    # platform's band and the mod's standard admin role), write
+    # [bot-admins]. The AMENDMENT: the mod's PLAYER roles NEVER ride
+    # the home band — a category-level role allow BEATS every
+    # salon-level @everyone deny (Discord's resolution order), so the
+    # 2026-12-04 glob (<mod>_*) let a freshly accepted king see the
+    # whole machine room. The players' surfaces are the declared
+    # channel groups, never the home
     spec = ScopeSpec(
         scope=f"mod/{mod_name}",
         category_key=category_name,
         position=90,
-        category_read=(f"{mod_name}_*", "admin", "bot-admins"),
+        category_read=("admin", "bot-admins"),
         category_write=("bot-admins",),
         category_admin_only=True,
         category_bottom=True,
         category_view_role_ids=await _resolve_subject_ids(
-            (f"{mod_name}_*", "admin"), label="home read"
+            ("admin",), label="home read"
         ),
         channels=tuple(
             [
