@@ -1458,27 +1458,41 @@ async def _verify_scope_rooms(guild_id: str, spec: ScopeSpec, guild: discord.Gui
             )
         # the ROLE vector (the category sync, Drasah 19/12): a channel-level
         # ROLE allow also beats the folder's @everyone deny — every live role
-        # grant on a gated room must be DECLARED (its access contract's view
-        # subjects); anything else (a stale role, a manual grant) publishes
-        # the room to that role's holders and is named LOUD
+        # grant on a gated room must be DECLARED
         declared = {str(r) for r in (getattr(decl, "view_role_ids", ()) or ())}
-        overwrites = getattr(channel, "overwrites", None)
-        if isinstance(overwrites, dict):
-            everyone_id = getattr(getattr(guild, "default_role", None), "id", None)
-            for target, target_overwrite in overwrites.items():
-                if not isinstance(target, discord.Role):
-                    continue  # member grants (the bot's own) ride elsewhere
-                if getattr(target, "id", None) == everyone_id:
-                    continue  # the @everyone band, checked above
-                if getattr(target_overwrite, "view_channel", None) is not True:
-                    continue
-                if str(getattr(target, "id", "")) in declared:
-                    continue
-                divergences.append(
-                    f"{spec.scope}/{decl.key}: the room carries an undeclared role view "
-                    f"allow ({getattr(target, 'name', '?')}, id {getattr(target, 'id', '?')})"
-                )
+        for stray in _undeclared_role_allows(channel, guild, declared):
+            divergences.append(f"{spec.scope}/{decl.key}: {stray}")
     return divergences
+
+
+def _undeclared_role_allows(
+    channel: Any, guild: discord.Guild, declared: set[str]
+) -> list[str]:
+    """Name every live role view allow the gated room is not DECLARED to carry.
+
+    A channel-level ROLE allow also beats the folder's @everyone deny —
+    anything outside the room's access contract (a stale role, a manual
+    grant) publishes the room to that role's holders and is named LOUD.
+    """
+    strays: list[str] = []
+    overwrites = getattr(channel, "overwrites", None)
+    if not isinstance(overwrites, dict):
+        return strays
+    everyone_id = getattr(getattr(guild, "default_role", None), "id", None)
+    for target, target_overwrite in overwrites.items():
+        if not isinstance(target, discord.Role):
+            continue  # member grants (the bot's own) ride elsewhere
+        if getattr(target, "id", None) == everyone_id:
+            continue  # the @everyone band, checked separately
+        if getattr(target_overwrite, "view_channel", None) is not True:
+            continue
+        if str(getattr(target, "id", "")) in declared:
+            continue
+        strays.append(
+            "the room carries an undeclared role view allow "
+            f"({getattr(target, 'name', '?')}, id {getattr(target, 'id', '?')})"
+        )
+    return strays
 
 
 async def _verify_scope_placements(guild_id: str, spec: ScopeSpec, guild: discord.Guild) -> list[str]:
