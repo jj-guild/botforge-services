@@ -646,6 +646,33 @@ async def _fresh_category(guild: discord.Guild, category_id: str) -> discord.Cat
     return fetched if isinstance(fetched, discord.CategoryChannel) else None
 
 
+async def _live_channel(guild: discord.Guild, channel_id: int) -> discord.abc.GuildChannel | None:
+    """Resolve the LIVE channel, past the lagging gateway cache.
+
+    The boot storm's own writes race the gateway cache — the cached
+    object still shows the pre-write state seconds after the API call
+    landed (the false "did not converge" alarms of the 19/12 boot).
+    The fresh REST read answers the truth; the test stand-ins carry
+    no fetch_channel — their cached object IS the truth (the mock
+    reads are immediate, no gateway lag).
+    """
+    fetch = getattr(guild, "fetch_channel", None)
+    if not callable(fetch):
+        return guild.get_channel(channel_id)
+    try:
+        return await fetch(channel_id)
+    except Exception:
+        return None
+
+
+async def _live_category(guild: discord.Guild, category_id: str) -> discord.CategoryChannel | None:
+    """Resolve the LIVE category (see _live_channel), typed as a folder."""
+    if not category_id.isdigit():
+        return None
+    live = await _live_channel(guild, int(category_id))
+    return live if isinstance(live, discord.CategoryChannel) else None
+
+
 async def _apply_category_access_band(
     guild: discord.Guild,
     category: discord.CategoryChannel,
@@ -762,14 +789,19 @@ async def _apply_category_access(
                 exc_info=True,
             )
             return
-        live = guild.get_channel(int(category_id))
-        if isinstance(live, discord.CategoryChannel) and _category_denies_everyone(live):
+        live = await _live_category(guild, category_id)
+        if live is not None and _category_denies_everyone(live):
+            logger.debug(
+                "panels provisioning: the category gate converged (%s, %s)",
+                category_id,
+                getattr(live, "name", "?"),
+            )
             return  # converged — the gate holds on the live folder
         # the band landed on a stale object (or the deny was lost since)
         category = await _fresh_category(guild, category_id)
         if category is None:
             return
-    live = guild.get_channel(int(category_id)) if category_id.isdigit() else None
+    live = await _live_category(guild, category_id)
     logger.warning(
         "panels provisioning: the category gate for %s (%s) did not converge — "
         "the next pass re-asserts it",
@@ -885,12 +917,21 @@ async def set_platform_categories_private(guild: discord.Guild, private: bool) -
     touched here — they keep their own declared gates. Returns how many
     categories were touched.
     """
-    touched = 0
-    for spec in registered_scopes():
-        if spec.scope.startswith("mod/") or not spec.category_key:
-            continue
-        touched += await _gate_platform_spec(guild, spec, private)
-    return touched
+    from botforge.core.services.provision_lease import (
+        acquire_provision_lease,
+        release_provision_lease,
+    )
+
+    token = await acquire_provision_lease(str(guild.id), "provision:platform-gate")
+    try:
+        touched = 0
+        for spec in registered_scopes():
+            if spec.scope.startswith("mod/") or not spec.category_key:
+                continue
+            touched += await _gate_platform_spec(guild, spec, private)
+        return touched
+    finally:
+        await release_provision_lease(str(guild.id), token)
 
 
 async def _gate_platform_spec(guild: discord.Guild, spec: Any, private: bool) -> int:
@@ -1181,6 +1222,18 @@ async def _sweep_declared_orphans(
     decl with no live resolution keeps its only copy.
     """
     keep = {str(value) for value in resolved.values() if value}
+    # a label shell lives at the ROOT or inside THIS scope's own
+    # folders — a same-labelled room inside ANOTHER scope's folder is
+    # that scope's resolution, never this scope's orphan (the 19/12
+    # boot: the mod/kingdom sweep ate games/aoe2's general and admin)
+    own_folders = set(keep)
+    for decl in spec.channels:
+        group = str(getattr(decl, "group", "") or "")
+        if not group:
+            continue
+        stored_group = await stored_channel_id(str(guild.id), spec.scope, f"cat:{group}")
+        if stored_group and str(stored_group).isdigit():
+            own_folders.add(str(stored_group))
     swept = 0
     for decl in spec.channels:
         if getattr(decl, "manual", False):
@@ -1191,7 +1244,7 @@ async def _sweep_declared_orphans(
         label = str(translate(decl.label_key, locale))
         if not label:
             continue
-        swept += await _sweep_label_shells(guild, spec, label, keep)
+        swept += await _sweep_label_shells(guild, spec, label, keep, own_folders)
     if swept:
         logger.info(
             "panels provisioning: swept %d orphaned shell(s) (scope %s)",
@@ -1202,7 +1255,11 @@ async def _sweep_declared_orphans(
 
 
 async def _sweep_label_shells(
-    guild: discord.Guild, spec: ScopeSpec, label: str, keep: set[str]
+    guild: discord.Guild,
+    spec: ScopeSpec,
+    label: str,
+    keep: set[str],
+    own_folders: set[str],
 ) -> int:
     """Delete the label's orphaned shells (one declared label's walk)."""
     swept = 0
@@ -1213,11 +1270,28 @@ async def _sweep_label_shells(
             continue
         if str(getattr(channel, "name", "")) not in (label, _discord_slug(label)):
             continue
+        category = getattr(channel, "category", None)
+        if category is not None and str(category.id) not in own_folders:
+            # another scope's room carries this label — the shell walk
+            # never crosses a foreign folder's front door
+            logger.debug(
+                "panels provisioning: the %s sweep skips %s (%s) — it lives in another scope's folder",
+                spec.scope,
+                str(getattr(channel, "name", "?")),
+                str(channel.id),
+            )
+            continue
         try:
             await channel.delete(
                 reason="botforge: provision-lease-v1 — the declaration wins, sweeping the orphaned shell"
             )
             swept += 1
+            logger.debug(
+                "panels provisioning: swept the orphaned shell %s (%s, scope %s)",
+                str(getattr(channel, "name", "?")),
+                str(channel.id),
+                spec.scope,
+            )
         except Exception:
             logger.warning(
                 "panels provisioning: the orphan sweep failed (%s/%s) — best-effort",
@@ -1255,8 +1329,8 @@ async def _verify_scope_gate(guild_id: str, spec: ScopeSpec, guild: discord.Guil
     """Check the gated scope's live category still denies @everyone's view."""
     stored_category = await stored_channel_id(guild_id, spec.scope, "category")
     if stored_category and str(stored_category).isdigit():
-        category = guild.get_channel(int(stored_category))
-        if isinstance(category, discord.CategoryChannel) and not _category_denies_everyone(category):
+        category = await _live_category(guild, str(stored_category))
+        if category is not None and not _category_denies_everyone(category):
             return [f"{spec.scope}: the category gate is missing on the live folder"]
     return []
 
@@ -1269,6 +1343,10 @@ async def _verify_scope_placements(guild_id: str, spec: ScopeSpec, guild: discor
         if not stored or not str(stored).isdigit():
             continue
         channel = guild.get_channel(int(stored))
+        if channel is None:
+            # the gateway cache lags the storm's own writes — consult
+            # the LIVE tree before declaring the resolution lost
+            channel = await _live_channel(guild, int(stored))
         if channel is None:
             divergences.append(f"{spec.scope}/{decl.key}: the resolved channel is gone from the live tree")
             continue

@@ -863,3 +863,26 @@ class TestTheTailContract:
         assert ids == ["901", "902", "903"], (
             "the tail closes as admin group, plumbing, then the home reserve LAST"
         )
+
+
+@pytest.mark.asyncio
+async def test_the_sweep_never_crosses_a_foreign_folder() -> None:
+    """The 19/12 boot's lesson: the mod/kingdom sweep ate games/aoe2's
+    general and admin — a declared label inside ANOTHER scope's folder is
+    that scope's room, never this scope's orphan."""
+    from botforge.discord.ui.panels_provisioning import _sweep_declared_orphans
+
+    guild = MockGuild()
+    resolved = await provision_scope(guild, GAMES_SCOPE, "fr", _translate)
+    label = _translate(GAMES_SCOPE.channels[0].label_key, "fr")
+    foreign = MockCategoryChannel(name="foreign", guild=guild)
+    guild._channels[foreign.id] = foreign
+    stranger = MockTextChannel(name=label.lower().replace(" ", "-"), guild=guild, category=foreign)
+    guild._channels[stranger.id] = stranger
+
+    async def _delete(**kwargs: Any) -> None:
+        raise AssertionError("a foreign folder's room is never this scope's shell")
+
+    stranger.delete = _delete  # type: ignore[method-assign]
+    swept = await _sweep_declared_orphans(guild, GAMES_SCOPE, resolved, "fr", _translate)
+    assert swept == 0
