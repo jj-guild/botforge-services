@@ -206,6 +206,7 @@ en:
       busy: "A repair is already running on this server, let it finish first."
     settings:
       title: "### Pong settings - {tournament}"
+      btn_setup: "Prepare the tournament"
       btn_round: "Open the next round"
       btn_close: "Close the round"
       btn_start: "Start the tournament"

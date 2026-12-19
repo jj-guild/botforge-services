@@ -62,7 +62,10 @@ def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
     assert action_is_wired("panel:mod:pong:table", "table_schedule")
     assert action_is_wired("panel:mod:pong:table", "table_override")
     # the settings panel (⚙️ paramètres): the PROD control surface - the
-    # start, the round lifecycle, the purge, the probes
+    # creation door (2026-12-19: the tournament can be born "as in
+    # prod", the same modal/gate/announcement flow), the start, the
+    # round lifecycle, the purge, the probes
+    assert action_is_wired("panel:mod:pong:settings", "engine_setup")
     assert action_is_wired("panel:mod:pong:settings", "engine_round")
     assert action_is_wired("panel:mod:pong:settings", "engine_close")
     assert action_is_wired("panel:mod:pong:settings", "engine_start")
@@ -250,16 +253,110 @@ def test_the_settings_panel_hides_the_round_button_while_a_round_runs() -> None:
     from botforge.mods.pong import cogs
 
     full = cogs._settings_panel_view("en", include_round=True)
-    assert len(full.children) == 7, "the idle panel carries its seven doors (two rows)"
+    assert len(full.children) == 8, "the idle panel carries its eight doors (two rows)"
     running = cogs._settings_panel_view("en", include_round=False)
-    assert len(running.children) == 6, "the running round leaves no opening door"
-    # the round door is the FIRST button of the full row (the lifecycle's
-    # head): the slim row carries the other six, in the same order - the
-    # handbook and elo doors ride last (the second row)
+    assert len(running.children) == 7, "the running round leaves no opening door"
+    # the round door hides, the seven other doors stay in order - the
+    # creation door first (the lifecycle's head), the handbook and
+    # elo doors last (the second row)
     full_labels = [str(getattr(child, "label", "") or "") for child in full.children]
     slim_labels = [str(getattr(child, "label", "") or "") for child in running.children]
-    assert slim_labels == full_labels[1:], (
-        "the hidden door is the round's, the five other doors stay in order"
+    assert slim_labels == [label for label in full_labels if label != full_labels[1]], (
+        "the hidden door is the round's, the seven other doors stay in order"
+    )
+
+
+def _panel_door_pairs(builder: ast.AST) -> list[tuple[str, str]]:
+    """The builder's (action, label key) pairs, in the declared order."""
+    for node in ast.walk(builder):
+        if (
+            isinstance(node, ast.For)
+            and isinstance(node.target, ast.Tuple)
+            and len(node.target.elts) == 2
+            and isinstance(node.iter, ast.Tuple)
+        ):
+            return [
+                (pair.elts[0].value, pair.elts[1].value)
+                for pair in node.iter.elts
+                if isinstance(pair, ast.Tuple)
+                and len(pair.elts) == 2
+                and all(isinstance(item, ast.Constant) for item in pair.elts)
+            ]
+    return []
+
+
+def _hides_the_action(builder: ast.AST, action: str) -> bool:
+    """Whether the builder's include guard skips one action's door."""
+    return any(
+        isinstance(node, ast.If)
+        and isinstance(node.test, ast.BoolOp)
+        and isinstance(node.test.op, ast.And)
+        and any(
+            isinstance(compare, ast.Compare)
+            and isinstance(compare.left, ast.Name)
+            and compare.left.id == "action"
+            and any(isinstance(item, ast.Constant) and item.value == action for item in compare.comparators)
+            for compare in node.test.values
+        )
+        for node in ast.walk(builder)
+    )
+
+
+def _flag_assignments(refresh: ast.AST, flag: str) -> list[ast.Compare]:
+    """The refresh's ``flag = <compare>`` assignments (the live reads)."""
+    return [
+        node.value
+        for node in ast.walk(refresh)
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == flag for target in node.targets)
+        and isinstance(node.value, ast.Compare)
+    ]
+
+
+def test_the_prod_panel_carries_the_creation_door() -> None:
+    """The prod panel's CREATION door (2026-12-19, live): the ⚙️
+    settings panel carried no way to open a tournament - the setup
+    lived only on the admin-only 🧪 tester's "test tournament"
+    button, so the owner had no button to create a tournament "as in
+    prod". The door rides the panel FIRST, under the PROD label
+    (never the tester's test flavor), shares the tester's handler
+    (the registrations' close modal, the handbook gate, the opening
+    announcement - one flow, two surfaces), and leaves the panel
+    while a live tournament exists: the refresh derives
+    ``include_setup`` from the engine's live answer (ONE live
+    tournament per guild; closed/purged frees the door again). A
+    structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the creation-door guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    builder = _cog_function(tree, "_settings_panel_view")
+    pairs = _panel_door_pairs(builder)
+    assert pairs and pairs[0] == ("engine_setup", "pong.settings.btn_setup"), (
+        "the creation door rides the panel FIRST, under the PROD label"
+    )
+    assert "pong.tester.btn_setup" not in {key for _, key in pairs}, (
+        "the prod panel never cites the tester's test-flavored label"
+    )
+    assert _hides_the_action(builder, "engine_setup"), (
+        "the builder hides the creation door when include_setup is False"
+    )
+    refresh = _cog_function(tree, "_refresh_settings_panel")
+    compares = _flag_assignments(refresh, "include_setup")
+    assert compares, "the refresh derives include_setup from the engine's live answer"
+    live_compare = compares[0]
+    assert isinstance(live_compare.left, ast.Name) and live_compare.left.id == "live", (
+        "include_setup reads the live tournament"
+    )
+    assert any(isinstance(item, ast.Constant) and item.value is None for item in live_compare.comparators), (
+        "the creation door rides the panel while NO live tournament exists"
     )
 
 

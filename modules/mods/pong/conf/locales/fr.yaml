@@ -207,6 +207,7 @@ fr:
       busy: "Une réparation est déjà en cours sur ce serveur, laissez-la finir."
     settings:
       title: "### Réglages Pong - {tournament}"
+      btn_setup: "Préparer le tournoi"
       btn_round: "Ouvrir la ronde"
       btn_close: "Fermer la ronde"
       btn_start: "Démarrer le tournoi"

@@ -1933,17 +1933,30 @@ async def _post_round_recap(
 _SETTINGS_VIEW_ID = "panel:mod:pong:settings"
 
 
-def _settings_panel_view(locale: str, *, include_round: bool = True, include_start: bool = True) -> discord.ui.View:
-    """The settings panel's buttons: the prod lifecycle, the purge, the probes, the handbook.
+def _settings_panel_view(
+    locale: str, *, include_round: bool = True, include_start: bool = True, include_setup: bool = True
+) -> discord.ui.View:
+    """The settings panel's buttons: the creation, the prod lifecycle, the purge, the probes, the handbook.
 
     The owner's 2026-12-17 clean split: this panel is the PROD
-    control surface - the tournament's start, the round lifecycle,
-    the archives' purge, the probes. The test machinery lives on the
-    🧪 tester panel, never here. The ROUND door leaves the panel
+    control surface. The owner's 2026-12-19 live gap closes here: the
+    panel carried no CREATION door - the tournament could only be
+    born through the admin-only 🧪 tester's "test tournament" button,
+    so the prod surface had no way to open a tournament "as in prod".
+    The SETUP door now rides FIRST: the same round 25 flow (the
+    registrations' close modal, the handbook gate BEFORE any
+    creation, the opening announcement), the PROD label. It rides the
+    DYNAMIC view only (the declaration's one-row cap, platform #506 -
+    the handbook/elo precedent) and leaves the panel while a live
+    tournament exists (the engine answers ONE live tournament per
+    guild; closed/purged frees the door again - the refresh decides
+    via ``include_setup``). The test MACHINERY (the validate, the civ
+    preset, the reset) lives on the 🧪 tester panel, never here. The
+    ROUND door leaves the panel
     while a round still runs and the START door leaves it while the
     tournament runs; the refresh brings them back once the round
     closes or every table settles, and the engine's typed doors guard
-    the race anyway (two admins, two clicks). The sixth and seventh
+    the race anyway (two admins, two clicks). The seventh and eighth
     buttons -
     the organizer's HANDBOOK door (the pinned override, 2026-12-15),
     the live ELO refresh (the retired manage menu's action,
@@ -1955,6 +1968,7 @@ def _settings_panel_view(locale: str, *, include_round: bool = True, include_sta
     """
     view = discord.ui.View(timeout=None)
     for action, key in (
+        ("engine_setup", "pong.settings.btn_setup"),
         ("engine_round", "pong.settings.btn_round"),
         ("engine_close", "pong.settings.btn_close"),
         ("engine_start", "pong.settings.btn_start"),
@@ -1963,6 +1977,8 @@ def _settings_panel_view(locale: str, *, include_round: bool = True, include_sta
         ("engine_handbook", "pong.settings.btn_handbook"),
         ("engine_update_elo", "pong.settings.btn_update"),
     ):
+        if action == "engine_setup" and not include_setup:
+            continue
         if action == "engine_round" and not include_round:
             continue
         if action == "engine_start" and not include_start:
@@ -2099,13 +2115,22 @@ async def _refresh_settings_panel(bot: Any, guild_id: str, service: Any) -> None
             live = None
         if live is not None and str(live.get("state") or "") == "running":
             include_start = False
+        # the creation door rides the panel while NO live tournament
+        # exists (2026-12-19): the engine answers ONE live tournament
+        # per guild - closed/purged tournaments free the door again
+        include_setup = live is None
         await _refresh_board(
             bot,
             guild_id,
             channel_key="settings",
             message_key="msg:settings",
             body=await _settings_body(bot, guild_id, service, locale),
-            view=_settings_panel_view(locale, include_round=include_round, include_start=include_start),
+            view=_settings_panel_view(
+                locale,
+                include_round=include_round,
+                include_start=include_start,
+                include_setup=include_setup,
+            ),
         )
     except Exception:  # noqa: BLE001 - the panel degrades, the action stands
         logger.warning("PONG SETTINGS: the panel refresh failed on guild %s", guild_id, exc_info=True)
@@ -4865,6 +4890,12 @@ def register(bot: Any, config: Any) -> None:
     # the same builders the menus ride, wired under the panel's view id
     wire_action(_SETTINGS_VIEW_ID, "engine_round", _round_door_handler(bot, service))
     wire_action(_SETTINGS_VIEW_ID, "engine_close", _close_round_handler(bot, service))
+    # the PROD creation door (2026-12-19): the same setup door the
+    # tester rides (the registrations' close modal, the handbook
+    # gate, the opening announcement) under the settings panel's view
+    # id - the tournament can be born on the prod surface, "as in
+    # prod", not only through the admin-only tester's test button
+    wire_action(_SETTINGS_VIEW_ID, "engine_setup", _setup_door_handler(bot, service))
     # the tournament's start is a PROD door (the owner's 2026-12-17
     # clean split): the settings panel owns the prod lifecycle
     wire_action(_SETTINGS_VIEW_ID, "engine_start", _engine_action(bot, service, _step_start, "engine_start"))
