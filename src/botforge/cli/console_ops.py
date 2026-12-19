@@ -270,6 +270,7 @@ async def _run(
     propagate: bool,
     lang: str | None = None,
     categories: list[str] | None = None,
+    structure: bool = False,
 ) -> int:
     """Run one action against each target guild through a real Discord client."""
     import discord
@@ -313,7 +314,6 @@ async def _run(
                 continue
             print(f"=== console {action} on guild {guild_id} ({guild.name}) ===")
             try:
-                structure = bool(getattr(args, "structure", False))
                 await _apply_action(
                     guild, action, mods, games, propagate, lang, categories, structure
                 )
@@ -411,6 +411,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"::error::--lang wants a language code (e.g. fr), not {lang!r}")
         return 1
     categories = _parse_list(getattr(args, "categories", "")) or None
+    structure = bool(getattr(args, "structure", False))
     return asyncio.run(
         _run(
             args.action,
@@ -420,6 +421,7 @@ def main(argv: list[str] | None = None) -> int:
             not getattr(args, "no_propagate", False),
             lang=lang or None,
             categories=categories,
+            structure=structure,
         )
     )
 
