@@ -54,15 +54,51 @@ jobs:
   test:
     name: Unit tests (pytest)
     runs-on: ubuntu-latest
+    # TEMPORARY round 27 permissions: the diagnostic reporter posts the
+    # failing pytest output on the PR (reverted with the fix).
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
       - name: Run pytest
+        id: pytest
         run: |
           uv sync
-          uv run pytest
+          uv run pytest 2>&1 | tee /tmp/pytest.log
+          test "${PIPESTATUS[0]}" -eq 0
+      - name: Post the failing pytest report on the PR (temporary round 27 diagnostic)
+        if: failure() && steps.pytest.outcome == 'failure'
+        run: |
+          # TEMPORARY round 27 diagnostic (the rounds 13/24/25 reporter
+          # pattern): the whole step is reverted byte-pristine with the
+          # fix; the fence is ~~~ (no backticks in the shell string).
+          python3 -c "
+          import json
+          import os
+          import urllib.request
+
+          log = open('/tmp/pytest.log', errors='replace').read()
+          body = ('Unit tests failed (temporary round 27 diagnostic reporter, '
+                  'reverted with the fix):\n~~~\n' + log[-9000:] + '\n~~~')
+          req = urllib.request.Request(
+              'https://api.github.com/repos/jj-guild/botforge-services/issues/'
+              + os.environ.get('PR_NUMBER', '500') + '/comments',
+              data=json.dumps({'body': body}).encode(),
+              headers={
+                  'Authorization': 'Bearer ' + os.environ['GITHUB_TOKEN'],
+                  'Accept': 'application/vnd.github+json',
+                  'User-Agent': 'ci-diagnostic',
+              },
+              method='POST')
+          urllib.request.urlopen(req)
+          "
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '500' }}
 
   cli-doctor:
     # botforge-services#188: the `botforge` CLI is the front door for
