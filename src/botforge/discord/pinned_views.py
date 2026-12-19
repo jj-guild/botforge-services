@@ -175,7 +175,7 @@ async def apply_read_only_policy(
             if settings_db is None
             else bool((await _read_state(settings_db, guild_id) or {}).get(category, True))
         )
-        overwrite = discord.PermissionOverwrite(
+        overwrite: discord.PermissionOverwrite | None = discord.PermissionOverwrite(
             view_channel=True,
             send_messages=not read_only,
             read_message_history=True,
