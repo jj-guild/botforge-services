@@ -848,8 +848,11 @@ def test_the_tutorial_pins_the_root_helper_channel() -> None:
     )
     helper_calls = _calls_of_name(tree, "_refresh_helper")
     tutorial_calls = _calls_of_name(tree, "_refresh_tutorial")
-    assert len(helper_calls) == len(tutorial_calls) == 8, (
+    assert len(helper_calls) == 8, (
         "every helper refresh lands the tutorial with it (the pinned pair)"
+    )
+    assert len(tutorial_calls) == len(helper_calls) + 1, (
+        "the pinned pair plus the ROOT mirror sync (the Synchroniser's own landing)"
     )
     helper_homes = {
         func.name
@@ -865,6 +868,50 @@ def test_the_tutorial_pins_the_root_helper_channel() -> None:
     }
     assert helper_homes <= tutorial_homes, (
         "every home that refreshes the helper refreshes the tutorial too"
+    )
+
+
+def test_the_tutorial_rides_the_root_scope_sync() -> None:
+    """The tutorial rides the ROOT scope's Synchroniser (2026-12-19,
+    live): #helper is created only by the bot admin menu's sync (the
+    boot never creates a channel) and the mod's own repair door never
+    provisions that channel - an admin's root sync left the fresh
+    #helper EMPTY, the tutorial waiting for a pong action nobody
+    thinks to click. The scope_surfaces extension contract closes the
+    gap: the mod declares a ROOT mirror sync, the platform runs it
+    right after the scope's channels stand (run_scope_repair's 3b) -
+    the SAME click that creates #helper lands the pinned guide in it.
+    A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the scope-sync guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    sync = _cog_function(tree, "_tutorial_scope_sync")
+    refreshes = _calls_of_name(sync, "_refresh_tutorial")
+    assert refreshes, "the ROOT mirror sync lands the tutorial (its only mirror)"
+    assert any(
+        isinstance(node, ast.Return)
+        and isinstance(node.value, ast.Constant)
+        and node.value.value == 0
+        for node in ast.walk(sync)
+    ), "the sync counts no posts (the tutorial is a pin, the repair report stays clean)"
+    register = _cog_function(tree, "register")
+    declarations = [
+        call
+        for call in _calls_of_name(register, "register_scope_sync")
+        if call.args and isinstance(call.args[0], ast.Constant) and call.args[0].value == "root"
+    ]
+    assert declarations, "register() declares the ROOT mirror sync (the Synchroniser rides it)"
+    target = declarations[0].args[1] if len(declarations[0].args) > 1 else None
+    assert isinstance(target, ast.Name) and target.id == "_tutorial_scope_sync", (
+        "the declared sync IS the tutorial's"
     )
 
 

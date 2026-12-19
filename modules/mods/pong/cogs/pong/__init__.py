@@ -2330,6 +2330,28 @@ async def _refresh_tutorial(bot: Any, guild_id: str) -> None:
         logger.warning("PONG TUTORIAL: the refresh failed on guild %s", guild_id, exc_info=True)
 
 
+async def _tutorial_scope_sync(guild_id: str, bot: Any) -> int:
+    """The ROOT scope's mirror sync: the tutorial rides the Synchroniser.
+
+    The #helper channel is the PLATFORM's root scope (created only by
+    the bot admin menu's Synchroniser - the boot never creates a
+    channel), while the tutorial pinned in it is the MOD's content -
+    and the mod's own repair door never provisions that channel. The
+    gap (2026-12-19 live): an admin runs the root Synchroniser, the
+    channel appears EMPTY, and the tutorial waits for a pong action
+    nobody thinks to click. The scope_surfaces contract closes it:
+    ``register_scope_sync`` declarations run right after the scope's
+    channels stand (run_scope_repair's step 3b), so the SAME click
+    that creates #helper lands the pinned guide in it.
+
+    The count stays 0: the tutorial is a pin, not a catalog post, and
+    the repair report only counts posts (a silent step keeps the
+    repair's own story clean).
+    """
+    await _refresh_tutorial(bot, guild_id)
+    return 0
+
+
 # --- the caster panel: the casters' scheduled events (2026-12-15) ---------
 
 
@@ -4858,6 +4880,13 @@ def register(bot: Any, config: Any) -> None:
     wire_action(_CASTER_VIEW_ID, "cast_create", _cast_create_handler(bot, service))
     wire_action(_CASTER_VIEW_ID, "cast_manage", _cast_manage_handler(bot, service))
     _start_salon_sweeper(bot, service)
+    # the ROOT scope's mirror sync (2026-12-19): the Synchroniser that
+    # provisions #helper lands the tutorial in the SAME click - the
+    # scope_surfaces extension contract (a mod declares, the platform
+    # runs it after the scope's channels stand)
+    from botforge.discord.scope_surfaces import register_scope_sync
+
+    register_scope_sync("root", _tutorial_scope_sync)
 
 
 def _home_view_decl() -> ViewDecl:
