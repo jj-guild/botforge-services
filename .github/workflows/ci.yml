@@ -281,62 +281,24 @@ jobs:
   external-services:
     name: External services (real provider batteries)
     runs-on: ubuntu-latest
-    # TEMPORARY round 25 permissions: the diagnostic reporter posts the
-    # failing battery's output on the PR (reverted with the fix).
-    permissions:
-      contents: read
-      pull-requests: write
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
       - name: Run every provider battery — all checks run, failures included
-        id: battery
         run: |
           # Each battery hits the real upstream (aoe2techtree dataset,
           # librematch public API): one report, exit
           # non-zero only after ALL checks ran.
           uv sync
-          uv run python src/botforge/core_process/run_external_checks.py 2>&1 | tee /tmp/ext-battery.log
-          test "${PIPESTATUS[0]}" -eq 0
+          uv run python src/botforge/core_process/run_external_checks.py
         env:
           # The liquipedia battery skips (does not fail) when unset; set
           # the repo variable PROVIDER_CONTACT (generic, every provider)
           # to arm it.
           PROVIDER_CONTACT: ${{ vars.PROVIDER_CONTACT }}
-      - name: Post the failing battery report on the PR (temporary round 25 diagnostic)
-        if: failure() && steps.battery.outcome == 'failure'
-        run: |
-          # TEMPORARY round 25 diagnostic (the rounds 13/24 reporter
-          # pattern): the whole step is reverted byte-pristine with the
-          # fix; the fence is ~~~ (no backticks in the shell string).
-          python3 -c "
-          import json
-          import os
-          import urllib.request
-
-          log = open('/tmp/ext-battery.log', errors='replace').read()
-          body = ('External-services battery failed (temporary round 25 '
-                  'diagnostic reporter, reverted with the fix):\n~~~\n'
-                  + log[-5500:] + '\n~~~')
-          req = urllib.request.Request(
-              'https://api.github.com/repos/jj-guild/botforge-services/issues/'
-              + os.environ.get('PR_NUMBER', '500') + '/comments',
-              data=json.dumps({'body': body}).encode(),
-              headers={
-                  'Authorization': 'Bearer ' + os.environ['GITHUB_TOKEN'],
-                  'Accept': 'application/vnd.github+json',
-                  'User-Agent': 'ci-diagnostic',
-              },
-              method='POST')
-          urllib.request.urlopen(req)
-          "
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number || '500' }}
       - name: Run against the composed ext processes (RPC access)
-        id: compose
         run: |
           # The compose job runs the ext processes; this pass points the
           # content battery at the deployed gRPC endpoint.
@@ -349,36 +311,7 @@ jobs:
           docker run --rm --network botforge-ci-ext \
             -e EXT_AOE2TECHTREE_URI=botforge-ext-aoe2techtree:50063 \
             --entrypoint python \
-            botforge-bot:ci src/botforge/core_process/run_external_checks.py 2>&1 | tee /tmp/ext-compose.log
-          test "${PIPESTATUS[0]}" -eq 0
-      - name: Post the failing composed-pass report on the PR (temporary round 25 diagnostic)
-        if: failure() && steps.compose.outcome == 'failure'
-        run: |
-          # TEMPORARY round 25 diagnostic (the same reporter pattern).
-          python3 -c "
-          import json
-          import os
-          import urllib.request
-
-          log = open('/tmp/ext-compose.log', errors='replace').read()
-          body = ('External-services composed pass failed (temporary round 25 '
-                  'diagnostic reporter, reverted with the fix):\n~~~\n'
-                  + log[-5500:] + '\n~~~')
-          req = urllib.request.Request(
-              'https://api.github.com/repos/jj-guild/botforge-services/issues/'
-              + os.environ.get('PR_NUMBER', '500') + '/comments',
-              data=json.dumps({'body': body}).encode(),
-              headers={
-                  'Authorization': 'Bearer ' + os.environ['GITHUB_TOKEN'],
-                  'Accept': 'application/vnd.github+json',
-                  'User-Agent': 'ci-diagnostic',
-              },
-              method='POST')
-          urllib.request.urlopen(req)
-          "
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number || '500' }}
+            botforge-bot:ci src/botforge/core_process/run_external_checks.py
       - name: Cleanup
         if: always()
         run: |
