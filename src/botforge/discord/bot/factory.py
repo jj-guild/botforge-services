@@ -1155,15 +1155,43 @@ def create_bot(config: BotConfig | None = None) -> BotforgeBot:  # noqa: C901
     return bot
 
 
+def _home_channel_enabled() -> bool:
+    """Whether the 🏛-home managed channel is provisioned on this deployment.
+
+    home-removal-v1 (Drasah 19/12): the home SALON is obsolete — the
+    flag lives in config/services.yaml (discord.home_channel), and the
+    home menu stays reachable through the /home command. DATA, never
+    code: re-enabling is a config flip, and BOTFORGE_HOME_CHANNEL is
+    the env escape hatch for out-of-band experiments.
+    """
+    override = os.environ.get("BOTFORGE_HOME_CHANNEL", "")
+    if override:
+        return override.strip().lower() not in ("0", "false", "no", "off")
+    try:
+        import yaml
+
+        path = Path(__file__).resolve().parents[4] / "config" / "services.yaml"
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        value = (data.get("discord") or {}).get("home_channel", True)
+        if isinstance(value, str):
+            return value.strip().lower() not in ("0", "false", "no", "off")
+        return bool(value)
+    except Exception:
+        return True
+
+
 def _build_home_channel_service(
     config: BotConfig,
     bot: BotforgeBot,
 ) -> Any | None:
     """Wire the 🏛-home managed channel (cache-aside like the admin channel).
 
-    Returns None when the stores are not configured: the home degrades
+    Returns None when the surface is disabled (services.yaml,
+    home-removal-v1) or the stores are not configured: the home degrades
     to the /home command only.
     """
+    if not _home_channel_enabled():
+        return None
     if not config.mongo_uri or not config.redis_uri:
         return None
     try:

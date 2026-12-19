@@ -90,3 +90,17 @@ def test_the_gateway_zombie_guard_exits_the_process(
     # a FRESH latency: the guard loops on, nobody exits
     asyncio.run(_one_poll(_FreshBot()))
     assert exits == [bot_main.GATEWAY_ZOMBIE_EXIT], "only the stale latency ever exits"
+
+
+def test_the_home_channel_flag_is_data_driven(monkeypatch: pytest.MonkeyPatch) -> None:
+    """home-removal-v1: the 🏛-home salon is never provisioned on this
+    deployment (services.yaml discord.home_channel: false) — and the env
+    override is the escape hatch."""
+    from botforge.discord.bot.factory import _home_channel_enabled
+
+    monkeypatch.delenv("BOTFORGE_HOME_CHANNEL", raising=False)
+    assert _home_channel_enabled() is False  # the config ships disabled
+    monkeypatch.setenv("BOTFORGE_HOME_CHANNEL", "1")
+    assert _home_channel_enabled() is True
+    monkeypatch.setenv("BOTFORGE_HOME_CHANNEL", "0")
+    assert _home_channel_enabled() is False

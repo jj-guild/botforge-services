@@ -19,3 +19,9 @@ providers:
 # starve.
 discord:
   rate_limit_margin: 5
+  # home-removal-v1 (Drasah 19/12): the 🏛-home managed channel is
+  # OBSOLETE on this deployment — it is never provisioned; the home
+  # menu stays reachable through the /home command. DATA, never code:
+  # flipping this back to true re-provisions the channel at the next
+  # resolution (BOTFORGE_HOME_CHANNEL=1 is the env escape hatch).
+  home_channel: false
