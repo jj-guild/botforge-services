@@ -302,6 +302,32 @@ def _folder_denies_everyone(folder: Any, guild: discord.Guild) -> bool:
     return overwrite is not None and getattr(overwrite, "view_channel", None) is False
 
 
+def _everyone_overwrite(channel: Any, guild: discord.Guild) -> Any:
+    """Return the channel's LIVE @everyone overwrite, None when it has none.
+
+    The room-pierce read (Drasah 19/12): a channel-level @everyone
+    overwrite NULLIFIES its folder's gate — the verify must see the
+    overwrite itself, present or absent, not the computed seam.
+    """
+    default_role = getattr(guild, "default_role", None)
+    if default_role is None:
+        return None
+    overwrites = getattr(channel, "overwrites", None)
+    if isinstance(overwrites, dict):
+        wanted = getattr(default_role, "id", None)
+        for target, overwrite in overwrites.items():
+            if getattr(target, "id", None) == wanted:
+                return overwrite
+        return None
+    overwrites_for = getattr(channel, "overwrites_for", None)
+    if callable(overwrites_for):
+        try:
+            return overwrites_for(default_role)
+        except Exception:  # pragma: no cover — defensive (gateway cache)
+            return None
+    return None
+
+
 async def _allow_bot_member(channel: discord.abc.GuildChannel) -> None:
     """Grant the bot's own member its explicit operating allow.
 
@@ -1356,6 +1382,8 @@ async def verify_provisioning(
     for spec in registered_scopes():
         if getattr(spec, "category_admin_only", False):
             divergences.extend(await _verify_scope_gate(guild_id, spec, guild))
+        divergences.extend(await _verify_scope_group_gates(guild_id, spec, guild))
+        divergences.extend(await _verify_scope_rooms(guild_id, spec, guild))
         divergences.extend(await _verify_scope_placements(guild_id, spec, guild))
     return divergences
 
@@ -1368,6 +1396,67 @@ async def _verify_scope_gate(guild_id: str, spec: ScopeSpec, guild: discord.Guil
         if category is not None and not _folder_denies_everyone(category, guild):
             return [f"{spec.scope}: the category gate is missing on the live folder"]
     return []
+
+
+async def _verify_scope_group_gates(guild_id: str, spec: ScopeSpec, guild: discord.Guild) -> list[str]:
+    """Check every GATED GROUP folder's live category still denies @everyone.
+
+    The owner's invariant (Drasah 19/12): the machine rooms are
+    staff-only — a group folder gates its category (the parser derives
+    it from the access contract) and the verify watches every gated
+    door, not only the home's.
+    """
+    divergences: list[str] = []
+    groups = sorted(
+        {
+            str(getattr(decl, "group", "") or "")
+            for decl in spec.channels
+            if str(getattr(decl, "group", "") or "") and getattr(decl, "group_admin_only", False)
+        }
+    )
+    for group in groups:
+        stored = await stored_channel_id(guild_id, spec.scope, f"cat:{group}")
+        if not stored or not str(stored).isdigit():
+            continue
+        folder = await _live_category(guild, str(stored))
+        if folder is not None and not _folder_denies_everyone(folder, guild):
+            divergences.append(
+                f"{spec.scope}: the {group} group's category gate is missing on the live folder"
+            )
+    return divergences
+
+
+async def _verify_scope_rooms(guild_id: str, spec: ScopeSpec, guild: discord.Guild) -> list[str]:
+    """Check no gated folder's room carries a piercing @everyone overwrite.
+
+    A channel-level @everyone overwrite NULLIFIES its folder's gate —
+    an explicit view allow publishes the room, and even a mute band
+    with the bit unset inherits the public default (the 19/12 blank
+    leak). The verify names every pierced room LOUD: the room's
+    @everyone overwrite must either be absent (pure sync) or DENY the
+    view.
+    """
+    divergences: list[str] = []
+    for decl in _sorted_channels(spec):
+        in_gated_group = bool(getattr(decl, "group_admin_only", False))
+        in_gated_home = getattr(spec, "category_admin_only", False) and not str(
+            getattr(decl, "group", "") or ""
+        )
+        if not (in_gated_group or in_gated_home):
+            continue
+        stored = await stored_channel_id(guild_id, spec.scope, decl.key)
+        if not stored or not str(stored).isdigit():
+            continue
+        channel = await _live_channel(guild, int(stored))
+        if channel is None:
+            continue  # the placements check reports the loss
+        overwrite = _everyone_overwrite(channel, guild)
+        if overwrite is not None and getattr(overwrite, "view_channel", None) is not False:
+            divergences.append(
+                f"{spec.scope}/{decl.key}: the room carries an @everyone overwrite "
+                "that pierces its folder's gate"
+            )
+    return divergences
 
 
 async def _verify_scope_placements(guild_id: str, spec: ScopeSpec, guild: discord.Guild) -> list[str]:

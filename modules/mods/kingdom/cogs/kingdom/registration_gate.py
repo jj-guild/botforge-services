@@ -92,8 +92,23 @@ async def _toggle_role(bot: Any, guild_id: str, user_id: str, *, grant: bool, re
     try:
         if grant and role not in member.roles:
             await member.add_roles(role, reason=reason)
+            # LOUD, named (Drasah 19/12): a role change explains visibility
+            logger.info(
+                "kingdom: role grant — %s -> %s (guild %s, %s)",
+                getattr(role, "name", "enregistre"),
+                user_id,
+                guild_id,
+                reason,
+            )
         if not grant and role in member.roles:
             await member.remove_roles(role, reason=reason)
+            logger.info(
+                "kingdom: role revoke — %s <- %s (guild %s, %s)",
+                getattr(role, "name", "enregistre"),
+                user_id,
+                guild_id,
+                reason,
+            )
     except Exception:
         logger.warning("kingdom: the register gate role toggle failed", exc_info=True)
 

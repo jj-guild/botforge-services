@@ -125,6 +125,11 @@ async def _grant_missing(
         try:
             await roles_service.assign_platform_role(guild_id, uid, role_id, MOD, key)
             grants += 1
+            # LOUD, named (Drasah 19/12): a role change explains visibility —
+            # the triage reads it straight from the logs
+            logger.info(
+                "kingdom: role grant — %s -> %s (guild %s, season sync)", key, uid, guild_id
+            )
         except Exception:
             logger.warning(
                 "kingdom: the %s role grant failed (%s) — best-effort", key, uid, exc_info=True
@@ -147,6 +152,13 @@ async def _revoke_orphans(
             try:
                 await roles_service.remove_platform_role(guild_id, uid, role_id, MOD, key)
                 revoked += 1
+                # LOUD, named (Drasah 19/12): a role change explains visibility
+                logger.info(
+                    "kingdom: role revoke — %s <- %s (guild %s, season sync)",
+                    key,
+                    uid,
+                    guild_id,
+                )
             except Exception:
                 logger.warning(
                     "kingdom: the %s role revoke failed (%s) — best-effort",

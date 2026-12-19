@@ -569,12 +569,14 @@ async def test_the_home_policy_follows_the_machine_room_door() -> None:
     # the owner rule (19/12): inside the gated folder the room carries
     # NO @everyone overwrite at all — pure sync with the door
     assert home.permission_overwrite_for(guild.default_role) is None
-    # the reverse: the door restored, the band re-opens
+    # the reverse: the door restored, the band re-opens — WITHOUT any view
+    # bit: a public room needs no allow, and a channel-level @everyone
+    # overwrite would pierce a gated folder whatever the bit says
     await _restore_category_access(guild, str(category.id))
     await apply_read_only_policy(guild, home, "home", "1")
     overwrite = home.permission_overwrite_for(guild.default_role)
     assert overwrite is not None
-    assert overwrite.view_channel is True
+    assert overwrite.view_channel is None
 
 
 @pytest.mark.asyncio
@@ -886,3 +888,72 @@ async def test_the_sweep_never_crosses_a_foreign_folder() -> None:
     stranger.delete = _delete  # type: ignore[method-assign]
     swept = await _sweep_declared_orphans(guild, GAMES_SCOPE, resolved, "fr", _translate)
     assert swept == 0
+
+
+@pytest.mark.asyncio
+async def test_the_verify_reports_a_room_that_pierces_its_folder() -> None:
+    """The owner's invariant (Drasah 19/12): a gated folder's rooms never
+    pierce the door — a channel-level @everyone overwrite that does not
+    DENY the view (an allow, or a mute band with the bit unset) publishes
+    the room to every passer-by. The verify names it LOUD."""
+    from botforge.discord.ui.panels import register_scope
+    from botforge.discord.ui.panels_provisioning import verify_provisioning
+
+    register_scope(GAMES_SCOPE)
+    guild = MockGuild()
+    resolved = await provision_scope(guild, GAMES_SCOPE, "fr", _translate)
+    _STORED["games:category"] = resolved["category"]
+    _STORED["games:general"] = resolved["general"]
+    assert await verify_provisioning(guild, "fr", _translate) == []
+    # the pierced band: a policy pass wrote a view-unset overwrite on a
+    # room inside the gated folder
+    general = guild.get_channel(int(resolved["general"]))
+    general._permissions[(guild.default_role.id, True)] = discord.PermissionOverwrite(
+        send_messages=False
+    )
+    divergences = await verify_provisioning(guild, "fr", _translate)
+    assert any("pierces its folder" in item for item in divergences)
+
+
+@pytest.mark.asyncio
+async def test_the_verify_reports_a_lost_group_gate() -> None:
+    """The group folders gate their category (the parser derives the flag
+    from the access contract) — the verify watches every gated door, not
+    only the home's."""
+    from botforge.discord.ui.panels import ChannelDecl, ScopeSpec, register_scope
+    from botforge.discord.ui.panels_provisioning import verify_provisioning
+
+    spec = ScopeSpec(
+        scope="mod/test",
+        category_key="Test Home",
+        category_read=("bot-admins",),
+        category_write=("bot-admins",),
+        position=10,
+        channels=(
+            ChannelDecl(
+                key="desk",
+                label_key="desk",
+                kind="text",
+                access="admin",
+                group="staff",
+                group_admin_only=True,
+                group_view_role_ids=("1",),
+            ),
+        ),
+    )
+    register_scope(spec)
+    guild = MockGuild()
+    resolved = await provision_scope(guild, spec, "fr", _translate)
+    assert resolved.get("cat:staff"), "the group folder must resolve"
+    _STORED["mod/test:category"] = resolved["category"]
+    _STORED["mod/test:cat:staff"] = resolved["cat:staff"]
+    _STORED["mod/test:desk"] = resolved["desk"]
+    assert not any(
+        "group's category gate" in item
+        for item in await verify_provisioning(guild, "fr", _translate)
+    )
+    # the lost group gate: someone lifted the folder's deny
+    folder = guild.get_channel(int(resolved["cat:staff"]))
+    folder._permissions[(guild.default_role.id, True)] = None
+    divergences = await verify_provisioning(guild, "fr", _translate)
+    assert any("group's category gate" in item for item in divergences)

@@ -175,8 +175,12 @@ async def apply_read_only_policy(
             if settings_db is None
             else bool((await _read_state(settings_db, guild_id) or {}).get(category, True))
         )
+        # view UNSET, never allowed (Drasah 19/12): a channel-level
+        # @everyone overwrite NULLIFIES the folder's gate whatever the bit
+        # says — an explicit allow publishes the room, a mute band with the
+        # bit unset inherits the public default. A public room needs no
+        # allow at all; a gated room syncs with its door.
         overwrite: discord.PermissionOverwrite | None = discord.PermissionOverwrite(
-            view_channel=True,
             send_messages=not read_only,
             read_message_history=True,
         )
