@@ -686,6 +686,7 @@ async def _build_mod_scope_spec(
                     label_key=channel.display_name,
                     kind="text",
                     access="admin" if getattr(channel, "admin_only", False) else "public",
+                    manual=bool(getattr(channel, "manual", False)),
                     group=str(getattr(channel, "group", "") or ""),
                     group_admin_only=bool(getattr(channel, "group_admin_only", False)),
                     group_bottom=bool(getattr(channel, "group_bottom", False)),
@@ -792,11 +793,36 @@ async def apply_mod_scope_overrides(bot: Any, guild_id: str, definition: Any) ->
 async def provision_mod_channels(bot: Any, guild_id: str, mod_name: str) -> int:
     """Provision one mod's declared channels under its own folder (mod/<name>).
 
-    The declaration's channels ride the SAME provisioning machinery as
-    the tree scopes (provision_scope + persist_resolutions): the stored
-    ids live under the ``mod/<name>`` scope, the heal and the repair
-    button work exactly like the games'.
+    provision-lease-v1: the pass rides the guild's provisioning lease
+    and SKIPS when another writer holds it (the self-heal cadence
+    never queues — the next pass converges). The console's chains
+    re-enter through their own transaction token (reentrant).
     """
+    from botforge.core.services.provision_lease import (
+        acquire_provision_lease,
+        release_provision_lease,
+    )
+
+    guild, _definition, declared = _declared_mod_channels(bot, guild_id, mod_name)
+    if guild is None or not declared:
+        return 0
+    token = await acquire_provision_lease(guild_id, f"provision:mod:{mod_name}", wait=False)
+    if token is None:
+        logger.info(
+            "catalog: the %s channels pass skipped (guild %s) — another writer owns the guild",
+            mod_name,
+            guild_id,
+        )
+        return 0
+    try:
+        return await _provision_mod_channels_unlocked(bot, guild_id, mod_name)
+    finally:
+        await release_provision_lease(guild_id, token)
+
+
+async def _provision_mod_channels_unlocked(bot: Any, guild_id: str, mod_name: str) -> int:
+    """(the unlocked body of provision_mod_channels — same contract.)"""
+
     from botforge.discord.ui.panels_provisioning import persist_resolutions, provision_scope
 
     guild, _definition, declared = _declared_mod_channels(bot, guild_id, mod_name)

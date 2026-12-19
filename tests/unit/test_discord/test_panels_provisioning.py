@@ -625,6 +625,99 @@ async def test_a_lost_category_gate_is_reasserted() -> None:
     assert everyone.view_channel is False
 
 @pytest.mark.asyncio
+async def test_the_sweep_deletes_the_orphaned_declared_shell() -> None:
+    """provision-lease-v1: the declaration wins — a channel carrying a
+    declared label but not being the live resolution (the REINIT
+    shells) is swept; the live placement is untouched."""
+    from botforge.discord.ui.panels_provisioning import _sweep_declared_orphans
+
+    guild = MockGuild()
+    resolved = await provision_scope(guild, GAMES_SCOPE, "fr", _translate)
+    label = _translate(GAMES_SCOPE.channels[0].label_key, "fr")
+    orphan = MockTextChannel(name=label, guild=guild)
+    guild._channels[orphan.id] = orphan
+    deleted: list[int] = []
+
+    async def _delete(**kwargs: Any) -> None:
+        del kwargs
+        deleted.append(orphan.id)
+
+    orphan.delete = _delete  # type: ignore[method-assign]
+    swept = await _sweep_declared_orphans(guild, GAMES_SCOPE, resolved, "fr", _translate)
+    assert swept >= 1
+    assert deleted == [orphan.id]
+    # the live resolution survives the sweep
+    live = guild.get_channel(int(resolved[GAMES_SCOPE.channels[0].key]))
+    assert live is not None
+
+
+@pytest.mark.asyncio
+async def test_the_manual_salons_are_never_swept() -> None:
+    """The MANUAL salons (the Panthéon) are the operator's — the sweep
+    never touches them, even when they carry a declared label."""
+    from botforge.discord.ui.panels import ChannelDecl, ScopeSpec
+    from botforge.discord.ui.panels_provisioning import _sweep_declared_orphans
+
+    spec = ScopeSpec(
+        scope="mod/test",
+        category_key="Test Home",
+        channels=(ChannelDecl(key="pantheon", label_key="panthéon", manual=True),),
+    )
+    guild = MockGuild()
+    pantheon = MockTextChannel(name="panthéon", guild=guild)
+    guild._channels[pantheon.id] = pantheon
+
+    async def _delete(**kwargs: Any) -> None:
+        raise AssertionError("the manual salon must never be swept")
+
+    pantheon.delete = _delete  # type: ignore[method-assign]
+    swept = await _sweep_declared_orphans(
+        guild, spec, {"pantheon": ""}, "fr", lambda key, locale: key
+    )
+    assert swept == 0
+
+
+@pytest.mark.asyncio
+async def test_the_verify_reports_a_lost_gate() -> None:
+    """provision-lease-v1: a pass ends VERIFIED — a lost @everyone deny
+    on a gated scope's category is reported, and a converged guild
+    reports nothing."""
+    from botforge.discord.ui.panels import register_scope
+    from botforge.discord.ui.panels_provisioning import verify_provisioning
+
+    register_scope(GAMES_SCOPE)
+    guild = MockGuild()
+    resolved = await provision_scope(guild, GAMES_SCOPE, "fr", _translate)
+    _STORED["games:category"] = resolved["category"]
+    _STORED["games:general"] = resolved["general"]
+    assert await verify_provisioning(guild, "fr", _translate) == []
+    # the lost gate: someone lifted @everyone's deny
+    guild.categories[0]._permissions[(guild.default_role.id, True)] = None
+    divergences = await verify_provisioning(guild, "fr", _translate)
+    assert any("gate is missing" in item for item in divergences)
+
+
+@pytest.mark.asyncio
+async def test_the_static_pins_stand_down_during_a_reinit(monkeypatch: Any) -> None:
+    """A guarded guild heals nothing — the pins pass skips instead of
+    re-creating the very surfaces the nuke just deleted."""
+    import botforge.core.services.reinit_guard as guard
+    from botforge.discord.static_pins import ensure_static_pin
+
+    async def _guarded(guild_id: str) -> bool:
+        return True
+
+    monkeypatch.setattr(guard, "reinit_in_progress", _guarded)
+
+    class _Spec:
+        key = "test:pin"
+
+        async def resolve_channel(self, guild_id: str) -> str | None:
+            raise AssertionError("the guard must skip BEFORE any resolution")
+
+    assert await ensure_static_pin(None, _Spec(), "1") is False  # type: ignore[arg-type]
+
+@pytest.mark.asyncio
 async def test_the_boot_pass_gates_platform_categories_when_a_mod_is_installed(monkeypatch: Any) -> None:
     """The install rule is state-driven, not only event-driven: at boot,
     every guild with a mod installed gets the platform categories gated

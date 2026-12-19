@@ -257,6 +257,15 @@ async def ensure_static_pin(bot: discord.Client, spec: StaticPinnedView, guild_i
     resolved first — a deleted channel is recreated by its service,
     and the pin follows.
     """
+    from botforge.core.services.reinit_guard import reinit_in_progress
+
+    if await reinit_in_progress(guild_id):
+        logger.info(
+            "static pin: %s skipped (guild %s) — a REINIT owns the provisioning",
+            spec.key,
+            guild_id,
+        )
+        return False
     channel_id = await spec.resolve_channel(guild_id)
     if channel_id is None:
         return False

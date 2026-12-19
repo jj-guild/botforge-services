@@ -314,9 +314,20 @@ async def _run(
                 continue
             print(f"=== console {action} on guild {guild_id} ({guild.name}) ===")
             try:
-                await _apply_action(
-                    guild, action, mods, games, propagate, lang, categories, structure
+                from botforge.core.services.provision_lease import (
+                    acquire_provision_lease,
+                    release_provision_lease,
                 )
+
+                lease = await acquire_provision_lease(
+                    guild_id, f"console:{action}", wait=True, timeout=1800.0
+                )
+                try:
+                    await _apply_action(
+                        guild, action, mods, games, propagate, lang, categories, structure
+                    )
+                finally:
+                    await release_provision_lease(guild_id, lease)
             except Exception:
                 logger.exception("console %s failed on guild %s", action, guild_id)
                 exit_code = 1

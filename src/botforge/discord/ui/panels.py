@@ -114,6 +114,9 @@ class ChannelDecl:
     # #216 tranche I): everyone_view/view-roles/admin-only are data;
     # None = the simple access band applies
     policy: Any = None
+    # the MANUAL salon (vitrine-v1): declared as data, NEVER provisioned
+    # and NEVER swept — the operator creates it and owns it (the Panthéon)
+    manual: bool = False
     # the policy's view roles RESOLVED TO IDS (the persisted mapping is
     # the resolver — the display name is renamable, like the channels;
     # never a name lookup at apply time)

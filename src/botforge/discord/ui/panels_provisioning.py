@@ -502,8 +502,12 @@ async def enforce_bottom_categories(bot: discord.Client) -> int:
     already do, the pass costs ZERO Discord API calls (a converged
     guild is a cheap no-op).
     """
+    from botforge.core.services.reinit_guard import reinit_in_progress
+
     moved = 0
     for guild in list(getattr(bot, "guilds", []) or []):
+        if await reinit_in_progress(str(guild.id)):
+            continue  # a REINIT owns the provisioning — the bottom waits
         try:
             wanted = await _bottom_category_ids(bot, guild)
         except Exception:
@@ -1146,6 +1150,108 @@ async def _land_category_order(guild: discord.Guild, categories: list[tuple[str,
             )
 
 
+async def _sweep_declared_orphans(
+    guild: discord.Guild,
+    spec: ScopeSpec,
+    resolved: dict[str, str],
+    locale: str,
+    translate: Callable[[str, str], str],
+) -> int:
+    """Delete the declared-named shells living outside their declared place.
+
+    provision-lease-v1 (the orphan report, Drasah 19/12): a REINIT
+    storm can kill a channel's category under it — the provisioning
+    re-creates the channel in a fresh folder and the OLD shell stays
+    at the root, renamed to the declared label and never adopted
+    ("a same-named stranger is never adopted"). The declaration
+    wins: every channel carrying a DECLARED label but not being the
+    scope's live resolution is swept. Two guards: the MANUAL salons
+    (the Panthéon) are the operator's and are never touched, and a
+    decl with no live resolution keeps its only copy.
+    """
+    keep = {str(value) for value in resolved.values() if value}
+    swept = 0
+    for decl in spec.channels:
+        if getattr(decl, "manual", False):
+            continue
+        live_id = resolved.get(decl.key)
+        if not live_id:
+            continue
+        label = str(translate(decl.label_key, locale))
+        if not label:
+            continue
+        for channel in list(getattr(guild, "channels", ()) or []):
+            if isinstance(channel, discord.CategoryChannel):
+                continue
+            if str(channel.id) in keep:
+                continue
+            if str(getattr(channel, "name", "")) != label:
+                continue
+            try:
+                await channel.delete(
+                    reason="botforge: provision-lease-v1 — the declaration wins, sweeping the orphaned shell"
+                )
+                swept += 1
+            except Exception:
+                logger.warning(
+                    "panels provisioning: the orphan sweep failed (%s/%s) — best-effort",
+                    spec.scope,
+                    label,
+                    exc_info=True,
+                )
+    if swept:
+        logger.info(
+            "panels provisioning: swept %d orphaned shell(s) (scope %s)",
+            swept,
+            spec.scope,
+        )
+    return swept
+
+
+async def verify_provisioning(
+    guild: discord.Guild, locale: str, translate: Callable[[str, str], str]
+) -> list[str]:
+    """Re-read the live tree and report every divergence (the pass's proof).
+
+    provision-lease-v1: a provisioning pass ends VERIFIED — a silent
+    best-effort is how the gates stayed lost for days. Every gated
+    scope's category must deny @everyone's view on the live folder,
+    and every stored resolution must still live in its declared
+    place (its group's folder, the scope's folder, or the root for a
+    root scope). The verify is the ALARM, not the healer — the
+    convergent gate re-asserts itself on its next pass.
+    """
+    del translate
+    divergences: list[str] = []
+    guild_id = str(guild.id)
+    for spec in registered_scopes():
+        if getattr(spec, "category_admin_only", False):
+            stored_category = await stored_channel_id(guild_id, spec.scope, "category")
+            if stored_category and str(stored_category).isdigit():
+                category = guild.get_channel(int(stored_category))
+                if isinstance(category, discord.CategoryChannel) and not _category_denies_everyone(category):
+                    divergences.append(f"{spec.scope}: the category gate is missing on the live folder")
+        for decl in _sorted_channels(spec):
+            stored = await stored_channel_id(guild_id, spec.scope, decl.key)
+            if not stored or not str(stored).isdigit():
+                continue
+            channel = guild.get_channel(int(stored))
+            if channel is None:
+                divergences.append(f"{spec.scope}/{decl.key}: the resolved channel is gone from the live tree")
+                continue
+            group = str(getattr(decl, "group", "") or "")
+            if group:
+                expected = await stored_channel_id(guild_id, spec.scope, f"cat:{group}")
+            elif getattr(spec, "category_key", ""):
+                expected = await stored_channel_id(guild_id, spec.scope, "category")
+            else:
+                expected = None
+            wanted = int(expected) if expected and str(expected).isdigit() else None
+            if getattr(channel, "category_id", None) != wanted:
+                divergences.append(f"{spec.scope}/{decl.key}: lives outside its declared folder")
+    return divergences
+
+
 async def provision_all(
     guild: discord.Guild, locale: str, translate: Callable[[str, str], str]
 ) -> None:
@@ -1153,25 +1259,54 @@ async def provision_all(
 
     Every resolution is persisted under its stable key — the stored
     channel ids the syncs resolve by (never by name).
+
+    provision-lease-v1: the pass rides the guild's provisioning
+    lease (one writer per guild, every process — the REINIT races
+    die at the root), sweeps the declared-named orphan shells (the
+    declaration wins) and ends VERIFIED: every divergence is
+    reported LOUD (a silent best-effort is how the gates stayed
+    lost for days).
     """
-    categories: list[tuple[str, str]] = []
-    for spec in registered_scopes():
-        try:
-            resolved = await provision_scope(guild, spec, locale, translate)
-            await persist_resolutions(str(guild.id), spec.scope, resolved)
-            if resolved.get("category"):
-                categories.append((spec.scope, str(resolved["category"])))
-        except Exception:
-            logger.warning(
-                "panels provisioning failed (scope %s, guild %s) — best-effort",
-                spec.scope,
+    from botforge.core.services.provision_lease import (
+        acquire_provision_lease,
+        release_provision_lease,
+    )
+
+    token = await acquire_provision_lease(str(guild.id), "provision:all")
+    try:
+        categories: list[tuple[str, str]] = []
+        for spec in registered_scopes():
+            try:
+                resolved = await provision_scope(guild, spec, locale, translate)
+                await persist_resolutions(str(guild.id), spec.scope, resolved)
+                await _sweep_declared_orphans(guild, spec, resolved, locale, translate)
+                if resolved.get("category"):
+                    categories.append((spec.scope, str(resolved["category"])))
+            except Exception:
+                logger.warning(
+                    "panels provisioning failed (scope %s, guild %s) — best-effort",
+                    spec.scope,
+                    guild.id,
+                    exc_info=True,
+                )
+        # the declared CATEGORY order (#483): bot, games, games/<game>, mods,
+        # mods/<mod> — the guild's sidebar reads platform-first, whatever
+        # the creation order was
+        await _land_category_order(guild, categories)
+        divergences = await verify_provisioning(guild, locale, translate)
+        if divergences:
+            logger.error(
+                "panels provisioning: DID NOT CONVERGE (guild %s) — %s",
                 guild.id,
-                exc_info=True,
+                "; ".join(divergences),
             )
-    # the declared CATEGORY order (#483): bot, games, games/<game>, mods,
-    # mods/<mod> — the guild's sidebar reads platform-first, whatever
-    # the creation order was
-    await _land_category_order(guild, categories)
+        else:
+            logger.info(
+                "panels provisioning: converged (guild %s) — every scope verified",
+                guild.id,
+            )
+    finally:
+        await release_provision_lease(str(guild.id), token)
 
 
 async def persist_resolutions(guild_id: str, scope: str, resolved: dict[str, str]) -> None:
