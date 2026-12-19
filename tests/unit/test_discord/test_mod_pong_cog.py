@@ -736,7 +736,7 @@ def test_the_roster_import_binds_the_aoe2_accounts() -> None:
     assert _calls_named(bridge, "bind_profile"), (
         "the bridge must ride the registration service's own seam (validate then bind)"
     )
-    setup = _cog_function(tree, "_step_setup")
+    setup = _cog_function(tree, "_setup_body")
     assert _calls_of_name(setup, "_bridge_bindings"), (
         "the setup step must bind the imported roster's aoe2 accounts"
     )
@@ -866,3 +866,137 @@ def test_the_tutorial_pins_the_root_helper_channel() -> None:
     assert helper_homes <= tutorial_homes, (
         "every home that refreshes the helper refreshes the tutorial too"
     )
+
+
+def _cog_class(node: ast.AST, name: str) -> ast.AST:
+    """One class of the cog's source (the guards' shared read)."""
+    return next(
+        item
+        for item in ast.walk(node)
+        if isinstance(item, ast.ClassDef) and item.name == name
+    )
+
+
+def _string_constants(node: ast.AST) -> set[str]:
+    """Every string constant under the node (the guards' shared read)."""
+    return {item.value for item in ast.walk(node) if isinstance(item, ast.Constant)}
+
+
+def test_the_setup_door_gates_and_announces_the_enrollment() -> None:
+    """The setup door (2026-12-19): the registrations' opening is a
+    deliberate, announced moment - the door asks the registrations'
+    close first (the modal, the round parser), the body refuses to
+    open the enrollment while no handbook is pinned (the gate,
+    BEFORE any creation), a FRESH creation announces itself in the
+    announcements salon, and the close epoch rides the standing
+    override through the contract's own door. A structural guard
+    (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the setup guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the door sends the modal BEFORE anything else (never the deferring wrapper)
+    door = _cog_function(tree, "_setup_door_handler")
+    handler = _cog_function(door, "handler")
+    assert _calls_named(handler, "send_modal"), (
+        "the setup door asks the registrations' close BEFORE the creation"
+    )
+    modal = _cog_class(tree, "_SetupModal")
+    submit = _cog_function(modal, "on_submit")
+    assert _calls_of_name(submit, "_parse_schedule_time"), (
+        "the modal parses the close with the round modal's parser"
+    )
+    assert _calls_of_name(submit, "_setup_body"), "the modal runs the body"
+
+    # the gate: no handbook, no enrollment - the refusal returns BEFORE the creation
+    body = _cog_function(tree, "_setup_body")
+    assert _calls_named(body, "engine_live"), "the body reads the live tournament first"
+    assert _calls_named(body, "engine_declared_settings"), (
+        "the gate reads the effective settings (the handbook pin)"
+    )
+    gate_calls = [
+        call
+        for call in _calls_of_name(body, "_tr")
+        if call.args
+        and isinstance(call.args[0], ast.Constant)
+        and call.args[0].value == "pong.tester.setup_handbook_first"
+    ]
+    assert gate_calls, "the gate's refusal line is the setup_handbook_first key"
+    setup_calls = _calls_named(body, "engine_setup")
+    assert setup_calls, "the body creates the tournament through the contract"
+    assert setup_calls[0].lineno > gate_calls[0].lineno, (
+        "the gate refuses BEFORE the enrollment opens (no handbook, no creation)"
+    )
+    assert "handbook_url" in _string_constants(body), "the gate reads the handbook pin"
+    assert _calls_named(body, "engine_set_registration_ends"), (
+        "the modal's close epoch rides the contract's own door (the standing override)"
+    )
+    assert _calls_of_name(body, "_announce_registrations"), (
+        "a fresh creation announces the enrollment opening"
+    )
+
+    # the announcement: the announcements salon, the accueil's register door,
+    # the root #helper tutorial, the handbook line, the close timestamp
+    announce = _cog_function(tree, "_announce_registrations")
+    announce_constants = _string_constants(announce)
+    for constant in (
+        "mod/pong",
+        "announcements",
+        "general",
+        "root",
+        "helper",
+        "pong.engine.announce_reg_title",
+        "pong.engine.announce_reg_deadline",
+        "pong.engine.announce_reg_how",
+    ):
+        assert constant in announce_constants, f"the announcement carries the {constant!r} seam"
+    assert _calls_of_name(announce, "footer"), "the platform's footer closes the announcement"
+
+
+def test_the_helper_explains_the_candidate_seat() -> None:
+    """The bot-commands helper (2026-12-19): the candidate/participant
+    distinction is explained where the players read it - the flow
+    section answers what a candidate seat is, what a participant is,
+    and that the organizer's validation enrolls EVERY candidate at
+    once (no selection). The registrations' close rides the same
+    board, gated on the enrollment state. A structural guard
+    (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the helper guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    helper = _cog_function(tree, "_refresh_helper")
+    helper_constants = _string_constants(helper)
+    for constant in (
+        "pong.helper.flow_candidates_head",
+        "pong.helper.flow_candidate",
+        "pong.helper.flow_participant",
+        "pong.helper.flow_selection",
+        "pong.helper.reg_deadline",
+        "registration_ends_at",
+        "enrolling",
+    ):
+        assert constant in helper_constants, f"the helper board carries the {constant!r} line"
+
+    tester = _cog_function(tree, "_refresh_tester_panel")
+    tester_constants = _string_constants(tester)
+    for constant in (
+        "pong.tester.reg_ends",
+        "registration_ends_at",
+        "enrolling",
+    ):
+        assert constant in tester_constants, f"the tester panel carries the {constant!r} line"

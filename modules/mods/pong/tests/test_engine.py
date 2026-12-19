@@ -1385,3 +1385,35 @@ async def test_the_handbook_override_layers_over_the_declaration() -> None:
     # an empty url CLEARS the override: the reads fall back
     await engine.set_handbook_url("  ", admin_id="admin-1", now=1001)
     assert str((await engine.effective_settings()).get("handbook_url") or "") == ""
+
+
+async def test_the_registration_close_pin_merges_into_the_standing_override() -> None:
+    """The registrations' close epoch never wipes the handbook pin (2026-12-19).
+
+    The owner's 2026-12-19 direction: the setup modal pins the
+    registrations' close epoch, the settings panel pins the handbook
+    link - the override is ONE standing document with many doors,
+    every write merges its own keys and the sibling pins survive.
+    An empty epoch (0) CLEARS the pin: the announcement and the
+    boards hide the close line.
+    """
+    engine = PongSeasonEngine(guild_id="guild-s10", database=FakeDatabase())
+    await engine.set_handbook_url("https://example.com/handbook", admin_id="admin-1", now=1000)
+    document = await engine.set_registration_ends(1735689600, admin_id="admin-1", now=1001)
+    assert document["handbook_url"] == "https://example.com/handbook", (
+        "the close pin keeps the handbook's door (one standing override)"
+    )
+    assert int(document["registration_ends_at"]) == 1735689600
+    effective = await engine.effective_settings()
+    assert int(effective.get("registration_ends_at") or 0) == 1735689600
+    assert str(effective.get("handbook_url") or "") == "https://example.com/handbook"
+    # the handbook's door keeps the close pin too (the merge, never the wipe)
+    await engine.set_handbook_url("https://example.com/other", admin_id="admin-2", now=1002)
+    effective = await engine.effective_settings()
+    assert int(effective.get("registration_ends_at") or 0) == 1735689600
+    assert str(effective.get("handbook_url") or "") == "https://example.com/other"
+    # an empty epoch CLEARS the pin, the handbook stays
+    await engine.set_registration_ends(0, admin_id="admin-1", now=1003)
+    effective = await engine.effective_settings()
+    assert int(effective.get("registration_ends_at") or 0) == 0
+    assert str(effective.get("handbook_url") or "") == "https://example.com/other"

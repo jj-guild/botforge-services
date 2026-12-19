@@ -985,13 +985,19 @@ class PongSeasonEngine:
         panel) reads through this door: the organizer's pinned
         handbook link layers over the declared ``handbook_url``
         (the settings panel's button, the owner's 2026-12-15
-        direction), the untouched keys keep their declared values.
+        direction), the registrations' pinned close epoch layers
+        over the absent declared key (the setup modal's input, the
+        owner's 2026-12-19 direction), the untouched keys keep
+        their declared values.
         """
         merged = dict(_declared_settings())
         override = await self._settings_override()
         handbook = str(override.get("handbook_url") or "")
         if handbook:
             merged["handbook_url"] = handbook
+        ends_at = int(override.get("registration_ends_at") or 0)
+        if ends_at:
+            merged["registration_ends_at"] = ends_at
         return merged
 
     async def set_handbook_url(self, url: str, *, admin_id: str, now: int) -> dict[str, Any]:
@@ -999,16 +1005,45 @@ class PongSeasonEngine:
 
         An empty url CLEARS the override - the reads fall back to the
         declared ``handbook_url`` (empty by default: the intro hides
-        the line). The override survives the test env's reset: it is
-        the guild's standing config, not round data.
+        the line). The write MERGES into the guild's standing override
+        (the 2026-12-19 round): the handbook and the registrations'
+        close epoch are two doors of the same document, neither write
+        may wipe the other. The override survives the test env's
+        reset: it is the guild's standing config, not round data.
         """
         value = str(url or "").strip()
-        document = {
-            "_id": self._guild_id,
-            "handbook_url": value,
-            "updated_by": str(admin_id),
-            "updated_at": int(now),
-        }
+        return await self._write_settings_override(
+            {"handbook_url": value}, admin_id=admin_id, now=now
+        )
+
+    async def set_registration_ends(self, ends_at: int, *, admin_id: str, now: int) -> dict[str, Any]:
+        """Pin or clear the registrations' close epoch (the setup door).
+
+        The owner's 2026-12-19 direction: the organizer answers "when
+        do the registrations close" AT the setup - the modal's parsed
+        epoch rides the announcement and the boards. An empty epoch (0)
+        CLEARS the pin: the announcement and the boards hide the line.
+        The write merges into the guild's standing override (the
+        handbook's sibling door, never a wipe).
+        """
+        return await self._write_settings_override(
+            {"registration_ends_at": int(ends_at or 0)}, admin_id=admin_id, now=now
+        )
+
+    async def _write_settings_override(
+        self, patch: dict[str, Any], *, admin_id: str, now: int
+    ) -> dict[str, Any]:
+        """Merge one patch into the guild's settings override (read-modify-write).
+
+        The override is one document with many doors (the handbook
+        link, the registrations' close epoch): every door merges its
+        own keys and stamps the writer, never replacing the rest.
+        """
+        document = dict(await self._settings_override())
+        document.update(patch)
+        document["_id"] = self._guild_id
+        document["updated_by"] = str(admin_id)
+        document["updated_at"] = int(now)
         await self._settings().replace_one({"_id": self._guild_id}, document, upsert=True)
         return document
 

@@ -190,6 +190,12 @@ class PongContract(Protocol):
         """Pin or clear the organizer's handbook link (the settings door)."""
         ...
 
+    async def engine_set_registration_ends(
+        self, guild_id: str, ends_at: int, admin_id: str, now: int
+    ) -> dict[str, Any]:
+        """Pin or clear the registrations' close epoch (the setup door)."""
+        ...
+
     async def engine_list_casts(self, guild_id: str) -> list[dict[str, Any]]:
         """Every cast record of the guild (the caster panel's read)."""
         ...

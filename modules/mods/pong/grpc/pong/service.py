@@ -224,6 +224,12 @@ class PongServiceImpl(PongContract):
         """Pin or clear the organizer's handbook link (the settings door)."""
         return await self._engine(guild_id).set_handbook_url(url, admin_id=admin_id, now=now)
 
+    async def engine_set_registration_ends(
+        self, guild_id: str, ends_at: int, admin_id: str, now: int
+    ) -> dict[str, Any]:
+        """Pin or clear the registrations' close epoch (the setup door)."""
+        return await self._engine(guild_id).set_registration_ends(ends_at, admin_id=admin_id, now=now)
+
     async def engine_list_casts(self, guild_id: str) -> list[dict[str, Any]]:
         """Every cast record of the guild (the caster panel's read)."""
         return await self._engine(guild_id).list_casts()
