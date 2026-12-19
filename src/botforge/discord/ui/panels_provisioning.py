@@ -272,6 +272,36 @@ def _category_denies_everyone(channel: Any) -> bool:
     return overwrite is not None and getattr(overwrite, "view_channel", None) is False
 
 
+def _folder_denies_everyone(folder: Any, guild: discord.Guild) -> bool:
+    """Return True when the category's OWN band denies @everyone's view.
+
+    _category_denies_everyone answers for a ROOM — it reads the room's
+    PARENT folder's gate. The 19/12 boot's every gate alarm was the
+    shape error: the convergence check and the verify passed the
+    CATEGORY itself, whose own category is always None — every folder
+    read as ungated, deny or not. This check reads the folder's OWN
+    overwrites, through the LIVE guild's @everyone role (a fetched
+    channel may carry no guild of its own).
+    """
+    default_role = getattr(guild, "default_role", None)
+    if default_role is None:
+        return False
+    overwrite = None
+    lookup = getattr(folder, "permission_overwrite_for", None)
+    if callable(lookup):
+        # the in-memory test stand-in (discord.py computes from its own
+        # gateway cache, absent in the mock)
+        overwrite = lookup(default_role)
+    else:
+        overwrites_for = getattr(folder, "overwrites_for", None)
+        if callable(overwrites_for):
+            try:
+                overwrite = overwrites_for(default_role)
+            except Exception:  # pragma: no cover — defensive (gateway cache)
+                overwrite = None
+    return overwrite is not None and getattr(overwrite, "view_channel", None) is False
+
+
 async def _allow_bot_member(channel: discord.abc.GuildChannel) -> None:
     """Grant the bot's own member its explicit operating allow.
 
@@ -662,8 +692,12 @@ async def _live_channel(guild: discord.Guild, channel_id: int) -> discord.abc.Gu
     try:
         fetched: discord.abc.GuildChannel | None = await fetch(channel_id)
         return fetched
+    except discord.NotFound:
+        return None  # the API says gone — the truth
     except Exception:
-        return None
+        # an unreadable LIVE state (the storm's rate limits) never
+        # fakes a divergence — the cache answers as the last resort
+        return guild.get_channel(channel_id)
 
 
 async def _live_category(guild: discord.Guild, category_id: str) -> discord.CategoryChannel | None:
@@ -791,7 +825,7 @@ async def _apply_category_access(
             )
             return
         live = await _live_category(guild, category_id)
-        if live is not None and _category_denies_everyone(live):
+        if live is not None and _folder_denies_everyone(live, guild):
             logger.debug(
                 "panels provisioning: the category gate converged (%s, %s)",
                 category_id,
@@ -1331,7 +1365,7 @@ async def _verify_scope_gate(guild_id: str, spec: ScopeSpec, guild: discord.Guil
     stored_category = await stored_channel_id(guild_id, spec.scope, "category")
     if stored_category and str(stored_category).isdigit():
         category = await _live_category(guild, str(stored_category))
-        if category is not None and not _category_denies_everyone(category):
+        if category is not None and not _folder_denies_everyone(category, guild):
             return [f"{spec.scope}: the category gate is missing on the live folder"]
     return []
 
