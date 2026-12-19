@@ -843,9 +843,27 @@ async def _provision_mod_channels_unlocked(bot: Any, guild_id: str, mod_name: st
         rendered: str = catalog.render(key, _locale)
         return rendered if rendered != key else catalog.render(key, "en")
 
+    from botforge.discord.ui.panels_provisioning import (
+        _sweep_declared_orphans,
+        verify_provisioning,
+    )
+
     try:
         resolved = await provision_scope(guild, spec, locale, _translate)
         await persist_resolutions(guild_id, spec.scope, resolved)
+        # provision-lease-v1: the mod scope registers HERE (the boot
+        # tree pass runs before it) — the sweep and the verify ride the
+        # mod's own pass so its declared shells are swept and its gates
+        # verified in the same run
+        await _sweep_declared_orphans(guild, spec, resolved, locale, _translate)
+        divergences = await verify_provisioning(guild, locale, _translate)
+        if divergences:
+            logger.error(
+                "catalog: the %s pass DID NOT CONVERGE (guild %s) — %s",
+                mod_name,
+                guild_id,
+                "; ".join(divergences),
+            )
         return len(resolved)
     except Exception:
         logger.warning("catalog: provisioning the %s mod channels failed — best-effort", mod_name, exc_info=True)
