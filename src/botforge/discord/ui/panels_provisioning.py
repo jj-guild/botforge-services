@@ -1180,31 +1180,41 @@ async def _sweep_declared_orphans(
         label = str(translate(decl.label_key, locale))
         if not label:
             continue
-        for channel in list(getattr(guild, "channels", ()) or []):
-            if isinstance(channel, discord.CategoryChannel):
-                continue
-            if str(channel.id) in keep:
-                continue
-            if str(getattr(channel, "name", "")) != label:
-                continue
-            try:
-                await channel.delete(
-                    reason="botforge: provision-lease-v1 — the declaration wins, sweeping the orphaned shell"
-                )
-                swept += 1
-            except Exception:
-                logger.warning(
-                    "panels provisioning: the orphan sweep failed (%s/%s) — best-effort",
-                    spec.scope,
-                    label,
-                    exc_info=True,
-                )
+        swept += await _sweep_label_shells(guild, spec, label, keep)
     if swept:
         logger.info(
             "panels provisioning: swept %d orphaned shell(s) (scope %s)",
             swept,
             spec.scope,
         )
+    return swept
+
+
+async def _sweep_label_shells(
+    guild: discord.Guild, spec: ScopeSpec, label: str, keep: set[str]
+) -> int:
+    """Delete the live channels carrying one declared label but not the
+    scope's resolution (the orphan walk of a single label)."""
+    swept = 0
+    for channel in list(getattr(guild, "channels", ()) or []):
+        if isinstance(channel, discord.CategoryChannel):
+            continue
+        if str(channel.id) in keep:
+            continue
+        if str(getattr(channel, "name", "")) != label:
+            continue
+        try:
+            await channel.delete(
+                reason="botforge: provision-lease-v1 — the declaration wins, sweeping the orphaned shell"
+            )
+            swept += 1
+        except Exception:
+            logger.warning(
+                "panels provisioning: the orphan sweep failed (%s/%s) — best-effort",
+                spec.scope,
+                label,
+                exc_info=True,
+            )
     return swept
 
 
@@ -1226,29 +1236,42 @@ async def verify_provisioning(
     guild_id = str(guild.id)
     for spec in registered_scopes():
         if getattr(spec, "category_admin_only", False):
-            stored_category = await stored_channel_id(guild_id, spec.scope, "category")
-            if stored_category and str(stored_category).isdigit():
-                category = guild.get_channel(int(stored_category))
-                if isinstance(category, discord.CategoryChannel) and not _category_denies_everyone(category):
-                    divergences.append(f"{spec.scope}: the category gate is missing on the live folder")
-        for decl in _sorted_channels(spec):
-            stored = await stored_channel_id(guild_id, spec.scope, decl.key)
-            if not stored or not str(stored).isdigit():
-                continue
-            channel = guild.get_channel(int(stored))
-            if channel is None:
-                divergences.append(f"{spec.scope}/{decl.key}: the resolved channel is gone from the live tree")
-                continue
-            group = str(getattr(decl, "group", "") or "")
-            if group:
-                expected = await stored_channel_id(guild_id, spec.scope, f"cat:{group}")
-            elif getattr(spec, "category_key", ""):
-                expected = await stored_channel_id(guild_id, spec.scope, "category")
-            else:
-                expected = None
-            wanted = int(expected) if expected and str(expected).isdigit() else None
-            if getattr(channel, "category_id", None) != wanted:
-                divergences.append(f"{spec.scope}/{decl.key}: lives outside its declared folder")
+            divergences.extend(await _verify_scope_gate(guild_id, spec, guild))
+        divergences.extend(await _verify_scope_placements(guild_id, spec, guild))
+    return divergences
+
+
+async def _verify_scope_gate(guild_id: str, spec: ScopeSpec, guild: discord.Guild) -> list[str]:
+    """Check the gated scope's live category still denies @everyone's view."""
+    stored_category = await stored_channel_id(guild_id, spec.scope, "category")
+    if stored_category and str(stored_category).isdigit():
+        category = guild.get_channel(int(stored_category))
+        if isinstance(category, discord.CategoryChannel) and not _category_denies_everyone(category):
+            return [f"{spec.scope}: the category gate is missing on the live folder"]
+    return []
+
+
+async def _verify_scope_placements(guild_id: str, spec: ScopeSpec, guild: discord.Guild) -> list[str]:
+    """Check every stored resolution still lives in its declared folder."""
+    divergences: list[str] = []
+    for decl in _sorted_channels(spec):
+        stored = await stored_channel_id(guild_id, spec.scope, decl.key)
+        if not stored or not str(stored).isdigit():
+            continue
+        channel = guild.get_channel(int(stored))
+        if channel is None:
+            divergences.append(f"{spec.scope}/{decl.key}: the resolved channel is gone from the live tree")
+            continue
+        group = str(getattr(decl, "group", "") or "")
+        if group:
+            expected = await stored_channel_id(guild_id, spec.scope, f"cat:{group}")
+        elif getattr(spec, "category_key", ""):
+            expected = await stored_channel_id(guild_id, spec.scope, "category")
+        else:
+            expected = None
+        wanted = int(expected) if expected and str(expected).isdigit() else None
+        if getattr(channel, "category_id", None) != wanted:
+            divergences.append(f"{spec.scope}/{decl.key}: lives outside its declared folder")
     return divergences
 
 
