@@ -256,14 +256,27 @@ def test_the_settings_panel_hides_the_round_button_while_a_round_runs() -> None:
     assert len(full.children) == 8, "the idle panel carries its eight doors (two rows)"
     running = cogs._settings_panel_view("en", include_round=False)
     assert len(running.children) == 7, "the running round leaves no opening door"
-    # the round door hides, the seven other doors stay in order - the
-    # creation door first (the lifecycle's head), the handbook and
-    # elo doors last (the second row)
-    full_labels = [str(getattr(child, "label", "") or "") for child in full.children]
-    slim_labels = [str(getattr(child, "label", "") or "") for child in running.children]
-    assert slim_labels == [label for label in full_labels if label != full_labels[1]], (
+    # the doors read by their ACTIONS, never their labels: the test
+    # environment renders the mod's catalog empty, so a label-based
+    # order check compares empty strings (the round 27 lesson - the
+    # vacuous guard). The round door hides, the seven other doors stay
+    # in order - the creation door first, the handbook and elo doors
+    # last (the second row)
+    full_actions = [_door_action(child) for child in full.children]
+    slim_actions = [_door_action(child) for child in running.children]
+    assert full_actions[0] == "engine_setup", "the creation door rides the panel first"
+    assert slim_actions == [action for action in full_actions if action != "engine_round"], (
         "the hidden door is the round's, the seven other doors stay in order"
     )
+
+
+def _door_action(child: Any) -> str:
+    """One panel button's action id (the wrapper's, or the wire's tail)."""
+    action = str(getattr(child, "action_id", "") or "")
+    if action:
+        return action
+    custom_id = str(getattr(child, "custom_id", "") or "")
+    return custom_id.rsplit(":", 1)[-1] if custom_id else ""
 
 
 def _panel_door_pairs(builder: ast.AST) -> list[tuple[str, str]]:
