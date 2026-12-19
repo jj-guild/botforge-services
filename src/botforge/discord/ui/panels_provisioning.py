@@ -1193,8 +1193,7 @@ async def _sweep_declared_orphans(
 async def _sweep_label_shells(
     guild: discord.Guild, spec: ScopeSpec, label: str, keep: set[str]
 ) -> int:
-    """Delete the live channels carrying one declared label but not the
-    scope's resolution (the orphan walk of a single label)."""
+    """Delete the label's orphaned shells (one declared label's walk)."""
     swept = 0
     for channel in list(getattr(guild, "channels", ()) or []):
         if isinstance(channel, discord.CategoryChannel):
