@@ -959,7 +959,7 @@ async def _provision_one_channel(
                 and _category_matches(channel, channel_category)
             ):
                 existing = getattr(channel, "name", "")
-                if existing != name:
+                if existing != name and existing != _discord_slug(name):
                     await channel.edit(
                         name=name, reason="botforge: panels provisioning (label refresh)"
                     )
@@ -1150,6 +1150,17 @@ async def _land_category_order(guild: discord.Guild, categories: list[tuple[str,
             )
 
 
+def _discord_slug(name: str) -> str:
+    """Return the Discord channel-name form of a declared label.
+
+    The live guild slugs every channel name it stores (lowercase,
+    spaces to dashes) — the DECLARED labels carry the authored form
+    (spaces, the display casing). Every name comparison against the
+    live tree must accept BOTH forms (the test stand-ins keep the
+    raw label, the live guild keeps the slug).
+    """
+    return name.strip().lower().replace(" ", "-")
+
 async def _sweep_declared_orphans(
     guild: discord.Guild,
     spec: ScopeSpec,
@@ -1200,7 +1211,7 @@ async def _sweep_label_shells(
             continue
         if str(channel.id) in keep:
             continue
-        if str(getattr(channel, "name", "")) != label:
+        if str(getattr(channel, "name", "")) not in (label, _discord_slug(label)):
             continue
         try:
             await channel.delete(

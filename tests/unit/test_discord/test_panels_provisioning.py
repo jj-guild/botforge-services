@@ -634,7 +634,8 @@ async def test_the_sweep_deletes_the_orphaned_declared_shell() -> None:
     guild = MockGuild()
     resolved = await provision_scope(guild, GAMES_SCOPE, "fr", _translate)
     label = _translate(GAMES_SCOPE.channels[0].label_key, "fr")
-    orphan = MockTextChannel(name=label, guild=guild)
+    # the REAL prod shape: the live guild slugs the name (spaces to dashes)
+    orphan = MockTextChannel(name=label.lower().replace(" ", "-"), guild=guild)
     guild._channels[orphan.id] = orphan
     deleted: list[int] = []
 
