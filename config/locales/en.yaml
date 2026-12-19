@@ -560,6 +560,8 @@ en:
       channels:
         general: 🛡️ general
         general_description: 'the server''s front door: the menu, every button opens a view'
+        helper: ❓ helper
+        helper_description: the newcomer tutorial - the profile, the tournaments, the registration (read-only)
         discussions: 💬 discussions
         discussions_description: the server's free discussions
         decisions: ⚖️ decisions

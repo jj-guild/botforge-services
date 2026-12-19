@@ -487,6 +487,7 @@ async def _step_setup(bot: Any, service: Any, interaction: discord.Interaction, 
     await _refresh_settings_panel(bot, guild_id, service)
     await _refresh_tester_panel(bot, guild_id, service)
     await _refresh_helper(bot, guild_id, service)
+    await _refresh_tutorial(bot, guild_id)
     return "\n".join(lines)
 
 
@@ -522,6 +523,7 @@ async def _step_validate(bot: Any, service: Any, interaction: discord.Interactio
     await _refresh_settings_panel(bot, guild_id, service)
     await _refresh_tester_panel(bot, guild_id, service)
     await _refresh_helper(bot, guild_id, service)
+    await _refresh_tutorial(bot, guild_id)
     return "\n".join(lines)
 
 
@@ -536,6 +538,7 @@ async def _step_start(bot: Any, service: Any, interaction: discord.Interaction, 
     await _refresh_settings_panel(bot, guild_id, service)
     await _refresh_tester_panel(bot, guild_id, service)
     await _refresh_helper(bot, guild_id, service)
+    await _refresh_tutorial(bot, guild_id)
     return _tr("pong.engine.start_done", locale, count=len(result["roster"]))
 
 
@@ -585,6 +588,7 @@ async def _open_round_body(
     await _refresh_settings_panel(bot, guild_id, service)
     await _refresh_tester_panel(bot, guild_id, service)
     await _refresh_helper(bot, guild_id, service)
+    await _refresh_tutorial(bot, guild_id)
     await _refresh_caster_panel(bot, guild_id, service)
     round_index = int(round_document["round"])
     tables = len(round_document.get("tables") or ())
@@ -1493,6 +1497,7 @@ async def _refresh_board(
     body: str,
     view: discord.ui.View | None = None,
     unpin_stale: bool = False,
+    scope: str = "mod/pong",
 ) -> None:
     """Send or edit one board message, pinning a fresh one (best-effort).
 
@@ -1503,11 +1508,14 @@ async def _refresh_board(
     key moves to it. ``unpin_stale`` sweeps the bot's OTHER pins in
     the salon first (the planning board's single-pin rule): the
     round-keyed boards of the earlier rounds leave before the fresh
-    message pins, so the salon never stacks a pin series.
+    message pins, so the salon never stacks a pin series. ``scope``
+    addresses the resolutions store: a mod salon (the default) or a
+    PLATFORM scope (the root tutorial rides the platform's #helper
+    channel, 2026-12-19).
     """
     from botforge.discord.ui.panels_provisioning import persist_resolutions, stored_channel_id
 
-    channel_id = str(await stored_channel_id(guild_id, "mod/pong", channel_key) or "")
+    channel_id = str(await stored_channel_id(guild_id, scope, channel_key) or "")
     channel = bot.get_channel(int(channel_id)) if channel_id.isdigit() else None
     if not isinstance(channel, discord.TextChannel):
         logger.warning(
@@ -1526,7 +1534,7 @@ async def _refresh_board(
                     await pinned.unpin()
                 except discord.HTTPException:  # noqa: BLE001 - one stuck pin never blocks
                     logger.warning("PONG BOARD: the stale pin %s stuck", pinned.id)
-    message_id = str(await stored_channel_id(guild_id, "mod/pong", message_key) or "")
+    message_id = str(await stored_channel_id(guild_id, scope, message_key) or "")
     message = None
     if message_id.isdigit():
         try:
@@ -1539,7 +1547,7 @@ async def _refresh_board(
             await message.pin()
         except discord.HTTPException:  # noqa: BLE001 - the pin degrades, the board stands
             logger.warning("PONG BOARD: the %s pin failed", channel_key, exc_info=True)
-        await persist_resolutions(guild_id, "mod/pong", {message_key: str(message.id)})
+        await persist_resolutions(guild_id, scope, {message_key: str(message.id)})
         return
     try:
         await message.edit(content=body, view=view)
@@ -2028,6 +2036,61 @@ async def _refresh_helper(bot: Any, guild_id: str, service: Any) -> None:
         )
     except Exception:  # noqa: BLE001 - the helper degrades, the action stands
         logger.warning("PONG HELPER: the refresh failed on guild %s", guild_id, exc_info=True)
+
+
+async def _refresh_tutorial(bot: Any, guild_id: str) -> None:
+    """Refresh the ❓ helper tutorial (the ROOT salon's pinned guide).
+
+    The owner's 2026-12-19 direction: one READ-ONLY #helper channel at
+    the general level, the surface every newcomer is pointed at - the
+    guided path in three steps (register the profile, follow the live
+    tournaments and sign up, the started tournament's table salons).
+    The channel is the PLATFORM's (config/views.yaml's root scope),
+    the content the mod's: the links resolve through the stored
+    channel ids (root/general and the pong mod's own salons) and
+    degrade to the bare keys while a salon is missing; the board
+    rides the persist resolutions under the ROOT scope.
+    """
+    from botforge.discord.ui.panels_provisioning import stored_channel_id
+
+    async def _link(scope: str, key: str) -> str:
+        stored = str(await stored_channel_id(guild_id, scope, key) or "")
+        return f"<#{stored}>" if stored.isdigit() else f"**{key}**"
+
+    try:
+        locale = await stored_guild_locale(bot, guild_id)
+        lines = [
+            _tr("pong.tutorial.title", locale),
+            _tr(
+                "pong.tutorial.step_profile",
+                locale,
+                general=await _link("root", "general"),
+            ),
+            _tr("pong.tutorial.means_head", locale),
+            _tr("pong.tutorial.mean_name", locale),
+            _tr("pong.tutorial.mean_id", locale),
+            _tr(
+                "pong.tutorial.step_join",
+                locale,
+                seasons=await _link("mod/pong", "seasons"),
+                accueil=await _link("mod/pong", "general"),
+            ),
+            _tr(
+                "pong.tutorial.step_play",
+                locale,
+                announcements=await _link("mod/pong", "announcements"),
+            ),
+        ]
+        await _refresh_board(
+            bot,
+            guild_id,
+            channel_key="helper",
+            message_key="msg:tutorial",
+            body="\n".join(lines),
+            scope="root",
+        )
+    except Exception:  # noqa: BLE001 - the tutorial degrades, the action stands
+        logger.warning("PONG TUTORIAL: the refresh failed on guild %s", guild_id, exc_info=True)
 
 
 # --- the caster panel: the casters' scheduled events (2026-12-15) ---------
@@ -2782,6 +2845,7 @@ class _HandbookModal(discord.ui.Modal):
         await _refresh_settings_panel(self._bot, guild_id, self._service)
         await _refresh_tester_panel(self._bot, guild_id, self._service)
         await _refresh_helper(self._bot, guild_id, self._service)
+        await _refresh_tutorial(self._bot, guild_id)
 
 
 def _handbook_handler(bot: Any, service: Any) -> Any:
@@ -4045,6 +4109,7 @@ def _reset_handler(bot: Any, service: Any) -> Any:
             await _refresh_settings_panel(bot, str(guild.id), service)
             await _refresh_tester_panel(bot, str(guild.id), service)
             await _refresh_helper(bot, str(guild.id), service)
+            await _refresh_tutorial(bot, str(guild.id))
             await _refresh_caster_panel(bot, str(guild.id), service)
             await _post_admin_journal(
                 bot,
@@ -4306,6 +4371,7 @@ def _close_round_handler(bot: Any, service: Any) -> Any:
             await _refresh_settings_panel(bot, guild_id, service)
             await _refresh_tester_panel(bot, guild_id, service)
             await _refresh_helper(bot, guild_id, service)
+            await _refresh_tutorial(bot, guild_id)
             await _refresh_caster_panel(bot, guild_id, service)
             await _post_admin_journal(
                 bot,
@@ -4487,6 +4553,7 @@ def _repair_handler(bot: Any, service: Any) -> Any:
             await _refresh_settings_panel(bot, guild_id, service)
             await _refresh_tester_panel(bot, guild_id, service)
             await _refresh_helper(bot, guild_id, service)
+            await _refresh_tutorial(bot, guild_id)
             await _refresh_caster_panel(bot, guild_id, service)
         finally:
             _REPAIR_IN_FLIGHT.discard(interaction.guild_id)

@@ -247,6 +247,14 @@ fr:
       links_head: "**Les liens**"
       link_handbook: "▸ Handbook : {handbook}"
       link_admin: "▸ Guide admin : {admin_doc}"
+    tutorial:
+      title: "## ❓ Bienvenue - le parcours du nouveau joueur"
+      step_profile: "1️⃣ **Enregistrez votre profil** - rendez-vous dans {general} et appuyez sur **👤 Profil**, puis sur **Ajouter un compte**."
+      means_head: "Deux moyens d'ajouter votre compte :"
+      mean_name: "▸ **Votre pseudo en jeu** - le bot cherche les profils correspondants, choisissez le vôtre dans la liste (clan, pays, elo)."
+      mean_id: "▸ **Votre Relic ID** - sur aoe2insights, sous l'avatar, cliquez l'id puis copiez-le, et collez-le ici."
+      step_join: "2️⃣ **Suivez les tournois en cours et inscrivez-vous** - la liste vit dans {seasons} ; pour rejoindre, rendez-vous dans {accueil} et appuyez sur **S'inscrire au tournoi**. Un joueur déjà connu du tournoi est reconnu sur-le-champ ; un nouveau obtient un siège candidat que l'organisateur valide."
+      step_play: "3️⃣ **Une fois le tournoi lancé** - quand l'administrateur ouvre les rondes, votre salon de table apparaît ; suivez les annonces dans {announcements}."
     recap:
       title: "🏁 Ronde {round} - les résultats"
       row: "**__{table}__** : {result}"

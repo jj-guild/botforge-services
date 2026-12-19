@@ -557,6 +557,8 @@ fr:
       channels:
         general: 🛡️ général
         general_description: 'l''accueil : le menu du serveur, chaque bouton ouvre une vue'
+        helper: ❓ helper
+        helper_description: le tutoriel du nouveau joueur - le profil, les tournois, l'inscription (lecture seule)
         discussions: 💬 discussions
         discussions_description: les discussions libres du serveur
         decisions: ⚖️ décisions

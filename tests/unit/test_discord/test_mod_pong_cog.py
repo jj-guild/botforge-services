@@ -335,6 +335,9 @@ def test_the_repair_door_lands_the_caster_board(monkeypatch: pytest.MonkeyPatch)
     async def _helper(bot: Any, guild_id: str, service: Any) -> None:
         refreshed.append("helper")
 
+    async def _tutorial(bot: Any, guild_id: str) -> None:
+        refreshed.append("tutorial")
+
     async def _caster(bot: Any, guild_id: str, service: Any) -> None:
         refreshed.append("caster")
 
@@ -343,6 +346,7 @@ def test_the_repair_door_lands_the_caster_board(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(scope_pins, "ensure_mod_pins", _pins)
     monkeypatch.setattr(cogs, "_refresh_settings_panel", _settings)
     monkeypatch.setattr(cogs, "_refresh_helper", _helper)
+    monkeypatch.setattr(cogs, "_refresh_tutorial", _tutorial)
     monkeypatch.setattr(cogs, "_refresh_caster_panel", _caster)
 
     class _Response:
@@ -367,7 +371,7 @@ def test_the_repair_door_lands_the_caster_board(monkeypatch: pytest.MonkeyPatch)
     )
     handler = cogs._repair_handler(None, None)
     asyncio.run(handler(interaction))
-    assert refreshed == ["settings", "helper", "caster"], (
+    assert refreshed == ["settings", "helper", "tutorial", "caster"], (
         "the repair lands every board, the caster board with them"
     )
     assert len(followup.sent) == 1, "the happy pass answers the counted reply alone"
@@ -794,3 +798,69 @@ def test_the_test_cycle_lives_in_the_admin_only_tester_channel() -> None:
         isinstance(node, ast.Constant) and node.value == "tester"
         for node in ast.walk(refresh)
     ), "the tester board pins in the DECLARED tester salon (its own channel)"
+
+
+def test_the_tutorial_pins_the_root_helper_channel() -> None:
+    """The newcomer tutorial (2026-12-19): one READ-ONLY #helper channel
+    at the general level, one pinned guide - the three-step path (the
+    profile, the live tournaments and the registration, the started
+    tournament's table salons). The channel is the platform's
+    (config/views.yaml's root scope), the board the mod's: the
+    tutorial rides the ROOT scope's persist resolutions and every
+    helper refresh lands the tutorial with it. A structural guard
+    (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the tutorial guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    refresh = _cog_function(tree, "_refresh_tutorial")
+    constants = {
+        node.value for node in ast.walk(refresh) if isinstance(node, ast.Constant)
+    }
+    for constant in ("helper", "msg:tutorial", "root", "mod/pong", "general", "seasons", "announcements"):
+        assert constant in constants, f"the tutorial resolves the {constant!r} link"
+    board = next(
+        call
+        for call in _calls_of_name(refresh, "_refresh_board")
+        if any(keyword.arg == "message_key" and keyword.value.value == "msg:tutorial"
+               for keyword in call.keywords)
+    )
+    board_kwargs = {keyword.arg: keyword.value for keyword in board.keywords}
+    assert board_kwargs["scope"].value == "root", (
+        "the tutorial board rides the ROOT scope (the platform's channel)"
+    )
+    assert board_kwargs["channel_key"].value == "helper", "the board pins in #helper"
+    signature = _cog_function(tree, "_refresh_board")
+    kwonly = [arg.arg for arg in signature.args.kwonlyargs]
+    assert "scope" in kwonly, "the scope rides the board's keywords"
+    default = signature.args.kw_defaults[kwonly.index("scope")]
+    assert isinstance(default, ast.Constant) and default.value == "mod/pong", (
+        "the boards stay mod-scoped by default (the tutorial is the exception)"
+    )
+    helper_calls = _calls_of_name(tree, "_refresh_helper")
+    tutorial_calls = _calls_of_name(tree, "_refresh_tutorial")
+    assert len(helper_calls) == len(tutorial_calls) == 8, (
+        "every helper refresh lands the tutorial with it (the pinned pair)"
+    )
+    helper_homes = {
+        func.name
+        for func in ast.walk(tree)
+        if isinstance(func, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and _calls_of_name(func, "_refresh_helper")
+    }
+    tutorial_homes = {
+        func.name
+        for func in ast.walk(tree)
+        if isinstance(func, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and _calls_of_name(func, "_refresh_tutorial")
+    }
+    assert helper_homes <= tutorial_homes, (
+        "every home that refreshes the helper refreshes the tutorial too"
+    )
