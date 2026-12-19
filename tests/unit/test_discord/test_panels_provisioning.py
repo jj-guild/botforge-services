@@ -566,10 +566,9 @@ async def test_the_home_policy_follows_the_machine_room_door() -> None:
     home = MockTextChannel(name="🏛-home", guild=guild, category=category)
     guild._channels[home.id] = home
     await apply_read_only_policy(guild, home, "home", "1")
-    overwrite = home.permission_overwrite_for(guild.default_role)
-    assert overwrite is not None
-    assert overwrite.view_channel is not True
-    assert overwrite.send_messages is False
+    # the owner rule (19/12): inside the gated folder the room carries
+    # NO @everyone overwrite at all — pure sync with the door
+    assert home.permission_overwrite_for(guild.default_role) is None
     # the reverse: the door restored, the band re-opens
     await _restore_category_access(guild, str(category.id))
     await apply_read_only_policy(guild, home, "home", "1")

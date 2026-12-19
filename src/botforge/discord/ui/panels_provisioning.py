@@ -765,10 +765,12 @@ async def _apply_category_access(
         category = await _fresh_category(guild, category_id)
         if category is None:
             return
+    live = guild.get_channel(int(category_id)) if category_id.isdigit() else None
     logger.warning(
-        "panels provisioning: the category gate for %s did not converge — "
+        "panels provisioning: the category gate for %s (%s) did not converge — "
         "the next pass re-asserts it",
         category_id,
+        getattr(live, "name", "?"),
     )
 
 def _group_view_role_map(spec: ScopeSpec) -> dict[str, tuple[str, ...]]:
