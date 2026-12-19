@@ -821,8 +821,7 @@ async def provision_mod_channels(bot: Any, guild_id: str, mod_name: str) -> int:
 
 
 async def _provision_mod_channels_unlocked(bot: Any, guild_id: str, mod_name: str) -> int:
-    """(the unlocked body of provision_mod_channels — same contract.)"""
-
+    """The unlocked body of provision_mod_channels, same contract."""
     from botforge.discord.ui.panels_provisioning import persist_resolutions, provision_scope
 
     guild, _definition, declared = _declared_mod_channels(bot, guild_id, mod_name)
