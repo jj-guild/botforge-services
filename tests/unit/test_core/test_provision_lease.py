@@ -84,6 +84,6 @@ async def test_a_waiter_takes_the_lease_when_the_holder_frees_it(monkeypatch: An
     patched to zero — no real sleeping in the test)."""
     monkeypatch.setattr(provision_lease, "_RETRY_DELAY", 0.0)
     _wire(monkeypatch, _Harness([None, None, "tok-2"]))
-    token = await acquire_provision_lease("4", "provision:all", wait=True, timeout=5.0)
-    assert token == "tok-2"
-    await release_provision_lease("4", token)
+    lease = await acquire_provision_lease("4", "provision:all", wait=True, timeout=5.0)
+    assert lease == "tok-2"
+    await release_provision_lease("4", lease)
