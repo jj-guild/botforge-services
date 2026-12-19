@@ -58,20 +58,25 @@ class ModStorage:
         """Return the full collection id (the prefix form, for tooling)."""
         return f"{self._mod}:{_validate_collection_name(name)}"
 
-    async def wipe(self) -> int:
-        """Delete every document of every namespaced collection; return the count.
+    async def wipe_report(self) -> dict[str, int]:
+        """Delete every document of every namespaced collection; count each.
 
         The per-mod data wipe (the uninstall-with-data path, #374): the
         namespace prefix makes it surgical — nothing outside the mod is
-        touched.
+        touched. The report carries one count per collection — the
+        console reset-data prints them (``kingdom:kingdoms_lords: 3``).
         """
-        total = 0
+        report: dict[str, int] = {}
         prefixes = (f"{self._mod}:", f"mod:{self._mod}:")
         for name in await self._db.list_collection_names():
             if name.startswith(prefixes):
                 result = await self._db[name].delete_many({})
-                total += int(result.deleted_count)
-        return total
+                report[name] = int(result.deleted_count)
+        return report
+
+    async def wipe(self) -> int:
+        """``wipe_report`` summed — the uninstall-with-data total."""
+        return sum((await self.wipe_report()).values())
 
 
 class ModStateCache:

@@ -52,6 +52,15 @@ views:
     scope: bot/admin
     buttons: []
     admin_surface: true
+  panel:admin:console:
+    kind: menu
+    scope: bot/admin
+    buttons: []
+    admin_surface: true
+    kind: menu
+    scope: bot/admin
+    buttons: []
+    admin_surface: true
   panel:status:
     kind: panel
   menu:games:home:
@@ -126,65 +135,31 @@ views:
     - label: ui.homes.btn_sync
       sync: true
 
+# owner decision (Drasah, 2026-12-08): the platform's folders no longer
+# provision on this branch's deployments — the Kingdom install exposes
+# the MOD's declared surfaces only (the Discord is the players'
+# interface; the machine rooms live in the service, never in salons).
+# aoe2-retour-testing-v1 (Drasah, 2026-12-08): the ONE platform folder
+# this branch still declares — the testing guild runs the aoe2 game
+# surfaces (the players forum, the civs/maps/pools catalogs). The
+# declaration is per-guild by construction: the tree provisions a
+# games/<game> scope only where the game is GRANTED to that guild
+# (guild-access data) and the console's category convergence lists it
+# (botforge-services #507 interim — the main Kingdoms guild, aoe2 not
+# granted, never sees the folder). The position sinks it to the
+# machine-room tail (position 90, the owner's sidebar ruling); the
+# folder is PRIVATE (owner 2026-12-08: bot-admins only, the category
+# gate hides it from @everyone).
+# NOTE: this is the vibe/mod-kingdom-v3 branch shape for the drasah
+# environment — it must NOT merge to main as-is, the per-guild seam
+# (#507) replaces it.
 scopes:
-  root:
-    channels:
-    - key: general
-      label: ui.panels.channels.general
-      kind: text
-      access: readonly
-      description: ui.panels.channels.general_description
-    - key: discussions
-      label: ui.panels.channels.discussions
-      kind: text
-      access: public
-      description: ui.panels.channels.discussions_description
-  bot:
-    category: ui.panels.categories.bot
-    category_access: admin
-    channels:
-    - key: general
-      label: ui.panels.channels.general
-      kind: text
-      access: admin
-      description: ui.panels.channels.general_description
-    - key: logs
-      label: ui.panels.channels.logs
-      kind: text
-      access: admin
-      description: ui.panels.channels.logs_description
-    - key: admin
-      label: ui.panels.channels.admin
-      kind: text
-      access: admin
-      description: ui.panels.channels.admin_description
-    - key: decisions
-      label: ui.panels.channels.decisions
-      kind: text
-      access: admin
-      description: ui.panels.channels.decisions_description
-  games:
-    category: ui.panels.categories.games
-    category_access: admin
-    channels:
-    - key: general
-      label: ui.panels.channels.general
-      kind: text
-      access: admin
-      description: ui.panels.channels.general_description
-    - key: admin
-      label: ui.panels.channels.admin
-      kind: text
-      access: admin
-      description: ui.panels.channels.admin_description
-    - key: catalog
-      label: ui.panels.channels.catalog
-      kind: forum
-      access: admin
-      description: ui.panels.channels.catalog_description
   games/aoe2:
     category: ui.panels.categories.games_aoe2
-    category_access: public
+    position: 90
+    access:
+      read: [bot-admins]
+      write: [bot-admins]
     channels:
     - key: general
       label: ui.panels.channels.general
@@ -195,12 +170,14 @@ scopes:
     # BOT USER, the user's matches as cards (owner 2026-11-26: the
     # match feed became the players' forum, "#matchs" renamed into
     # "#joueurs" - a match with several known players lands in each
-    # one's post, the duplicates are assumed). Public: the feed is
-    # the point
+    # one's post, the duplicates are assumed). The channel rides the
+    # folder's private gate now (owner 2026-12-08: no public re-grant
+    # at channel level — "public" would override the category's
+    # @everyone deny)
     - key: joueurs
       label: ui.panels.channels.joueurs
       kind: forum
-      access: public
+      access: readonly
       description: ui.panels.channels.joueurs_description
     - key: civs
       label: ui.panels.channels.civs
@@ -222,22 +199,91 @@ scopes:
       kind: text
       access: admin
       description: ui.panels.channels.admin_description
-  mods:
-    category: ui.panels.categories.mods
-    category_access: admin
-    channels:
-    - key: general
-      label: ui.panels.channels.general
-      kind: text
-      access: admin
-      description: ui.panels.channels.general_description
-    - key: admin
-      label: ui.panels.channels.admin
-      kind: text
-      access: admin
-      description: ui.panels.channels.admin_description
-    - key: catalog
-      label: ui.panels.channels.catalog
-      kind: forum
-      access: admin
-      description: ui.panels.channels.mods_catalog_description
+# --- the other preserved declarations (retired 2026-12-08) ---
+# scopes:
+#   root:
+#     channels:
+#     - key: general
+#       label: ui.panels.channels.general
+#       kind: text
+#       access: readonly
+#       description: ui.panels.channels.general_description
+#     - key: discussions
+#       label: ui.panels.channels.discussions
+#       kind: text
+#       access: public
+#       description: ui.panels.channels.discussions_description
+#   bot:
+#     category: ui.panels.categories.bot
+#     # the access contract (the one vocabulary): the platform's own
+#     # folder is the operators' machine room — position 10 (first)
+#     position: 10
+#     access:
+#       read: [bot-admins]
+#       write: [bot-admins]
+#     channels:
+#     - key: general
+#       label: ui.panels.channels.general
+#       kind: text
+#       access: admin
+#       description: ui.panels.channels.general_description
+#     - key: logs
+#       label: ui.panels.channels.logs
+#       kind: text
+#       access: admin
+#       description: ui.panels.channels.logs_description
+#     - key: admin
+#       label: ui.panels.channels.admin
+#       kind: text
+#       access: admin
+#       description: ui.panels.channels.admin_description
+#     - key: decisions
+#       label: ui.panels.channels.decisions
+#       kind: text
+#       access: admin
+#       description: ui.panels.channels.decisions_description
+#   games:
+#     category: ui.panels.categories.games
+#     position: 20
+#     access:
+#       read: [bot-admins]
+#       write: [bot-admins]
+#     channels:
+#     - key: general
+#       label: ui.panels.channels.general
+#       kind: text
+#       access: admin
+#       description: ui.panels.channels.general_description
+#     - key: admin
+#       label: ui.panels.channels.admin
+#       kind: text
+#       access: admin
+#       description: ui.panels.channels.admin_description
+#     - key: catalog
+#       label: ui.panels.channels.catalog
+#       kind: forum
+#       access: admin
+#       description: ui.panels.channels.catalog_description
+#   mods:
+#     category: ui.panels.categories.mods
+#     position: 40
+#     access:
+#       read: [bot-admins]
+#       write: [bot-admins]
+#     channels:
+#     - key: general
+#       label: ui.panels.channels.general
+#       kind: text
+#       access: admin
+#       description: ui.panels.channels.general_description
+#     - key: admin
+#       label: ui.panels.channels.admin
+#       kind: text
+#       access: admin
+#       description: ui.panels.channels.admin_description
+#     - key: catalog
+#       label: ui.panels.channels.catalog
+#       kind: forum
+#       access: admin
+#       description: ui.panels.channels.mods_catalog_description
+#

@@ -1,10 +1,10 @@
 """Unit tests for the native Discord locale seam's guild default.
 
-Rule under test: the guild default locale is the native
-``guild.preferred_locale`` when the guild carries one (Community-enabled
-guilds expose Server Settings → Language; others report the hard-coded
-``en-US``) — and English on any missing or erroneous signal, never an
-exception.
+Rule under test (Drasah 19/12): French is the guild DEFAULT — English
+is the explicit opt-in (the stored `set_locale` choice), never the
+accidental fallback. Discord's `preferred_locale` is a hard-coded
+`en-US` on non-Community guilds, so an English report is never a
+choice the seam trusts; a French report confirms the default.
 """
 
 from __future__ import annotations
@@ -32,22 +32,22 @@ def test_normalize_maps_raw_locales_onto_the_catalog() -> None:
     assert normalize("en-US") == "en"
 
 
-def test_normalize_falls_back_to_english() -> None:
-    assert normalize("ja") == "en"
-    assert normalize(None) == "en"
-    assert normalize("") == "en"
+def test_normalize_falls_back_to_french() -> None:
+    assert normalize("ja") == "fr"
+    assert normalize(None) == "fr"
+    assert normalize("") == "fr"
 
 
-def test_guild_locale_uses_the_native_preferred_locale() -> None:
+def test_guild_locale_is_french_by_default() -> None:
     assert guild_locale(_Guild("fr")) == "fr"
     assert guild_locale(_Guild(discord.Locale.french)) == "fr"
-    assert guild_locale(_Guild("en-US")) == "en"  # non-Community default
+    assert guild_locale(_Guild("en-US")) == "fr"  # hard-coded, never a choice
 
 
-def test_guild_locale_falls_back_to_english_on_any_failure() -> None:
-    assert guild_locale(None) == "en"
-    assert guild_locale(_RaisingGuild()) == "en"
-    assert guild_locale(object()) == "en"  # no preferred_locale attribute
+def test_guild_locale_is_french_on_any_failure() -> None:
+    assert guild_locale(None) == "fr"
+    assert guild_locale(_RaisingGuild()) == "fr"
+    assert guild_locale(object()) == "fr"  # no preferred_locale attribute
 
 
 class _Bot:
@@ -64,9 +64,9 @@ def test_guild_locale_by_id_resolves_the_live_guild() -> None:
     assert guild_locale_by_id(_Bot(), "1") == "fr"
 
 
-def test_guild_locale_by_id_falls_back_to_english_on_any_failure() -> None:
-    assert guild_locale_by_id(_Bot(), "2") == "en"  # guild not in cache
-    assert guild_locale_by_id(_Bot(), "not-a-number") == "en"  # invalid id
-    assert guild_locale_by_id(_Bot(), "") == "en"  # empty id
-    assert guild_locale_by_id(object(), "1") == "en"  # no get_guild
-    assert guild_locale_by_id(_RaisingBot(), "1") == "en"  # read error
+def test_guild_locale_by_id_is_french_on_any_failure() -> None:
+    assert guild_locale_by_id(_Bot(), "2") == "fr"  # guild not in cache
+    assert guild_locale_by_id(_Bot(), "not-a-number") == "fr"  # invalid id
+    assert guild_locale_by_id(_Bot(), "") == "fr"  # empty id
+    assert guild_locale_by_id(object(), "1") == "fr"  # no get_guild
+    assert guild_locale_by_id(_RaisingBot(), "1") == "fr"  # read error

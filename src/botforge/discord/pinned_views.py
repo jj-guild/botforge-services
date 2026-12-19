@@ -161,7 +161,9 @@ async def apply_read_only_policy(
     """Apply the read-only intent to one channel (id-based, best-effort).
 
     Every member-facing overwrite keeps its visibility; only the write
-    bit follows the stored intent. The bot member always keeps writing
+    bit follows the stored intent — EXCEPT inside a gated folder, where
+    the @everyone overwrite is REMOVED and the room syncs with its door
+    (the owner rule, 2026-12-19). The bot member always keeps writing
     (the pin must stay refreshable). ``settings_db`` defaults to the
     running bot's logs seam — channel platforms call this on every
     policy pass, so a setting change propagates at the next resolution
@@ -173,12 +175,24 @@ async def apply_read_only_policy(
             if settings_db is None
             else bool((await _read_state(settings_db, guild_id) or {}).get(category, True))
         )
-        overwrite = discord.PermissionOverwrite(
+        overwrite: discord.PermissionOverwrite | None = discord.PermissionOverwrite(
             view_channel=True,
             send_messages=not read_only,
             read_message_history=True,
         )
         if channel is not None and isinstance(channel, discord.TextChannel):
+            # OWNER RULE (Drasah 19/12): inside a gated folder a service
+            # channel carries NO @everyone overwrite at all — it SYNCs
+            # with its category, point. Removing the overwrite (not
+            # merely skipping the view bit) heals the pierced bands of
+            # the pre-rule era: a policy pass deletes the old public
+            # allow, and from then on the channel follows its door
+            # whatever the order of the boot passes was. A guild without
+            # a machine room keeps the plain public band.
+            from botforge.discord.ui.panels_provisioning import _category_denies_everyone
+
+            if _category_denies_everyone(channel):
+                overwrite = None
             await channel.set_permissions(
                 guild.default_role,
                 overwrite=overwrite,

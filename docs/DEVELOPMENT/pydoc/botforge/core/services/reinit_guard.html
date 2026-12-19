@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Python: botforge.core.services.reinit_guard</title>
+</head><body>
+
+<table class="heading">
+<tr class="heading-text decor">
+<td class="title">&nbsp;<br><strong class="title"><a href="botforge.html" class="white">botforge</a>.<a href="botforge.core.html" class="white">core</a>.<a href="botforge.core.services.html" class="white">services</a>.reinit_guard</strong></td>
+<td class="extra"><a href=".">index</a><br><a href="file:SOURCE_ROOT/core/services/reinit_guard.py">SOURCE_ROOT/core/services/reinit_guard.py</a></td></tr></table>
+    <p><span class="code">The&nbsp;reinit&nbsp;guard:&nbsp;one&nbsp;guild's&nbsp;provisioning&nbsp;freeze.<br>
+&nbsp;<br>
+A&nbsp;discord-init&nbsp;REINIT&nbsp;runs&nbsp;headless&nbsp;while&nbsp;the&nbsp;LIVE&nbsp;bot&nbsp;keeps&nbsp;serving<br>
+the&nbsp;same&nbsp;guild&nbsp;—&nbsp;its&nbsp;healing&nbsp;passes&nbsp;(the&nbsp;mod's&nbsp;self-heal,&nbsp;the&nbsp;season<br>
+refresher)&nbsp;would&nbsp;re-create&nbsp;the&nbsp;very&nbsp;surfaces&nbsp;the&nbsp;nuke&nbsp;just&nbsp;deleted,<br>
+RACING&nbsp;the&nbsp;console's&nbsp;own&nbsp;install&nbsp;(two&nbsp;creators,&nbsp;duplicated&nbsp;channels<br>
+and&nbsp;pins&nbsp;—&nbsp;the&nbsp;2026-12-05&nbsp;merlin&nbsp;incident).&nbsp;The&nbsp;console&nbsp;arms&nbsp;the<br>
+guard&nbsp;before&nbsp;the&nbsp;nuke&nbsp;and&nbsp;clears&nbsp;it&nbsp;when&nbsp;the&nbsp;chain&nbsp;ends;&nbsp;every<br>
+healing&nbsp;cadence&nbsp;skips&nbsp;a&nbsp;guarded&nbsp;guild.&nbsp;The&nbsp;flag&nbsp;rides&nbsp;Redis&nbsp;with&nbsp;a<br>
+TTL:&nbsp;a&nbsp;crashed&nbsp;run&nbsp;can&nbsp;never&nbsp;brick&nbsp;the&nbsp;healing&nbsp;forever.</span></p>
+<p>
+<table class="section">
+<tr class="decor pkg-content-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Modules</strong></td></tr>
+    
+<tr><td class="decor pkg-content-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><table><tr><td class="multicolumn"><a href="logging.html">logging</a><br>
+</td><td class="multicolumn"></td><td class="multicolumn"></td><td class="multicolumn"></td></tr></table></td></tr></table><p>
+<table class="section">
+<tr class="decor functions-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Functions</strong></td></tr>
+    
+<tr><td class="decor functions-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><dl><dt>async <a name="-clear_reinit_guard"><strong>clear_reinit_guard</strong></a>(guild_id: 'str') -&gt; 'None'</dt><dd><span class="code">Disarm&nbsp;the&nbsp;guard&nbsp;(best-effort:&nbsp;the&nbsp;TTL&nbsp;is&nbsp;the&nbsp;backstop).</span></dd></dl>
+ <dl><dt>async <a name="-reinit_in_progress"><strong>reinit_in_progress</strong></a>(guild_id: 'str') -&gt; 'bool'</dt><dd><span class="code">Whether&nbsp;the&nbsp;guild's&nbsp;provisioning&nbsp;is&nbsp;frozen&nbsp;(redis&nbsp;down&nbsp;=&nbsp;not&nbsp;frozen).</span></dd></dl>
+ <dl><dt>async <a name="-set_reinit_guard"><strong>set_reinit_guard</strong></a>(guild_id: 'str', ttl: 'int' = 1800) -&gt; 'bool'</dt><dd><span class="code">Arm&nbsp;the&nbsp;guard&nbsp;for&nbsp;one&nbsp;guild&nbsp;(best-effort:&nbsp;a&nbsp;failed&nbsp;write&nbsp;warns).</span></dd></dl>
+</td></tr></table><p>
+<table class="section">
+<tr class="decor data-decor heading-text">
+<td class="section-title" colspan=3>&nbsp;<br><strong class="bigsection">Data</strong></td></tr>
+    
+<tr><td class="decor data-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
+<td class="singlecolumn"><strong>__all__</strong> = ['clear_reinit_guard', 'reinit_in_progress', 'set_reinit_guard']</td></tr></table>
+</body></html>

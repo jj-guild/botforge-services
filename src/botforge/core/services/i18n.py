@@ -1,7 +1,8 @@
 """Message catalog: localized bot messages (guild and DM surfaces).
 
 The catalog loads the ``locales/*.yaml`` files once and renders keys
-per locale, with English as the universal fallback:
+per locale, with French as the default fill (Drasah 19/12: English
+is the explicit opt-in, never the accidental fallback):
 
 - **guild locale** — the global per-guild language (``/admin``), used
   for the channel messages: announcements, lifecycle events, panels;
@@ -23,7 +24,7 @@ import yaml
 
 logger = logging.getLogger("botforge.core.i18n")
 
-DEFAULT_LOCALE = "en"
+DEFAULT_LOCALE = "fr"
 FALLBACKS: dict[str, str] = {
     "errors.unexpected": "An unexpected error occurred. Please try again.",
     "errors.validation": "Invalid input. Please check your values and try again.",

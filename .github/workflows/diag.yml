@@ -1,0 +1,50 @@
+name: diag
+
+# Temporary diagnostics (botforge-services#497): the lint/type/test jobs
+# truncate their step logs, so this workflow posts their output to the
+# pull request as a comment. Remove once the branch is green again.
+
+on:
+  push:
+    branches: [vibe/mod-kingdom-v3]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Run the checks and collect the output
+        run: |
+          uv sync
+          { uv run ruff check src/ tests/; } > /tmp/ruff.out 2>&1 || true
+          { uv run mypy src/; } > /tmp/mypy.out 2>&1 || true
+          { uv run pytest tests/unit/test_discord/test_machine_room.py -q; } > /tmp/pytest.out 2>&1 || true
+          {
+            echo "### Diagnostics — ruff / mypy / pytest output"
+            echo
+            echo "#### ruff"
+            echo '```'
+            head -c 5000 /tmp/ruff.out
+            echo '```'
+            echo
+            echo "#### mypy"
+            echo '```'
+            head -c 5000 /tmp/mypy.out
+            echo '```'
+            echo
+            echo "#### pytest"
+            echo '```'
+            head -c 5000 /tmp/pytest.out
+            echo '```'
+          } > /tmp/comment.md
+          gh pr comment 497 --body-file /tmp/comment.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

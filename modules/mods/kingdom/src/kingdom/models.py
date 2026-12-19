@@ -1,4 +1,4 @@
-"""Kingdoms mod season-state models.
+"""Kingdom mod season-state models.
 
 Season data is **reset wholesale on every new season launch** (reference
 §3.3/§28, decision D38/D52): these models are the per-season state the
@@ -110,6 +110,7 @@ CIV_ACQUISITION_ORIGINS: tuple[str, ...] = (
     "royal",
     "mercenary",
     "exploration",
+    "pigeon",
 )
 """The acquisition origins of a civilization (alliances-lisibilite-v1,
 Drasah 25/10): 🎲 starter draft, 🗺️ cadastre condition, 💍 standard
@@ -212,6 +213,21 @@ class KingdomModel(BaseModel):
     feeds the Alliances panel's 📖 Historique. Origins: see
     ``CIV_ACQUISITION_ORIGINS``. Gaïa records nothing (no draft, no
     marriage)."""
+    voliere_grants: dict[str, int] = Field(default_factory=dict)
+    """Pigeon temporary grants (pigeon-civ-v1, Drasah 29/11): one
+    ``{civ: until_epoch}`` entry per civilization drawn by the
+    Pigeon — the civ stays in hand while the grant lives (5 days
+    classic / 1 day beta, game time), then falls at the next cycle
+    pass. The 🕊️ acquisition rides ``civilization_acquisitions``;
+    expired or dropped grants are pruned by the cycle recalculation."""
+    voliere_pending: dict[str, int] = Field(default_factory=dict)
+    """Pigeon's in-flight draws (pigeon-reveal-v1, Drasah 29/11): one
+    ``{civ: return_epoch}`` entry per civilization the Pigeon carries
+    BACK — the civ is drawn at the click but stays HIDDEN: it joins
+    neither the hand nor the grants until the Pigeon's return (the
+    reveal moment = the bird cooldown's end, swept every 5 minutes).
+    Drasah's locked design: the reveal AND the real gain happen only
+    at the Pigeon's return."""
     expedition: dict[str, Any] = Field(default_factory=dict)
     """Expédition (exploration-expedition-v1, Drasah 30/10): the
     kingdom's at-most-one living expedition — ``{}`` when none exists.
@@ -673,6 +689,10 @@ class SeasonState(BaseModel):
     default to ``started`` so nothing changes for running seasons.
     """
     out_maps: list[str] = Field(default_factory=list)
+    format: str = "classic"
+    """formats-saison-v1 (Drasah 30/11): the season's format profile —
+    classic / beta / rapid / blitz. Legacy documents without the field
+    default to classic, so every running season keeps its behaviour."""
     finished: bool = False
     frozen: bool = False
     """The game-clock PAUSE (Drasah's time machine, 2026-10-11): when

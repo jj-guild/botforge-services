@@ -30,6 +30,45 @@ def load_scopes_config(config_dir: Path | str | None = None) -> dict[str, Any]:
     return scopes
 
 
+def _access_kwargs(raw: dict[str, Any]) -> dict[str, Any]:
+    """Parse one scope's access contract (the one vocabulary).
+
+    The canonical shape is ``position`` + ``access: {read, write,
+    deny}``; the legacy spellings (``category_access: admin``,
+    ``admin_only``, ``bottom``) map onto it — one rule, either
+    spelling.
+    """
+    access = raw.get("access") or {}
+    if not isinstance(access, dict):
+        raise ValueError("views config: a scope's access must be a mapping")
+    read = tuple(str(s) for s in access.get("read", ()) or ())
+    write = tuple(str(s) for s in access.get("write", ()) or ())
+    deny = tuple(str(s) for s in access.get("deny", ()) or ())
+    gated = str(raw.get("category_access", "public") or "public") == "admin" or bool(
+        raw.get("admin_only", False)
+    )
+    if gated and not read:
+        # the legacy gate: the platform's admin band, read and write
+        read = ("bot-admins",)
+        write = write or ("bot-admins",)
+    position = raw.get("position")
+    if position is None:
+        position = 90 if raw.get("bottom") else 50
+    gated = "all" not in (read or ("all",))
+    # a scope with NO category (the root folder) never gates — there is
+    # no front door to hide
+    if not str(raw.get("category", "") or ""):
+        gated = False
+    return {
+        "category_read": read or ("all",),
+        "category_write": write,
+        "category_deny": deny,
+        "category_admin_only": gated,
+        "position": int(position),
+        "category_bottom": int(position) >= 90,
+    }
+
+
 def scopes_from_config(config_dir: Path | str | None = None) -> dict[str, ScopeSpec]:
     """Turn the YAML scopes into ScopeSpecs (fail loudly on a bad entry)."""
     scopes = load_scopes_config(config_dir)
@@ -55,7 +94,11 @@ def scopes_from_config(config_dir: Path | str | None = None) -> dict[str, ScopeS
             scope=str(scope),
             category_key=str(raw.get("category", "") or ""),
             channels=tuple(channels),
-            category_access=str(raw.get("category_access", "public") or "public"),
+            # the ACCESS CONTRACT (the one vocabulary — see the panels
+            # module docstring): read/write/deny subjects + the numeric
+            # position. The legacy spellings (category_access: admin,
+            # admin_only, bottom) still map onto it.
+            **_access_kwargs(raw),
         )
     return out
 

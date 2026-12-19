@@ -114,6 +114,23 @@ class DiscordLogsPlatform:
                 return None
         return guild
 
+    async def fold_into_machine_room(self, guild_id: str, channel_id: str) -> None:
+        """Fold the logs channel back into the guild's machine room.
+
+        machine-room-v1 parity: the same heal the admin and home
+        surfaces run — the routed logs channel rejoins the installed
+        mod's home category instead of floating at the root.
+        """
+        from botforge.discord.machine_room import fold_into_machine_room
+
+        guild = await self._guild(guild_id)
+        if guild is None or not channel_id.isdigit():
+            return
+        channel = guild.get_channel(int(channel_id))
+        if channel is None:
+            return
+        await fold_into_machine_room(self._bot, guild, channel)
+
     async def apply_default_policy(self, guild_id: str, channel_id: str) -> None:
         """Admin-only default: @everyone denied, guild admins allowed."""
         guild = await self._guild(guild_id)

@@ -104,6 +104,17 @@ class LogsPlatform(Protocol):
         """Open the channel to everyone (public visibility)."""
         ...
 
+    async def fold_into_machine_room(self, guild_id: str, channel_id: str) -> None:
+        """Fold the logs channel back into the guild's machine room.
+
+        machine-room-v1 parity: the logs surface heals into the
+        installed mod's home category like the admin and home
+        surfaces do — a service channel never floats at the root.
+        Best-effort, idempotent (a guild without an installed mod is
+        a no-op).
+        """
+        ...
+
     async def grant_role_view(self, guild_id: str, channel_id: str, role_id: str) -> None:
         """Grant a role view access on the logs channel."""
         ...
@@ -212,15 +223,40 @@ class LogService:
         cached = await self._safe(self._state.get_state("channels", cache_key))
         if cached and cached.get("channel_id"):
             if await self._platform.channel_exists(guild_id, str(cached["channel_id"])):
+                await self._fold_into_machine_room(guild_id, str(cached["channel_id"]))
                 return str(cached["channel_id"])
             await self._drop_caches(guild_id)
         stored = await self._db.find_channel(guild_id, BOT_LOGS_CATEGORY)
         if stored is not None:
             if await self._platform.channel_exists(guild_id, stored.channel_id):
                 await self._cache(guild_id, stored.channel_id)
+                await self._fold_into_machine_room(guild_id, stored.channel_id)
                 return stored.channel_id
             await self._db.delete_channel(guild_id, BOT_LOGS_CATEGORY)
         return None
+
+    async def _fold_into_machine_room(self, guild_id: str, channel_id: str) -> None:
+        """Fold the logs channel back into the machine room (best-effort).
+
+        machine-room-v1 parity (Drasah 09/12): the admin and home
+        surfaces already heal into the installed mod's home category
+        at every resolution — the logs surface folds the same way, so
+        a routed logs channel never floats at the guild root. The
+        getattr guard keeps older platform fakes working (the fold is
+        an optional heal, never a hard requirement).
+        """
+        fold = getattr(self._platform, "fold_into_machine_room", None)
+        if fold is None:
+            return
+        try:
+            await fold(guild_id, channel_id)
+        except Exception:
+            logger.warning(
+                "LOGS machine-room fold failed (guild %s, channel %s) — best-effort",
+                guild_id,
+                channel_id,
+                exc_info=True,
+            )
 
     async def log_event(self, guild_id: str, event: LifecycleEvent, *, pin: bool = False) -> None:
         """Deliver one lifecycle event to the guild's logs channel (best-effort).
@@ -444,14 +480,14 @@ class LogService:
             settings = await self._safe(self._db.get_guild_settings(guild_id)) or {}
             observed: dict[str, str] = dict(settings.get("member_locales", {}) or {})
         except Exception:
-            return "en"
+            return "fr"
         if not observed:
-            return "en"
+            return "fr"
         counts: dict[str, int] = {}
         for locale in observed.values():
             counts[locale] = counts.get(locale, 0) + 1
         best = max(counts.items(), key=lambda kv: kv[1])[0]
-        return best if best in SUPPORTED_LOCALES else "en"
+        return best if best in SUPPORTED_LOCALES else "fr"
 
     async def set_user_locale(self, user_id: str, locale: str) -> None:
         """Persist the user's DM language choice (the DM picker)."""
@@ -467,20 +503,21 @@ class LogService:
         try:
             settings = await self._safe(self._db.get_user_settings(user_id))
         except Exception:
-            return "en"
+            return "fr"
         locale = str((settings or {}).get("locale", ""))
-        return locale if locale in SUPPORTED_LOCALES else "en"
+        return locale if locale in SUPPORTED_LOCALES else "fr"
 
     async def ensure_user_locale(self, user_id: str, locale: str) -> None:
         """Store the detected client language as the user's default locale.
 
         The locale is always stored for users and guilds: the detected
-        native value (``interaction.locale``) is the default, English when
-        unknown or unsupported. An explicit picker choice always wins —
+        native value (``interaction.locale``) is the default, French when
+        unknown or unsupported (the platform default, Drasah 19/12). An
+        explicit picker choice always wins —
         seeding never overwrites a stored value. Best-effort, never raises.
         """
         if locale not in SUPPORTED_LOCALES:
-            locale = "en"
+            locale = "fr"
         try:
             settings = await self._safe(self._db.get_user_settings(user_id)) or {}
             if str(settings.get("locale", "")) in SUPPORTED_LOCALES:
@@ -526,26 +563,26 @@ class LogService:
         if stored in SUPPORTED_LOCALES:
             return stored
         if self._locale_resolver is None:
-            return "en"
+            return "fr"
         try:
-            locale = str(await self._locale_resolver(guild_id) or "en")
+            locale = str(await self._locale_resolver(guild_id) or "fr")
         except TypeError:
-            locale = str(self._locale_resolver(guild_id) or "en")
+            locale = str(self._locale_resolver(guild_id) or "fr")
         except Exception:
-            return "en"
-        return locale if locale in SUPPORTED_LOCALES else "en"
+            return "fr"
+        return locale if locale in SUPPORTED_LOCALES else "fr"
 
     async def ensure_guild_locale(self, guild_id: str, locale: str) -> None:
         """Store the detected native locale as the guild's default locale.
 
         The locale is always stored for guilds and users: the detected
-        native value (``guild.preferred_locale``) is the default, English
-        when unknown or unsupported. An explicit picker choice always
-        wins — seeding never overwrites a stored value. Best-effort,
-        never raises.
+        native value (``guild.preferred_locale``) is the default, French
+        when unknown or unsupported (the platform default, Drasah
+        19/12). An explicit picker choice always wins — seeding never
+        overwrites a stored value. Best-effort, never raises.
         """
         if locale not in SUPPORTED_LOCALES:
-            locale = "en"
+            locale = "fr"
         try:
             settings = await self._safe(self._db.get_guild_settings(guild_id)) or {}
             if str(settings.get("locale", "")) in SUPPORTED_LOCALES:
