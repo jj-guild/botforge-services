@@ -452,6 +452,53 @@ async def build_tavern_panel(guild_id: str) -> discord.ui.LayoutView:
     return surface("panel:mod:kingdom:tavern:pin", *items)
 
 
+class TavernExitButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]],
+    template=r"kingdom:tavern:exit$",
+):
+    """taverne-immersion-v1 (Drasah 20/12) : le 🚪 « Sortir » du comptoir.
+
+    La sortie est ATOMIQUE : le rôle part d'abord (retrouvé sur
+    échec — un échec dur laisse le joueur COHÉRENT à l'intérieur),
+    puis la cour se rend — chaque deny membre rend ce que l'entrée
+    avait trouvé (le snapshot), le royaume du joueur survit à
+    l'ivresse.
+    """
+
+    def __init__(self, label: str) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=str(label)[:80],
+                custom_id="kingdom:tavern:exit",
+                style=discord.ButtonStyle.danger,
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(
+        cls,
+        interaction: discord.Interaction,
+        item: discord.ui.Item[Any],
+        match: re.Match[str],
+        /,
+    ) -> TavernExitButton:
+        return cls(strings_for(interaction)["tavern_exit_button"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True)
+        strings = strings_for(interaction)
+        guild = interaction.guild
+        role_id = await _tavern_inside_role_id(interaction.client, str(guild.id)) if guild else None
+        role = guild.get_role(int(role_id)) if guild and role_id else None
+        if guild is None or role is None:
+            await open_unique_ephemeral(interaction, strings["tavern_exit_note"])
+            return
+        from botforge.mods.kingdom.tavern_immersion import exit_tavern
+
+        await exit_tavern(guild, interaction.user, role, await _taverne_category_id(str(guild.id)))
+        await open_unique_ephemeral(interaction, strings["tavern_exit_note"])
+
+
 async def _open_tavern_menu(interaction: discord.Interaction) -> None:
     """The shared « Demander à boire » body (pin + attack panel button)."""
     strings = strings_for(interaction)
@@ -614,33 +661,148 @@ class TavernEnterButton(
         return cls(strings_for(interaction)["tavern_enter_button"])
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        """taverne-immersion-v1 (Drasah 20/12) : the door is PHYSICAL.
+
+        Entering gives the invisible tavern_inside role (the band of
+        the private Taverne category) and blinds the member on every
+        other category — the insider sees ONLY the Taverne. Without the
+        provisioned door (no role/category yet), the ephemeral interior
+        stays the fallback — never a dead button.
+        """
         await interaction.response.defer(ephemeral=True)
         strings = strings_for(interaction)
-        from .tavern_art import taverne_art_item
+        guild = interaction.guild
+        role_id = await _tavern_inside_role_id(interaction.client, str(guild.id)) if guild else None
+        role = guild.get_role(int(role_id)) if guild and role_id else None
+        category_id = await _taverne_category_id(str(guild.id)) if guild else None
+        if guild is None or role is None or category_id is None:
+            from .tavern_art import taverne_art_item
 
-        art = taverne_art_item("comptoir")
-        items: list[Any] = []
-        if art is not None:
-            items.append(discord.ui.MediaGallery(art))
-        items.extend(
-            [
-                discord.ui.TextDisplay(
-                    f"{strings['tavern_enter_intro']}\n\n{strings['tavern_pin_rules']}"
-                ),
-                discord.ui.Separator(),
-                discord.ui.ActionRow(
-                    TavernMenuButton(strings["tavern_menu_button"]),
-                    MercenaryButton(strings["mercenary_button"]),
-                ),
-                discord.ui.ActionRow(
-                    TavernInfoButton(strings["tavern_info_button"]),
-                    TavernPurseButton(strings["tavern_purse_button"]),
-                ),
-            ]
-        )
-        await open_unique_ephemeral(
-            interaction, view=surface("panel:mod:kingdom:tavern:enter", *items)
-        )
+            art = taverne_art_item("comptoir")
+            items: list[Any] = []
+            if art is not None:
+                items.append(discord.ui.MediaGallery(art))
+            items.extend(
+                [
+                    discord.ui.TextDisplay(
+                        f"{strings['tavern_enter_intro']}\n\n{strings['tavern_pin_rules']}"
+                    ),
+                    discord.ui.Separator(),
+                    discord.ui.ActionRow(
+                        TavernMenuButton(strings["tavern_menu_button"]),
+                        MercenaryButton(strings["mercenary_button"]),
+                    ),
+                    discord.ui.ActionRow(
+                        TavernInfoButton(strings["tavern_info_button"]),
+                        TavernPurseButton(strings["tavern_purse_button"]),
+                    ),
+                ]
+            )
+            await open_unique_ephemeral(
+                interaction, view=surface("panel:mod:kingdom:tavern:enter", *items)
+            )
+            return
+        from botforge.mods.kingdom.tavern_immersion import enter_tavern
+
+        await enter_tavern(guild, interaction.user, role, category_id)
+        await open_unique_ephemeral(interaction, strings["tavern_enter_note"])
+
+
+async def _tavern_inside_role_id(client: Any, guild_id: str) -> str | None:
+    """Resolve the declared tavern_inside role (the door), None when unreadable."""
+    roles_service = getattr(client, "mod_roles_service", None)
+    if roles_service is None:
+        return None
+    try:
+        role_id = await roles_service.resolve_role_id(guild_id, "kingdom", "tavern_inside")
+    except Exception:
+        return None
+    return str(role_id) if role_id and str(role_id).isdigit() else None
+
+
+async def _taverne_category_id(guild_id: str) -> int | None:
+    """The stored id of the declared taverne group's category (the room)."""
+    from botforge.discord.ui.panels_provisioning import stored_channel_id
+
+    stored = await stored_channel_id(guild_id, "mod/kingdom", "cat:taverne")
+    return int(stored) if stored and str(stored).isdigit() else None
+
+
+async def sweep_tavern_zone(bot: Any, guild: Any) -> None:
+    """Converge the immersion's member layer (the self-heal rattrapage).
+
+    taverne-immersion-v1 (Drasah 20/12): every insider's member denies
+    re-converge, every stale deny sweeps — a half-done enter/exit (a
+    429, a crash) heals at the pass, never at the player's expense.
+    """
+    role_id = await _tavern_inside_role_id(bot, str(getattr(guild, "id", "")))
+    role = guild.get_role(int(role_id)) if role_id else None
+    if role is None:
+        return
+    from botforge.mods.kingdom.tavern_immersion import sweep_member_denies
+
+    await sweep_member_denies(guild, role, await _taverne_category_id(str(getattr(guild, "id", ""))))
+
+
+async def build_comptoir_panel(guild_id: str) -> discord.ui.LayoutView:
+    """The pinned Comptoir panel — the INSIDE of the Taverne.
+
+    taverne-immersion-v1 (Drasah 20/12) : le comptoir est l'intérieur
+    PHYSIQUE — l'art du tenancier, l'intro RP, les règles, et les
+    boutons de la salle (boire, mercenaire, renseignement, bourse) plus
+    la porte de SORTIE en dernier. Le pin ne vit que pour les porteurs
+    du rôle tavern_inside (la bande déclarée de la catégorie taverne).
+    """
+    from .panel import _guild_locale
+    from .strings import strings
+    from .tavern_art import taverne_art_item
+
+    locale = await _guild_locale(guild_id)
+    strings_map = strings(locale[:2])
+    items: list[Any] = []
+    art = taverne_art_item("comptoir")
+    if art is not None:
+        items.append(discord.ui.MediaGallery(art))
+    items.extend(
+        [
+            discord.ui.TextDisplay(f"# {strings_map['comptoir_pin_title']}"),
+            discord.ui.TextDisplay(
+                f"{strings_map['comptoir_pin_intro']}\n\n"
+                f"{strings_map['tavern_enter_intro']}\n\n{strings_map['tavern_pin_rules']}"
+            ),
+            discord.ui.Separator(),
+            discord.ui.ActionRow(
+                TavernMenuButton(strings_map["tavern_menu_button"]),
+                MercenaryButton(strings_map["mercenary_button"]),
+            ),
+            discord.ui.ActionRow(
+                TavernInfoButton(strings_map["tavern_info_button"]),
+                TavernPurseButton(strings_map["tavern_purse_button"]),
+            ),
+            discord.ui.ActionRow(TavernExitButton(strings_map["tavern_exit_button"])),
+        ]
+    )
+    return surface("panel:mod:kingdom:tavern:comptoir", *items)
+
+
+async def build_mercenaire_panel(guild_id: str) -> discord.ui.LayoutView:
+    """The pinned stand of « Le mercenaire » — the Chief's corner inside the Taverne.
+
+    taverne-immersion-v1 (Drasah 20/12) : l'ancien ⚔️ soudoyeur RENOMMÉ —
+    le stand du Chef Mercenaire vit physiquement dans la taverne.
+    """
+    from .panel import _guild_locale
+    from .strings import strings
+
+    locale = await _guild_locale(guild_id)
+    strings_map = strings(locale[:2])
+    items: list[Any] = [
+        discord.ui.TextDisplay(f"# {strings_map['mercenaire_pin_title']}"),
+        discord.ui.TextDisplay(str(strings_map["mercenaire_pin_intro"])),
+        discord.ui.Separator(),
+        discord.ui.ActionRow(MercenaryButton(strings_map["mercenary_button"])),
+    ]
+    return surface("panel:mod:kingdom:mercenaire:pin", *items)
 
 
 def tavern_dynamic_items() -> tuple:
@@ -648,6 +810,7 @@ def tavern_dynamic_items() -> tuple:
     return (
         TavernButton,
         TavernEnterButton,
+        TavernExitButton,
         MercenaryButton,
         TavernMenuButton,
         TavernInfoButton,

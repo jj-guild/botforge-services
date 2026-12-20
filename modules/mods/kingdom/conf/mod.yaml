@@ -41,6 +41,18 @@ channel_groups:
   - key: conscription
     display_name: ✒️ ᴄᴏɴsᴄʀɪᴘᴛɪᴏɴ
     position: 10
+  # taverne-immersion-v1 (Drasah 20/12, porté de la référence) : la
+  # catégorie INTÉRIEURE — invisible hors immersion, ouverte par le
+  # bouton « Entrer dans la Taverne » du pin façade. Le rôle
+  # tavern_inside est LA porte : personne ne voit la salle sans être
+  # entré, et l'entrée AVEUGLE sur le reste du serveur (les denies
+  # membre de l'immersion).
+  - key: taverne
+    display_name: 🍺 Taverne
+    position: 15
+    access:
+      read: [tavern_inside]
+      write: [tavern_inside]
   # restructuration-gaia-v1 (Drasah 24/10): the Gaïa group RETIRES —
   # its Territoire salon moves into the Kingdom category, which is
   # renamed « Kingdom-Gaia »; the Taverne (taverne-v1) is born here.
@@ -178,6 +190,21 @@ channels:
     access:
       everyone_view: false
       view: [kingdom_lord, kingdom_king, admin]
+  # taverne-immersion-v1 (Drasah 20/12, porté de la référence
+  # tavern_immersion.py) : l'INTÉRIEUR. Deux salons — le comptoir du
+  # tenancier (l'art, les boissons, la porte de sortie) et « Le
+  # mercenaire » (l'ancien ⚔️ soudoyeur RENOMMÉ par Drasah : le stand
+  # du Chef Mercenaire vit physiquement dans la taverne).
+  - key: comptoir
+    display_name: 🍺 comptoir
+    description: The barman's counter — the inside of the Taverne (taverne-immersion-v1)
+    group: taverne
+    position: 1
+  - key: mercenaire
+    display_name: ⚔️ Le mercenaire
+    description: The Mercenary Chief's stand inside the Taverne (taverne-immersion-v1)
+    group: taverne
+    position: 2
   # vitrine-v1 (Drasah 26/11, tranche 44) : le 🏛️ Panthéon — le salon
   # SOLO et PERMANENT qui vit HORS de la partie, la vitrine des
   # saisons (score en direct, palmarès, historique, chronique). Il
@@ -309,6 +336,12 @@ roles:
   - key: member
     display_name: "👥 Kingdom Joueur"
     color: 0x2ECC71
+  # taverne-immersion-v1 (Drasah 20/12) : le rôle-porte de la Taverne
+  # intérieure — invisible sans immersion, posé par « Entrer dans la
+  # Taverne », retiré par « Sortir » (la bande de la catégorie taverne).
+  - key: tavern_inside
+    display_name: "🍺 Dans la Taverne"
+    color: 0x9B59B6
 # scopes-kingdom-seuls-v1 (Drasah 08/12): the platform's config/views.yaml
 # no longer declares the platform folders on this branch (bot, games,
 # games/aoe2, mods) — the override below lost its target and retires

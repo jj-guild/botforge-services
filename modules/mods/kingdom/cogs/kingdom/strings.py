@@ -995,6 +995,25 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "tavern_effect_alcool": "force la prochaine map",
         "tavern_effect_generic": "les langues se délient",
         "tavern_purse_line": "💰 Ta bourse contient **{0}** écu(s).",
+        "tavern_exit_button": "🚪 Sortir de la Taverne",
+        "tavern_enter_note": (
+            "🍺 La porte se referme derrière toi — le monde extérieur"
+            " s'efface. Bienvenue dans la Taverne, seigneur."
+        ),
+        "tavern_exit_note": (
+            "🚪 Tu repousses la porte et retrouves la cour — le royaume"
+            " te revient. À la prochaine, seigneur."
+        ),
+        "comptoir_pin_title": "🍺 Le Comptoir",
+        "comptoir_pin_intro": (
+            "La chaleur du feu, le bruit des chopes, le tenancier qui"
+            " essuie le bois du comptoir — tu es DANS la Taverne."
+        ),
+        "mercenaire_pin_title": "⚔️ Le Mercenaire",
+        "mercenaire_pin_intro": (
+            "Dans un coin sombre de la Taverne, le Chef Mercenaire"
+            " attend ses enchères — cinq troupes, une bourse, un marché."
+        ),
         "scriptorium_title": "📜 Scriptorium",
         "scriptorium_intro": "L'archive du royaume — consultez les rubriques ci-dessous.",
         "scriptorium_topic_cadastre": "🗺️ Cadastre",
@@ -2074,6 +2093,25 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "tavern_effect_alcool": "forces the next map",
         "tavern_effect_generic": "tongues loosen",
         "tavern_purse_line": "💰 Your purse holds **{0}** écu(s).",
+        "tavern_exit_button": "🚪 Leave the Taverne",
+        "tavern_enter_note": (
+            "🍺 The door closes behind you — the outside world fades."
+            " Welcome to the Taverne, my lord."
+        ),
+        "tavern_exit_note": (
+            "🚪 You push the door open and find the courtyard again —"
+            " the realm comes back to you. Until next time, my lord."
+        ),
+        "comptoir_pin_title": "🍺 The Counter",
+        "comptoir_pin_intro": (
+            "The fire's warmth, the clinking of mugs, the barkeep"
+            " wiping the counter's wood — you are INSIDE the Taverne."
+        ),
+        "mercenaire_pin_title": "⚔️ The Mercenary",
+        "mercenaire_pin_intro": (
+            "In a dark corner of the Taverne, the Mercenary Chief"
+            " waits for his bids — five troops, one purse, one market."
+        ),
         "scriptorium_title": "📜 Scriptorium",
         "scriptorium_intro": "The archive of the realm — consult the rubrics below.",
         "scriptorium_topic_cadastre": "🗺️ Cadastre",

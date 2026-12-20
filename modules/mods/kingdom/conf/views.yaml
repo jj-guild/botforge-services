@@ -159,6 +159,14 @@ views:
   # taverne-v1 (Drasah 28/11) : la fenêtre « Entrer dans la Taverne »
   panel:mod:kingdom:tavern:enter:
     kind: surface
+  # taverne-immersion-v1 (Drasah 20/12) : l'intérieur PHYSIQUE — le pin
+  # du comptoir (l'art du tenancier, les boissons, la sortie) et le pin
+  # du stand « Le mercenaire » (l'ancien soudoyeur renommé), tous deux
+  # DECLARÉS (règle 1 : chaque surface porte son id).
+  panel:mod:kingdom:tavern:comptoir:
+    kind: surface
+  panel:mod:kingdom:mercenaire:pin:
+    kind: surface
   # vitrine-v1 (Drasah 26/11, tranche 44) : le Panthéon — le pin du
   # salon vitrine + ses fenêtres de navigation (palmarès, historique,
   # chronique, chronique croisée), toutes déclarées (#381 règle 1)
