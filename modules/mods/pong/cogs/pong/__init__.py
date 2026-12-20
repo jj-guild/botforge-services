@@ -337,6 +337,101 @@ async def _bridge_applications(
     return bridged, first_reason
 
 
+async def _sync_season_with_tournament(
+    bot: Any, guild_id: str, service: Any, fallback_name: str = ""
+) -> None:
+    """Land the tournament's lifecycle on the platform's season (best-effort).
+
+    The owner's 2026-12-21 direction: the saisons view MIRRORS the
+    tournament - the moment the wizard opens the registrations the
+    tournament IS the visible season (the panel's phase reads
+    "Inscriptions ouvertes", the name the tournament's own), the
+    freeze turns it "Ouverte", and the teardown closes it (the
+    create gate frees for the next one). The season rides the mod's
+    own stack: a live tournament reuses (or creates) the season, no
+    live tournament ENDS a standing one. The whole sync is
+    best-effort - a failure never blocks the tournament's action,
+    and the platform's 5-minute season refresher heals the pins.
+    """
+    stack = _season_stack(bot, guild_id)
+    if stack is None:
+        return
+    try:
+        live = await service.engine_live(guild_id)
+    except Exception:  # noqa: BLE001 - the sync degrades quietly
+        live = None
+    try:
+        active = await stack.active_season()
+    except Exception:  # noqa: BLE001 - the sync degrades quietly
+        active = None
+    now = int(time.time())
+    try:
+        if live is None:
+            # no live tournament: a standing season closes (the create
+            # gate frees - the next wizard run opens the fresh season)
+            if active is not None:
+                await _land_season_state(bot, guild_id, stack, active, "fermee", now)
+            return
+        name = str(live.get("name") or fallback_name or "Pong")
+        phase = "inscriptions" if str(live.get("state") or "") == "enrolling" else "ouverte"
+        if active is None:
+            active = await stack.seasons.create_season(stack.scope, name, None, now)
+        await _land_season_state(bot, guild_id, stack, active, phase, now, name=name)
+    except Exception:  # noqa: BLE001 - the season mirror degrades, the tournament stands
+        logger.warning("PONG SEASON: the tournament sync failed on guild %s", guild_id, exc_info=True)
+
+
+async def _land_season_state(
+    bot: Any,
+    guild_id: str,
+    stack: Any,
+    season: Any,
+    phase: str,
+    now: int,
+    name: str = "",
+) -> None:
+    """Write the season's public face: the config the panels read, the service state.
+
+    The saisons panel reads its phase and its name from the season
+    config (the mod's state cache, the ``season-config:<id>`` key)
+    and its live answer from the season service - the SAME doors the
+    admin bar's phase buttons drive. ``ouverte`` ACTIVATES the season
+    and ``fermee`` ENDS it (the create gate frees); the other phases
+    keep the service's standing state. The pins pick the change up
+    immediately (the panels' own refresh), the 5-minute refresher
+    heals any miss.
+    """
+    season_id = str(getattr(season, "id", "") or "")
+    if not season_id:
+        return
+    state_service = getattr(bot, "state_service", None)
+    if state_service is not None:
+        from botforge.core.services.mod_storage import ModStateCache
+
+        cache = ModStateCache(state_service, "pong")
+        config = dict(await cache.get(f"season-config:{season_id}") or {})
+        config["season_id"] = season_id
+        config["phase"] = phase
+        if name:
+            config["name"] = name
+        await cache.set(f"season-config:{season_id}", config)
+    try:
+        if phase == "ouverte":
+            await stack.seasons.activate_season(season_id, now)
+        elif phase == "fermee":
+            await stack.seasons.end_season(season_id, now)
+    except Exception:  # noqa: BLE001 - already in the target state, best-effort
+        logger.info(
+            "PONG SEASON: the %s transition skipped on season %s", phase, season_id, exc_info=True
+        )
+    try:
+        from botforge.discord.season_panels import _refresh_all_season_posts
+
+        await _refresh_all_season_posts(bot, guild_id, "pong")
+    except Exception:  # noqa: BLE001 - the refresher owns the fallback
+        logger.info("PONG SEASON: the pins refresh skipped on guild %s", guild_id, exc_info=True)
+
+
 async def _bridge_bindings(
     bot: Any, guild_id: str, players: list[dict[str, Any]]
 ) -> tuple[int, str]:
@@ -606,6 +701,8 @@ async def _setup_body(
     await _refresh_tester_panel(bot, guild_id, service)
     await _refresh_helper(bot, guild_id, service)
     await _refresh_tutorial(bot, guild_id)
+    # the saisons view mirrors the tournament (best-effort)
+    await _sync_season_with_tournament(bot, guild_id, service, fallback_name=tournament_name)
     return "\n".join(lines)
 
 
@@ -1061,6 +1158,8 @@ async def _step_start(bot: Any, service: Any, interaction: discord.Interaction, 
     await _refresh_tester_panel(bot, guild_id, service)
     await _refresh_helper(bot, guild_id, service)
     await _refresh_tutorial(bot, guild_id)
+    # the saisons view mirrors the running tournament (best-effort)
+    await _sync_season_with_tournament(bot, guild_id, service)
     return _tr("pong.engine.start_done", locale, count=len(result["roster"]))
 
 
@@ -4709,6 +4808,9 @@ def _reset_handler(bot: Any, service: Any) -> Any:
                     {_slug(str(item)) for item in summary.get("names") or ()},
                 )
                 applications = await _wipe_season_applications(bot, str(guild.id))
+                # the saisons view follows the reset (best-effort): a kept
+                # tournament stays open, a purged one closes its season
+                await _sync_season_with_tournament(bot, str(guild.id), service)
             except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
                 reason = str(exc).split("\n")[0][:180]
                 logger.warning(

@@ -1285,6 +1285,57 @@ def test_the_setup_wizard_asks_the_full_config() -> None:
     )
 
 
+def test_the_tournament_lands_on_the_seasons_view() -> None:
+    """The saisons view mirrors the tournament (2026-12-21): the
+    wizard's opening lands the tournament on the platform's season -
+    the panel's phase reads "Inscriptions ouvertes" while the
+    tournament enrolls, "Ouverte" once it runs, and the teardown
+    CLOSES the season (the create gate frees for the next one). A
+    structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the seasons guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    sync = _cog_function(tree, "_sync_season_with_tournament")
+    # the live tournament drives the phase: enrolling reads "inscriptions",
+    # anything else "ouverte", no live tournament closes the standing season
+    assert _calls_named(sync, "engine_live"), "the sync reads the live tournament"
+    assert _calls_named(sync, "active_season"), "the sync reads the standing season"
+    assert _calls_named(sync, "create_season"), "the wizard's opening CREATES the season"
+    constants = _string_constants(sync)
+    for phase in ("inscriptions", "ouverte", "fermee"):
+        assert phase in constants, f"the sync lands the {phase!r} phase"
+    # the lifecycle doors sync: the wizard (create AND apply), the freeze,
+    # the reset - the saisons view follows the tournament everywhere
+    for home in ("_setup_body", "_step_start"):
+        assert _calls_of_name(_cog_function(tree, home), "_sync_season_with_tournament"), (
+            f"the {home} lands the tournament on the saisons view"
+        )
+    reset = _cog_function(tree, "_reset_handler")
+    confirm = _cog_function(reset, "on_confirm")
+    assert _calls_of_name(confirm, "_sync_season_with_tournament"), (
+        "the reset closes the season with the tournament it purges"
+    )
+    land = _cog_function(tree, "_land_season_state")
+    # the config the panels read (the season-config cache key), the
+    # service transitions, the immediate pins refresh
+    assert "season-config:" in _string_constants(land), (
+        "the phase lands in the panels' own season config key"
+    )
+    assert _calls_named(land, "activate_season"), "ouverte ACTIVATES the season"
+    assert _calls_named(land, "end_season"), "fermee ENDS the season (the create gate frees)"
+    assert _calls_of_name(land, "_refresh_all_season_posts"), (
+        "the saisons pins pick the change up immediately"
+    )
+
+
 def test_the_renderer_never_receives_its_own_parameter_names() -> None:
     """The i18n seam's own parameters are never placeholder names (the
     2026-12-20 live crash): ``_tr(key, locale, **kwargs)`` renders the
