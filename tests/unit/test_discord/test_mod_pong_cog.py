@@ -996,7 +996,10 @@ def test_the_tutorial_pins_the_root_helper_channel() -> None:
     )
     helper_calls = _calls_of_name(tree, "_refresh_helper")
     tutorial_calls = _calls_of_name(tree, "_refresh_tutorial")
-    assert len(helper_calls) == 8, (
+    # 2026-12-20 reconfigure: the handbook door retired (the field
+    # rides the wizard now) and its helper refresh went with it -
+    # the pinned pair shrank from eight sites to seven
+    assert len(helper_calls) == 7, (
         "every helper refresh lands the tutorial with it (the pinned pair)"
     )
     assert len(tutorial_calls) == len(helper_calls) + 1, (
