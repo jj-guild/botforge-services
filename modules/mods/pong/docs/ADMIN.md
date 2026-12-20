@@ -26,12 +26,12 @@ off the previous one.
 
 ## The admin menus
 
-- **menu:mod:pong:admin** (five buttons): setup (create the live
-  tournament and import the test roster), validate (enroll the
-  candidates), start (freeze and seed the roster), round (open the
-  next round), reset (confirmed teardown of the test data).
+- **menu:mod:pong:admin** carries the platform's **Synchroniser**
+  door alone (the owner's 2026-12-17 clean split): the TEST cycle
+  lives on the 🧪 tester panel, the PROD lifecycle on the ⚙️ settings
+  panel (below).
 - The **menu:mod:pong:manage** menu is RETIRED (2026-12-15): its elo
-  refresh moved to the settings panel (seventh button) and its draw
+  refresh moved to the settings panel and its draw
   preview / civ preset doors already lived there. The home carries
   the admin flip alone — the draw and the elo live in ⚙️ paramètres.
   The elo refresh also syncs the provider's history first, so a
@@ -52,41 +52,58 @@ admin's forced scores count) before the next round opens.
 
 ## The settings panel (⚙️ paramètres)
 
-A pinned state message plus seven buttons (the sixth and seventh wrap
-onto the panel's second row):
+A pinned state message plus seven doors (the seventh wraps onto the
+panel's second row):
 
-1. **Open the next round** — same door as the admin menu's round. The
-   button disappears from the panel while a round still runs
-   (unsettled tables, not closed): no second opening by mistake. It
-   returns once the round closes or every table settles; the engine
-   refuses a double opening anyway (the previous round must be
-   complete). The door opens a DEADLINE modal first: paste a Discord
-   timestamp (off [hammertime](https://hammertime.cyou/)) or a plain
+1. **Configure the tournament** — the setup wizard (round 28): a
+   five-field modal (the name, the handbook link, the registrations'
+   close, the map and civ draft presets — every field pre-filled
+   with the standing configuration), then an ephemeral board for the
+   type (Pong alone today), the language, the timezone and the match
+   format (BO1/3/5/7 — the civ draft's pool follows the BO, two civs
+   a game plus five spare). With no live tournament the Create door
+   creates and announces the registrations' opening; with a live
+   tournament the SAME wizard re-opens pre-filled (the live
+   tournament's own name and language, the pinned registration
+   deadline) and its door reads **Apply**: the pins refresh, the
+   tournament itself never resets and the announcement never repeats.
+   The handbook is this wizard's field since the standalone door
+   retired (2026-12-20): the pre-filled answer is the whole truth —
+   an empty answer CLEARS the pin (the reads fall back to the
+   declared `handbook_url`, empty hides the line). The override
+   survives the test env's reset.
+2. **Preview the draw** — the read-only projection of the next
+   round, BEFORE the opening click; round 2+ asks which movement to
+   project (the same pick as the opening).
+3. **Open the next round** — the button disappears from the panel
+   while a round still runs (unsettled tables, not closed): no
+   second opening by mistake. It returns once the round closes or
+   every table settles; the engine refuses a double opening anyway
+   (the previous round must be complete). The door opens a DEADLINE
+   modal first: paste a Discord timestamp (off
+   [hammertime](https://hammertime.cyou/)) or a plain
    `YYYY-MM-DD HH:MM` (the declared timezone) to pin the round's
    custom close; leave it empty to keep the declared window
    (wed→tue, 23:59 in the declared timezone). Round 1 opens straight
    on submit; a later round asks the movement first (the picked
    policy and the deadline open together).
-2. **Close the round** — confirmed: the tables stop accepting
+4. **Close the round** — confirmed: the tables stop accepting
    results, every salon still standing archives, the boards refresh,
    and the 🏁 recaps salon receives the round's results recap (an
    embed, one field per table, the winner bolded — posted by itself
    at the closure). The admin's forced score still settles
    closed tables (arbitration owns the last word). Idempotent.
-3. **Purge the archives now** — confirmed: the archived salons delete
+5. **Start the registrations / Start the tournament** — the label
+   follows the live answer (2026-12-20): while no tournament exists
+   the door reads "Start the registrations" and opens the Configure
+   wizard (the creation IS the registrations' opening, the
+   announcement included); once a tournament exists it reads "Start
+   the tournament" and freezes the registry — the candidates enroll,
+   the roster seeds. The button disappears while the tournament
+   runs.
+6. **Purge the archives now** — confirmed: the archived salons delete
    immediately, ahead of the declared retention (`salon_retention_days`),
    and the archives category leaves with its last salon.
-4. **Preview the draw** — the read-only projection of the next round;
-   round 2+ asks which movement to project (the same pick as the
-   opening).
-5. **Generate a test preset** — a civ draft draw through the aoe2cm
-   provider (the declared base preset plus the pool additions).
-6. **Set the handbook** — the organizer's handbook link: a modal that
-   pins (a full `https://` URL) or clears (an empty input) the
-   override every surface reads (the table intros' handbook line,
-   the bot-commands helper). The override survives the test env's
-   reset; the declared `handbook_url` stays the read-only fallback
-   (empty hides the line).
 7. **Refresh the elo** — the retired manage menu's action: the live
    elo refresh from the stats provider, with the provider's history
    synced first and the current in-game aliases carried into the
@@ -231,7 +248,7 @@ casting) and the links (handbook + this guide).
 | `round_window` | `wed_tue`: the round closes Tuesday 23:59 in the declared timezone |
 | `timezone` | The deadline anchor (the display stays a Discord timestamp) |
 | `salon_retention_days` | Days an archived salon waits before the sweep |
-| `handbook_url` | The tournament handbook's DECLARED default (the tables' intro links it; empty hides the line). The organizer's **Set the handbook** button pins the guild's override — the effective link every surface reads |
+| `handbook_url` | The tournament handbook's DECLARED default (the tables' intro links it; empty hides the line). The **Configure the tournament** wizard's handbook field pins the guild's override — the effective link every surface reads |
 | `admin_doc_url` | This guide (the helper links it) |
 | `draft_map_preset` | The map pool preset |
 | `civ_draft_base_preset` + `civ_draft_pool_additions` | The civ drafts' base and pool |

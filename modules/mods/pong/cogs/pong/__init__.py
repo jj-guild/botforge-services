@@ -51,11 +51,14 @@ a Discord timestamp off hammertime - or cancels it) and the 📅
 planning board follows (one pinned message per round, the scheduled
 matches sorted chronologically, a played match leaves the board).
 The ⚙️ paramètres salon carries the settings panel (a pinned state
-message plus seven buttons: open the round - through the deadline modal,
-the organizer pins the round's custom close epoch - close it, purge
-the archives ahead of the retention, preview the draw, test the civ
-preset, set the organizer's handbook override, refresh the live elo,
-repair the declared channels and roles) and the 🤖
+message plus seven doors: CONFIGURE the tournament - the round 28
+wizard, its modal pre-filled with the standing configuration so an
+existing tournament reconfigures without redoing the path, the
+handbook a wizard field since 2026-12-20 - preview the draw, open
+the round (through the deadline modal; round 2+ asks the movement
+first), close it, start the registrations then the tournament (the
+label follows the live answer), purge the archives ahead of the
+retention, refresh the live elo) and the 🤖
 bot-commands salon carries the pinned helper (the
 running tournament, where to register, the flows, the links -
 refreshed at every lifecycle move); the multi-step flows
@@ -475,6 +478,16 @@ async def _setup_body(
     presets, the BO, its civ count, the deadline timezone - the
     standing override's newest doors).
 
+    The owner's 2026-12-20 reconfigure direction: the wizard's fields
+    arrive PRE-FILLED with the standing configuration (the effective
+    settings, the live tournament's own name and language), so the
+    Configure door edits an existing tournament without redoing the
+    path. The handbook is the wizard's field alone since the ⚙️ door
+    retired (2026-12-20): the pre-filled answer is the whole truth -
+    an EMPTY answer on a live tournament CLEARS the pin (the field
+    carries the standing value, so an empty submit is the organizer's
+    deliberate edit, never an accident).
+
     The owner's 2026-12-19 direction stands: the registrations never
     open behind an unpublished handbook (the gate refuses BEFORE any
     creation), and the opening itself is ANNOUNCED - the enrollment
@@ -504,12 +517,12 @@ async def _setup_body(
             return _tr(
                 "pong.tester.setup_handbook_first",
                 locale,
-                button=f"**{_tr('pong.settings.btn_handbook', locale)}**",
+                button=f"**{_tr('pong.settings.btn_setup', locale)}**",
             )
-    elif handbook is not None and str(handbook).strip():
-        # a re-run only refreshes a NON-EMPTY link: a refresh click
-        # never wipes a live tournament's pinned handbook (the ⚙️
-        # handbook door owns the clear)
+    elif handbook is not None:
+        # a re-run re-pins the PRE-FILLED field's whole truth: an
+        # empty answer clears the pin (the wizard owns the clear since
+        # the ⚙️ handbook door retired, 2026-12-20)
         await service.engine_set_handbook(guild_id, str(handbook), admin_id, now)
     tournament_name = str(name or "").strip() or await _active_season_name(bot, guild_id) or "Test"
     players = await service.engine_roster()
@@ -603,10 +616,15 @@ class _SetupModal(discord.ui.Modal):
     the registrations' close - the name (pre-filled with the active
     season's), the handbook link, the two draft presets (aoe2cm's
     maps, cm.aoe2.se's civs) ride beside the close epoch, every field
-    pre-filled with the standing value. The TYPE-driven questions (the
-    language, the timezone, the match format) cannot ride a chained
-    modal - Discord refuses a modal answer to a modal submit - so the
-    submit answers with the TYPE view's ephemeral board instead.
+    pre-filled with the standing value. The owner's 2026-12-20
+    reconfigure direction: the same door EDITS an existing tournament
+    (``exists`` - the name pre-fills with the live tournament's own,
+    the close epoch with the pinned registration deadline, and the
+    type view's Create door reads "Apply" instead). The TYPE-driven
+    questions (the language, the timezone, the match format) cannot
+    ride a chained modal - Discord refuses a modal answer to a modal
+    submit - so the submit answers with the TYPE view's ephemeral
+    board instead.
     """
 
     def __init__(
@@ -616,12 +634,15 @@ class _SetupModal(discord.ui.Modal):
         locale: str,
         settings: dict[str, Any] | None,
         season_name: str,
+        *,
+        exists: bool = False,
     ) -> None:
         super().__init__(title=_tr("pong.settings.setup_wizard_title", locale))
         self._bot = bot
         self._service = service
         self._locale = locale
         self._settings = dict(settings or {})
+        self._exists = bool(exists)
         season = str(season_name or "")
         self.name = discord.ui.TextInput(
             label=_tr("pong.settings.setup_name_label", locale),
@@ -639,9 +660,11 @@ class _SetupModal(discord.ui.Modal):
             min_length=0,
             max_length=256,
         )
+        pinned_ends = int(self._settings.get("registration_ends_at") or 0)
         self.ends = discord.ui.TextInput(
             label=_tr("pong.settings.setup_close_label", locale),
             placeholder="<t:1766000000:F> | 2026-12-26 20:30 | (empty = no announced close)",
+            default=f"<t:{pinned_ends}:F>" if pinned_ends else "",
             required=False,
             min_length=0,
             max_length=64,
@@ -690,6 +713,7 @@ class _SetupModal(discord.ui.Modal):
                 close_raw=str(self.ends.value or "").strip(),
                 map_preset=links[1],
                 civ_preset=links[2],
+                exists=self._exists,
             ),
             ephemeral=True,
         )
@@ -706,6 +730,10 @@ class _SetupTypeView(discord.ui.View):
     two civs a game plus five spare), every select pre-positioned on
     the standing value, then the Create door runs the setup (the
     handbook gate, the format pin, the creation, the announcement).
+    The owner's 2026-12-20 reconfigure direction: when the wizard
+    opened on an existing tournament (``exists``) the door reads
+    "Apply" - the same run refreshes the standing configuration
+    without re-announcing.
     """
 
     _BO_OPTIONS = (1, 3, 5, 7)
@@ -740,6 +768,7 @@ class _SetupTypeView(discord.ui.View):
         close_raw: str,
         map_preset: str,
         civ_preset: str,
+        exists: bool = False,
     ) -> None:
         super().__init__(timeout=600)
         self._bot = bot
@@ -750,6 +779,7 @@ class _SetupTypeView(discord.ui.View):
         self._close_raw = close_raw
         self._map_preset = map_preset
         self._civ_preset = civ_preset
+        self._exists = bool(exists)
         settings = dict(settings or {})
         self._lang = str(settings.get("locale") or "en")
         self._tz = str(settings.get("timezone") or "Europe/Paris")
@@ -822,7 +852,12 @@ class _SetupTypeView(discord.ui.View):
         self.format_select.callback = self._pick_format
         self.create_button = discord.ui.Button(
             style=discord.ButtonStyle.success,
-            label=_tr("pong.settings.setup_btn_create", self._locale),
+            label=_tr(
+                "pong.settings.setup_btn_apply"
+                if self._exists
+                else "pong.settings.setup_btn_create",
+                self._locale,
+            ),
         )
         self.create_button.callback = self._create
         for item in (self.lang_select, self.tz_select, self.format_select, self.create_button):
@@ -914,31 +949,66 @@ class _SetupTypeView(discord.ui.View):
             )
 
 
-def _setup_door_handler(bot: Any, service: Any) -> Any:
-    """Build the setup door: the wizard's text modal BEFORE any creation.
+async def _open_setup_wizard(
+    bot: Any,
+    service: Any,
+    interaction: discord.Interaction,
+    locale: str,
+) -> None:
+    """Open the wizard's text modal, pre-filled with the standing config.
 
-    The door needs the raw response (a modal rides response.send_modal),
-    so it cannot run through the deferring action wrapper: the admin
-    guard, the settings read (the modal's pre-fills) and the modal are
-    its own. The handbook gate (the refusal line) still guards inside
-    the body, before any creation.
+    The owner's 2026-12-20 reconfigure direction: the Configure door
+    edits as well as creates. The pre-fills read the EFFECTIVE settings
+    (the declaration plus the standing override - the pins the wizard
+    itself wrote), the name defaults to the LIVE tournament's own (the
+    active season's when none exists) and the language select
+    pre-positions on the live tournament's locale; ``exists`` tells
+    the type view's door to read "Apply". The raw response is the
+    caller's to own (a modal rides response.send_modal - never the
+    deferring wrapper).
+    """
+    guild_id = str(interaction.guild_id or "")
+    settings: dict[str, Any] = {}
+    try:
+        settings = dict(await service.engine_declared_settings(guild_id) or {})
+    except Exception:  # noqa: BLE001 - the pre-fills degrade to the declared defaults
+        settings = {}
+    live = None
+    try:
+        live = await service.engine_live(guild_id)
+    except Exception:  # noqa: BLE001 - the pre-fills degrade to the creation path
+        live = None
+    name_default = str((live or {}).get("name") or "")
+    if live is not None:
+        # the standing configuration: the tournament's own answers win
+        settings["locale"] = str(live.get("locale") or "") or str(settings.get("locale") or "")
+    if not name_default:
+        name_default = await _active_season_name(bot, guild_id)
+    await interaction.response.send_modal(
+        _SetupModal(bot, service, locale, settings, name_default, exists=live is not None)
+    )
+
+
+def _setup_door_handler(bot: Any, service: Any) -> Any:
+    """Build the configure door: the wizard's text modal BEFORE any creation.
+
+    The owner's 2026-12-20 reconfigure direction: the door never
+    leaves the panel - with no tournament it creates (the handbook
+    gate guards inside the body, before any creation), with a live
+    tournament it re-runs the same wizard PRE-FILLED (the pins
+    refresh, the announcement never repeats). The door needs the raw
+    response (a modal rides response.send_modal), so it carries its
+    own admin guard instead of the deferring wrapper.
     """
 
     async def handler(interaction: discord.Interaction) -> None:
         locale = _locale(interaction)
-        guild_id = str(interaction.guild_id or "")
         if interaction.guild is None or not _is_admin(interaction):
             await interaction.response.send_message(
                 _tr("pong.engine.admin_only", locale), ephemeral=True
             )
             return
-        settings: dict[str, Any] = {}
-        try:
-            settings = dict(await service.engine_declared_settings(guild_id) or {})
-        except Exception:  # noqa: BLE001 - the pre-fills degrade to the declared defaults
-            settings = {}
-        season = await _active_season_name(bot, guild_id)
-        await interaction.response.send_modal(_SetupModal(bot, service, locale, settings, season))
+        await _open_setup_wizard(bot, service, interaction, locale)
 
     return handler
 
@@ -992,6 +1062,72 @@ async def _step_start(bot: Any, service: Any, interaction: discord.Interaction, 
     await _refresh_helper(bot, guild_id, service)
     await _refresh_tutorial(bot, guild_id)
     return _tr("pong.engine.start_done", locale, count=len(result["roster"]))
+
+
+def _start_door_handler(bot: Any, service: Any) -> Any:
+    """Build the start door: the registrations' opening or the freeze.
+
+    The owner's 2026-12-20 direction: the button's LABEL follows the
+    live answer - "Start the registrations" while no tournament exists
+    (the click opens the Configure wizard: the creation IS the
+    registrations' opening, the announcement included), "Start the
+    tournament" once one does (the deferring freeze, the roster seeds).
+    The door needs the raw response for the modal branch, so it
+    carries its own guard and its own deferring wrapper around the
+    step; the engine's typed doors guard the race anyway.
+    """
+
+    async def handler(interaction: discord.Interaction) -> None:
+        locale = _locale(interaction)
+        guild_id = str(interaction.guild_id or "")
+        if interaction.guild is None or not _is_admin(interaction):
+            await interaction.response.send_message(
+                _tr("pong.engine.admin_only", locale), ephemeral=True
+            )
+            return
+        try:
+            live = await service.engine_live(guild_id)
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning("PONG ENGINE start door failed on guild %s: %s", guild_id, reason)
+            await interaction.response.send_message(
+                _tr("pong.engine.error", locale, reason=reason), ephemeral=True
+            )
+            return
+        if live is None:
+            # no tournament yet: the registrations open THROUGH the
+            # wizard (the handbook gate, the announcement, the pins)
+            await _open_setup_wizard(bot, service, interaction, locale)
+            return
+        await interaction.response.defer(ephemeral=True)
+        try:
+            body = await _step_start(bot, service, interaction, locale)
+        except PongError as exc:
+            # the typed door renders its own i18n line
+            logger.info("PONG ENGINE start refused on guild %s: %s", guild_id, exc.code)
+            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
+            return
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning(
+                "PONG ENGINE start failed on guild %s: %s", guild_id, reason, exc_info=True
+            )
+            await interaction.followup.send(
+                _tr("pong.engine.error", locale, reason=reason), ephemeral=True
+            )
+            return
+        await interaction.followup.send(body, ephemeral=True)
+        await _post_admin_journal(
+            bot,
+            guild_id,
+            (
+                _tr("pong.journal.action", locale, action=_tr("pong.journal.step_start", locale)),
+                _tr("pong.journal.by", locale, player=f"<@{interaction.user.id}>"),
+                _tr("pong.journal.at", locale, time=_utc_stamp()),
+            ),
+        )
+
+    return handler
 
 
 async def _open_round_body(
@@ -2243,55 +2379,53 @@ _SETTINGS_VIEW_ID = "panel:mod:pong:settings"
 
 
 def _settings_panel_view(
-    locale: str, *, include_round: bool = True, include_start: bool = True, include_setup: bool = True
+    locale: str, *, include_round: bool = True, include_start: bool = True, start_registrations: bool = False
 ) -> discord.ui.View:
-    """The settings panel's buttons: the creation, the prod lifecycle, the purge, the probes, the handbook.
+    """The settings panel's buttons: the configuration, the prod lifecycle, the purge, the probes.
 
     The owner's 2026-12-17 clean split: this panel is the PROD
-    control surface. The owner's 2026-12-19 live gap closes here: the
-    panel carried no CREATION door - the tournament could only be
-    born through the admin-only 🧪 tester's "test tournament" button,
-    so the prod surface had no way to open a tournament "as in prod".
-    The SETUP door now rides FIRST: the same round 25 flow (the
-    registrations' close modal, the handbook gate BEFORE any
-    creation, the opening announcement), the PROD label. It rides the
-    DYNAMIC view only (the declaration's one-row cap, platform #506 -
-    the handbook/elo precedent) and leaves the panel while a live
-    tournament exists (the engine answers ONE live tournament per
-    guild; closed/purged frees the door again - the refresh decides
-    via ``include_setup``). The test MACHINERY (the validate, the civ
-    preset, the reset) lives on the 🧪 tester panel, never here. The
-    ROUND door leaves the panel
-    while a round still runs and the START door leaves it while the
-    tournament runs; the refresh brings them back once the round
-    closes or every table settles, and the engine's typed doors guard
-    the race anyway (two admins, two clicks). The seventh and eighth
-    buttons -
-    the organizer's HANDBOOK door (the pinned override, 2026-12-15),
-    the live ELO refresh (the retired manage menu's action,
-    2026-12-15: the draw and the elo live HERE, the home carries no
-    second admin door) - wrap onto the view's second row (Discord
-    caps five a row). The scope's repair door does NOT live here
-    (2026-12-16): it rides the home menu, the one surface that
-    survives the mod's own folder.
+    control surface. The owner's 2026-12-20 reconfigure direction
+    reshapes it: the CONFIGURE door (the round 28 wizard) rides
+    FIRST and NEVER leaves the panel - with no tournament it creates,
+    with a live tournament it re-opens the same wizard pre-filled
+    with the standing configuration (the pins refresh, the
+    announcement never repeats). The PREVIEW door rides second, the
+    organizer's look before the round's opening click (the owner's
+    2026-12-20 order). The START door's LABEL follows the live
+    answer (``start_registrations``): "Start the registrations"
+    while no tournament exists (the click opens the wizard - the
+    creation IS the opening), "Start the tournament" once one does.
+    The ROUND door leaves the panel while a round still runs and the
+    START door leaves it while the tournament runs; the refresh
+    brings them back once the round closes or every table settles,
+    and the engine's typed doors guard the race anyway (two admins,
+    two clicks). The HANDBOOK door is RETIRED (2026-12-20): the
+    handbook is the wizard's own field (pre-filled, an empty answer
+    clears the pin). The seventh button - the live ELO refresh (the
+    retired manage menu's action, 2026-12-15: the draw and the elo
+    live HERE, the home carries no second admin door) - wraps onto
+    the view's second row (Discord caps five a row). The test
+    MACHINERY (the validate, the civ preset, the reset) lives on the
+    🧪 tester panel, never here. The scope's repair door does NOT
+    live here (2026-12-16): it rides the home menu, the one surface
+    that survives the mod's own folder.
     """
     view = discord.ui.View(timeout=None)
     for action, key in (
         ("engine_setup", "pong.settings.btn_setup"),
+        ("engine_preview", "pong.settings.btn_preview"),
         ("engine_round", "pong.settings.btn_round"),
         ("engine_close", "pong.settings.btn_close"),
         ("engine_start", "pong.settings.btn_start"),
         ("engine_sweep", "pong.settings.btn_sweep"),
-        ("engine_preview", "pong.settings.btn_preview"),
-        ("engine_handbook", "pong.settings.btn_handbook"),
         ("engine_update_elo", "pong.settings.btn_update"),
     ):
-        if action == "engine_setup" and not include_setup:
-            continue
         if action == "engine_round" and not include_round:
             continue
         if action == "engine_start" and not include_start:
             continue
+        if action == "engine_start" and start_registrations:
+            key = "pong.settings.btn_start_registrations"
         view.add_item(ActionButton(_SETTINGS_VIEW_ID, action, _tr(key, locale)))
     return view
 
@@ -2396,7 +2530,9 @@ async def _refresh_settings_panel(bot: Any, guild_id: str, service: Any) -> None
     the guild's), and its round door disappears while the current
     round still runs (unsettled tables, not closed yet): a second
     opening click finds no button, the engine's RoundIncomplete door
-    guards the race anyway.
+    guards the race anyway. The start door's label follows the live
+    answer (2026-12-20): the registrations' opening while no
+    tournament exists, the freeze once one does.
     """
     try:
         round_document = None
@@ -2424,10 +2560,11 @@ async def _refresh_settings_panel(bot: Any, guild_id: str, service: Any) -> None
             live = None
         if live is not None and str(live.get("state") or "") == "running":
             include_start = False
-        # the creation door rides the panel while NO live tournament
-        # exists (2026-12-19): the engine answers ONE live tournament
-        # per guild - closed/purged tournaments free the door again
-        include_setup = live is None
+        # the start door's label follows the live answer (2026-12-20):
+        # "Start the registrations" while no tournament exists (the
+        # click opens the Configure wizard - the creation IS the
+        # opening), "Start the tournament" once one does
+        start_registrations = live is None
         await _refresh_board(
             bot,
             guild_id,
@@ -2438,7 +2575,7 @@ async def _refresh_settings_panel(bot: Any, guild_id: str, service: Any) -> None
                 locale,
                 include_round=include_round,
                 include_start=include_start,
-                include_setup=include_setup,
+                start_registrations=start_registrations,
             ),
         )
     except Exception:  # noqa: BLE001 - the panel degrades, the action stands
@@ -3370,92 +3507,6 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
         await interaction.response.send_message(
             content=_tr("pong.cast.manage_choose", locale), view=view, ephemeral=True
         )
-
-    return handler
-
-
-class _HandbookModal(discord.ui.Modal):
-    """The handbook input: the organizer pins or clears the link.
-
-    The settings panel's sixth door (the owner's 2026-12-15 direction:
-    the handbook is the organizer's call, not the yaml's): a full URL
-    pins the override the intro, the helper and the panel read; an
-    EMPTY input clears it - the reads fall back to the declared
-    ``handbook_url`` (empty by default: the intro hides the line).
-    """
-
-    def __init__(self, bot: Any, service: Any, locale: str) -> None:
-        super().__init__(title=_tr("pong.settings.handbook_modal_title", locale))
-        self._bot = bot
-        self._service = service
-        self._locale = locale
-        self.url = discord.ui.TextInput(
-            label=_tr("pong.settings.handbook_modal_label", locale),
-            placeholder="https://... | (empty = the declared default)",
-            required=False,
-            min_length=0,
-            max_length=256,
-        )
-        self.add_item(self.url)
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        """Pin or clear the override; the boards follow (ephemeral reply)."""
-        locale = self._locale
-        guild_id = str(interaction.guild_id or "")
-        value = str(self.url.value or "").strip()
-        await interaction.response.defer(ephemeral=True)
-        if value and not value.startswith(("http://", "https://")):
-            await interaction.followup.send(_tr("pong.settings.handbook_bad", locale), ephemeral=True)
-            return
-        try:
-            await self._service.engine_set_handbook(
-                guild_id, value, str(interaction.user.id), int(time.time())
-            )
-        except PongError as exc:
-            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
-            return
-        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
-            reason = str(exc).split("\n")[0][:180]
-            logger.warning(
-                "PONG SETTINGS handbook failed on guild %s: %s", guild_id, reason, exc_info=True
-            )
-            await interaction.followup.send(
-                _tr("pong.engine.error", locale, reason=reason), ephemeral=True
-            )
-            return
-        logger.info(
-            "PONG SETTINGS handbook guild=%s set=%s by=%s",
-            guild_id,
-            bool(value),
-            str(interaction.user.id),
-        )
-        line = (
-            _tr("pong.settings.handbook_set", locale, url=_bare_link(value))
-            if value
-            else _tr("pong.settings.handbook_cleared", locale)
-        )
-        await interaction.followup.send(line, ephemeral=True)
-        await _refresh_settings_panel(self._bot, guild_id, self._service)
-        await _refresh_tester_panel(self._bot, guild_id, self._service)
-        await _refresh_helper(self._bot, guild_id, self._service)
-        await _refresh_tutorial(self._bot, guild_id)
-
-
-def _handbook_handler(bot: Any, service: Any) -> Any:
-    """Build the handbook door: the organizer's link modal (the override).
-
-    The door needs the raw response (a modal rides response.send_modal),
-    so it carries its own admin guard instead of the deferring wrapper.
-    """
-
-    async def handler(interaction: discord.Interaction) -> None:
-        locale = _locale(interaction)
-        if interaction.guild is None or not _is_admin(interaction):
-            await interaction.response.send_message(
-                _tr("pong.engine.admin_only", locale), ephemeral=True
-            )
-            return
-        await interaction.response.send_modal(_HandbookModal(bot, service, locale))
 
     return handler
 
@@ -5199,19 +5250,22 @@ def register(bot: Any, config: Any) -> None:
     # the same builders the menus ride, wired under the panel's view id
     wire_action(_SETTINGS_VIEW_ID, "engine_round", _round_door_handler(bot, service))
     wire_action(_SETTINGS_VIEW_ID, "engine_close", _close_round_handler(bot, service))
-    # the PROD creation door (2026-12-19): the same setup door the
-    # tester rides (the registrations' close modal, the handbook
-    # gate, the opening announcement) under the settings panel's view
-    # id - the tournament can be born on the prod surface, "as in
-    # prod", not only through the admin-only tester's test button
+    # the PROD configure door (2026-12-19, reconfigured 2026-12-20): the
+    # same setup wizard the tester rides (the pre-filled modal, the
+    # handbook gate, the opening announcement) under the settings
+    # panel's view id - it CREATES with no live tournament and
+    # RECONFIGURES one that stands (the pins refresh, the announcement
+    # never repeats); the handbook rides the wizard's own field since
+    # the panel's handbook door retired (2026-12-20)
     wire_action(_SETTINGS_VIEW_ID, "engine_setup", _setup_door_handler(bot, service))
     # the tournament's start is a PROD door (the owner's 2026-12-17
-    # clean split): the settings panel owns the prod lifecycle
-    wire_action(_SETTINGS_VIEW_ID, "engine_start", _engine_action(bot, service, _step_start, "engine_start"))
+    # clean split): the settings panel owns the prod lifecycle - the
+    # label follows the live answer (2026-12-20): the registrations'
+    # opening (the wizard) while no tournament exists, the freeze
+    # once one does
+    wire_action(_SETTINGS_VIEW_ID, "engine_start", _start_door_handler(bot, service))
     wire_action(_SETTINGS_VIEW_ID, "engine_sweep", _sweep_handler(bot, service))
     wire_action(_SETTINGS_VIEW_ID, "engine_preview", _preview_handler(bot, service))
-    # the organizer's handbook override (the panel's sixth door, second row)
-    wire_action(_SETTINGS_VIEW_ID, "engine_handbook", _handbook_handler(bot, service))
     # the live elo refresh (the retired manage menu's action, the
     # panel's seventh door): the seeds follow the provider, D-PONG-007
     wire_action(_SETTINGS_VIEW_ID, "engine_update_elo", _update_elo_handler(bot, service))
@@ -5324,21 +5378,24 @@ def _settings_view_decl() -> ViewDecl:
     """The settings panel's declaration (the yaml file's mirror).
 
     The ⚙️ paramètres salon's pinned control surface: the PROD
-    lifecycle (the owner's 2026-12-17 clean split - start the
-    tournament, open the round, close the current one), the archives'
-    purge (ahead of the retention) and the read-only probes (the
-    draw preview). Five buttons, one row (the declared views' cap,
-    platform #506); the organizer's HANDBOOK door and the live elo
-    refresh ride the DYNAMIC view only (its sixth and seventh
-    buttons, Discord's second row) - the declaration cannot carry
-    them. The test machinery lives on the 🧪 tester panel, never
-    here.
+    lifecycle (the owner's 2026-12-17 clean split - the draw preview
+    FIRST, the organizer's look before the opening click, the round,
+    the close, the start, the archives' purge). Five buttons, one row
+    (the declared views' cap, platform #506); the CONFIGURE door and
+    the live elo refresh ride the DYNAMIC view only (its first and
+    seventh buttons, Discord's second row for the elo) - the
+    declaration cannot carry them. The handbook rides the wizard's
+    own field since the panel's handbook door retired (2026-12-20).
+    The test machinery lives on the 🧪 tester panel, never here.
     """
     return ViewDecl(
         id=_SETTINGS_VIEW_ID,
         kind="panel",
         scope="mods/admin",
         buttons=(
+            ButtonDecl(
+                label_key="ui.views.menu.mod.pong.settings.preview", action="engine_preview"
+            ),
             ButtonDecl(
                 label_key="ui.views.menu.mod.pong.settings.round", action="engine_round"
             ),
@@ -5350,9 +5407,6 @@ def _settings_view_decl() -> ViewDecl:
             ),
             ButtonDecl(
                 label_key="ui.views.menu.mod.pong.settings.sweep", action="engine_sweep"
-            ),
-            ButtonDecl(
-                label_key="ui.views.menu.mod.pong.settings.preview", action="engine_preview"
             ),
         ),
     )

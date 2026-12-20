@@ -62,20 +62,25 @@ def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
     assert action_is_wired("panel:mod:pong:table", "table_schedule")
     assert action_is_wired("panel:mod:pong:table", "table_override")
     # the settings panel (⚙️ paramètres): the PROD control surface - the
-    # creation door (2026-12-19: the tournament can be born "as in
-    # prod", the same modal/gate/announcement flow), the start, the
-    # round lifecycle, the purge, the probes
+    # configure door (2026-12-19, reshaped 2026-12-20: the wizard
+    # creates AND reconfigures - every field pre-filled), the start
+    # (the label follows the live answer), the round lifecycle, the
+    # purge, the probes
     assert action_is_wired("panel:mod:pong:settings", "engine_setup")
     assert action_is_wired("panel:mod:pong:settings", "engine_round")
     assert action_is_wired("panel:mod:pong:settings", "engine_close")
     assert action_is_wired("panel:mod:pong:settings", "engine_start")
     assert action_is_wired("panel:mod:pong:settings", "engine_sweep")
     assert action_is_wired("panel:mod:pong:settings", "engine_preview")
-    # the organizer's handbook door (the panel's sixth button, second row)
-    assert action_is_wired("panel:mod:pong:settings", "engine_handbook")
-    # the live elo refresh (the retired manage menu's action, the panel's
-    # seventh door, second row): the draw and the elo live in the settings
-    # panel, the home carries no second admin door
+    # the handbook door is RETIRED (2026-12-20): the handbook rides
+    # the configure wizard's own field (pre-filled, an empty answer
+    # clears the pin) - the standalone door never comes back
+    assert not action_is_wired("panel:mod:pong:settings", "engine_handbook"), (
+        "the handbook rides the configure wizard, not its own door anymore"
+    )
+    # the live elo refresh (the retired manage menu's action, the
+    # panel's seventh door, second row): the draw and the elo live in the
+    # settings panel, the home carries no second admin door
     assert action_is_wired("panel:mod:pong:settings", "engine_update_elo")
     # the caster panel (🎙️ caster-panel): the casters' two doors
     assert action_is_wired("panel:mod:pong:caster", "cast_create")
@@ -159,15 +164,16 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
             "the panel rides ONE action row: Discord caps five children"
         )
         assert _view_actions("panel:mod:pong:settings") == [
+            "engine_preview",
             "engine_round",
             "engine_close",
             "engine_start",
             "engine_sweep",
-            "engine_preview",
         ]
         assert len(_view_buttons("panel:mod:pong:settings")) == 5, (
             "the DECLARED settings panel rides ONE action row (the declared views' "
-            "cap, platform #506); the handbook door rides the dynamic view only"
+            "cap, platform #506); the configure door and the elo refresh ride the "
+            "dynamic view only, the handbook rides the configure wizard's field"
         )
         assert _view_actions("panel:mod:pong:tester") == [
             "engine_setup",
@@ -247,26 +253,33 @@ def test_the_settings_panel_hides_the_round_button_while_a_round_runs() -> None:
     the refresh renders the panel WITHOUT the round button while the
     round is open and unsettled (the engine's RoundIncomplete door
     guards the race anyway); the button returns once the round closes
-    or every table settles.
+    or every table settles. The owner's 2026-12-20 reconfigure
+    direction: the panel carries SEVEN doors - the configure door
+    first (it never hides), the draw preview SECOND (the look before
+    the opening click), the elo refresh last (the second row).
     """
     load_mod_package("pong", default_repo_root())
     from botforge.mods.pong import cogs
 
     full = cogs._settings_panel_view("en", include_round=True)
-    assert len(full.children) == 8, "the idle panel carries its eight doors (two rows)"
+    assert len(full.children) == 7, "the idle panel carries its seven doors (two rows)"
     running = cogs._settings_panel_view("en", include_round=False)
-    assert len(running.children) == 7, "the running round leaves no opening door"
+    assert len(running.children) == 6, "the running round leaves no opening door"
     # the doors read by their ACTIONS, never their labels: the test
     # environment renders the mod's catalog empty, so a label-based
     # order check compares empty strings (the round 27 lesson - the
-    # vacuous guard). The round door hides, the seven other doors stay
-    # in order - the creation door first, the handbook and elo doors
-    # last (the second row)
+    # vacuous guard). The round door hides, the six other doors stay
+    # in order - the configure door first, the preview BEFORE the
+    # round (2026-12-20), the elo door last (the second row)
     full_actions = [_door_action(child) for child in full.children]
     slim_actions = [_door_action(child) for child in running.children]
-    assert full_actions[0] == "engine_setup", "the creation door rides the panel first"
+    assert full_actions[0] == "engine_setup", "the configure door rides the panel first"
+    assert full_actions.index("engine_preview") < full_actions.index("engine_round"), (
+        "the draw preview rides before the round's opening door"
+    )
+    assert full_actions[-1] == "engine_update_elo", "the elo refresh closes the second row"
     assert slim_actions == [action for action in full_actions if action != "engine_round"], (
-        "the hidden door is the round's, the seven other doors stay in order"
+        "the hidden door is the round's, the six other doors stay in order"
     )
 
 
@@ -326,19 +339,20 @@ def _flag_assignments(refresh: ast.AST, flag: str) -> list[ast.Compare]:
     ]
 
 
-def test_the_prod_panel_carries_the_creation_door() -> None:
-    """The prod panel's CREATION door (2026-12-19, live): the ⚙️
-    settings panel carried no way to open a tournament - the setup
-    lived only on the admin-only 🧪 tester's "test tournament"
-    button, so the owner had no button to create a tournament "as in
-    prod". The door rides the panel FIRST, under the PROD label
-    (never the tester's test flavor), shares the tester's handler
-    (the registrations' close modal, the handbook gate, the opening
-    announcement - one flow, two surfaces), and leaves the panel
-    while a live tournament exists: the refresh derives
-    ``include_setup`` from the engine's live answer (ONE live
-    tournament per guild; closed/purged frees the door again). A
-    structural guard (the 2ca7c40 precedent).
+def test_the_prod_panel_carries_the_configure_door() -> None:
+    """The prod panel's CONFIGURE door (2026-12-19, reconfigured
+    2026-12-20, live): the ⚙️ settings panel's setup door never
+    leaves the panel anymore - with no tournament it CREATES (the
+    wizard's modal, the handbook gate, the opening announcement),
+    with a live tournament it re-opens the SAME wizard pre-filled
+    with the standing configuration (the pins refresh, the
+    announcement never repeats). The door rides the panel FIRST,
+    under the PROD label (never the tester's test flavor). The
+    START door's label follows the live answer: "Start the
+    registrations" while no tournament exists (the click opens the
+    same wizard - the creation IS the opening), "Start the
+    tournament" once one does. A structural guard (the 2ca7c40
+    precedent).
     """
     load_mod_package("pong", default_repo_root())
     from botforge.mods.pong import cogs as pong_cog
@@ -346,31 +360,55 @@ def test_the_prod_panel_carries_the_creation_door() -> None:
     source = Path(pong_cog.__file__ or "")
     if not source.is_file():
         root = default_repo_root()
-        assert root is not None, "the creation-door guard needs the repo checkout"
+        assert root is not None, "the configure-door guard needs the repo checkout"
         source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
     tree = ast.parse(source.read_text(encoding="utf-8"))
 
     builder = _cog_function(tree, "_settings_panel_view")
     pairs = _panel_door_pairs(builder)
     assert pairs and pairs[0] == ("engine_setup", "pong.settings.btn_setup"), (
-        "the creation door rides the panel FIRST, under the PROD label"
+        "the configure door rides the panel FIRST, under the PROD label"
     )
     assert "pong.tester.btn_setup" not in {key for _, key in pairs}, (
         "the prod panel never cites the tester's test-flavored label"
     )
-    assert _hides_the_action(builder, "engine_setup"), (
-        "the builder hides the creation door when include_setup is False"
+    assert not _hides_the_action(builder, "engine_setup"), (
+        "the configure door never hides: it reconfigures a standing tournament"
+    )
+    assert "pong.settings.btn_start_registrations" in _string_constants(builder), (
+        "the start door carries the registrations' opening label (the live answer)"
     )
     refresh = _cog_function(tree, "_refresh_settings_panel")
-    compares = _flag_assignments(refresh, "include_setup")
-    assert compares, "the refresh derives include_setup from the engine's live answer"
+    compares = _flag_assignments(refresh, "start_registrations")
+    assert compares, "the refresh derives start_registrations from the engine's live answer"
     live_compare = compares[0]
     assert isinstance(live_compare.left, ast.Name) and live_compare.left.id == "live", (
-        "include_setup reads the live tournament"
+        "start_registrations reads the live tournament"
     )
     assert any(isinstance(item, ast.Constant) and item.value is None for item in live_compare.comparators), (
-        "the creation door rides the panel while NO live tournament exists"
+        "the start door reads 'Start the registrations' while NO live tournament exists"
     )
+    # the start door's own handler: the wizard while no tournament
+    # exists, the freeze once one does (the label's promise)
+    door = _cog_function(tree, "_start_door_handler")
+    handler = _cog_function(door, "handler")
+    assert _calls_of_name(handler, "_open_setup_wizard"), (
+        "the start door opens the configure wizard while no tournament exists"
+    )
+    assert _calls_of_name(handler, "_step_start"), (
+        "the start door freezes the roster once a tournament exists"
+    )
+    # the wizard's own opener: the pre-fills read the effective
+    # settings and the live tournament's own answers (the name, the
+    # language), the modal rides the raw response
+    wizard = _cog_function(tree, "_open_setup_wizard")
+    assert _calls_named(wizard, "engine_declared_settings"), (
+        "the wizard's pre-fills read the effective settings"
+    )
+    assert _calls_named(wizard, "engine_live"), (
+        "the wizard reads the live tournament (the name, the language, exists)"
+    )
+    assert _calls_named(wizard, "send_modal"), "the wizard opens the text modal"
 
 
 def test_the_repair_door_refuses_an_overlapping_click() -> None:
@@ -1060,11 +1098,17 @@ def test_the_setup_door_gates_and_announces_the_enrollment() -> None:
         source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
     tree = ast.parse(source.read_text(encoding="utf-8"))
 
-    # the door sends the modal BEFORE anything else (never the deferring wrapper)
+    # the door opens the wizard's modal BEFORE anything else (never
+    # the deferring wrapper): the door guards, the shared opener
+    # reads the pre-fills and sends the modal
     door = _cog_function(tree, "_setup_door_handler")
     handler = _cog_function(door, "handler")
-    assert _calls_named(handler, "send_modal"), (
-        "the setup door asks the wizard's questions BEFORE the creation"
+    assert _calls_of_name(handler, "_open_setup_wizard"), (
+        "the configure door hands the click to the wizard's opener"
+    )
+    wizard = _cog_function(tree, "_open_setup_wizard")
+    assert _calls_named(wizard, "send_modal"), (
+        "the wizard's opener asks the questions BEFORE the creation"
     )
 
     # the wizard's chain: the text modal hands its answers to the TYPE
@@ -1120,6 +1164,10 @@ def test_the_setup_door_gates_and_announces_the_enrollment() -> None:
     assert setup_calls, "the body creates the tournament through the contract"
     assert pin_calls[0].lineno < gate_calls[0].lineno < setup_calls[0].lineno, (
         "the handbook pin lands, the gate refuses, THEN the creation (never before)"
+    )
+    assert len(pin_calls) == 2, (
+        "the wizard owns the handbook pin AND the clear: the live branch re-pins "
+        "the pre-filled field's whole truth (an empty answer clears, 2026-12-20)"
     )
     format_calls = _calls_named(body, "engine_set_format")
     assert format_calls, "the wizard's format answer pins through the contract's own door"
@@ -1196,6 +1244,10 @@ def test_the_setup_wizard_asks_the_full_config() -> None:
         "pong.settings.setup_civ_label",
     ):
         assert key in modal_keys, f"the modal asks the {key} question"
+    assert "registration_ends_at" in modal_keys, (
+        "the close question pre-fills with the pinned registration deadline "
+        "(the reconfigure direction: every field carries the standing value)"
+    )
 
     # the type view: the type select alone first (Pong the only option),
     # the PONG board's three selects and its Create door after the pick
@@ -1221,6 +1273,7 @@ def test_the_setup_wizard_asks_the_full_config() -> None:
         "pong.settings.setup_format_label",
         "pong.settings.setup_bo_desc",
         "pong.settings.setup_btn_create",
+        "pong.settings.setup_btn_apply",
         "pong.settings.setup_shape_hint",
     ):
         assert key in pick_keys, f"the PONG board asks the {key} question"

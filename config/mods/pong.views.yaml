@@ -84,23 +84,29 @@ views:
 
   # The settings panel (⚙️ paramètres, the admin group's declared
   # channel): the PROD control surface (the owner's 2026-12-17 clean
-  # split) - the tournament's start, the round lifecycle (open/close),
-  # the archives' purge (ahead of the retention) and the read-only
-  # probes (the draw preview). The test machinery lives on the 🧪
-  # tester panel, never here. The panel message is PINNED and
-  # refreshed by the cog at every lifecycle move; the admin guard
-  # lives in the handlers, the panel itself stays in the admin-only
-  # channel. The DYNAMIC view (the cog's _settings_panel_view) adds
-  # two more buttons on a second row beyond the five declared here:
-  # the handbook door and the live elo refresh (the retired manage
-  # menu's action, owner direction 2026-12-15 - the home carries no
-  # second admin door, the draw and the elo live in this panel). The
+  # split) - the draw preview FIRST (the organizer's look before the
+  # opening click, the owner's 2026-12-20 order), the round lifecycle
+  # (open/close), the start, the archives' purge (ahead of the
+  # retention). The test machinery lives on the 🧪 tester panel,
+  # never here. The panel message is PINNED and refreshed by the cog
+  # at every lifecycle move; the admin guard lives in the handlers,
+  # the panel itself stays in the admin-only channel. The DYNAMIC
+  # view (the cog's _settings_panel_view) adds two more doors: the
+  # CONFIGURE door (the round 28 wizard - it creates with no live
+  # tournament and reconfigures one that stands, every field
+  # pre-filled with the standing configuration) rides FIRST, and the
+  # live elo refresh (the retired manage menu's action, owner
+  # direction 2026-12-15 - the home carries no second admin door)
+  # wraps onto the second row. The handbook rides the wizard's own
+  # field since the panel's handbook door retired (2026-12-20). The
   # scope's repair door rides the HOME menu instead (2026-12-16: a
   # repair door must survive its own folder).
   panel:mod:pong:settings:
     kind: panel
     scope: mods/admin
     buttons:
+      - label: ui.views.menu.mod.pong.settings.preview
+        action: engine_preview
       - label: ui.views.menu.mod.pong.settings.round
         action: engine_round
       - label: ui.views.menu.mod.pong.settings.close
@@ -109,8 +115,6 @@ views:
         action: engine_start
       - label: ui.views.menu.mod.pong.settings.sweep
         action: engine_sweep
-      - label: ui.views.menu.mod.pong.settings.preview
-        action: engine_preview
 
   # The tester panel (🧪 tester, the admin group's declared channel):
   # the TEST tournament's whole prep cycle (the owner's 2026-12-17
