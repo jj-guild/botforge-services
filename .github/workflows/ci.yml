@@ -54,8 +54,6 @@ jobs:
   test:
     name: Unit tests (pytest)
     runs-on: ubuntu-latest
-    permissions:
-      pull-requests: write
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -64,36 +62,7 @@ jobs:
       - name: Run pytest
         run: |
           uv sync
-          uv run pytest 2>&1 | tee pytest-output.txt
-          test ${PIPESTATUS[0]} -eq 0
-      - name: Report the pytest verdict on the PR
-        if: failure()
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import urllib.request
-
-          lines = open("pytest-output.txt", encoding="utf-8", errors="replace").read().splitlines()
-          tail = "\n".join(lines[-220:])
-          body = "Pytest verdict (diagnostic reporter, temporary)\n\n~~~\n" + tail + "\n~~~\n"
-          number = os.environ["PR_NUMBER"]
-          token = os.environ["GITHUB_TOKEN"]
-          req = urllib.request.Request(
-              "https://api.github.com/repos/jj-guild/botforge-services/issues/" + number + "/comments",
-              data=json.dumps({"body": body}).encode(),
-              headers={
-                  "Authorization": "Bearer " + token,
-                  "Accept": "application/vnd.github+json",
-                  "Content-Type": "application/json",
-              },
-              method="POST",
-          )
-          with urllib.request.urlopen(req) as resp:
-              print(resp.status)
-          PY
-        env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          uv run pytest
 
   cli-doctor:
     # botforge-services#188: the `botforge` CLI is the front door for
