@@ -415,12 +415,15 @@ class MercenaryButton(
 async def build_tavern_panel(guild_id: str) -> discord.ui.LayoutView:
     """The pinned Taverne panel (deployed by the static-pin core seam).
 
-    La référence portait le message épinglé du salon 🍺 taverne : le
-    comptoir (règles + boutons), le menu à boire et le renseignement.
-    Le portage réutilise LES MÊMES fenêtres éphémères que les boutons
-    du panneau d'attaque (la fenêtre unique) — zéro duplication : le
-    pin ne fait qu'ouvrir les surfaces existantes, le Chef Mercenaire
-    reste le bouton enregistré (un seul DynamicItem, deux surfaces).
+    taverne-seuil-v1 (Drasah 20/12) : le pin est la DEVANTURE — l'art
+    de l'entrée, le titre, un mot d'intro et UNE seule porte, le bouton
+    🍺 « Entrer dans la Taverne ». L'intérieur entier (l'art du
+    comptoir, l'intro RP, les règles, les boissons, la bourse, le Chef
+    Mercenaire) vit dans la fenêtre éphémère du bouton : le joueur ne
+    voit la salle qu'en franchissant le seuil, jamais d'aplatissement.
+    Les surfaces assemblées restent les mêmes fenêtres éphémères
+    (zéro duplication) ; le Chef Mercenaire reste le bouton enregistré
+    (un seul DynamicItem, deux surfaces).
     """
     from .panel import _guild_locale
     from .strings import strings
@@ -428,28 +431,21 @@ async def build_tavern_panel(guild_id: str) -> discord.ui.LayoutView:
 
     locale = await _guild_locale(guild_id)
     strings_map = strings(locale[:2])
-    # taverne-v1 (Drasah 28/11) : le pin porte l'art du COMPTOIR en tête
-    # + le bouton 🍺 « Entrer dans la Taverne » (la porte, l'art de
-    # l'entrée et l'intro RP vivent dans la fenêtre éphémère du bouton).
+    # taverne-seuil-v1 (Drasah 20/12) : la DEVANTURE — l'art de
+    # l'entrée et UNE seule porte. L'intérieur (comptoir, règles,
+    # boissons, bourse, Mercenaires) ne se révèle qu'en franchissant le
+    # seuil : la fenêtre éphémère du bouton. Le passant voit la façade.
     items: list[Any] = []
-    art = taverne_art_item("comptoir")
+    art = taverne_art_item("entree")
     if art is not None:
         items.append(discord.ui.MediaGallery(art))
     items.extend(
         [
             discord.ui.TextDisplay(f"# {strings_map['tavern_pin_title']}"),
-            discord.ui.TextDisplay(
-                f"{strings_map['tavern_pin_intro']}\n\n{strings_map['tavern_pin_rules']}"
-            ),
+            discord.ui.TextDisplay(str(strings_map["tavern_pin_intro"])),
             discord.ui.Separator(),
             discord.ui.ActionRow(
                 TavernEnterButton(strings_map["tavern_enter_button"]),
-                TavernMenuButton(strings_map["tavern_menu_button"]),
-                MercenaryButton(strings_map["mercenary_button"]),
-            ),
-            discord.ui.ActionRow(
-                TavernInfoButton(strings_map["tavern_info_button"]),
-                TavernPurseButton(strings_map["tavern_purse_button"]),
             ),
         ]
     )
@@ -589,12 +585,13 @@ class TavernEnterButton(
     discord.ui.DynamicItem[discord.ui.Button[Any]],
     template=r"kingdom:tavern:enter$",
 ):
-    """taverne-v1 (Drasah 28/11) : le 🍺 « Entrer dans la Taverne » du pin.
+    """taverne-seuil-v1 (Drasah 20/12) : le 🍺 « Entrer dans la Taverne » du pin.
 
-    La porte s'ouvre sur une fenêtre éphémère unique : l'art de
-    l'ENTRÉE (MediaGallery), l'intro RP, puis les MÊMES boutons que le
-    pin (menu / mercenaire / info / bourse) — zéro duplication, la
-    fenêtre ne fait qu'assembler les surfaces existantes.
+    La porte s'ouvre sur l'INTÉRIEUR : l'art du COMPTOIR, l'intro RP,
+    les règles, puis les boutons de la salle (menu / mercenaire /
+    info / bourse) — zéro duplication, la fenêtre ne fait qu'assembler
+    les surfaces existantes. Le seuil est une règle de jeu : la salle
+    ne se voit qu'une fois entré.
     """
 
     def __init__(self, label: str) -> None:
@@ -621,13 +618,15 @@ class TavernEnterButton(
         strings = strings_for(interaction)
         from .tavern_art import taverne_art_item
 
-        art = taverne_art_item("entree")
+        art = taverne_art_item("comptoir")
         items: list[Any] = []
         if art is not None:
             items.append(discord.ui.MediaGallery(art))
         items.extend(
             [
-                discord.ui.TextDisplay(str(strings["tavern_enter_intro"])),
+                discord.ui.TextDisplay(
+                    f"{strings['tavern_enter_intro']}\n\n{strings['tavern_pin_rules']}"
+                ),
                 discord.ui.Separator(),
                 discord.ui.ActionRow(
                     TavernMenuButton(strings["tavern_menu_button"]),
