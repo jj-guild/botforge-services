@@ -12,10 +12,9 @@ the plain root fallback (the pre-seam shape).
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 import discord
-
-from typing import Any
 
 logger = logging.getLogger("botforge.discord.machine_room")
 
