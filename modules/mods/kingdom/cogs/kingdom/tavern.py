@@ -495,7 +495,7 @@ class TavernExitButton(
             return
         from botforge.mods.kingdom.tavern_immersion import exit_tavern
 
-        await exit_tavern(guild, interaction.user, role, await _taverne_category_id(str(guild.id)))
+        await exit_tavern(guild, interaction.user, role, await _taverne_category_id(guild))
         await open_unique_ephemeral(interaction, strings["tavern_exit_note"])
 
 
@@ -674,7 +674,7 @@ class TavernEnterButton(
         guild = interaction.guild
         role_id = await _tavern_inside_role_id(interaction.client, str(guild.id)) if guild else None
         role = guild.get_role(int(role_id)) if guild and role_id else None
-        category_id = await _taverne_category_id(str(guild.id)) if guild else None
+        category_id = await _taverne_category_id(guild) if guild else None
         if guild is None or role is None or category_id is None:
             # the door is not provisioned yet — a NOTE, never a window:
             # the button's ONLY job is the role (Drasah 20/12).
@@ -698,12 +698,23 @@ async def _tavern_inside_role_id(client: Any, guild_id: str) -> str | None:
     return str(role_id) if role_id and str(role_id).isdigit() else None
 
 
-async def _taverne_category_id(guild_id: str) -> int | None:
-    """The stored id of the declared taverne group's category (the room)."""
+async def _taverne_category_id(guild: Any) -> int | None:
+    """The interior category's id — derived from the comptoir salon.
+
+    The group categories are stored under their DISPLAY names
+    (cat:🍺 Taverne), a rename-fragile key (the night's door-key
+    lesson): the comptoir salon resolves by its PLAIN key — the same
+    seam the pins ride, proven in flight — and its category IS the
+    interior.
+    """
     from botforge.discord.ui.panels_provisioning import stored_channel_id
 
-    stored = await stored_channel_id(guild_id, "mod/kingdom", "cat:taverne")
-    return int(stored) if stored and str(stored).isdigit() else None
+    stored = await stored_channel_id(str(getattr(guild, "id", "")), "mod/kingdom", "comptoir")
+    if not (stored and str(stored).isdigit()):
+        return None
+    channel = getattr(guild, "get_channel", lambda _cid: None)(int(stored))
+    category = getattr(channel, "category", None)
+    return getattr(category, "id", None)
 
 
 async def sweep_tavern_zone(bot: Any, guild: Any) -> None:
@@ -719,7 +730,7 @@ async def sweep_tavern_zone(bot: Any, guild: Any) -> None:
         return
     from botforge.mods.kingdom.tavern_immersion import sweep_member_denies
 
-    await sweep_member_denies(guild, role, await _taverne_category_id(str(getattr(guild, "id", ""))))
+    await sweep_member_denies(guild, role, await _taverne_category_id(guild))
 
 
 async def build_comptoir_panel(guild_id: str) -> discord.ui.LayoutView:
