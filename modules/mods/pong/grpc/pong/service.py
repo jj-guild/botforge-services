@@ -193,8 +193,8 @@ class PongServiceImpl(PongContract):
         return await self._engine(guild_id).pairing_preview(move_policy=move_policy)
 
     async def engine_civ_draft_base(self, guild_id: str) -> str:
-        """Return the declared civ-draft base preset URL (D-PONG-009)."""
-        return self._engine(guild_id).civ_draft_base_preset()
+        """Return the effective civ-draft base preset URL (D-PONG-009)."""
+        return await self._engine(guild_id).civ_draft_base_preset()
 
     async def engine_civ_draft_pool_additions(self, guild_id: str) -> list[str]:
         """Return the declared civ-draft pool additions (D-PONG-009)."""
@@ -229,6 +229,26 @@ class PongServiceImpl(PongContract):
     ) -> dict[str, Any]:
         """Pin or clear the registrations' close epoch (the setup door)."""
         return await self._engine(guild_id).set_registration_ends(ends_at, admin_id=admin_id, now=now)
+
+    async def engine_set_format(
+        self,
+        guild_id: str,
+        draft_map_preset: str,
+        civ_draft_base_preset: str,
+        bo_format: int,
+        timezone: str,
+        admin_id: str,
+        now: int,
+    ) -> dict[str, Any]:
+        """Pin the tournament's format (the setup wizard's own door, 2026-12-20)."""
+        return await self._engine(guild_id).set_tournament_format(
+            draft_map_preset=draft_map_preset,
+            civ_draft_base_preset=civ_draft_base_preset,
+            bo_format=bo_format,
+            timezone=timezone,
+            admin_id=admin_id,
+            now=now,
+        )
 
     async def engine_list_casts(self, guild_id: str) -> list[dict[str, Any]]:
         """Every cast record of the guild (the caster panel's read)."""

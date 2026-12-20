@@ -3,6 +3,7 @@ no-commands surface rule (D-PONG-037)."""
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import pytest
@@ -90,7 +91,7 @@ async def test_civ_preset_doors_pass_the_guild_to_the_engine() -> None:
     calls: list[str] = []
 
     class _StubEngine:
-        def civ_draft_base_preset(self) -> str:
+        async def civ_draft_base_preset(self) -> str:
             return "preset://base"
 
         def civ_draft_pool_additions(self) -> list[str]:
@@ -130,14 +131,19 @@ def test_cog_registers_no_slash_commands() -> None:
 
 
 def _flatten(mapping: dict[str, Any], prefix: str = "") -> set[tuple[str, str]]:
-    """Flatten a locale YAML to ( dotted key, placeholder signature ) pairs."""
+    """Flatten a locale YAML to ( dotted key, placeholder signature ) pairs.
+
+    The signature is the SORTED set of the value's ``{name}`` placeholders
+    - never the text around them (the translations differ, the test
+    compares the seams the renderer fills).
+    """
     keys: set[tuple[str, str]] = set()
     for key, value in mapping.items():
         dotted = f"{prefix}{key}"
         if isinstance(value, dict):
             keys |= _flatten(value, f"{dotted}.")
         else:
-            placeholders = tuple(sorted({part for part in str(value).split("{")[1:] if "}" in part}))
+            placeholders = tuple(sorted(set(re.findall(r"\{([^{}]+)\}", str(value)))))
             keys.add((dotted, ",".join(placeholders)))
     return keys
 

@@ -173,6 +173,22 @@ def _parse_score(score: str, *, bo_format: int) -> tuple[int, int]:
     return left, right
 
 
+CIVS_PER_GAME = 2
+CIV_BANS = 5
+
+
+def civs_for_bo(bo_format: int) -> int:
+    """The civ draft's pool size for a match format (the owner's 2026-12-20 rule).
+
+    Every game draws one civ a side (``CIVS_PER_GAME``) and the draft's
+    head keeps ``CIV_BANS`` spare civs: BO1=7, BO3=11, BO5=15, BO7=19.
+    The setup wizard pins the format and the pool follows - the single
+    source of the count (the cog's descriptions and the override door
+    read the SAME helper).
+    """
+    return CIVS_PER_GAME * int(bo_format) + CIV_BANS
+
+
 def _result_payload(
     document: dict[str, Any], table: dict[str, Any], **flags: Any
 ) -> dict[str, Any]:
@@ -324,7 +340,11 @@ class PongSeasonEngine:
         roster = await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED)
         if not roster:
             raise ValueError(f"tournament {tournament_id!r} has no enrolled player")
-        settings = _declared_settings()
+        # the EFFECTIVE settings (the owner's 2026-12-20 direction): the
+        # setup wizard's pin layers over the declaration - the round
+        # rides the organizer's format (BO, presets, timezone), never
+        # the yaml's standing values alone
+        settings = dict(await self.effective_settings())
         rounds = await self._load_rounds(tournament_id)
         round_index = max((int(item.get("round") or 0) for item in rounds), default=0) + 1
         previous = next(
@@ -358,7 +378,7 @@ class PongSeasonEngine:
             else _round_deadline(
                 now,
                 window=str(settings.get("round_window") or "wed_tue"),
-                timezone=_declared_timezone(),
+                timezone=str(settings.get("timezone") or _declared_timezone()),
             ),
             "civs_remaining": int(settings.get("civs_remaining") or 0),
             "map_pool_preset": str(settings.get("draft_map_preset") or ""),
@@ -751,14 +771,17 @@ class PongSeasonEngine:
             "waitlist": _project(waitlist),
         }
 
-    def civ_draft_base_preset(self) -> str:
-        """The declared civ-draft base preset URL ("" when unset).
+    async def civ_draft_base_preset(self) -> str:
+        """The effective civ-draft base preset URL ("" when unset).
 
         D-PONG-009: the test draw and the per-table civ drafts read
-        the SAME declared base (mod.yaml's setting) - the ext_aoe2cm
-        adapter draws the pools, the engine only hands the data.
+        the SAME base (mod.yaml's declared setting) - or the setup
+        wizard's pin when the organizer overrode it (the settings
+        override, the owner's 2026-12-20 direction): the test draw
+        always previews what the tables will actually draft. The
+        ext_aoe2cm adapter draws the pools, the engine hands the data.
         """
-        return str(_declared_settings().get("civ_draft_base_preset") or "")
+        return str((await self.effective_settings()).get("civ_draft_base_preset") or "")
 
     def civ_draft_pool_additions(self) -> list[str]:
         """The declared civ-draft pool additions (mod.yaml's settings; []).
@@ -987,8 +1010,12 @@ class PongSeasonEngine:
         (the settings panel's button, the owner's 2026-12-15
         direction), the registrations' pinned close epoch layers
         over the absent declared key (the setup modal's input, the
-        owner's 2026-12-19 direction), the untouched keys keep
-        their declared values.
+        owner's 2026-12-19 direction), the setup wizard's format pin
+        layers the same way (the owner's 2026-12-20 direction): the
+        map and civ draft presets, the BO format, its civ count (the
+        BO drives it, ``civs_for_bo``) and the deadline timezone ride
+        the override until another setup pins new values; the
+        untouched keys keep their declared values.
         """
         merged = dict(_declared_settings())
         override = await self._settings_override()
@@ -998,6 +1025,16 @@ class PongSeasonEngine:
         ends_at = int(override.get("registration_ends_at") or 0)
         if ends_at:
             merged["registration_ends_at"] = ends_at
+        for key in ("draft_map_preset", "civ_draft_base_preset", "timezone"):
+            value = str(override.get(key) or "").strip()
+            if value:
+                merged[key] = value
+        bo_format = int(override.get("bo_format") or 0)
+        if bo_format:
+            merged["bo_format"] = bo_format
+            # the BO is the count's single source: a pinned format
+            # recomputes the pool, the declared civs never leak through
+            merged["civs_remaining"] = civs_for_bo(bo_format)
         return merged
 
     async def set_handbook_url(self, url: str, *, admin_id: str, now: int) -> dict[str, Any]:
@@ -1028,6 +1065,48 @@ class PongSeasonEngine:
         """
         return await self._write_settings_override(
             {"registration_ends_at": int(ends_at or 0)}, admin_id=admin_id, now=now
+        )
+
+    async def set_tournament_format(
+        self,
+        *,
+        draft_map_preset: str,
+        civ_draft_base_preset: str,
+        bo_format: int,
+        timezone: str,
+        admin_id: str,
+        now: int,
+    ) -> dict[str, Any]:
+        """Pin the tournament's format (the setup wizard's own door).
+
+        The owner's 2026-12-20 direction: the organizer answers the
+        tournament's shape AT the setup - the map draft preset
+        (aoe2cm) and the civ draft preset (cm.aoe2.se), the match
+        format (BO1/BO3/BO5/BO7) and the deadline timezone. The BO
+        drives the civ draft's pool (``civs_for_bo``: two civs a game
+        plus five spare); an EMPTY preset CLEARS its pin (the reads
+        fall back to the declared values, the handbook's rule). The
+        write MERGES into the guild's standing override: the handbook
+        and the registrations' close stay put, never a wipe.
+        """
+        bo = int(bo_format or 0)
+        if bo not in (1, 3, 5, 7):
+            raise ValueError(f"the match format must be a BO1/BO3/BO5/BO7, not {bo!r}")
+        zone = str(timezone or "").strip()
+        try:
+            ZoneInfo(zone)
+        except Exception as exc:  # noqa: BLE001 - an unknown zone refuses loudly
+            raise ValueError(f"unknown timezone {zone!r}") from exc
+        return await self._write_settings_override(
+            {
+                "draft_map_preset": str(draft_map_preset or "").strip(),
+                "civ_draft_base_preset": str(civ_draft_base_preset or "").strip(),
+                "bo_format": bo,
+                "civs_remaining": civs_for_bo(bo),
+                "timezone": zone,
+            },
+            admin_id=admin_id,
+            now=now,
         )
 
     async def _write_settings_override(

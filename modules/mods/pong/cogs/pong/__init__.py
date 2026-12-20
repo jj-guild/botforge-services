@@ -87,6 +87,7 @@ from botforge.discord.locales import interaction_locale, stored_guild_locale
 from botforge.discord.ui import ConfirmationView
 from botforge.discord.views_registry import ButtonDecl, ViewDecl, register_view
 from botforge.discord.views_routing import ActionButton, wire_action
+from botforge.mods.pong.engine import civs_for_bo
 from botforge.mods.pong.errors import PongError
 from botforge.mods.pong.pairing import table_civdraft_seed
 
@@ -453,28 +454,47 @@ async def _setup_body(
     interaction: discord.Interaction,
     locale: str,
     ends_at: int | None,
+    *,
+    name: str | None = None,
+    handbook: str | None = None,
+    setup_locale: str | None = None,
+    draft_map_preset: str | None = None,
+    civ_draft_base_preset: str | None = None,
+    bo_format: int | None = None,
+    timezone: str | None = None,
 ) -> str:
-    """The setup step: the gate, the live tournament, the opening announcement.
+    """The setup step: the gate, the pins, the live tournament, the announcement.
 
-    The tournament's language is DECLARED data (mod.yaml's ``locale``,
-    D-PONG-040) - never the clicker's client language: every
-    publication (intros, announcements, boards, panels, helper)
-    renders in the tournament's own language, so the tournament
-    itself must carry it from the start.
+    The owner's 2026-12-20 direction: the wizard's answers ride the
+    body - the NAME (empty keeps the active season's), the handbook
+    link (pinned BEFORE the gate reads, so the wizard's own answer
+    opens the door), the tournament's LANGUAGE (a wizard pick, the
+    declared ``locale`` the fallback - never the clicker's client
+    language: every publication renders in the tournament's own
+    language, D-PONG-040), and the FORMAT pin (the map/civ draft
+    presets, the BO, its civ count, the deadline timezone - the
+    standing override's newest doors).
 
-    The owner's 2026-12-19 direction: the registrations never open
-    behind an unpublished handbook (the gate refuses BEFORE any
+    The owner's 2026-12-19 direction stands: the registrations never
+    open behind an unpublished handbook (the gate refuses BEFORE any
     creation), and the opening itself is ANNOUNCED - the enrollment
     announcement greets the member role, carries the registrations'
-    close epoch (the modal's answer) and the handbook, and points the
-    newcomers at the accueil's register door and the root #helper
-    tutorial. The announcement rides the FRESH creation only: a
-    re-click on an existing tournament refreshes the boards, never
-    re-announces.
+    close epoch and the handbook, and points the newcomers at the
+    accueil's register door and the root #helper tutorial. The
+    announcement rides the FRESH creation only: a re-click on an
+    existing tournament refreshes the boards, never re-announces.
     """
     guild_id = str(interaction.guild_id or "")
+    admin_id = str(interaction.user.id)
+    now = int(time.time())
     live = await service.engine_live(guild_id)
     if live is None:
+        # the wizard's handbook pin lands BEFORE the gate reads: the
+        # link answered in the modal IS the gate's own input, a re-read
+        # picks the fresh pin up (an EMPTY answer clears the pin and
+        # the gate refuses - the honest door)
+        if handbook is not None:
+            await service.engine_set_handbook(guild_id, str(handbook), admin_id, now)
         settings: dict[str, Any] = {}
         try:
             settings = dict(await service.engine_declared_settings(guild_id) or {})
@@ -486,20 +506,38 @@ async def _setup_body(
                 locale,
                 button=f"**{_tr('pong.settings.btn_handbook', locale)}**",
             )
-    name = await _active_season_name(bot, guild_id) or "Test"
+    elif handbook is not None and str(handbook).strip():
+        # a re-run only refreshes a NON-EMPTY link: a refresh click
+        # never wipes a live tournament's pinned handbook (the ⚙️
+        # handbook door owns the clear)
+        await service.engine_set_handbook(guild_id, str(handbook), admin_id, now)
+    tournament_name = str(name or "").strip() or await _active_season_name(bot, guild_id) or "Test"
     players = await service.engine_roster()
-    setup_locale = await _declared_setting(bot, guild_id, service, "locale", "en")
-    result = await service.engine_setup(guild_id, name, setup_locale, now=int(time.time()))
+    resolved_locale = str(setup_locale or "").strip() or await _declared_setting(
+        bot, guild_id, service, "locale", "en"
+    )
+    if bo_format:
+        # the format pin lands BEFORE the creation (the standing
+        # override's newest doors): the tournament is fully shaped at
+        # birth, the next round rides the organizer's format
+        await service.engine_set_format(
+            guild_id,
+            str(draft_map_preset or ""),
+            str(civ_draft_base_preset or ""),
+            int(bo_format),
+            str(timezone or "Europe/Paris"),
+            admin_id,
+            now,
+        )
+    result = await service.engine_setup(guild_id, tournament_name, resolved_locale, now=now)
     # the registrations' close epoch is the modal's authoritative
     # answer: a given date pins it, an EMPTY answer clears the pin
     # (the standing override, the handbook's sibling key)
-    await service.engine_set_registration_ends(
-        guild_id, int(ends_at or 0), str(interaction.user.id), int(time.time())
-    )
+    await service.engine_set_registration_ends(guild_id, int(ends_at or 0), admin_id, now)
     bridged, bridge_reason = await _bridge_applications(bot, guild_id, players, accept=False)
     bound, bind_reason = await _bridge_bindings(bot, guild_id, players)
     logger.info(
-        "PONG ENGINE setup guild=%s tournament=%s imported=%s kept=%s bridged=%s bound=%s ends=%s",
+        "PONG ENGINE setup guild=%s tournament=%s imported=%s kept=%s bridged=%s bound=%s ends=%s bo=%s tz=%s",
         guild_id,
         result.get("tournament_id"),
         result.get("imported"),
@@ -507,14 +545,30 @@ async def _setup_body(
         bridged,
         bound,
         int(ends_at or 0),
+        int(bo_format or 0),
+        str(timezone or ""),
     )
     lines = [
-        _tr("pong.engine.setup_name", locale, name=name),
+        _tr("pong.engine.setup_name", locale, name=tournament_name),
         _tr("pong.engine.setup_imported", locale, count=result["imported"]),
         _tr("pong.engine.setup_kept", locale, count=result["kept"]),
         _tr("pong.engine.setup_bridged", locale, count=bridged),
         _tr("pong.engine.setup_bound", locale, count=bound),
     ]
+    if bo_format:
+        # the wizard's echo: the format the organizer pinned, its civ
+        # count (``civs_for_bo``, the engine's own rule) and the
+        # timezone the deadlines anchor on
+        lines.append(
+            _tr(
+                "pong.settings.setup_format_done",
+                locale,
+                bo=int(bo_format),
+                civs=civs_for_bo(int(bo_format)),
+                timezone=str(timezone or "Europe/Paris"),
+            )
+        )
+    lines.append(_tr("pong.settings.setup_locale_done", locale, locale=resolved_locale))
     if bridge_reason:
         lines.append(_tr("pong.engine.bridge_failed", locale, reason=bridge_reason))
     if bind_reason:
@@ -525,9 +579,9 @@ async def _setup_body(
             service,
             guild_id,
             str(result.get("tournament_id") or ""),
-            name,
+            tournament_name,
             int(ends_at or 0),
-            setup_locale,
+            resolved_locale,
         )
         lines.append(
             _tr("pong.engine.setup_announced", locale, channel=mention)
@@ -543,47 +597,290 @@ async def _setup_body(
 
 
 class _SetupModal(discord.ui.Modal):
-    """The setup modal: the registrations' close, asked AT the creation.
+    """The setup wizard's text door: the tournament's identity questions.
 
-    The owner's 2026-12-19 direction: the organizer answers "when do
-    the registrations close" while the tournament is prepared, so the
-    opening announcement and the boards can communicate the time the
-    players have. A Discord timestamp off hammertime - the canonical
-    input - or a plain ``YYYY-MM-DD HH:MM`` (the declared timezone),
-    the same parser the round modal rides. An EMPTY input CLEARS the
-    pin: the announcement and the boards hide the close line.
+    The owner's 2026-12-20 direction: the preparation asks more than
+    the registrations' close - the name (pre-filled with the active
+    season's), the handbook link, the two draft presets (aoe2cm's
+    maps, cm.aoe2.se's civs) ride beside the close epoch, every field
+    pre-filled with the standing value. The TYPE-driven questions (the
+    language, the timezone, the match format) cannot ride a chained
+    modal - Discord refuses a modal answer to a modal submit - so the
+    submit answers with the TYPE view's ephemeral board instead.
     """
 
-    def __init__(self, bot: Any, service: Any, locale: str, timezone: str) -> None:
-        super().__init__(title=_tr("pong.tester.setup_modal_title", locale))
+    def __init__(
+        self,
+        bot: Any,
+        service: Any,
+        locale: str,
+        settings: dict[str, Any] | None,
+        season_name: str,
+    ) -> None:
+        super().__init__(title=_tr("pong.settings.setup_wizard_title", locale))
         self._bot = bot
         self._service = service
         self._locale = locale
-        self._timezone = timezone
+        self._settings = dict(settings or {})
+        season = str(season_name or "")
+        self.name = discord.ui.TextInput(
+            label=_tr("pong.settings.setup_name_label", locale),
+            placeholder=season or "Test",
+            default=season,
+            required=False,
+            min_length=0,
+            max_length=96,
+        )
+        self.handbook = discord.ui.TextInput(
+            label=_tr("pong.settings.setup_handbook_label", locale),
+            placeholder="https://... | (empty = none)",
+            default=str(self._settings.get("handbook_url") or ""),
+            required=False,
+            min_length=0,
+            max_length=256,
+        )
         self.ends = discord.ui.TextInput(
-            label=_tr("pong.tester.setup_modal_label", locale),
+            label=_tr("pong.settings.setup_close_label", locale),
             placeholder="<t:1766000000:F> | 2026-12-26 20:30 | (empty = no announced close)",
             required=False,
             min_length=0,
             max_length=64,
         )
-        self.add_item(self.ends)
+        self.map_preset = discord.ui.TextInput(
+            label=_tr("pong.settings.setup_map_label", locale),
+            placeholder="https://aoe2cm.net/preset/... | (empty = the declared default)",
+            default=str(self._settings.get("draft_map_preset") or ""),
+            required=False,
+            min_length=0,
+            max_length=256,
+        )
+        self.civ_preset = discord.ui.TextInput(
+            label=_tr("pong.settings.setup_civ_label", locale),
+            placeholder="https://cm.aoe2.se/preset/... | (empty = the declared default)",
+            default=str(self._settings.get("civ_draft_base_preset") or ""),
+            required=False,
+            min_length=0,
+            max_length=256,
+        )
+        for item in (self.name, self.handbook, self.ends, self.map_preset, self.civ_preset):
+            self.add_item(item)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        """Read the close, then run the setup (gate, create, announce)."""
+        """Check the links, then hand the answers to the type view."""
+        locale = self._locale
+        links = (
+            str(self.handbook.value or "").strip(),
+            str(self.map_preset.value or "").strip(),
+            str(self.civ_preset.value or "").strip(),
+        )
+        if any(link and not link.startswith(("http://", "https://")) for link in links):
+            await interaction.response.send_message(
+                _tr("pong.settings.setup_link_bad", locale), ephemeral=True
+            )
+            return
+        await interaction.response.send_message(
+            content=_tr("pong.settings.setup_type_hint", locale),
+            view=_SetupTypeView(
+                self._bot,
+                self._service,
+                locale,
+                self._settings,
+                name=str(self.name.value or "").strip(),
+                handbook=links[0],
+                close_raw=str(self.ends.value or "").strip(),
+                map_preset=links[1],
+                civ_preset=links[2],
+            ),
+            ephemeral=True,
+        )
+
+
+class _SetupTypeView(discord.ui.View):
+    """The setup wizard's type board (the selects a modal cannot chain).
+
+    The type select stands alone first - the owner's "one type today"
+    direction (the dropdown carries Pong alone) - and the picked type
+    swaps in its own board: the PONG board asks the tournament's
+    language, the deadline timezone and the match format (a BO1/3/5/7
+    select whose options show the civ draft's pool, ``civs_for_bo``:
+    two civs a game plus five spare), every select pre-positioned on
+    the standing value, then the Create door runs the setup (the
+    handbook gate, the format pin, the creation, the announcement).
+    """
+
+    _BO_OPTIONS = (1, 3, 5, 7)
+    _TZ_OPTIONS = (
+        "Europe/Paris",
+        "Europe/London",
+        "Europe/Brussels",
+        "Europe/Berlin",
+        "Europe/Madrid",
+        "Europe/Rome",
+        "Europe/Amsterdam",
+        "Europe/Lisbon",
+        "Europe/Zurich",
+        "UTC",
+        "America/New_York",
+        "America/Chicago",
+        "America/Los_Angeles",
+        "America/Sao_Paulo",
+        "Asia/Tokyo",
+        "Australia/Sydney",
+    )
+
+    def __init__(
+        self,
+        bot: Any,
+        service: Any,
+        locale: str,
+        settings: dict[str, Any] | None,
+        *,
+        name: str,
+        handbook: str,
+        close_raw: str,
+        map_preset: str,
+        civ_preset: str,
+    ) -> None:
+        super().__init__(timeout=600)
+        self._bot = bot
+        self._service = service
+        self._locale = locale
+        self._name = name
+        self._handbook = handbook
+        self._close_raw = close_raw
+        self._map_preset = map_preset
+        self._civ_preset = civ_preset
+        settings = dict(settings or {})
+        self._lang = str(settings.get("locale") or "en")
+        self._tz = str(settings.get("timezone") or "Europe/Paris")
+        self._bo = int(settings.get("bo_format") or 5)
+        self.type_select = discord.ui.Select(
+            placeholder=_tr("pong.settings.setup_type_label", locale),
+            min_values=1,
+            max_values=1,
+            options=[
+                discord.SelectOption(
+                    label=_tr("pong.settings.setup_type_pong", locale),
+                    value="pong",
+                )
+            ],
+        )
+        self.type_select.callback = self._pick_type
+        self.add_item(self.type_select)
+
+    async def _pick_type(self, interaction: discord.Interaction) -> None:
+        """Read the picked type, then swap in the type's own board."""
+        picked = str((self.type_select.values or [""])[0])
+        if picked != "pong":
+            await interaction.response.send_message(
+                _tr("pong.engine.error", self._locale, reason=f"unknown type {picked!r}"),
+                ephemeral=True,
+            )
+            return
+        self.clear_items()
+        self.lang_select = discord.ui.Select(
+            placeholder=_tr("pong.settings.setup_lang_label", self._locale),
+            min_values=1,
+            max_values=1,
+            options=[
+                discord.SelectOption(label="English", value="en", default=self._lang == "en"),
+                discord.SelectOption(
+                    label="Français", value="fr", default=self._lang == "fr"
+                ),
+            ],
+        )
+        self.lang_select.callback = self._pick_lang
+        zones = list(self._TZ_OPTIONS)
+        if self._tz not in zones:
+            zones.insert(0, self._tz)
+        self.tz_select = discord.ui.Select(
+            placeholder=_tr("pong.settings.setup_tz_label", self._locale),
+            min_values=1,
+            max_values=1,
+            options=[
+                discord.SelectOption(label=zone, value=zone, default=zone == self._tz)
+                for zone in zones
+            ],
+        )
+        self.tz_select.callback = self._pick_tz
+        self.format_select = discord.ui.Select(
+            placeholder=_tr("pong.settings.setup_format_label", self._locale),
+            min_values=1,
+            max_values=1,
+            options=[
+                discord.SelectOption(
+                    label=f"BO{bo}",
+                    value=str(bo),
+                    description=_tr(
+                        "pong.settings.setup_bo_desc", self._locale, civs=civs_for_bo(bo)
+                    ),
+                    default=bo == self._bo,
+                )
+                for bo in self._BO_OPTIONS
+            ],
+        )
+        self.format_select.callback = self._pick_format
+        self.create_button = discord.ui.Button(
+            style=discord.ButtonStyle.success,
+            label=_tr("pong.settings.setup_btn_create", self._locale),
+        )
+        self.create_button.callback = self._create
+        for item in (self.lang_select, self.tz_select, self.format_select, self.create_button):
+            self.add_item(item)
+        await interaction.response.edit_message(
+            content=_tr("pong.settings.setup_shape_hint", self._locale),
+            view=self,
+        )
+
+    async def _pick_lang(self, interaction: discord.Interaction) -> None:
+        """Record the language pick (the publications' own tongue)."""
+        self._lang = str((self.lang_select.values or [self._lang])[0])
+        await interaction.response.defer()
+
+    async def _pick_tz(self, interaction: discord.Interaction) -> None:
+        """Record the timezone pick (the deadlines' anchor)."""
+        self._tz = str((self.tz_select.values or [self._tz])[0])
+        await interaction.response.defer()
+
+    async def _pick_format(self, interaction: discord.Interaction) -> None:
+        """Record the format pick (the civ draft's pool follows)."""
+        self._bo = int((self.format_select.values or [str(self._bo)])[0])
+        await interaction.response.defer()
+
+    async def _create(self, interaction: discord.Interaction) -> None:
+        """Run the setup (the gate, the pins, the creation, the announcement)."""
         locale = self._locale
         guild_id = str(interaction.guild_id or "")
-        raw = str(self.ends.value or "").strip()
-        at = _parse_schedule_time(raw, self._timezone) if raw else None
-        await interaction.response.defer(ephemeral=True)
-        if raw and at is None:
-            await interaction.followup.send(
-                _tr("pong.tester.setup_deadline_bad", locale), ephemeral=True
+        lang = str((self.lang_select.values or [self._lang])[0])
+        timezone = str((self.tz_select.values or [self._tz])[0])
+        bo = int((self.format_select.values or [str(self._bo)])[0])
+        at = _parse_schedule_time(self._close_raw, timezone) if self._close_raw else None
+        await interaction.response.defer()
+        if self._close_raw and at is None:
+            await interaction.followup.edit_message(
+                interaction.message.id,
+                content=_tr("pong.settings.setup_close_bad", locale),
+                view=None,
             )
             return
         try:
-            body = await _setup_body(self._bot, self._service, interaction, locale, at)
-            await interaction.followup.send(body, ephemeral=True)
+            body = await _setup_body(
+                self._bot,
+                self._service,
+                interaction,
+                locale,
+                at,
+                name=self._name,
+                handbook=self._handbook,
+                setup_locale=lang,
+                draft_map_preset=self._map_preset,
+                civ_draft_base_preset=self._civ_preset,
+                bo_format=bo,
+                timezone=timezone,
+            )
+            await interaction.followup.edit_message(
+                interaction.message.id, content=body, view=None
+            )
             await _post_admin_journal(
                 self._bot,
                 guild_id,
@@ -600,24 +897,31 @@ class _SetupModal(discord.ui.Modal):
         except PongError as exc:
             # the typed door renders its own i18n line
             logger.info("PONG ENGINE setup refused on guild %s: %s", guild_id, exc.code)
-            await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
+            await interaction.followup.edit_message(
+                interaction.message.id,
+                content=_tr(exc.user_key, locale),
+                view=None,
+            )
         except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
             reason = str(exc).split("\n")[0][:180]
             logger.warning(
                 "PONG ENGINE setup failed on guild %s: %s", guild_id, reason, exc_info=True
             )
-            await interaction.followup.send(
-                _tr("pong.engine.error", locale, reason=reason), ephemeral=True
+            await interaction.followup.edit_message(
+                interaction.message.id,
+                content=_tr("pong.engine.error", locale, reason=reason),
+                view=None,
             )
 
 
 def _setup_door_handler(bot: Any, service: Any) -> Any:
-    """Build the setup door: the registrations' close modal BEFORE any creation.
+    """Build the setup door: the wizard's text modal BEFORE any creation.
 
     The door needs the raw response (a modal rides response.send_modal),
     so it cannot run through the deferring action wrapper: the admin
-    guard and the modal are its own. The handbook gate (the refusal
-    line) still guards inside the body, before any creation.
+    guard, the settings read (the modal's pre-fills) and the modal are
+    its own. The handbook gate (the refusal line) still guards inside
+    the body, before any creation.
     """
 
     async def handler(interaction: discord.Interaction) -> None:
@@ -628,8 +932,13 @@ def _setup_door_handler(bot: Any, service: Any) -> Any:
                 _tr("pong.engine.admin_only", locale), ephemeral=True
             )
             return
-        timezone = await _declared_setting(bot, guild_id, service, "timezone", "Europe/Paris")
-        await interaction.response.send_modal(_SetupModal(bot, service, locale, timezone))
+        settings: dict[str, Any] = {}
+        try:
+            settings = dict(await service.engine_declared_settings(guild_id) or {})
+        except Exception:  # noqa: BLE001 - the pre-fills degrade to the declared defaults
+            settings = {}
+        season = await _active_season_name(bot, guild_id)
+        await interaction.response.send_modal(_SetupModal(bot, service, locale, settings, season))
 
     return handler
 

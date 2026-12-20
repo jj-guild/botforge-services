@@ -1046,7 +1046,7 @@ async def test_the_completed_round_walks_the_montante_descendante() -> None:
         for player in table["players"]
     ), "the round document pins each player's move"
     assert all(
-        table["result"] in (None, {}) for table in opened["tables"]
+        table.get("result") in (None, {}) for table in opened["tables"]
     ), "the new round's tables start resultless"
 
     # a third round stays shut until round 2 settles
@@ -1145,9 +1145,14 @@ async def test_the_preview_needs_a_running_tournament() -> None:
 
 
 async def test_the_civ_draft_base_preset_reads_the_declared_setting() -> None:
-    """civ_draft_base_preset: the declared base (mod.yaml) the drafts draw from."""
+    """civ_draft_base_preset: the declared base (mod.yaml) the drafts draw from.
+
+    The door is async since the setup wizard's format pin (2026-12-20):
+    the read resolves the EFFECTIVE base - the pinned override first,
+    the declared value as the fallback (the wizard's own rule).
+    """
     engine = PongSeasonEngine(guild_id="guild-r9", database=FakeDatabase())
-    base = engine.civ_draft_base_preset()
+    base = await engine.civ_draft_base_preset()
     assert base.startswith("https://"), "the declared base must carry its protocol"
     assert "/preset/" in base, "the declared base must point at one preset"
 
@@ -1417,3 +1422,76 @@ async def test_the_registration_close_pin_merges_into_the_standing_override() ->
     effective = await engine.effective_settings()
     assert int(effective.get("registration_ends_at") or 0) == 0
     assert str(effective.get("handbook_url") or "") == "https://example.com/other"
+
+
+async def test_the_format_pin_layers_the_round_document() -> None:
+    """The setup wizard's format pin (the owner's 2026-12-20 direction).
+
+    The BO drives the civ draft's pool (two civs a game plus five
+    spare), the presets and the deadline timezone layer over the
+    declaration, and the ROUND document rides the pin - the next round
+    plays the organizer's format, never the yaml's standing values
+    alone. The test draw previews the pinned base (the tester's civ
+    preset button draws what the tables will actually draft).
+    """
+    engine = PongSeasonEngine(guild_id="guild-fmt", database=FakeDatabase())
+    await engine.set_tournament_format(
+        draft_map_preset="https://aoe2cm.net/preset/zz1",
+        civ_draft_base_preset="https://cm.aoe2.se/preset/cv1",
+        bo_format=7,
+        timezone="Europe/London",
+        admin_id="admin-1",
+        now=1000,
+    )
+    settings = await engine.effective_settings()
+    assert settings["bo_format"] == 7
+    assert settings["civs_remaining"] == 19, "the BO drives the pool (2 civs a game + 5 spare)"
+    assert settings["draft_map_preset"] == "https://aoe2cm.net/preset/zz1"
+    assert settings["civ_draft_base_preset"] == "https://cm.aoe2.se/preset/cv1"
+    assert settings["timezone"] == "Europe/London"
+    assert await engine.civ_draft_base_preset() == "https://cm.aoe2.se/preset/cv1", (
+        "the test draw previews the pinned base (never the declared one)"
+    )
+    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1001)
+    tournament_id = str(tournament["_id"])
+    await engine.import_roster(tournament_id, players=import_players(), now=1002)
+    await engine.validate_candidates(tournament_id, now=1003)
+    await engine.start(tournament_id, now=1004)
+    round_document = await engine.open_round(tournament_id, now=1005)
+    assert round_document["bo_format"] == 7
+    assert round_document["civs_remaining"] == 19
+    assert round_document["map_pool_preset"] == "https://aoe2cm.net/preset/zz1"
+    assert round_document["civ_draft_base_preset"] == "https://cm.aoe2.se/preset/cv1"
+    assert round_document["deadline"] == _round_deadline(
+        1005, window="wed_tue", timezone="Europe/London"
+    ), "the round's deadline anchors on the PINNED timezone"
+
+
+async def test_the_format_pin_refuses_the_bad_shapes() -> None:
+    """The format door refuses what the wizard cannot offer.
+
+    A BO outside the 1/3/5/7 ladder and an unknown timezone never pin
+    anything - the standing override keeps its prior state.
+    """
+    engine = PongSeasonEngine(guild_id="guild-fmt-bad", database=FakeDatabase())
+    with pytest.raises(ValueError):
+        await engine.set_tournament_format(
+            draft_map_preset="",
+            civ_draft_base_preset="",
+            bo_format=4,
+            timezone="Europe/Paris",
+            admin_id="admin-1",
+            now=1000,
+        )
+    with pytest.raises(ValueError):
+        await engine.set_tournament_format(
+            draft_map_preset="",
+            civ_draft_base_preset="",
+            bo_format=5,
+            timezone="Mars/Olympus",
+            admin_id="admin-1",
+            now=1000,
+        )
+    settings = await engine.effective_settings()
+    assert int(settings.get("bo_format") or 0) in (0, 5), "no format pin landed"
+    assert str(settings.get("timezone") or "") != "Mars/Olympus", "no timezone pin landed"

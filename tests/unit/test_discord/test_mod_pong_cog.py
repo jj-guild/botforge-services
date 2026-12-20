@@ -1040,14 +1040,15 @@ def _string_constants(node: ast.AST) -> set[str]:
 
 
 def test_the_setup_door_gates_and_announces_the_enrollment() -> None:
-    """The setup door (2026-12-19): the registrations' opening is a
-    deliberate, announced moment - the door asks the registrations'
-    close first (the modal, the round parser), the body refuses to
-    open the enrollment while no handbook is pinned (the gate,
-    BEFORE any creation), a FRESH creation announces itself in the
-    announcements salon, and the close epoch rides the standing
-    override through the contract's own door. A structural guard
-    (the 2ca7c40 precedent).
+    """The setup door (2026-12-19, reshaped 2026-12-20): the registrations'
+    opening is a deliberate, announced moment - the door asks the
+    wizard's questions first (the text modal, then the type view's
+    selects), the body refuses to open the enrollment while no handbook
+    is pinned (the gate, BEFORE any creation - the wizard's own link
+    pins first), the format pin lands before the creation, a FRESH
+    creation announces itself in the announcements salon, and the close
+    epoch rides the standing override through the contract's own door.
+    A structural guard (the 2ca7c40 precedent).
     """
     load_mod_package("pong", default_repo_root())
     from botforge.mods.pong import cogs as pong_cog
@@ -1063,18 +1064,46 @@ def test_the_setup_door_gates_and_announces_the_enrollment() -> None:
     door = _cog_function(tree, "_setup_door_handler")
     handler = _cog_function(door, "handler")
     assert _calls_named(handler, "send_modal"), (
-        "the setup door asks the registrations' close BEFORE the creation"
+        "the setup door asks the wizard's questions BEFORE the creation"
     )
+
+    # the wizard's chain: the text modal hands its answers to the TYPE
+    # view (a modal submit cannot answer with another modal), the view's
+    # Create door runs the body with the CHOSEN timezone
     modal = _cog_class(tree, "_SetupModal")
     submit = _cog_function(modal, "on_submit")
-    assert _calls_of_name(submit, "_parse_schedule_time"), (
-        "the modal parses the close with the round modal's parser"
+    assert _calls_of_name(submit, "_SetupTypeView"), (
+        "the modal's answers ride the type view (Discord refuses a chained modal)"
     )
-    assert _calls_of_name(submit, "_setup_body"), "the modal runs the body"
+    view = _cog_class(tree, "_SetupTypeView")
+    create = _cog_function(view, "_create")
+    assert _calls_of_name(create, "_parse_schedule_time"), (
+        "the view parses the close with the round modal's parser"
+    )
+    assert _calls_of_name(create, "_setup_body"), "the view's Create door runs the body"
+    body_keywords = {
+        keyword.arg
+        for call in _calls_of_name(create, "_setup_body")
+        for keyword in call.keywords
+    }
+    for keyword in (
+        "name",
+        "handbook",
+        "setup_locale",
+        "draft_map_preset",
+        "civ_draft_base_preset",
+        "bo_format",
+        "timezone",
+    ):
+        assert keyword in body_keywords, f"the wizard's {keyword} answer rides the body"
 
-    # the gate: no handbook, no enrollment - the refusal returns BEFORE the creation
+    # the gate: no handbook, no enrollment - the wizard's link pins
+    # FIRST, the refusal returns BEFORE the creation
     body = _cog_function(tree, "_setup_body")
     assert _calls_named(body, "engine_live"), "the body reads the live tournament first"
+    assert _calls_named(body, "engine_set_handbook"), (
+        "the wizard's handbook answer pins BEFORE the gate reads"
+    )
     assert _calls_named(body, "engine_declared_settings"), (
         "the gate reads the effective settings (the handbook pin)"
     )
@@ -1086,10 +1115,16 @@ def test_the_setup_door_gates_and_announces_the_enrollment() -> None:
         and call.args[0].value == "pong.tester.setup_handbook_first"
     ]
     assert gate_calls, "the gate's refusal line is the setup_handbook_first key"
+    pin_calls = _calls_named(body, "engine_set_handbook")
     setup_calls = _calls_named(body, "engine_setup")
     assert setup_calls, "the body creates the tournament through the contract"
-    assert setup_calls[0].lineno > gate_calls[0].lineno, (
-        "the gate refuses BEFORE the enrollment opens (no handbook, no creation)"
+    assert pin_calls[0].lineno < gate_calls[0].lineno < setup_calls[0].lineno, (
+        "the handbook pin lands, the gate refuses, THEN the creation (never before)"
+    )
+    format_calls = _calls_named(body, "engine_set_format")
+    assert format_calls, "the wizard's format answer pins through the contract's own door"
+    assert format_calls[0].lineno < setup_calls[0].lineno, (
+        "the format pin lands BEFORE the creation (the tournament is shaped at birth)"
     )
     assert "handbook_url" in _string_constants(body), "the gate reads the handbook pin"
     assert _calls_named(body, "engine_set_registration_ends"), (
@@ -1115,6 +1150,83 @@ def test_the_setup_door_gates_and_announces_the_enrollment() -> None:
     ):
         assert constant in announce_constants, f"the announcement carries the {constant!r} seam"
     assert _calls_of_name(announce, "footer"), "the platform's footer closes the announcement"
+
+
+def test_the_setup_wizard_asks_the_full_config() -> None:
+    """The setup wizard (the owner's 2026-12-20 direction): the preparation
+    asks the tournament's whole shape - the modal carries the FIVE text
+    questions (the name, the handbook, the registrations' close, the
+    map and civ draft presets, every field pre-filled), the type view
+    carries the dropdowns a modal cannot chain (the type - Pong alone
+    today - then the language, the timezone and the BO format whose
+    options show the civ draft's pool), and the BO→civs rule lives in
+    ONE place: the engine's ``civs_for_bo``. A structural guard (the
+    2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+    from botforge.mods.pong.engine import civs_for_bo
+
+    # the owner's rule: BO1=7, BO3=11, BO5=15, BO7=19 (two civs a game
+    # plus five spare) - the format select's descriptions read it
+    assert [civs_for_bo(bo) for bo in (1, 3, 5, 7)] == [7, 11, 15, 19], (
+        "the civ draft's pool follows the BO (two civs a game plus five spare)"
+    )
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the setup guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the modal: five text questions, every identity key present
+    modal = _cog_class(tree, "_SetupModal")
+    modal_init = _cog_function(modal, "__init__")
+    assert len(_calls_named(modal_init, "TextInput")) == 5, (
+        "the wizard's text modal asks its five questions (Discord caps a modal at five)"
+    )
+    modal_keys = _string_constants(modal_init)
+    for key in (
+        "pong.settings.setup_wizard_title",
+        "pong.settings.setup_name_label",
+        "pong.settings.setup_handbook_label",
+        "pong.settings.setup_close_label",
+        "pong.settings.setup_map_label",
+        "pong.settings.setup_civ_label",
+    ):
+        assert key in modal_keys, f"the modal asks the {key} question"
+
+    # the type view: the type select alone first (Pong the only option),
+    # the PONG board's three selects and its Create door after the pick
+    view = _cog_class(tree, "_SetupTypeView")
+    view_init = _cog_function(view, "__init__")
+    assert "pong.settings.setup_type_pong" in _string_constants(view_init), (
+        "the type dropdown carries the Pong option (the only type today)"
+    )
+    pick_type = _cog_function(view, "_pick_type")
+    assert "pong" in _string_constants(pick_type), "the picked type must be pong"
+    assert _calls_named(pick_type, "edit_message"), "the pick swaps the board in place"
+    assert len(_calls_named(pick_type, "Select")) == 3, (
+        "the PONG board asks the language, the timezone and the match format"
+    )
+    assert len(_calls_named(pick_type, "Button")) == 1, "the board ends on its Create door"
+    assert _calls_of_name(pick_type, "civs_for_bo"), (
+        "the BO options show the civ draft's pool (the engine's own rule)"
+    )
+    pick_keys = _string_constants(pick_type)
+    for key in (
+        "pong.settings.setup_lang_label",
+        "pong.settings.setup_tz_label",
+        "pong.settings.setup_format_label",
+        "pong.settings.setup_bo_desc",
+        "pong.settings.setup_btn_create",
+        "pong.settings.setup_shape_hint",
+    ):
+        assert key in pick_keys, f"the PONG board asks the {key} question"
+    assert "Europe/Paris" in _string_constants(view), (
+        "the timezone dropdown carries the declared zone"
+    )
 
 
 def test_the_helper_explains_the_candidate_seat() -> None:

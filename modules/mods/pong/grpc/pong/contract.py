@@ -159,7 +159,11 @@ class PongContract(Protocol):
         ...
 
     async def engine_civ_draft_base(self, guild_id: str) -> str:
-        """Return the declared civ-draft base preset URL (D-PONG-009)."""
+        """Return the effective civ-draft base preset URL (D-PONG-009).
+
+        The declared value, or the setup wizard's pin when the
+        organizer overrode it (the settings override).
+        """
         ...
 
     async def engine_civ_draft_pool_additions(self, guild_id: str) -> list[str]:
@@ -194,6 +198,25 @@ class PongContract(Protocol):
         self, guild_id: str, ends_at: int, admin_id: str, now: int
     ) -> dict[str, Any]:
         """Pin or clear the registrations' close epoch (the setup door)."""
+        ...
+
+    async def engine_set_format(
+        self,
+        guild_id: str,
+        draft_map_preset: str,
+        civ_draft_base_preset: str,
+        bo_format: int,
+        timezone: str,
+        admin_id: str,
+        now: int,
+    ) -> dict[str, Any]:
+        """Pin the tournament's format (the setup wizard's own door).
+
+        The map/civ draft presets, the BO format (its civ count
+        follows, two civs a game plus five spare) and the deadline
+        timezone - an empty preset clears its pin, the write merges
+        into the guild's standing override.
+        """
         ...
 
     async def engine_list_casts(self, guild_id: str) -> list[dict[str, Any]]:
