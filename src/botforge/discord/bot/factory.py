@@ -484,8 +484,27 @@ class BotforgeBot(discord.Client):
                 await self.admin_channel_service.set_channel(guild_id, admin_id, self.status_service.bot_admins)
             home_id = await stored_channel_id(guild_id, "root", "general")
             home_service = getattr(self, "home_channel_service", None)
-            if home_id and home_service is not None:
-                await home_service.set_channel(guild_id, home_id)
+            if home_service is not None:
+                # machine-room-v2 (Drasah 20/12): under a machine room the
+                # home RETIRES — deleted, never folded (a folded home's
+                # public band pierces the room's gate); without one the root
+                # menu keeps its routing.
+                room = None
+                guild = self.get_guild(int(guild_id)) if guild_id.isdigit() else None
+                if guild is not None:
+                    from botforge.discord.machine_room import machine_room_category
+
+                    room = await machine_room_category(self, guild)
+                if room is not None:
+                    retired = await home_service.retire_channel(guild_id)
+                    if retired:
+                        logger.info(
+                            "BOOT ROUTING: the home channel (%s) retired under the machine room (guild %s)",
+                            retired,
+                            guild_id,
+                        )
+                elif home_id:
+                    await home_service.set_channel(guild_id, home_id)
         except Exception:
             logger.warning(
                 "MANAGED CHANNEL routing failed (guild %s) — best-effort",

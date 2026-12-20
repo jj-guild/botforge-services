@@ -230,6 +230,16 @@ class DiscordAdminChannelPlatform:
                     role, overwrite=role_overwrite, reason="botforge: admin channel role access"
                 )
 
+    async def delete_channel(self, guild_id: str, channel_id: str, reason: str) -> None:
+        """Delete the live admin channel (the retirement seam, Drasah 20/12)."""
+        guild = await self._guild(guild_id)
+        if guild is None or not channel_id.isdigit():
+            return
+        channel = guild.get_channel(int(channel_id))
+        if channel is None:
+            return
+        await channel.delete(reason=reason)
+
     async def send_layout(self, guild_id: str, channel_id: str, layout: Any) -> str:
         """Deliver a UI SDK layout to the channel; the message id."""
         guild = await self._guild(guild_id)

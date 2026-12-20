@@ -45,6 +45,10 @@ class ManagedChannelPlatform(Protocol):
         """Apply the surface's visibility policy to the channel."""
         ...
 
+    async def delete_channel(self, guild_id: str, channel_id: str, reason: str) -> None:
+        """Delete the live channel (the retirement seam, Drasah 20/12)."""
+        ...
+
     async def send_layout(self, guild_id: str, channel_id: str, layout: Any) -> str:
         """Deliver a UI SDK layout to the channel; the message id."""
         ...
@@ -164,6 +168,45 @@ class ManagedChannelService:
         await self._persist(guild_id, channel_id)
         await self._cache_set(guild_id, channel_id)
         await self._apply_policy(guild_id, channel_id)
+
+    async def retire_channel(self, guild_id: str) -> str | None:
+        """Retire the managed channel: the live channel and its traces go.
+
+        machine-room-v2 (Drasah 20/12): with a mod installed the platform
+        home must NOT EXIST — deleted, never folded. A folded home
+        carried its public band from any root-floating era and PIERCED
+        the machine room's gate (the 20/12 blank report: home inside
+        Kingdom yet visible). The retirement resolves WITHOUT the
+        creation leg (cache -> stored -> adoption by name), deletes the
+        live channel, and clears the stored document so no later resolve
+        resurrects it. Returns the deleted channel id, None when
+        nothing lived.
+        """
+        if not guild_id:
+            return None
+        channel_id = await self._cache_get(guild_id)
+        if not channel_id:
+            stored = await self._db.find_channel(guild_id, self._category)
+            channel_id = str(stored.channel_id) if stored is not None else None
+        if not channel_id:
+            channel_id = await self._platform.find_channel_by_name(guild_id, self._name)
+        deleted: str | None = None
+        if channel_id and await self._platform.channel_exists(guild_id, str(channel_id)):
+            try:
+                await self._platform.delete_channel(
+                    guild_id, str(channel_id), reason=f"bot {self._name} channel retired (machine-room-v2)"
+                )
+                deleted = str(channel_id)
+            except Exception:
+                logger.warning(
+                    "MANAGED CHANNEL retirement delete failed (guild %s, channel %s) — best-effort",
+                    guild_id,
+                    channel_id,
+                    exc_info=True,
+                )
+        await self._db.delete_channel(guild_id, self._category)
+        await self._cache_set(guild_id, "")
+        return deleted
 
     async def deliver(self, guild_id: str, layout: Any) -> str | None:
         """Deliver a layout to the managed channel (best-effort)."""

@@ -79,6 +79,16 @@ class DiscordHomeChannelPlatform:
             return False
         return guild.get_channel(int(channel_id)) is not None
 
+    async def delete_channel(self, guild_id: str, channel_id: str, reason: str) -> None:
+        """Delete the live home channel (the retirement seam, Drasah 20/12)."""
+        guild = await self._guild(guild_id)
+        if guild is None or not channel_id.isdigit():
+            return
+        channel = guild.get_channel(int(channel_id))
+        if channel is None:
+            return
+        await channel.delete(reason=reason)
+
     async def apply_policy(self, guild_id: str, channel_id: str) -> None:
         """Apply the pinned read-only default: public to read, closed to write."""
         from botforge.discord.pinned_views import apply_read_only_policy

@@ -69,3 +69,27 @@ async def fold_into_machine_room(bot: discord.Client, guild: discord.Guild, chan
         )
         return False
     return True
+
+
+async def retire_home_channel(
+    bot: discord.Client, guild: discord.Guild, home_service: Any
+) -> str:
+    """The platform home RETIRES under a machine room (Drasah 20/12).
+
+    machine-room-v2: with a mod installed the home must NOT EXIST — the
+    mod's own home menu serves the guild, and a folded home is a pierce
+    risk (its public band rides from any root-floating era and
+    nullifies the room's gate). Without a machine room the home stays:
+    guilds without mods keep their root menu. The retirement deletes
+    the live channel AND its stored resolution, so no later resolve
+    resurrects it.
+    """
+    room = await machine_room_category(bot, guild)
+    if room is None:
+        return "machine room: none — the home stays."
+    if home_service is None:
+        return "machine room: the home surface is unwired — nothing retired."
+    deleted = await home_service.retire_channel(str(guild.id))
+    if deleted:
+        return f"machine room: the home channel ({deleted}) retired — deleted, never folded."
+    return "machine room: no home channel to retire (already gone)."

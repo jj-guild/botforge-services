@@ -483,26 +483,6 @@ async def _fold_logs_surface(
     return None
 
 
-async def _fold_home_surface(guild: discord.Guild, home_service: Any) -> tuple[str, list[str]]:
-    """Fold the home surface through its OWN managed-channel seam.
-
-    The home resolves exactly like the admin surface — cache → stored
-    document → adoption by the DECLARED name (the LEGACY names are
-    declared core-side and renamed in place; a same-named stranger is
-    never adopted) → creation inside the machine room — and the seam's
-    apply_policy folds it. The console never re-implements a weaker
-    heal; an unwired seam degrades LOUDLY, never a silent skip.
-    """
-    if home_service is None:
-        return "", ["the home surface is unwired (degraded until the seam lands)"]
-    channel_id = await home_service.resolve_channel(str(guild.id))
-    if not channel_id or not str(channel_id).isdigit():
-        return "", ["the home surface failed to resolve a channel (degraded)"]
-    if guild.get_channel(int(str(channel_id))) is None:
-        return "", [f"the home surface resolved to {channel_id} but the channel is not reachable"]
-    return "home", []
-
-
 async def _fold_machine_room_surfaces(
     guild: discord.Guild, registry: Any = None, home_service: Any = None
 ) -> str:
@@ -514,10 +494,11 @@ async def _fold_machine_room_surfaces(
     the seam reads it from the wirings (``_RegistryClient``): without
     it the room resolves as None in every headless run and the folds
     no-op (the 09/12 incident). The admin surface folds through its
-    own resolution (``_ensure_admin_surface``); the home surface folds
-    here through ``_fold_home_surface`` (its OWN managed-channel seam:
-    adoption by the declared name, creation in the room, apply_policy
-    fold), and the logs surface through the lost-routing heal of
+    own resolution (``_ensure_admin_surface``); the home surface
+    RETIRES here (machine-room-v2, Drasah 20/12: with a machine room
+    the home must NOT EXIST — deleted, never folded; a folded home's
+    public band pierces the room's gate), and the logs surface through
+    the lost-routing heal of
     ``_fold_logs_surface``.
     """
     from botforge.core.models.db import get_async_database
@@ -532,10 +513,16 @@ async def _fold_machine_room_surfaces(
         database = MongoLogsDatabase(get_async_database())
         folded: list[str] = []
         notes: list[str] = []
-        home_label, home_notes = await _fold_home_surface(guild, home_service)
-        if home_label:
-            folded.append(home_label)
-        notes.extend(home_notes)
+        # machine-room-v2 (Drasah 20/12): the home RETIRES under a machine
+        # room — deleted, never folded. A folded home carried its public
+        # band from any root-floating era and PIERCED the room's gate (the
+        # 20/12 blank report: home inside Kingdom yet visible to a blank).
+        if home_service is None:
+            notes.append("the home surface is unwired (degraded until the seam lands)")
+        else:
+            retired = await home_service.retire_channel(str(guild.id))
+            if retired:
+                folded.append(f"home (retired {retired})")
         logs_label = await _fold_logs_surface(client, guild, database)
         if logs_label is not None:
             folded.append(logs_label)
