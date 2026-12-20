@@ -15,6 +15,8 @@ import logging
 
 import discord
 
+from typing import Any
+
 logger = logging.getLogger("botforge.discord.machine_room")
 
 
@@ -74,7 +76,7 @@ async def fold_into_machine_room(bot: discord.Client, guild: discord.Guild, chan
 async def retire_home_channel(
     bot: discord.Client, guild: discord.Guild, home_service: Any
 ) -> str:
-    """The platform home RETIRES under a machine room (Drasah 20/12).
+    """Retire the platform home under a machine room (Drasah 20/12).
 
     machine-room-v2: with a mod installed the home must NOT EXIST — the
     mod's own home menu serves the guild, and a folded home is a pierce
