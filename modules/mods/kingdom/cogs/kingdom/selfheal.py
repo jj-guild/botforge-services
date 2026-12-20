@@ -115,7 +115,7 @@ async def ensure_kingdom_surfaces(bot: Any) -> list[tuple[str, str]]:
             await _rattrapage_sidebar(guild, guild_id)
             await _rattrapage_tail(bot)
             await _rattrapage_season_roles(bot, guild)
-    await _rattrapage_tavern_immersion(bot, guild)
+            await _rattrapage_tavern_immersion(bot, guild)
         try:
             commands = await _ensure_commands(bot, guild_id)
         except Exception:  # noqa: BLE001
