@@ -825,6 +825,12 @@ async def _alert_ghost_mod_roles(bot: Any, guild_id: str, mod_name: str) -> None
         try:
             mapped = await roles_service.resolve_role_id(guild_id, mod_name, role_def.key)
         except Exception:
+            logger.debug(
+                "catalog: the %s role mapping read failed (mod %s) — ghost check skipped",
+                role_def.key,
+                mod_name,
+                exc_info=True,
+            )
             continue
         wanted = _role_slug(str(getattr(role_def, "display_name", "")))
         if not wanted:

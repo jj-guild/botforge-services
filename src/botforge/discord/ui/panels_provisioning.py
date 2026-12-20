@@ -828,37 +828,48 @@ async def _apply_category_access_band(
             reason="botforge: the declared category access denies the subject",
         )
     # CONVERGENT (Drasah 19/12, the week-long leak): the band is the WHOLE
-    # truth of the folder — a role overwrite outside it is a stale key from
-    # a previous band (the pre-fix king/lord allows stayed glued through
-    # every pass: an additive band never takes keys back). Every undeclared
-    # role overwrite goes, allow or deny alike; member grants and the
-    # @everyone band ride above.
+    # truth of the folder — the stale keys from previous bands go.
     wanted_ids = {str(role_id) for role_id in _dedupe_ids(view_role_ids, write_role_ids) or ()}
     wanted_ids.update(str(role_id) for role_id in (deny_role_ids or ()))
+    await _converge_category_band(guild, category, wanted_ids)
+
+
+async def _converge_category_band(
+    guild: discord.Guild, category: discord.CategoryChannel, wanted_ids: set[str]
+) -> None:
+    """Take back every role overwrite the DECLARED band does not carry.
+
+    The week-long leak (Drasah 19/12): the band application was
+    ADDITIVE — the pre-fix king/lord allows stayed glued through every
+    pass because nothing took keys back. The band is the WHOLE truth of
+    the folder: every undeclared role overwrite goes, allow or deny
+    alike; member grants and the @everyone band ride above.
+    """
     everyone_id = getattr(guild.default_role, "id", None)
     overwrites = getattr(category, "overwrites", None)
-    if isinstance(overwrites, dict):
-        for target in list(overwrites):
-            if not isinstance(target, discord.Role):
-                continue  # member grants (the bot's own fold lives in wanted via me)
-            if getattr(target, "id", None) == everyone_id:
-                continue  # the @everyone band rides above
-            if str(getattr(target, "id", "")) in wanted_ids:
-                continue
-            try:
-                await category.set_permissions(
-                    target,
-                    overwrite=None,
-                    reason="botforge: the declared band converges — the stale keys go",
-                )
-            except Exception:
-                logger.warning(
-                    "panels provisioning: the stale role overwrite removal failed "
-                    "(%s, id %s) — best-effort",
-                    getattr(target, "name", "?"),
-                    getattr(target, "id", "?"),
-                    exc_info=True,
-                )
+    if not isinstance(overwrites, dict):
+        return
+    for target in list(overwrites):
+        if not isinstance(target, discord.Role):
+            continue  # member grants (the bot's own fold lives in wanted via me)
+        if getattr(target, "id", None) == everyone_id:
+            continue  # the @everyone band rides above
+        if str(getattr(target, "id", "")) in wanted_ids:
+            continue
+        try:
+            await category.set_permissions(
+                target,
+                overwrite=None,
+                reason="botforge: the declared band converges — the stale keys go",
+            )
+        except Exception:
+            logger.warning(
+                "panels provisioning: the stale role overwrite removal failed "
+                "(%s, id %s) — best-effort",
+                getattr(target, "name", "?"),
+                getattr(target, "id", "?"),
+                exc_info=True,
+            )
 
 
 async def _apply_category_access(
