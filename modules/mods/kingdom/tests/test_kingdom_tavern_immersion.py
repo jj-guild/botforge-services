@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 import discord
+import pytest
 
 from botforge.mods.kingdom import tavern_immersion as ti
 
@@ -68,12 +69,10 @@ def _snapshot_clear() -> None:
     ti._MEMBER_SNAPSHOT.clear()
 
 
+@pytest.mark.asyncio
 async def test_entering_blinds_every_other_category() -> None:
     """The door: the role lands, every OTHER category gets a member view
     deny — the insider sees ONLY the Taverne."""
-    import pytest
-
-    pytest.skip("asyncio marker below") if False else None
     _snapshot_clear()
     guild = _Guild()
     role = _Member(5)  # roles are id-bearers here
