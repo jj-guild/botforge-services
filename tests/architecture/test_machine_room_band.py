@@ -25,5 +25,14 @@ def test_the_home_band_carries_no_player_role_glob() -> None:
 def test_the_admin_group_band_is_staff_only() -> None:
     """The kingdom admin group's read is staff-only — no player roles."""
     mod = (_ROOT / "modules/mods/kingdom/conf/mod.yaml").read_text(encoding="utf-8")
-    assert "read: [bot-admins, kingdom_king, kingdom_lord, kingdom_admin]" not in mod
-    assert "read: [bot-admins, kingdom_admin]" in mod
+    assert "read: [bot-admins, kingdom_king, kingdom_lord" not in mod
+    assert "read: [bot-admins, admin]" in mod
+
+
+def test_one_single_admin_role_key() -> None:
+    """role-unification-v1 (Drasah 20/12): the mod overrides the SDK's
+    standard admin with its own display name — the old kingdom_admin
+    key is GONE (the key collision bred two live roles, two mappings)."""
+    mod = (_ROOT / "modules/mods/kingdom/conf/mod.yaml").read_text(encoding="utf-8")
+    assert "key: kingdom_admin" not in mod
+    assert "key: admin\n    display_name: kingdom_admin" in mod

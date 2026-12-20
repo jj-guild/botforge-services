@@ -63,7 +63,7 @@ channel_groups:
     # salon-level @everyone deny, so they pierced the whole room.
     position: 90
     access:
-      read: [bot-admins, kingdom_admin]
+      read: [bot-admins, admin]
       write: [bot-admins]
 channels:
   # conscription-4-salons (Drasah 20/11): la CONSCRIPTION EST le
@@ -92,7 +92,7 @@ channels:
     position: 2
     access:
       everyone_view: false
-      view: [enregistre, kingdom_admin]
+      view: [enregistre, admin]
   - key: seigneurerie
     display_name: 🛡️ seigneurerie
     description: The lords' desk — queue, candidates, assignments (admin only)
@@ -101,7 +101,7 @@ channels:
     admin_only: true
     access:
       everyone_view: false
-      view: [kingdom_admin]
+      view: [admin]
   - key: realms
     display_name: 👑 royaumes
     description: Kingdom validation panel (admin only)
@@ -110,7 +110,7 @@ channels:
     admin_only: true
     access:
       everyone_view: false
-      view: [kingdom_admin]
+      view: [admin]
   # restructuration-serveur-v1 e (Drasah 19/10): the general group and
   # its Taverne are RETIRED — the category disappears at the next
   # provisioning (the legacy cleanup sweeps both).
@@ -126,7 +126,7 @@ channels:
     # unlocks through the player roles (granted at acceptance).
     access:
       everyone_view: false
-      view: [kingdom_lord, kingdom_king, kingdom_admin]
+      view: [kingdom_lord, kingdom_king, admin]
   # eglise-v1 (Drasah 02/12) : l'⛪ église — le clocher de la saison.
   # UN salon, UN pin vivant, AUCUNE cloche : la frise (Avant/Maintenant/
   # Après) lit le calendrier lui-même et se retourne à chaque bascule.
@@ -137,7 +137,7 @@ channels:
     position: 21
     access:
       everyone_view: false
-      view: [kingdom_lord, kingdom_king, kingdom_admin]
+      view: [kingdom_lord, kingdom_king, admin]
   - key: market
     # marche-emoji-v1 (Drasah 26/10): le nom reste « marché » — seul
     # l'emoji caddie 🛒 gênait ; 💰 le remplace. La bourse est le nom
@@ -149,7 +149,7 @@ channels:
     position: 22
     access:
       everyone_view: false
-      view: [kingdom_lord, kingdom_king, kingdom_admin]
+      view: [kingdom_lord, kingdom_king, admin]
   - key: geopolitics
     display_name: 🌍 géopolitique
     description: Announcements, treaties and political rules
@@ -159,7 +159,7 @@ channels:
     # dedicated 🏺 Âge salon is gone — its name now carries the age emoji).
     access:
       everyone_view: false
-      view: [kingdom_lord, kingdom_king, kingdom_admin]
+      view: [kingdom_lord, kingdom_king, admin]
   - key: territory
     display_name: 🗺️ territoire
     description: Territories and their cadastre effects — plus the Gaïa AI level (restructuration-serveur-v1 c, Drasah 19/10)
@@ -169,7 +169,7 @@ channels:
     position: 24
     access:
       everyone_view: false
-      view: [kingdom_lord, kingdom_king, kingdom_admin]
+      view: [kingdom_lord, kingdom_king, admin]
   - key: tavern
     display_name: 🍺 taverne
     description: The lords' tavern — drinks, rumors, bets and the Mercenary Chief (taverne-v1)
@@ -177,7 +177,7 @@ channels:
     position: 25
     access:
       everyone_view: false
-      view: [kingdom_lord, kingdom_king, kingdom_admin]
+      view: [kingdom_lord, kingdom_king, admin]
   # vitrine-v1 (Drasah 26/11, tranche 44) : le 🏛️ Panthéon — le salon
   # SOLO et PERMANENT qui vit HORS de la partie, la vitrine des
   # saisons (score en direct, palmarès, historique, chronique). Il
@@ -193,7 +193,7 @@ channels:
     manual: true
     access:
       everyone_view: false
-      view: [kingdom_lord, kingdom_king, kingdom_admin]
+      view: [kingdom_lord, kingdom_king, admin]
   - key: attack
     display_name: ⚔️ déclarer une attaque
     description: The guided attack declaration panel
@@ -203,7 +203,7 @@ channels:
     position: 10
     access:
       everyone_view: false
-      view: [kingdom_lord, kingdom_king, kingdom_admin]
+      view: [kingdom_lord, kingdom_king, admin]
   - key: talks
     display_name: 🕊️ pourparlers
     description: War negotiations
@@ -211,8 +211,8 @@ channels:
     position: 11
     access:
       everyone_view: false
-      view: [kingdom_lord, kingdom_king, kingdom_admin]
-      post: [kingdom_lord, kingdom_king, kingdom_admin]
+      view: [kingdom_lord, kingdom_king, admin]
+      post: [kingdom_lord, kingdom_king, admin]
   - key: time_machine
     display_name: ⏱️ machine à temps
     description: Game-clock test panel — fast-forward and snapshots (admin only)
@@ -223,7 +223,7 @@ channels:
     admin_only: true
     access:
       everyone_view: false
-      view: [kingdom_admin]
+      view: [admin]
   - key: distributor
     display_name: 🎁 distributeur
     description: Admin test injector — hand elements to a kingdom (admin only)
@@ -232,7 +232,7 @@ channels:
     admin_only: true
     access:
       everyone_view: false
-      view: [kingdom_admin]
+      view: [admin]
   # parametres-restore-v1 (Drasah 20/11): the console salon WEARS the
   # designer's original name — Admin > ⚙️ paramètres (capture 08/11).
   # The KEY stays `console` (the seam is stable: the settings-pin
@@ -247,7 +247,7 @@ channels:
     admin_only: true
     access:
       everyone_view: false
-      view: [kingdom_admin]
+      view: [admin]
   # console-removal-v1 (Drasah 25/10): the console channel block is
   # GONE — the listener never booted in prod; the live flows live on
   # the ⚙️ Paramètres panel and the salon is swept as a legacy slug.
@@ -266,7 +266,7 @@ channels:
     admin_only: true
     access:
       everyone_view: false
-      view: [kingdom_admin]
+      view: [admin]
   # ordre-salons-v1 (Drasah 19/10): the Support group (question /
   # signaler-un-bug forums) is RETIRED — it read as a duplicate of the
   # admin salons; the anonymous Pigeon already handles a missing
@@ -282,7 +282,14 @@ roles:
   - key: kingdom_locked
     display_name: 💍 Verrouillé
     color: 0xE74C3C
-  - key: kingdom_admin
+  # role-unification-v1 (Drasah 20/12): ONE admin role — the SDK's
+  # standard admin key overridden with the mod's own display name
+  # (the SDK's own rule: a mod overrides a standard role by declaring
+  # its entry with the SAME key). The week's duplication was the key
+  # collision: the injected standard admin (« Kingdom Admin ») beside
+  # the mod's kingdom_admin — two roles, two mappings, two heads
+  # granting different surfaces.
+  - key: admin
     display_name: kingdom_admin
     color: 0xE74C3C
     hoisted: true
@@ -310,7 +317,7 @@ roles:
 #   - scope: games/aoe2
 #     position: 90
 #     access:
-#       read: [bot-admins, kingdom_king, kingdom_lord, kingdom_admin]
+#       read: [bot-admins, kingdom_king, kingdom_lord, admin]
 #       write: [bot-admins]
 workflows: []
 # kingdom is an AoE2 territory-conquest mod: installing it installs aoe2
