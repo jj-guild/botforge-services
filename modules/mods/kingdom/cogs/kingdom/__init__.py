@@ -296,6 +296,41 @@ def register(bot: Any, config: Any) -> None:
         )
     )
 
+    # taverne-immersion-v1 (Drasah 20/12) : l'INTÉRIEUR physique — le pin
+    # du comptoir (l'art du tenancier, les boissons, la porte de sortie)
+    # et le pin du stand « Le mercenaire » (l'ancien soudoyeur renommé).
+    # Même seam static-pin : la catégorie ne vit que pour les porteurs du
+    # rôle tavern_inside (la bande déclarée).
+    from .tavern import build_comptoir_panel, build_mercenaire_panel
+
+    async def _resolve_comptoir_channel(guild_id: str) -> str:
+        return await stored_channel_id(guild_id, "mod/kingdom", "comptoir") or ""
+
+    register_static_pin(
+        StaticPinnedView(
+            key="panel:mod:kingdom:tavern:comptoir",
+            mark_suffix="panel:mod:kingdom:tavern:comptoir",
+            resolve_channel=_resolve_comptoir_channel,
+            build_layout=build_comptoir_panel,
+            registry=getattr(bot, "message_registry", None),
+            scope="mod/kingdom",
+        )
+    )
+
+    async def _resolve_mercenaire_channel(guild_id: str) -> str:
+        return await stored_channel_id(guild_id, "mod/kingdom", "mercenaire") or ""
+
+    register_static_pin(
+        StaticPinnedView(
+            key="panel:mod:kingdom:mercenaire:pin",
+            mark_suffix="panel:mod:kingdom:mercenaire:pin",
+            resolve_channel=_resolve_mercenaire_channel,
+            build_layout=build_mercenaire_panel,
+            registry=getattr(bot, "message_registry", None),
+            scope="mod/kingdom",
+        )
+    )
+
     # vitrine-v1 (Drasah 26/11, tranche 44) : le 🏛️ Panthéon — le salon
     # vitrine des saisons (score d'un coup d'œil + palmarès, historique,
     # chronique). Même seam static-pin : un re-provisioning converge.
@@ -435,6 +470,7 @@ def setup_hook(bot: Any) -> None:
         MercenaryButton,
         TavernButton,
         TavernEnterButton,
+        TavernExitButton,
         TavernInfoButton,
         TavernMenuButton,
         TavernPurseButton,
@@ -520,6 +556,7 @@ def setup_hook(bot: Any) -> None:
         *voliere_dynamic_items(),
         *church_dynamic_items(),
         TavernEnterButton,
+        TavernExitButton,
     ):
         try:
             bot.add_dynamic_items(item)

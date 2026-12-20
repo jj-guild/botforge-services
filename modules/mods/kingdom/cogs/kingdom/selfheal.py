@@ -115,6 +115,7 @@ async def ensure_kingdom_surfaces(bot: Any) -> list[tuple[str, str]]:
             await _rattrapage_sidebar(guild, guild_id)
             await _rattrapage_tail(bot)
             await _rattrapage_season_roles(bot, guild)
+    await _rattrapage_tavern_immersion(bot, guild)
         try:
             commands = await _ensure_commands(bot, guild_id)
         except Exception:  # noqa: BLE001
@@ -199,6 +200,25 @@ async def _rattrapage_season_roles(bot: Any, guild: Any) -> None:
             logger.info("kingdom: boot handed %d season role transition(s)", synced)
     except Exception:
         logger.warning("kingdom: the boot season roles sync failed", exc_info=True)
+
+
+async def _rattrapage_tavern_immersion(bot: Any, guild: Any) -> None:
+    """taverne-immersion-v1 (Drasah 20/12): converge the Taverne zone's member layer.
+
+    Every insider's member denies re-converge and every stale deny
+    sweeps — a half-done enter/exit (a 429, a crash) heals at the pass,
+    never at the player's expense. Best effort, never a raise.
+    """
+    try:
+        from .tavern import sweep_tavern_zone
+
+        await sweep_tavern_zone(bot, guild)
+    except Exception:
+        logger.warning(
+            "kingdom: the taverne immersion sweep failed (guild %s)",
+            getattr(guild, "id", "?"),
+            exc_info=True,
+        )
 
 
 async def _sweep_retired_profiles_category(guild: Any) -> int:
