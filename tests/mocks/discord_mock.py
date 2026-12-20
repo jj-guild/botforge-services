@@ -329,6 +329,22 @@ class MockTextChannel(discord.TextChannel):
     ) -> None:
         self._permissions[(target.id, isinstance(target, discord.Role))] = overwrite
 
+    async def delete(self, **kwargs: Any) -> None:
+        """Delete the channel: it leaves its guild and its folder (Drasah 20/12).
+
+        machine-room-v2 retires the platform home by DELETING it — the
+        mock mirrors discord.py's channel.delete(**options).
+        """
+        guild = getattr(self, "guild", None)
+        channels = getattr(guild, "_channels", None)
+        if isinstance(channels, dict):
+            channels.pop(self.id, None)
+        folder = self.category
+        remove = getattr(folder, "remove_channel", None)
+        if callable(remove):
+            remove(self)
+        self.deleted = True  # type: ignore[attr-defined]
+
     def permissions_for(self, member: discord.abc.User) -> discord.Permissions:
         """In-memory permissions: union of the member's role permissions.
 

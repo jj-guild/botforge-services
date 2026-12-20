@@ -212,7 +212,12 @@ class TestTheConsoleFold:
         )
 
     @pytest.mark.asyncio
-    async def test_the_routed_logs_and_home_surfaces_fold(self, documents: dict[str, Any]) -> None:
+    async def test_the_routed_logs_surface_folds_and_the_home_retires(
+        self, documents: dict[str, Any]
+    ) -> None:
+        """machine-room-v2 (Drasah 20/12): the logs fold, the home RETIRES —
+        deleted, never folded (a folded home's public band pierces the
+        room's gate; the mod's own home menu serves the guild)."""
         from botforge.discord.console_ops_runner import _fold_machine_room_surfaces
 
         guild = MockGuild()
@@ -235,8 +240,9 @@ class TestTheConsoleFold:
 
         report = await _fold_machine_room_surfaces(guild, bot.registry, self._home_service(bot))
         assert logs.category is home
-        assert home_channel.category is home
-        assert "logs" in report and "home" in report
+        assert home_channel.id not in guild._channels, "the home must NOT EXIST under a machine room"
+        assert str(guild.id) + ":bot_home" not in documents, "no later resolve resurrects it"
+        assert "logs" in report and "home (retired" in report
 
     @pytest.mark.asyncio
     async def test_a_lost_logs_routing_adopts_the_declared_channel(self, documents: dict[str, Any]) -> None:
@@ -302,13 +308,12 @@ class TestTheConsoleFold:
         assert documents[str(guild.id) + ":bot_logs"].channel_id == str(live.id)
 
     @pytest.mark.asyncio
-    async def test_a_stale_home_document_adopts_the_legacy_channel_and_renames_it(
+    async def test_a_stale_home_document_and_the_live_channel_retire(
         self, documents: dict[str, Any]
     ) -> None:
-        """The home heals through its OWN seam: the stale document dies, the
-        live channel carrying a DECLARED legacy name is adopted and renamed
-        to the declared name in place (the pin survives), then folded —
-        never an adoption by the document's stored name."""
+        """machine-room-v2: the retirement finds the live channel (the
+        declared name or its legacy spellings), DELETES it, and clears
+        the stale document — no rename, no fold, no resurrection."""
         from botforge.discord.console_ops_runner import _fold_machine_room_surfaces
 
         guild = MockGuild()
@@ -325,18 +330,16 @@ class TestTheConsoleFold:
         )
 
         report = await _fold_machine_room_surfaces(guild, bot.registry, self._home_service(bot))
-        assert live.category is home
-        assert live.name == "🏛-home"
-        assert documents[str(guild.id) + ":bot_home"].channel_id == str(live.id)
-        assert "home" in report
+        assert live.id not in guild._channels, "the home must NOT EXIST under a machine room"
+        assert str(guild.id) + ":bot_home" not in documents
+        assert "home (retired" in report
 
     @pytest.mark.asyncio
-    async def test_a_missing_home_document_creates_the_home_in_the_room(
+    async def test_without_a_home_nothing_is_created(
         self, documents: dict[str, Any]
     ) -> None:
-        """No document, no legacy: the seam CREATES the home inside the
-        machine room (its declared law) — the fold reports it, nothing
-        degrades silently."""
+        """machine-room-v2: the retirement never CREATES — a guild without
+        a home keeps none; the logs still fold, nothing degrades."""
         from botforge.discord.console_ops_runner import _fold_machine_room_surfaces
 
         guild = MockGuild()
@@ -349,9 +352,8 @@ class TestTheConsoleFold:
         guild._state = types.SimpleNamespace(_get_client=lambda: bot)  # type: ignore[assignment]
 
         report = await _fold_machine_room_surfaces(guild, bot.registry, self._home_service(bot))
-        created = next((c for c in guild.text_channels if c.name == "🏛-home"), None)
-        assert created is not None and created.category is home
-        assert "home" in report
+        assert next((c for c in guild.text_channels if c.name == "🏛-home"), None) is None
+        assert "retired" not in report
         assert "logs (adopted+folded)" in report
 
     @pytest.mark.asyncio
