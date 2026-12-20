@@ -235,7 +235,7 @@ fr:
       setup_btn_create: "Créer le tournoi"
       setup_close_bad: "Date illisible — collez un timestamp Discord (<t:...>) ou une date comme 2026-12-26 20:30, ou laissez vide pour n'annoncer aucune clôture."
       setup_format_done: "Format épinglé : BO{bo} - {civs} civs dans la draft civ, deadlines sur {timezone}"
-      setup_locale_done: "Les publications du tournoi s'affichent en {locale}."
+      setup_locale_done: "Les publications du tournoi s'affichent en {lang}."
       handbook_modal_title: "Le Handbook du tournoi"
       handbook_modal_label: "URL du Handbook (vide = aucun)"
       handbook_set: "Le lien du Handbook est en place : {url}"

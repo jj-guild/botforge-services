@@ -1229,6 +1229,44 @@ def test_the_setup_wizard_asks_the_full_config() -> None:
     )
 
 
+def test_the_renderer_never_receives_its_own_parameter_names() -> None:
+    """The i18n seam's own parameters are never placeholder names (the
+    2026-12-20 live crash): ``_tr(key, locale, **kwargs)`` renders the
+    value's ``{name}`` placeholders from kwargs, so a placeholder named
+    ``locale`` (or ``key``) collides with the seam's own parameter and
+    the whole setup answer dies on a TypeError AFTER the engine already
+    ran. A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the renderer guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    offenders = []
+    for call in ast.walk(tree):
+        if not isinstance(call, ast.Call):
+            continue
+        function = call.func
+        name = function.id if isinstance(function, ast.Name) else (
+            function.attr if isinstance(function, ast.Attribute) else None
+        )
+        if name != "_tr":
+            continue
+        keywords = {keyword.arg for keyword in call.keywords}
+        collision = keywords & {"key", "locale"}
+        if collision:
+            offenders.append((call.lineno, sorted(collision)))
+    assert not offenders, (
+        f"a _tr call passes the renderer's own parameter name as a "
+        f"placeholder value: {offenders} - rename the placeholder"
+    )
+
+
 def test_the_helper_explains_the_candidate_seat() -> None:
     """The bot-commands helper (2026-12-19): the candidate/participant
     distinction is explained where the players read it - the flow

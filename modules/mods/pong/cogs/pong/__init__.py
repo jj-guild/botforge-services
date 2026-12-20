@@ -568,7 +568,7 @@ async def _setup_body(
                 timezone=str(timezone or "Europe/Paris"),
             )
         )
-    lines.append(_tr("pong.settings.setup_locale_done", locale, locale=resolved_locale))
+    lines.append(_tr("pong.settings.setup_locale_done", locale, lang=resolved_locale))
     if bridge_reason:
         lines.append(_tr("pong.engine.bridge_failed", locale, reason=bridge_reason))
     if bind_reason:

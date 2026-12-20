@@ -234,7 +234,7 @@ en:
       setup_btn_create: "Create the tournament"
       setup_close_bad: "Unreadable date - paste a Discord timestamp (<t:...>) or a date like 2026-12-26 20:30, or leave it empty to announce no close."
       setup_format_done: "Format pinned: BO{bo} - {civs} civs in the civ draft, deadlines in {timezone}"
-      setup_locale_done: "The tournament's publications render in {locale}."
+      setup_locale_done: "The tournament's publications render in {lang}."
       handbook_modal_title: "The tournament's handbook"
       handbook_modal_label: "Handbook URL (empty = none)"
       handbook_set: "The handbook link is pinned: {url}"
