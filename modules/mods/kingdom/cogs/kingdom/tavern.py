@@ -676,31 +676,9 @@ class TavernEnterButton(
         role = guild.get_role(int(role_id)) if guild and role_id else None
         category_id = await _taverne_category_id(str(guild.id)) if guild else None
         if guild is None or role is None or category_id is None:
-            from .tavern_art import taverne_art_item
-
-            art = taverne_art_item("comptoir")
-            items: list[Any] = []
-            if art is not None:
-                items.append(discord.ui.MediaGallery(art))
-            items.extend(
-                [
-                    discord.ui.TextDisplay(
-                        f"{strings['tavern_enter_intro']}\n\n{strings['tavern_pin_rules']}"
-                    ),
-                    discord.ui.Separator(),
-                    discord.ui.ActionRow(
-                        TavernMenuButton(strings["tavern_menu_button"]),
-                        MercenaryButton(strings["mercenary_button"]),
-                    ),
-                    discord.ui.ActionRow(
-                        TavernInfoButton(strings["tavern_info_button"]),
-                        TavernPurseButton(strings["tavern_purse_button"]),
-                    ),
-                ]
-            )
-            await open_unique_ephemeral(
-                interaction, view=surface("panel:mod:kingdom:tavern:enter", *items)
-            )
+            # the door is not provisioned yet — a NOTE, never a window:
+            # the button's ONLY job is the role (Drasah 20/12).
+            await open_unique_ephemeral(interaction, strings["tavern_door_not_ready"])
             return
         from botforge.mods.kingdom.tavern_immersion import enter_tavern
 

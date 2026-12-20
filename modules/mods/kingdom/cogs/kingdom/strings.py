@@ -996,6 +996,11 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "tavern_effect_generic": "les langues se délient",
         "tavern_purse_line": "💰 Ta bourse contient **{0}** écu(s).",
         "tavern_exit_button": "🚪 Sortir de la Taverne",
+        "tavern_door_not_ready": (
+            "🚧 La porte n'est pas encore posée — la taverne attend"
+            " sa provision (catégorie + rôle). Réessaie après la"
+            " prochaine passe."
+        ),
         "tavern_enter_note": (
             "🍺 La porte se referme derrière toi — le monde extérieur"
             " s'efface. Bienvenue dans la Taverne, seigneur."
@@ -2094,6 +2099,10 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "tavern_effect_generic": "tongues loosen",
         "tavern_purse_line": "💰 Your purse holds **{0}** écu(s).",
         "tavern_exit_button": "🚪 Leave the Taverne",
+        "tavern_door_not_ready": (
+            "🚧 The door is not hung yet — the Taverne waits for its"
+            " provision (category + role). Try again after the next pass."
+        ),
         "tavern_enter_note": (
             "🍺 The door closes behind you — the outside world fades."
             " Welcome to the Taverne, my lord."

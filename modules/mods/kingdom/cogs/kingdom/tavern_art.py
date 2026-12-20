@@ -54,11 +54,12 @@ def taverne_art_url(which: str) -> str | None:
     the day the art lands in this repo and panels carry files)."""
     if os.environ.get("BOTFORGE_KINGDOM_TAVERN_ART", "").lower() in {"off", "0", "false"}:
         return None
-    if resolve_art(which) is not None:
-        # A local copy exists — serve the canonical remote name so the
-        # rename-by-hand contract holds on both sides.
-        return f"{_RAW_BASE}/{_CANONICAL.get(which, '')}"
-    for name in (_CANONICAL.get(which, ""), *_FALLBACKS.get(which, ())):
+    # taverne-art-reel-v1 (Drasah 20/12): the files that EXIST win — the
+    # canonical names were never uploaded, so the canonical-first order
+    # served 404s and the panels rendered nothing. The uploaded aliases
+    # are the REAL files; the canonical name stays the LAST resort (the
+    # day someone renames the files by hand, it takes over).
+    for name in (*_FALLBACKS.get(which, ()), _CANONICAL.get(which, "")):
         if not name:
             continue
         return f"{_RAW_BASE}/{name}"

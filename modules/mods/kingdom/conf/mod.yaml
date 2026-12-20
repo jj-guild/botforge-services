@@ -41,6 +41,10 @@ channel_groups:
   - key: conscription
     display_name: ✒️ ᴄᴏɴsᴄʀɪᴘᴛɪᴏɴ
     position: 10
+    # taverne-immersion-v1 (Drasah 20/12) : le rôle-porte ne voit PAS ces
+    # salons — le deny est DECLARÉ (la bande l'écrit et le reconverge).
+    access:
+      deny: [tavern_inside]
   # taverne-immersion-v1 (Drasah 20/12, porté de la référence) : la
   # catégorie INTÉRIEURE — invisible hors immersion, ouverte par le
   # bouton « Entrer dans la Taverne » du pin façade. Le rôle
@@ -59,9 +63,17 @@ channel_groups:
   - key: kingdom
     display_name: 🏰 ᴋɪɴɢᴅᴏᴍ-ɢᴀɪᴀ
     position: 20
+    # taverne-immersion-v1 (Drasah 20/12) : le rôle-porte ne voit PAS ces
+    # salons — le deny est DECLARÉ (la bande l'écrit et le reconverge).
+    access:
+      deny: [tavern_inside]
   - key: battlefield
     display_name: ⚔️ ᴄʜᴀᴍᴘs ᴅᴇ ʙᴀᴛᴀɪʟʟᴇ
     position: 30
+    # taverne-immersion-v1 (Drasah 20/12) : le rôle-porte ne voit PAS ces
+    # salons — le deny est DECLARÉ (la bande l'écrit et le reconverge).
+    access:
+      deny: [tavern_inside]
   # laboratoire-v3 (Drasah 19/11): the Labo group RETIRES — the visual
   # validation lives with Mistral now; the lab salons (lab, lab_original,
   # lab_travaux) are swept at the next provisioning as undeclared slugs.
@@ -77,6 +89,9 @@ channel_groups:
     access:
       read: [bot-admins, admin]
       write: [bot-admins]
+      # taverne-immersion-v1 (Drasah 20/12) : le rôle-porte ne voit pas
+      # non plus la machine room — le deny est DECLARÉ.
+      deny: [tavern_inside]
 channels:
   # conscription-4-salons (Drasah 20/11): la CONSCRIPTION EST le
   # parcours — l'ordre de la sidebar = les étapes du joueur, et ce que
