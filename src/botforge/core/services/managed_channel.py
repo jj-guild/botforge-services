@@ -188,6 +188,8 @@ class ManagedChannelService:
         if not channel_id:
             stored = await self._db.find_channel(guild_id, self._category)
             channel_id = str(stored.channel_id) if stored is not None else None
+        if channel_id and not await self._platform.channel_exists(guild_id, str(channel_id)):
+            channel_id = None  # a dead stored id falls through to adoption
         if not channel_id:
             channel_id = await self._platform.find_channel_by_name(guild_id, self._name)
         deleted: str | None = None
