@@ -957,3 +957,41 @@ async def test_the_verify_reports_a_lost_group_gate() -> None:
     folder._permissions[(guild.default_role.id, True)] = None
     divergences = await verify_provisioning(guild, "fr", _translate)
     assert any("group's category gate" in item for item in divergences)
+
+
+@pytest.mark.asyncio
+async def test_the_category_band_converges_away_stale_role_keys() -> None:
+    """The band is the WHOLE truth of the folder (Drasah 19/12, the
+    week-long leak): an additive band never takes keys back — the
+    pre-fix king/lord allows stayed glued through every pass. Every
+    undeclared role overwrite goes."""
+    from botforge.discord.ui.panels_provisioning import _apply_category_access_band
+
+    guild = MockGuild()
+    stale = MockRole(name="stale_key", id=101)
+    kept = MockRole(name="kept_key", id=102)
+
+    class _Folder(MockCategoryChannel):
+        def __init__(self, **kwargs: Any) -> None:
+            super().__init__(**kwargs)
+            self._ow: dict[Any, Any] = {}
+
+        @property
+        def overwrites(self) -> dict[Any, Any]:
+            return dict(self._ow)
+
+        async def set_permissions(
+            self, target: Any, overwrite: Any = None, **kwargs: Any
+        ) -> None:
+            if overwrite is None:
+                self._ow.pop(target, None)
+            else:
+                self._ow[target] = overwrite
+
+    folder = _Folder(name="staff", guild=guild)
+    folder._ow[stale] = discord.PermissionOverwrite(view_channel=True)
+    await _apply_category_access_band(guild, folder, (str(kept.id),), (str(kept.id),), ())
+    assert stale not in folder._ow, "the stale key must be taken back"
+    assert any(
+        getattr(target, "id", None) == kept.id for target in folder._ow
+    ), "the declared key stays"

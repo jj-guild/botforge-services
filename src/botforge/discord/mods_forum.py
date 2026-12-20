@@ -794,6 +794,56 @@ async def apply_mod_scope_overrides(bot: Any, guild_id: str, definition: Any) ->
     return applied
 
 
+def _role_slug(name: str) -> str:
+    """Normalize a role name for ghost detection (spaces, case, accents' base).
+
+    The week's live finding (Drasah 19/12): TWO kingdom admin roles — a
+    legacy « Kingdom Admin » (spaces, caps) beside the declared
+    « kingdom_admin ». The detection compares the letters-and-digits
+    skeleton, so spelling drift never hides a ghost.
+    """
+    return "".join(ch for ch in name.strip().lower() if ch.isalnum())
+
+
+async def _alert_ghost_mod_roles(bot: Any, guild_id: str, mod_name: str) -> None:
+    """Name every live role wearing a declared role's name but NOT the mapped one.
+
+    ALERT ONLY (Drasah 19/12, the sweep stays OFF until validated on a
+    real cycle): a ghost role is outside every band — the mapping is the
+    bot's only handle on visibility, and a same-named stranger with a
+    different id is a loose key no pass ever touches.
+    """
+    guild = bot.get_guild(int(guild_id)) if guild_id.isdigit() else None
+    registry = getattr(bot, "registry", None)
+    roles_service = getattr(bot, "mod_roles_service", None)
+    if guild is None or registry is None or roles_service is None:
+        return
+    definition = registry.get(mod_name)
+    if definition is None:
+        return
+    for role_def in getattr(definition, "roles", ()) or ():
+        try:
+            mapped = await roles_service.resolve_role_id(guild_id, mod_name, role_def.key)
+        except Exception:
+            continue
+        wanted = _role_slug(str(getattr(role_def, "display_name", "")))
+        if not wanted:
+            continue
+        for role in getattr(guild, "roles", None) or ():
+            if str(getattr(role, "id", "")) == str(mapped or ""):
+                continue
+            if _role_slug(str(getattr(role, "name", ""))) != wanted:
+                continue
+            logger.warning(
+                "catalog: GHOST ROLE — %r (id %s) wears the declared %s role's "
+                "name but is NOT the mapped one (id %s); delete it or bind it",
+                str(getattr(role, "name", "?")),
+                str(getattr(role, "id", "?")),
+                role_def.key,
+                str(mapped or "?"),
+            )
+
+
 async def provision_mod_channels(bot: Any, guild_id: str, mod_name: str) -> int:
     """Provision one mod's declared channels under its own folder (mod/<name>).
 
@@ -855,6 +905,7 @@ async def _provision_mod_channels_unlocked(bot: Any, guild_id: str, mod_name: st
     try:
         resolved = await provision_scope(guild, spec, locale, _translate)
         await persist_resolutions(guild_id, spec.scope, resolved)
+        await _alert_ghost_mod_roles(bot, guild_id, mod_name)
         # provision-lease-v1: the mod scope registers HERE (the boot
         # tree pass runs before it) — the sweep and the verify ride the
         # mod's own pass so its declared shells are swept and its gates

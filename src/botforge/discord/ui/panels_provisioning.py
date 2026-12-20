@@ -302,6 +302,36 @@ def _folder_denies_everyone(folder: Any, guild: discord.Guild) -> bool:
     return overwrite is not None and getattr(overwrite, "view_channel", None) is False
 
 
+def _undeclared_folder_role_allows(
+    folder: Any, guild: discord.Guild, declared: set[str]
+) -> list[str]:
+    """Name every live FOLDER-level role view allow that is not DECLARED.
+
+    The mirror of _undeclared_role_allows at the door itself (Drasah
+    19/12): a category-level role allow beats every salon deny — a
+    stale key from a previous band publishes the whole folder.
+    """
+    strays: list[str] = []
+    overwrites = getattr(folder, "overwrites", None)
+    if not isinstance(overwrites, dict):
+        return strays
+    everyone_id = getattr(getattr(guild, "default_role", None), "id", None)
+    for target, overwrite in overwrites.items():
+        if not isinstance(target, discord.Role):
+            continue
+        if getattr(target, "id", None) == everyone_id:
+            continue
+        if getattr(overwrite, "view_channel", None) is not True:
+            continue
+        if str(getattr(target, "id", "")) in declared:
+            continue
+        strays.append(
+            f"an undeclared role view allow ({getattr(target, 'name', '?')}, "
+            f"id {getattr(target, 'id', '?')})"
+        )
+    return strays
+
+
 def _everyone_overwrite(channel: Any, guild: discord.Guild) -> Any:
     """Return the channel's LIVE @everyone overwrite, None when it has none.
 
@@ -797,6 +827,38 @@ async def _apply_category_access_band(
             overwrite=discord.PermissionOverwrite(view_channel=False),
             reason="botforge: the declared category access denies the subject",
         )
+    # CONVERGENT (Drasah 19/12, the week-long leak): the band is the WHOLE
+    # truth of the folder — a role overwrite outside it is a stale key from
+    # a previous band (the pre-fix king/lord allows stayed glued through
+    # every pass: an additive band never takes keys back). Every undeclared
+    # role overwrite goes, allow or deny alike; member grants and the
+    # @everyone band ride above.
+    wanted_ids = {str(role_id) for role_id in _dedupe_ids(view_role_ids, write_role_ids) or ()}
+    wanted_ids.update(str(role_id) for role_id in (deny_role_ids or ()))
+    everyone_id = getattr(guild.default_role, "id", None)
+    overwrites = getattr(category, "overwrites", None)
+    if isinstance(overwrites, dict):
+        for target in list(overwrites):
+            if not isinstance(target, discord.Role):
+                continue  # member grants (the bot's own fold lives in wanted via me)
+            if getattr(target, "id", None) == everyone_id:
+                continue  # the @everyone band rides above
+            if str(getattr(target, "id", "")) in wanted_ids:
+                continue
+            try:
+                await category.set_permissions(
+                    target,
+                    overwrite=None,
+                    reason="botforge: the declared band converges — the stale keys go",
+                )
+            except Exception:
+                logger.warning(
+                    "panels provisioning: the stale role overwrite removal failed "
+                    "(%s, id %s) — best-effort",
+                    getattr(target, "name", "?"),
+                    getattr(target, "id", "?"),
+                    exc_info=True,
+                )
 
 
 async def _apply_category_access(
@@ -1393,8 +1455,16 @@ async def _verify_scope_gate(guild_id: str, spec: ScopeSpec, guild: discord.Guil
     stored_category = await stored_channel_id(guild_id, spec.scope, "category")
     if stored_category and str(stored_category).isdigit():
         category = await _live_category(guild, str(stored_category))
-        if category is not None and not _folder_denies_everyone(category, guild):
-            return [f"{spec.scope}: the category gate is missing on the live folder"]
+        if category is None:
+            return []
+        divergences: list[str] = []
+        if not _folder_denies_everyone(category, guild):
+            divergences.append(f"{spec.scope}: the category gate is missing on the live folder")
+        declared = {str(r) for r in (getattr(spec, "category_view_role_ids", ()) or ())}
+        declared.update(str(r) for r in (getattr(spec, "category_write_role_ids", ()) or ()))
+        for stray in _undeclared_folder_role_allows(category, guild, declared):
+            divergences.append(f"{spec.scope}: the category carries {stray}")
+        return divergences
     return []
 
 
@@ -1419,10 +1489,19 @@ async def _verify_scope_group_gates(guild_id: str, spec: ScopeSpec, guild: disco
         if not stored or not str(stored).isdigit():
             continue
         folder = await _live_category(guild, str(stored))
-        if folder is not None and not _folder_denies_everyone(folder, guild):
+        if folder is None:
+            continue
+        if not _folder_denies_everyone(folder, guild):
             divergences.append(
                 f"{spec.scope}: the {group} group's category gate is missing on the live folder"
             )
+        declared: set[str] = set()
+        for decl in spec.channels:
+            if str(getattr(decl, "group", "") or "") != group:
+                continue
+            declared.update(str(r) for r in (getattr(decl, "group_view_role_ids", ()) or ()))
+        for stray in _undeclared_folder_role_allows(folder, guild, declared):
+            divergences.append(f"{spec.scope}: the {group} group's category carries {stray}")
     return divergences
 
 

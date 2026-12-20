@@ -74,3 +74,14 @@ def test_uninstall_modal_selects_are_optional() -> None:
 def test_catalog_post_id_is_stable() -> None:
     """The bookkeeping id is deterministic (guild, kind, name)."""
     assert _catalog_post_id("123", "mod", "kingdoms") == "123:mod:kingdoms"
+
+
+def test_the_ghost_role_name_match_ignores_spelling_drift() -> None:
+    """The live finding (Drasah 19/12): a legacy « Kingdom Admin » beside
+    the declared « kingdom_admin » — the detection compares the
+    letters-and-digits skeleton, so spelling drift never hides a ghost."""
+    from botforge.discord.mods_forum import _role_slug
+
+    assert _role_slug("Kingdom Admin") == _role_slug("kingdom_admin")
+    assert _role_slug("🛡️ Kingdom Lord ") == _role_slug("kingdom-lord")
+    assert _role_slug("Candidat") != _role_slug("Joueur")
