@@ -54,6 +54,8 @@ jobs:
   test:
     name: Unit tests (pytest)
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -62,7 +64,22 @@ jobs:
       - name: Run pytest
         run: |
           uv sync
-          uv run pytest
+          uv run pytest 2>&1 | tee /tmp/pytest-output.log
+          exit "${PIPESTATUS[0]}"
+      - name: Report the pytest output on the pull request
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: "${{ github.token }}"
+        run: |
+          body="$(mktemp)"
+          {
+            echo "CI pytest failed on head ${{ github.sha }}. Tail of the captured output:"
+            echo ""
+            echo "~~~"
+            tail -n 300 /tmp/pytest-output.log || true
+            echo "~~~"
+          } > "$body"
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file "$body" || true
 
   cli-doctor:
     # botforge-services#188: the `botforge` CLI is the front door for
