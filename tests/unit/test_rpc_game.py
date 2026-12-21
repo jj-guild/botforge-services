@@ -465,18 +465,17 @@ async def test_the_heavy_sync_rides_a_wide_deadline(monkeypatch: pytest.MonkeyPa
     import botforge.core.rpc.game_client as game_client_module
     from botforge.rpc_generated.botforge.v1 import game_pb2_grpc
 
-    class _StubRecorder:
-        last: object | None = None
-        timeouts: list[float] = []
+    timeouts: list[float] = []
 
+    class _StubRecorder:
         def __init__(self, channel: object) -> None:
-            _StubRecorder.last = self
+            pass
 
         def __getattr__(self, item: str) -> object:
             assert item == "SyncStats", f"unexpected RPC {item}"
 
             async def _call(request: object, **kwargs: object) -> game_pb2.SyncStatsReply:
-                _StubRecorder.timeouts.append(float(kwargs["timeout"]))  # type: ignore[arg-type]
+                timeouts.append(float(kwargs["timeout"]))  # type: ignore[arg-type]
                 return game_pb2.SyncStatsReply(ok=True, synced=1, error="", histories=1)
 
             return _call
@@ -492,7 +491,7 @@ async def test_the_heavy_sync_rides_a_wide_deadline(monkeypatch: pytest.MonkeyPa
     ok, synced, _, histories = await client.sync_stats(["a"], wait=True)
     assert ok and synced == 1 and histories == 1
     assert await client.sync_stats(["a"], wait=False)[0]
-    assert _StubRecorder.timeouts == [120.0, 15.0]
+    assert timeouts == [120.0, 15.0]
 
 
 @pytest.mark.asyncio
