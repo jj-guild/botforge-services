@@ -112,7 +112,7 @@ fr:
       reset_done: "Nettoyage terminé :"
       reset_tournament_purged: "Tournoi purgé : la pierre tombale reste (D-PONG-048), la prochaine préparation en ouvre un neuf."
       reset_tournament_deleted: "Brouillon de tournoi supprimé."
-      reset_tournament_kept: "Tournoi conservé : pas encore de porte de démontage depuis l'inscription (issue plateforme #505), il reste réutilisable."
+      reset_tournament_cleared: "Tournoi conservé, roster vidé : le tournoi reste debout et réutilisable (le démontage reste fermé, issue plateforme #505), les inscriptions repartent à zéro."
       reset_tournament_none: "Aucun tournoi en cours."
       reset_rounds: "Rondes supprimées : {count}"
       reset_salons: "Salons supprimés : {count}"

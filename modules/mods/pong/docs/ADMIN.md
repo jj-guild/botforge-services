@@ -35,6 +35,15 @@ off the previous one.
   opens on the players' own registrations — nobody lands uninvited,
   and the validation bridges the tournament's own participants
   (the door's newcomers included), never the static test list.
+  The test roster lands on a FRESH creation alone (2026-12-21, the
+  evening report): a wizard that RECONFIGURES a standing tournament
+  never re-imports it — the seats it finds stay exactly what they
+  are, a withdrawn test seat never returns through the wizard, and
+  the pending applications follow the same rule (the bridge rides
+  the import alone). The Nettoyer, from the enrollment states,
+  CLEARS the roster (the tournament stays standing and reusable,
+  the teardown door stays closed — #505): the seats leave with the
+  rest of the test data and the registrations start over clean.
 - The **menu:mod:pong:manage** menu is RETIRED (2026-12-15): its elo
   refresh moved to the settings panel and its draw
   preview / civ preset doors already lived there. The home carries
@@ -86,6 +95,11 @@ panel's second row):
    the projection rides the registered candidates — the round-1
    seed-adjacent draw the current sign-ups would make (empty
    registrations refuse with the honest "nobody to project" line).
+   The projection reads the phase roster EXACTLY (2026-12-21, the
+   evening report): the ten-player test roster never mixes into a
+   standing tournament's draw anymore — it lands on a fresh 🧪
+   creation alone, and the Nettoyer clears it from the enrollment
+   states, so the preview draws the registered players alone.
 3. **Open the next round** — the button disappears from the panel
    while a round still runs (unsettled tables, not closed): no
    second opening by mistake. It returns once the round closes or
@@ -155,8 +169,9 @@ the wizard opens the registrations the tournament IS the visible
 tournament — the panel carries the tournament's own name and its
 phase follows the cycle: **Inscriptions ouvertes** while the
 candidates enroll, **Ouverte** once the freeze seeds the roster, and
-**Fermée** when the reset purges the tournament (a kept tournament
-stays open on the view). The wizard's opening creates the underlying
+**Fermée** when the reset purges the tournament (a cleared tournament
+stays open on the view — the roster drops but the tournament
+stands). The wizard's opening creates the underlying
 season when none stands (a previous season must close first — the
 reset's purge frees the gate); every sync refreshes the pinned
 panels immediately, and the platform's 5-minute refresher heals any

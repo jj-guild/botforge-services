@@ -1225,9 +1225,11 @@ class PongSeasonEngine:
         the registry's machine (D-PONG-038): a running tournament walks
         close -> finalize -> purge (the purge drops the roster and the
         registry's rounds, the tombstone stays, D-PONG-048), a draft
-        deletes outright; from the enrollment states the machine
-        exposes no teardown door yet (#505) and the live tournament is
-        kept — reusable, never blocked.
+        deletes outright; from the enrollment states the tournament
+        stays (reusable, never blocked, #505 keeps the teardown closed)
+        but its ROSTER clears with the rest of the test data (the
+        owner's 2026-12-21 evening report: the imported test seats
+        survived every cleanup) - the registrations start over clean.
         """
         prefix = f"tournament:{self._guild_id}:"
         channels: list[str] = []
@@ -1270,7 +1272,14 @@ class PongSeasonEngine:
                     await self._registry.transition(tournament_id, action, now)
                 outcome = "purged"
             else:
-                outcome = "kept"
+                # the owner's 2026-12-21 evening report: the enrollment's
+                # Nettoyer wiped the rounds and the applications but kept
+                # every seat standing - the imported test seats survived
+                # every cleanup. The tournament stays (reusable, never
+                # blocked) but the seats leave with the rest of the test
+                # data: the registrations start over clean.
+                await self._registry.clear_roster(tournament_id)
+                outcome = "cleared"
         return {
             "tournament": outcome,
             "roster": roster,

@@ -588,6 +588,20 @@ id&gt;``):&nbsp;a&nbsp;player&nbsp;holding&nbsp;a&nbsp;live&nbsp;entry&nbsp;neve
 player&nbsp;may&nbsp;re-apply&nbsp;—&nbsp;the&nbsp;same&nbsp;entry&nbsp;reopens.&nbsp;The&nbsp;rating's<br>
 first&nbsp;touch&nbsp;IS&nbsp;the&nbsp;live&nbsp;elo&nbsp;(D-PONG-051).</span></dd></dl>
 
+<dl><dt>async <a name="TournamentRegistry-clear_roster"><strong>clear_roster</strong></a>(self, tournament_id: 'str') -&gt; 'dict[str, int]'</dt><dd><span class="code">Drop&nbsp;the&nbsp;tournament's&nbsp;roster&nbsp;seats&nbsp;(the&nbsp;enrollment's&nbsp;clean&nbsp;slate).<br>
+&nbsp;<br>
+The&nbsp;reset&nbsp;door's&nbsp;enrollment&nbsp;arm&nbsp;(2026-12-21,&nbsp;the&nbsp;owner's&nbsp;evening<br>
+report):&nbsp;a&nbsp;Nettoyer&nbsp;during&nbsp;the&nbsp;inscriptions&nbsp;used&nbsp;to&nbsp;wipe&nbsp;the<br>
+rounds&nbsp;and&nbsp;the&nbsp;applications&nbsp;but&nbsp;KEEP&nbsp;every&nbsp;seat&nbsp;standing&nbsp;-&nbsp;the<br>
+imported&nbsp;test&nbsp;seats&nbsp;survived&nbsp;every&nbsp;cleanup&nbsp;while&nbsp;the&nbsp;machine<br>
+exposes&nbsp;no&nbsp;teardown&nbsp;door&nbsp;from&nbsp;the&nbsp;enrollment&nbsp;states&nbsp;(#505).&nbsp;The<br>
+tournament&nbsp;stays&nbsp;(reusable,&nbsp;never&nbsp;blocked)&nbsp;but&nbsp;the&nbsp;seats&nbsp;leave<br>
+with&nbsp;the&nbsp;rest&nbsp;of&nbsp;the&nbsp;test&nbsp;data,&nbsp;so&nbsp;the&nbsp;registrations&nbsp;start&nbsp;over<br>
+clean.&nbsp;The&nbsp;import's&nbsp;own&nbsp;states&nbsp;guard&nbsp;the&nbsp;door&nbsp;-&nbsp;a&nbsp;draft,&nbsp;an<br>
+open&nbsp;or&nbsp;an&nbsp;enrolling&nbsp;roster&nbsp;clears,&nbsp;anything&nbsp;further&nbsp;down&nbsp;the<br>
+machine&nbsp;refuses:&nbsp;a&nbsp;running&nbsp;tournament's&nbsp;seats&nbsp;belong&nbsp;to&nbsp;its<br>
+tables,&nbsp;never&nbsp;to&nbsp;a&nbsp;cleanup&nbsp;pass.</span></dd></dl>
+
 <dl><dt>async <a name="TournamentRegistry-create_tournament"><strong>create_tournament</strong></a>(self, *, tournament_type: 'str', name: 'str', locale: 'str', now: 'int', starts_at: 'int | None' = None, ends_at: 'int | None' = None, logo: 'str | None' = None) -&gt; 'dict[str, Any]'</dt><dd><span class="code">Create&nbsp;a&nbsp;draft&nbsp;tournament;&nbsp;the&nbsp;visible&nbsp;id&nbsp;embeds&nbsp;its&nbsp;parts.<br>
 &nbsp;<br>
 ``tournament:&lt;guild&nbsp;id&gt;:&lt;type&gt;:&lt;index&gt;``&nbsp;—&nbsp;the&nbsp;index&nbsp;is<br>

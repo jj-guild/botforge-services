@@ -832,9 +832,15 @@ async def _setup_body(
     tournament_name = str(name or "").strip() or await _active_season_name(bot, guild_id) or "Test"
     # the owner's 2026-12-21 direction: the test roster rides the 🧪
     # tester door ALONE - the prod wizard (⚙️) opens the tournament on
-    # the players' own registrations, nobody lands uninvited
+    # the players' own registrations, nobody lands uninvited; and the
+    # owner's evening report adds the second rail: a wizard that
+    # RECONFIGURES a standing tournament (live is not None) never
+    # re-imports either - the seats it finds stay exactly what they
+    # are, and the pending applications below follow the same rule
+    # (the bridge rides the import alone, nobody re-bridges a roster
+    # the wizard did not import)
     players: list[dict[str, Any]] = []
-    if import_roster:
+    if import_roster and live is None:
         players = await service.engine_roster()
     resolved_locale = str(setup_locale or "").strip() or await _declared_setting(
         bot, guild_id, service, "locale", "en"
@@ -4512,7 +4518,7 @@ _RESET_OUTCOME_KEYS = {
     "none": "pong.engine.reset_tournament_none",
     "deleted": "pong.engine.reset_tournament_deleted",
     "purged": "pong.engine.reset_tournament_purged",
-    "kept": "pong.engine.reset_tournament_kept",
+    "cleared": "pong.engine.reset_tournament_cleared",
 }
 
 

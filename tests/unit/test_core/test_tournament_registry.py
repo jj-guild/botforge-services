@@ -405,6 +405,37 @@ async def test_refresh_roster_elo_lands_the_bound_profile_id() -> None:
     assert str((entry.get("profile") or {}).get("profile_id") or "") == "1326949"
 
 
+async def test_clear_roster_drops_the_enrollment_seats() -> None:
+    """The enrollment's clean slate drops every seat (2026-12-21, the
+    owner's evening report): the Nettoyer used to keep the imported
+    test seats standing from the enrollment states - the tournament
+    stays (reusable, never blocked) but the roster clears with the
+    rest of the test data, the registrations start over clean."""
+    registry, tournament = await create_published()
+    tid = tournament["_id"]
+    await registry.transition(tid, "open_enrollment", now=2_100)
+    await add_player(registry, tid, "u1", 1200, now=2_200)
+    await add_player(registry, tid, "u2", 1300, now=2_300)
+    cleared = await registry.clear_roster(tid)
+    assert cleared == {"cleared": 2}
+    assert await registry.roster(tid) == []
+    assert await registry.roster(tid, state=ROSTER_STATE_CANDIDATE) == []
+
+
+async def test_clear_roster_refuses_a_running_tournament() -> None:
+    """A running tournament's seats belong to its tables (2026-12-21):
+    the clean slate rides the enrollment states alone - the import's
+    own states guard the door, anything further down the machine
+    refuses."""
+    registry, tournament = await create_published()
+    tid = tournament["_id"]
+    await registry.transition(tid, "open_enrollment", now=2_100)
+    await add_player(registry, tid, "u1", 1200, now=2_200)
+    await registry.transition(tid, "start", now=3_000)
+    with pytest.raises(TournamentStateError):
+        await registry.clear_roster(tid)
+
+
 # --- start: the same-moment freeze ------------------------------------------
 
 

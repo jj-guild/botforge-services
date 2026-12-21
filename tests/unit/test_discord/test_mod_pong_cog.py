@@ -1491,6 +1491,112 @@ def test_the_test_roster_rides_the_tester_door_alone() -> None:
     ), "the creation carries the flag to the contract's own door"
 
 
+def test_the_tester_wizard_never_reimports_a_standing_tournament() -> None:
+    """The tester wizard never re-imports the test roster on a
+    standing tournament (2026-12-21, the evening report): the preview
+    drew the registered players AND the ten test seats - a re-click on
+    the 🧪 configure door re-imported the whole test roster (a withdrawn
+    test seat included) into the live tournament. The import rides a
+    FRESH creation alone: the service reads the standing tournament
+    BEFORE it ensures one, and the import follows the standing check.
+    A structural guard (the 2ca7c40 precedent).
+    """
+    root = default_repo_root()
+    assert root is not None, "the re-import guard needs the repo checkout"
+    source = root / "modules" / "mods" / "pong" / "grpc" / "pong" / "service.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    setup = _cog_function(tree, "engine_setup")
+
+    standings = _calls_named(setup, "live_tournament")
+    ensures = _calls_named(setup, "ensure_tournament")
+    assert standings, "the service reads the standing tournament before it ensures one"
+    assert ensures, "the service still ensures the live tournament"
+    assert standings[0].lineno < ensures[0].lineno, (
+        "the standing read precedes the ensure - the import must know what already stands"
+    )
+    imports = _calls_named(setup, "import_roster")
+    assert imports, "a fresh creation still imports the test roster"
+    standing_gates = [
+        node
+        for node in ast.walk(setup)
+        if isinstance(node, ast.If)
+        and any(isinstance(item, ast.Name) and item.id == "standing" for item in ast.walk(node.test))
+        and any(isinstance(item, ast.Constant) and item.value is None for item in ast.walk(node.test))
+    ]
+    assert standing_gates, "the standing tournament gates the import"
+    assert standing_gates[0].lineno < imports[0].lineno, (
+        "the import follows the standing gate - a reconfigure never re-imports"
+    )
+
+    # the cog's own body mirrors the rule: the roster read (and the
+    # pending applications it bridges) rides a FRESH creation alone
+    cog_source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    cog_tree = ast.parse(cog_source.read_text(encoding="utf-8"))
+    body = _cog_function(cog_tree, "_setup_body")
+    body_reads = [
+        node
+        for node in ast.walk(body)
+        if isinstance(node, ast.If)
+        and _calls_named(node, "engine_roster")
+        and any(isinstance(item, ast.Name) and item.id == "import_roster" for item in ast.walk(node.test))
+        and any(isinstance(item, ast.Name) and item.id == "live" for item in ast.walk(node.test))
+        and any(isinstance(item, ast.Constant) and item.value is None for item in ast.walk(node.test))
+    ]
+    assert body_reads, (
+        "the body reads the test roster behind the flag AND the fresh creation "
+        "(import_roster and live is None) - a reconfigure bridges nobody"
+    )
+
+
+def test_the_reset_reports_the_cleared_roster() -> None:
+    """The reset's enrollment arm clears the roster and says so
+    (2026-12-21, the evening report): the Nettoyer used to keep every
+    seat standing from the enrollment states (the machine's teardown
+    stays closed, #505) - the tournament stays reusable but the roster
+    drops with the rest of the test data, and the reply reads the
+    cleared outcome, never the silent kept. A structural guard (the
+    2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the reset outcome guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.targets[0], ast.Name)
+            and node.targets[0].id == "_RESET_OUTCOME_KEYS"
+        ):
+            mapping = node.value
+            assert isinstance(mapping, ast.Dict)
+            keys = {
+                key.value
+                for key in mapping.keys
+                if isinstance(key, ast.Constant) and isinstance(key.value, str)
+            }
+            values = {
+                value.value
+                for value in mapping.values
+                if isinstance(value, ast.Constant) and isinstance(value.value, str)
+            }
+            assert keys == {"none", "deleted", "purged", "cleared"}, (
+                "the reset answers the four outcomes - kept is gone, cleared replaces it"
+            )
+            assert values == {
+                "pong.engine.reset_tournament_none",
+                "pong.engine.reset_tournament_deleted",
+                "pong.engine.reset_tournament_purged",
+                "pong.engine.reset_tournament_cleared",
+            }, "the cleared outcome carries its own reply key"
+            return
+    raise AssertionError("the cog never declares _RESET_OUTCOME_KEYS")
+
+
 def test_the_validation_bridges_the_tournaments_own_roster() -> None:
     """The validation bridges the tournament's OWN roster (2026-12-21):
     the just-enrolled participants - the imported test players and the

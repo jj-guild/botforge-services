@@ -594,6 +594,42 @@ class TournamentRegistry:
         )
         return {"imported": imported, "kept": kept}
 
+    async def clear_roster(self, tournament_id: str) -> dict[str, int]:
+        """Drop the tournament's roster seats (the enrollment's clean slate).
+
+        The reset door's enrollment arm (2026-12-21, the owner's evening
+        report): a Nettoyer during the inscriptions used to wipe the
+        rounds and the applications but KEEP every seat standing - the
+        imported test seats survived every cleanup while the machine
+        exposes no teardown door from the enrollment states (#505). The
+        tournament stays (reusable, never blocked) but the seats leave
+        with the rest of the test data, so the registrations start over
+        clean. The import's own states guard the door - a draft, an
+        open or an enrolling roster clears, anything further down the
+        machine refuses: a running tournament's seats belong to its
+        tables, never to a cleanup pass.
+        """
+        tournament = await self._require(tournament_id)
+        if tournament.get("state") not in (
+            TOURNAMENT_STATE_DRAFT,
+            TOURNAMENT_STATE_OPEN,
+            TOURNAMENT_STATE_ENROLLING,
+        ):
+            raise TournamentStateError(
+                f"tournament {tournament_id!r} is {tournament.get('state')!r} - "
+                "the roster clears before or during the enrollment"
+            )
+        cleared = await self._db.delete_roster(tournament_id)
+        await self._audit_record(
+            "tournament.roster",
+            {
+                "tournament_id": tournament_id,
+                "action": "clear",
+                "cleared": cleared,
+            },
+        )
+        return {"cleared": cleared}
+
     async def refresh_roster_elo(
         self,
         tournament_id: str,

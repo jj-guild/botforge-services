@@ -111,7 +111,7 @@ en:
       reset_done: "Cleanup complete:"
       reset_tournament_purged: "Tournament purged: the tombstone stays (D-PONG-048), the next setup opens a fresh one."
       reset_tournament_deleted: "Tournament draft deleted."
-      reset_tournament_kept: "Tournament kept: no teardown door from the enrollment states yet (platform issue #505), it stays reusable."
+      reset_tournament_cleared: "Tournament kept, roster cleared: the tournament stays standing and reusable (the teardown door stays closed, platform issue #505), the registrations start over clean."
       reset_tournament_none: "No live tournament."
       reset_rounds: "Rounds deleted: {count}"
       reset_salons: "Salons deleted: {count}"

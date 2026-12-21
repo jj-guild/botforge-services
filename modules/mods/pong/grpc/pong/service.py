@@ -79,12 +79,26 @@ class PongServiceImpl(PongContract):
     async def engine_setup(
         self, guild_id: str, name: str, locale: str, now: int, *, import_roster: bool = True
     ) -> dict[str, Any]:
-        """Ensure the live tournament; the roster rides the tester door alone."""
+        """Ensure the live tournament; the roster rides a FRESH creation alone.
+
+        The owner's 2026-12-21 evening report: a wizard that
+        reconfigures a standing tournament never re-imports the test
+        roster - the 🧪 configure door edits the live document (the
+        rename, the deadline, the format) and the seats it finds stay
+        exactly what they are, an imported seat once withdrawn never
+        returns through the wizard either.
+        """
         engine = self._engine(guild_id)
+        standing = await engine.live_tournament()
         tournament = await engine.ensure_tournament(name=name, locale=locale, now=now)
         if not import_roster:
             # the PROD wizard (2026-12-21): the tournament opens on the
             # players' own registrations - the test roster never lands
+            return {"tournament_id": str(tournament["_id"]), "imported": 0, "kept": 0}
+        if standing is not None:
+            # a RECONFIGURE never re-imports (the owner's evening
+            # report): the roster that stands - the registered players
+            # and the withdrawn test seats alike - stays as it is
             return {"tournament_id": str(tournament["_id"]), "imported": 0, "kept": 0}
         counts = await engine.import_roster(str(tournament["_id"]), players=import_players(), now=now)
         return {"tournament_id": str(tournament["_id"]), **counts}

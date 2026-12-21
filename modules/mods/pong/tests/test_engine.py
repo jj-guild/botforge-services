@@ -31,6 +31,7 @@ from botforge.mods.pong.errors import (
     TableNotFound,
     TooManyCasts,
 )
+from botforge.mods.pong.grpc import PongServiceImpl
 from botforge.mods.pong.pairing import (
     pair_montante_descendante,
     pair_seed_adjacent,
@@ -1246,6 +1247,49 @@ async def test_the_refresh_lands_the_linked_account_on_the_seat() -> None:
     assert str(profile.get("profile_id") or "") == "1326949", (
         "the refresh's pair lands the linked account on the seat"
     )
+
+
+async def test_the_reset_clears_the_enrollment_roster() -> None:
+    """The Nettoyer clears the roster from the enrollment states
+    (2026-12-21, the owner's evening report): the tournament stays
+    (reusable, never blocked - the teardown stays closed, #505) but the
+    imported test seats leave with the rest of the test data, the
+    registrations start over clean, and the preview answers the
+    honest empty line."""
+    engine = PongSeasonEngine(guild_id="guild-r13", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000)
+    tid = str(tournament["_id"])
+    await engine.import_roster(tid, players=import_players(), now=1001)
+    assert len(await engine.phase_roster()) == 10, "the test seats stand"
+    summary = await engine.reset(now=1002)
+    assert summary["tournament"] == "cleared", "the enrollment's reset clears the roster"
+    assert summary["roster"] == 10, "the summary counts the seats that left"
+    assert await engine.live_tournament() is not None, "the tournament stays (reusable)"
+    assert await engine.phase_roster() == [], "the roster starts over clean"
+    with pytest.raises(PreviewEmpty):
+        await engine.pairing_preview()
+
+
+async def test_the_tester_setup_never_reimports_a_standing_roster() -> None:
+    """The tester wizard never re-imports the test roster on a
+    standing tournament (2026-12-21, the evening report): the 🧪
+    configure door edits the live document and the seats it finds stay
+    exactly what they are - an imported seat once withdrawn never
+    returns through the wizard. A FRESH creation imports alone."""
+    engine = PongSeasonEngine(guild_id="guild-r14", database=FakeDatabase())
+    service = PongServiceImpl()
+    service._engine = lambda guild_id: engine
+    first = await service.engine_setup("guild-r14", "Test", "en", 1000, import_roster=True)
+    assert int(first.get("imported") or 0) == 10, "a fresh creation imports the test roster"
+    first_seat = str(import_players()[0]["discord_id"])
+    await engine.withdraw_candidate(first_seat, now=1001)
+    remaining = len(await engine.phase_roster())
+    assert remaining == 9, "one test seat withdrew"
+    second = await service.engine_setup("guild-r14", "Test", "en", 1002, import_roster=True)
+    assert second.get("imported") == 0 and second.get("kept") == 0, (
+        "a reconfigure never re-imports (and never counts the standing seats as kept)"
+    )
+    assert len(await engine.phase_roster()) == 9, "the withdrawn seat never returns through the wizard"
 
 
 async def test_the_reapplied_seat_keeps_its_profile() -> None:
