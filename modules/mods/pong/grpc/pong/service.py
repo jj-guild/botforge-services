@@ -68,12 +68,24 @@ class PongServiceImpl(PongContract):
         """Return the guild's live pong tournament (None when absent)."""
         return await self._engine(guild_id).live_tournament()
 
-    async def engine_setup(self, guild_id: str, name: str, locale: str, now: int) -> dict[str, Any]:
-        """Ensure the live tournament and import the test roster as candidates."""
+    async def engine_setup(
+        self, guild_id: str, name: str, locale: str, now: int, *, import_roster: bool = True
+    ) -> dict[str, Any]:
+        """Ensure the live tournament; the roster rides the tester door alone."""
         engine = self._engine(guild_id)
         tournament = await engine.ensure_tournament(name=name, locale=locale, now=now)
+        if not import_roster:
+            # the PROD wizard (2026-12-21): the tournament opens on the
+            # players' own registrations - the test roster never lands
+            return {"tournament_id": str(tournament["_id"]), "imported": 0, "kept": 0}
         counts = await engine.import_roster(str(tournament["_id"]), players=import_players(), now=now)
         return {"tournament_id": str(tournament["_id"]), **counts}
+
+    async def engine_withdraw_candidate(
+        self, guild_id: str, discord_id: str, now: int
+    ) -> dict[str, Any]:
+        """Withdraw one candidate's seat (the register door's own exit)."""
+        return await self._engine(guild_id).withdraw_candidate(discord_id, now=now)
 
     async def engine_roster(self) -> list[dict[str, Any]]:
         """Return the normalized test roster (the Discord bridge's data)."""

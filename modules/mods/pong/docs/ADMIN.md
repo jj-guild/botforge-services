@@ -30,7 +30,11 @@ off the previous one.
 - **menu:mod:pong:admin** carries the platform's **Synchroniser**
   door alone (the owner's 2026-12-17 clean split): the TEST cycle
   lives on the 🧪 tester panel, the PROD lifecycle on the ⚙️ settings
-  panel (below).
+  panel (below). The TEST ROSTER rides the 🧪 tester door alone
+  (2026-12-21): a tournament created through the ⚙️ Configure wizard
+  opens on the players' own registrations — nobody lands uninvited,
+  and the validation bridges the tournament's own participants
+  (the door's newcomers included), never the static test list.
 - The **menu:mod:pong:manage** menu is RETIRED (2026-12-15): its elo
   refresh moved to the settings panel and its draw
   preview / civ preset doors already lived there. The home carries
@@ -75,7 +79,11 @@ panel's second row):
    survives the test env's reset.
 2. **Preview the draw** — the read-only projection of the next
    round, BEFORE the opening click; round 2+ asks which movement to
-   project (the same pick as the opening).
+   project (the same pick as the opening). The preview runs DURING
+   the registrations too (2026-12-21): while the candidates enroll
+   the projection rides the registered candidates — the round-1
+   seed-adjacent draw the current sign-ups would make (empty
+   registrations refuse with the honest "nobody to project" line).
 3. **Open the next round** — the button disappears from the panel
    while a round still runs (unsettled tables, not closed): no
    second opening by mistake. It returns once the round closes or
@@ -253,6 +261,28 @@ casters and the admins; the handlers re-check the role anyway):
 The pinned board lists the guild's live casts and refreshes at every
 lifecycle move and every cast action. The panel renders in the
 tournament's language.
+
+## The register door (🚪 accueil)
+
+The home menu's **S'inscrire** keeps the two stores ONE truth
+(2026-12-21): the engine's roster seat AND the platform's season
+application land together, so the 🧝 candidats pin always shows the
+tournament's real candidates.
+
+- A player the tournament already knows reads their seat on the spot.
+  A **candidate** also gets their own exit (2026-12-21): **Se
+  désinscrire** departs the engine's seat and withdraws the
+  platform's application in one click (the candidats pin drops the
+  name, the roles follow), and the seat re-opens in place on their
+  next registration — no "already registered" ghost. A
+  **participant** keeps the arbitration line: once the tournament
+  runs, a departure settles with the organizer, never alone.
+- A consenting newcomer lands BOTH stores at once: the engine's
+  candidate seat and the pending application on the candidats pin
+  (the organizer's validation accepts it with the enrollment).
+- The validation step bridges the tournament's OWN roster — the
+  imported test players and the door's newcomers alike — so a prod
+  tournament never writes the test roster onto the platform's pins.
 
 ## The helper (🤖 bot-commands)
 

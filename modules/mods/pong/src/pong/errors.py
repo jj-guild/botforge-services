@@ -110,6 +110,13 @@ class RoundIncomplete(PongError):
     user_key = "pong.engine.round_incomplete"
 
 
+class PreviewEmpty(PongError):
+    """The preview found nobody to pair (the enrollment's own guard)."""
+
+    code = "PREVIEW_EMPTY"
+    user_key = "pong.engine.preview_empty"
+
+
 class RoundClosed(PongError):
     """The round is closed; the players' doors refuse (the admin settles)."""
 

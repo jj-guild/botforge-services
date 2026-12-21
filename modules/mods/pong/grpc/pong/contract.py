@@ -39,8 +39,16 @@ class PongContract(Protocol):
         """Return the guild's live pong tournament (None when absent)."""
         ...
 
-    async def engine_setup(self, guild_id: str, name: str, locale: str, now: int) -> dict[str, Any]:
-        """Ensure the live tournament and import the test roster (D-PONG-052)."""
+    async def engine_setup(
+        self, guild_id: str, name: str, locale: str, now: int, *, import_roster: bool = True
+    ) -> dict[str, Any]:
+        """Ensure the live tournament; the test roster rides the TESTER door alone."""
+        ...
+
+    async def engine_withdraw_candidate(
+        self, guild_id: str, discord_id: str, now: int
+    ) -> dict[str, Any]:
+        """Withdraw one candidate's seat (the player's own door)."""
         ...
 
     async def engine_roster(self) -> list[dict[str, Any]]:

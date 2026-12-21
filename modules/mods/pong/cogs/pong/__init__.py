@@ -66,6 +66,14 @@ refreshed at every lifecycle move); the multi-step flows
 (D-PONG-028). The player-facing registration stays on the platform's
 seasonal panels (P3): the imported roster is mirrored onto the season
 stack so the panels' candidate/participant counts stay the truth.
+The owner's 2026-12-21 directions: the register door keeps the two
+stores ONE truth (a newcomer lands the engine's seat AND the platform's
+pending application, a recognized CANDIDATE gets their own withdrawal -
+both sides leave together, the seat re-opens on the next
+registration), the TEST roster rides the 🧪 tester door alone (the ⚙️
+prod wizard opens on the players' own registrations), and the draw
+preview runs during the registrations too (the round-1 projection off
+the current candidates).
 """
 
 from __future__ import annotations
@@ -120,6 +128,52 @@ def _locale(interaction: discord.Interaction) -> str:
     return interaction_locale(interaction)
 
 
+async def _withdraw_candidate(
+    bot: Any, service: Any, guild_id: str, discord_id: str, locale: str
+) -> str:
+    """Withdraw a candidate's seat on BOTH stores (the door's own exit).
+
+    The owner's 2026-12-21 direction: the tournament's roster and the
+    platform's applications are ONE truth seen twice - the withdrawal
+    departs the engine's seat (the registry's re-apply rule re-opens
+    it in place on the next registration) and withdraws the platform's
+    pending application (the pin drops the name, the roles follow).
+    The platform side is best-effort: a failure logs, the engine's
+    answer still reads.
+    """
+    try:
+        outcome = await service.engine_withdraw_candidate(guild_id, discord_id, int(time.time()))
+    except Exception as exc:  # noqa: BLE001 - the door replies, never crashes
+        logger.warning(
+            "PONG REGISTER: the withdraw failed on guild %s: %s", guild_id, str(exc)[:180]
+        )
+        return _tr("pong.errors.unexpected", locale)
+    if not outcome.get("withdrawn"):
+        reason = str(outcome.get("reason") or "")
+        if reason == "enrolled":
+            return _tr("pong.register.withdraw_enrolled", locale)
+        return _tr("pong.register.withdraw_none", locale)
+    try:
+        from botforge.discord.season_panels import (
+            _find_application,
+            _refresh_all_season_posts,
+            _sync_season_roles,
+        )
+
+        stack = _season_stack(bot, guild_id)
+        if stack is not None:
+            existing = await _find_application(stack, guild_id, discord_id)
+            if existing is not None:
+                await stack.enrollment.withdraw(str(getattr(existing, "application_id", "")))
+        await _sync_season_roles(bot, "pong", guild_id, discord_id, "withdrawn")
+        await _refresh_all_season_posts(bot, guild_id, "pong")
+    except Exception:  # noqa: BLE001 - the platform side degrades, the engine answer stands
+        logger.warning(
+            "PONG REGISTER: the platform withdraw skipped on guild %s", guild_id, exc_info=True
+        )
+    return _tr("pong.register.withdrawn", locale)
+
+
 def _register_handler(service: Any) -> Any:
     """Build the register action handler over the mod's callable surface."""
 
@@ -149,13 +203,53 @@ def _register_handler(service: Any) -> Any:
             # profile.bound event; a failed bind never blocks the door
             await _bridge_bindings(interaction.client, guild_id, [known])
             state = str(known.get("state") or "")
-            key = (
-                "pong.register.known_enrolled"
-                if state == "enrolled"
-                else "pong.register.known_candidate"
+            if state == "enrolled":
+                # a participant's departure is the organizer's
+                # arbitration (D-PONG-023), never the player's own click
+                await interaction.response.send_message(
+                    _tr(
+                        "pong.register.known_enrolled",
+                        locale,
+                        name=str(known.get("display_name") or ""),
+                    ),
+                    ephemeral=True,
+                )
+                return
+            # the owner's 2026-12-21 direction: a CANDIDATE may leave on
+            # their own - the door offers the withdrawal beside the
+            # recognition, and the departed seat re-opens on the next
+            # registration (the registry's own re-apply rule)
+            async def on_withdraw(click: discord.Interaction) -> None:
+                content = await _withdraw_candidate(
+                    interaction.client, service, guild_id, discord_id, locale
+                )
+                await click.response.edit_message(content=content, view=None)
+
+            async def on_stay(click: discord.Interaction) -> None:
+                await click.response.edit_message(
+                    content=_tr(
+                        "pong.register.known_candidate",
+                        locale,
+                        name=str(known.get("display_name") or ""),
+                    ),
+                    view=None,
+                )
+
+            view = ConfirmationView(
+                mod="pong",
+                confirm_label=_tr("pong.register.withdraw", locale),
+                cancel_label=_tr("pong.register.stay", locale),
+                on_confirm=on_withdraw,
+                on_cancel=on_stay,
             )
             await interaction.response.send_message(
-                _tr(key, locale, name=str(known.get("display_name") or "")), ephemeral=True
+                _tr(
+                    "pong.register.withdraw_ask",
+                    locale,
+                    name=str(known.get("display_name") or ""),
+                ),
+                view=view,
+                ephemeral=True,
             )
             return
 
@@ -193,6 +287,32 @@ def _register_handler(service: Any) -> Any:
                 content = _tr(key, locale, name=str(interaction.user.display_name))
             else:
                 content = _tr("pong.register.candidate", locale)
+                # the owner's 2026-12-21 direction: the two stores stay
+                # ONE truth - the fresh candidate lands a pending
+                # application on the platform too (the candidats pin
+                # shows them, the organizer's validation accepts them)
+                try:
+                    await _bridge_applications(
+                        interaction.client,
+                        guild_id,
+                        [
+                            {
+                                "discord_id": discord_id,
+                                "display_name": str(interaction.user.display_name),
+                                "profile": {},
+                            }
+                        ],
+                        accept=False,
+                    )
+                    from botforge.discord.season_panels import _refresh_all_season_posts
+
+                    await _refresh_all_season_posts(interaction.client, guild_id, "pong")
+                except Exception:  # noqa: BLE001 - the bridge degrades, the seat stands
+                    logger.warning(
+                        "PONG REGISTER: the candidate bridge failed on guild %s",
+                        guild_id,
+                        exc_info=True,
+                    )
             await click.response.edit_message(content=content, view=None)
 
         async def on_confirm(click: discord.Interaction) -> None:
@@ -560,6 +680,7 @@ async def _setup_body(
     civ_draft_base_preset: str | None = None,
     bo_format: int | None = None,
     timezone: str | None = None,
+    import_roster: bool = True,
 ) -> str:
     """The setup step: the gate, the pins, the live tournament, the announcement.
 
@@ -591,6 +712,11 @@ async def _setup_body(
     accueil's register door and the root #helper tutorial. The
     announcement rides the FRESH creation only: a re-click on an
     existing tournament refreshes the boards, never re-announces.
+
+    The owner's 2026-12-21 direction: the test roster rides the 🧪
+    tester door ALONE - the PROD wizard (``import_roster`` False)
+    opens the tournament on the players' own registrations, the
+    roster never lands uninvited.
     """
     guild_id = str(interaction.guild_id or "")
     admin_id = str(interaction.user.id)
@@ -620,7 +746,12 @@ async def _setup_body(
         # the ⚙️ handbook door retired, 2026-12-20)
         await service.engine_set_handbook(guild_id, str(handbook), admin_id, now)
     tournament_name = str(name or "").strip() or await _active_season_name(bot, guild_id) or "Test"
-    players = await service.engine_roster()
+    # the owner's 2026-12-21 direction: the test roster rides the 🧪
+    # tester door ALONE - the prod wizard (⚙️) opens the tournament on
+    # the players' own registrations, nobody lands uninvited
+    players: list[dict[str, Any]] = []
+    if import_roster:
+        players = await service.engine_roster()
     resolved_locale = str(setup_locale or "").strip() or await _declared_setting(
         bot, guild_id, service, "locale", "en"
     )
@@ -637,7 +768,9 @@ async def _setup_body(
             admin_id,
             now,
         )
-    result = await service.engine_setup(guild_id, tournament_name, resolved_locale, now=now)
+    result = await service.engine_setup(
+        guild_id, tournament_name, resolved_locale, now=now, import_roster=import_roster
+    )
     # the registrations' close epoch is the modal's authoritative
     # answer: a given date pins it, an EMPTY answer clears the pin
     # (the standing override, the handbook's sibling key)
@@ -733,6 +866,7 @@ class _SetupModal(discord.ui.Modal):
         season_name: str,
         *,
         exists: bool = False,
+        from_tester: bool = False,
     ) -> None:
         super().__init__(title=_tr("pong.settings.setup_wizard_title", locale))
         self._bot = bot
@@ -740,6 +874,7 @@ class _SetupModal(discord.ui.Modal):
         self._locale = locale
         self._settings = dict(settings or {})
         self._exists = bool(exists)
+        self._from_tester = bool(from_tester)
         season = str(season_name or "")
         self.name = discord.ui.TextInput(
             label=_tr("pong.settings.setup_name_label", locale),
@@ -811,6 +946,7 @@ class _SetupModal(discord.ui.Modal):
                 map_preset=links[1],
                 civ_preset=links[2],
                 exists=self._exists,
+                from_tester=self._from_tester,
             ),
             ephemeral=True,
         )
@@ -866,6 +1002,7 @@ class _SetupTypeView(discord.ui.View):
         map_preset: str,
         civ_preset: str,
         exists: bool = False,
+        from_tester: bool = False,
     ) -> None:
         super().__init__(timeout=600)
         self._bot = bot
@@ -877,6 +1014,7 @@ class _SetupTypeView(discord.ui.View):
         self._map_preset = map_preset
         self._civ_preset = civ_preset
         self._exists = bool(exists)
+        self._from_tester = bool(from_tester)
         settings = dict(settings or {})
         self._lang = str(settings.get("locale") or "en")
         self._tz = str(settings.get("timezone") or "Europe/Paris")
@@ -1009,6 +1147,7 @@ class _SetupTypeView(discord.ui.View):
                 civ_draft_base_preset=self._civ_preset,
                 bo_format=bo,
                 timezone=timezone,
+                import_roster=self._from_tester,
             )
             await interaction.followup.edit_message(
                 interaction.message.id, content=body, view=None
@@ -1051,6 +1190,8 @@ async def _open_setup_wizard(
     service: Any,
     interaction: discord.Interaction,
     locale: str,
+    *,
+    from_tester: bool = False,
 ) -> None:
     """Open the wizard's text modal, pre-filled with the standing config.
 
@@ -1082,11 +1223,19 @@ async def _open_setup_wizard(
     if not name_default:
         name_default = await _active_season_name(bot, guild_id)
     await interaction.response.send_modal(
-        _SetupModal(bot, service, locale, settings, name_default, exists=live is not None)
+        _SetupModal(
+            bot,
+            service,
+            locale,
+            settings,
+            name_default,
+            exists=live is not None,
+            from_tester=from_tester,
+        )
     )
 
 
-def _setup_door_handler(bot: Any, service: Any) -> Any:
+def _setup_door_handler(bot: Any, service: Any, *, from_tester: bool = False) -> Any:
     """Build the configure door: the wizard's text modal BEFORE any creation.
 
     The owner's 2026-12-20 reconfigure direction: the door never
@@ -1105,7 +1254,7 @@ def _setup_door_handler(bot: Any, service: Any) -> Any:
                 _tr("pong.engine.admin_only", locale), ephemeral=True
             )
             return
-        await _open_setup_wizard(bot, service, interaction, locale)
+        await _open_setup_wizard(bot, service, interaction, locale, from_tester=from_tester)
 
     return handler
 
@@ -1117,7 +1266,11 @@ async def _step_validate(bot: Any, service: Any, interaction: discord.Interactio
     if live is None:
         return _tr("pong.engine.setup_first", locale)
     result = await service.engine_validate(guild_id, str(live["_id"]), now=int(time.time()))
-    roster = await service.engine_roster()
+    # the owner's 2026-12-21 direction: the validation bridges the
+    # tournament's OWN roster (the just-enrolled participants, whoever
+    # they are - the imported test players or the door's newcomers),
+    # never the static test list
+    roster = await service.engine_live_roster(guild_id)
     bridged, bridge_reason = await _bridge_applications(bot, guild_id, roster, accept=True)
     bound, bind_reason = await _bridge_bindings(bot, guild_id, roster)
     logger.info(
@@ -1195,8 +1348,9 @@ def _start_door_handler(bot: Any, service: Any) -> Any:
             return
         if live is None:
             # no tournament yet: the registrations open THROUGH the
-            # wizard (the handbook gate, the announcement, the pins)
-            await _open_setup_wizard(bot, service, interaction, locale)
+            # wizard (the handbook gate, the announcement, the pins) -
+            # the PROD door never imports the test roster
+            await _open_setup_wizard(bot, service, interaction, locale, from_tester=False)
             return
         await interaction.response.defer(ephemeral=True)
         try:
@@ -5336,7 +5490,9 @@ def register(bot: Any, config: Any) -> None:
     # the setup door rides its own handler (the registrations' close
     # modal comes first, the owner's 2026-12-19 direction); the
     # validation stays the plain guarded action
-    wire_action(_TESTER_VIEW_ID, "engine_setup", _setup_door_handler(bot, service))
+    wire_action(
+        _TESTER_VIEW_ID, "engine_setup", _setup_door_handler(bot, service, from_tester=True)
+    )
     wire_action(_TESTER_VIEW_ID, "engine_validate", _engine_action(bot, service, _step_validate, "engine_validate"))
     wire_action(_TESTER_VIEW_ID, "engine_civ_preset", _civ_preset_handler(bot, service))
     wire_action(_TESTER_VIEW_ID, "engine_reset", _reset_handler(bot, service))
@@ -5359,6 +5515,8 @@ def register(bot: Any, config: Any) -> None:
     # RECONFIGURES one that stands (the pins refresh, the announcement
     # never repeats); the handbook rides the wizard's own field since
     # the panel's handbook door retired (2026-12-20)
+    # the PROD configure door carries NO roster import (2026-12-21): the
+    # test roster rides the tester door alone
     wire_action(_SETTINGS_VIEW_ID, "engine_setup", _setup_door_handler(bot, service))
     # the tournament's start is a PROD door (the owner's 2026-12-17
     # clean split): the settings panel owns the prod lifecycle - the

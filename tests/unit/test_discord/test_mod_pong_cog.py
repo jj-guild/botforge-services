@@ -1336,6 +1336,186 @@ def test_the_tournament_lands_on_the_seasons_view() -> None:
     )
 
 
+def test_the_candidate_may_withdraw_through_the_register_door() -> None:
+    """The register door offers the candidate's own exit (2026-12-21):
+    a recognized CANDIDATE reads their seat AND the withdrawal - the
+    two stores (the engine's roster, the platform's applications)
+    leave together, so a re-registration never meets a ghost seat. A
+    structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the withdraw guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the door: the recognized candidate reads a TWO-answer view (stay
+    # or withdraw), the enrolled player keeps the bare arbitration line
+    builder = _cog_function(tree, "_register_handler")
+    handler = _cog_function(builder, "handler")
+    views = _calls_of_name(handler, "ConfirmationView")
+    assert len(views) == 2, (
+        "the register door carries the consent view AND the candidate's withdraw view"
+    )
+    handler_keys = _string_constants(handler)
+    for key in ("pong.register.withdraw_ask", "pong.register.withdraw", "pong.register.stay"):
+        assert key in handler_keys, f"the withdraw view asks its {key.split('.')[-1]!r} answer"
+
+    # the withdrawal: the engine's seat departs FIRST, then the
+    # platform's application (the pin drops the name, the roles follow)
+    withdraw = _cog_function(tree, "_withdraw_candidate")
+    assert _calls_named(withdraw, "engine_withdraw_candidate"), (
+        "the withdrawal departs the engine's candidate seat"
+    )
+    assert _calls_named(withdraw, "withdraw"), (
+        "the withdrawal also withdraws the platform's pending application"
+    )
+    assert _calls_of_name(withdraw, "_sync_season_roles"), (
+        "the withdrawal drops the candidate/member roles"
+    )
+    assert _calls_of_name(withdraw, "_refresh_all_season_posts"), (
+        "the pins pick the withdrawal up immediately"
+    )
+    keys = _string_constants(withdraw)
+    for key in ("pong.register.withdrawn", "pong.register.withdraw_enrolled"):
+        assert key in keys, f"the withdrawal answers the {key.split('.')[-1]!r} case"
+
+
+def test_the_newcomer_lands_on_both_stores() -> None:
+    """A consenting newcomer lands BOTH stores (2026-12-21): the engine's
+    candidate seat AND the platform's pending application - the
+    candidats pin shows them the moment they join (the two sides never
+    drift apart again). A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the newcomer guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    builder = _cog_function(tree, "_register_handler")
+    finish = _cog_function(builder, "_finish")
+    assert _calls_named(finish, "engine_register_candidate"), (
+        "a consenting newcomer must join the live tournament as a candidate"
+    )
+    assert _calls_of_name(finish, "_bridge_applications"), (
+        "the fresh candidate must land a pending application on the platform too"
+    )
+    assert _calls_of_name(finish, "_refresh_all_season_posts"), (
+        "the candidats pin picks the newcomer up immediately"
+    )
+
+
+def test_the_test_roster_rides_the_tester_door_alone() -> None:
+    """The test roster never lands on a PROD tournament (2026-12-21): the
+    🧪 tester door imports the roster, the ⚙️ configure door opens the
+    tournament on the players' own registrations alone - and the flag
+    rides the wizard's whole chain (the door, the modal, the type view,
+    the body). A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the roster gate guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the wiring: the tester door carries the flag, the PROD door
+    # keeps the default (False - nobody lands uninvited)
+    wiring = _cog_function(tree, "register")
+    door_calls = _calls_of_name(wiring, "_setup_door_handler")
+    assert len(door_calls) == 2, "the tester and the settings panels wire the setup door"
+    flagged = {
+        index: any(
+            keyword.arg == "from_tester"
+            and isinstance(keyword.value, ast.Constant)
+            and keyword.value.value is True
+            for keyword in call.keywords
+        )
+        for index, call in enumerate(door_calls)
+    }
+    assert flagged == {0: True, 1: False}, (
+        "the FIRST wired door is the tester (from_tester=True), the prod door follows"
+    )
+
+    # the chain: the door's flag rides the opener, the modal, the view
+    door = _cog_function(tree, "_setup_door_handler")
+    door_handler = _cog_function(door, "handler")
+    wizard_calls = _calls_of_name(door_handler, "_open_setup_wizard")
+    assert wizard_calls and any(keyword.arg == "from_tester" for keyword in wizard_calls[0].keywords), (
+        "the door hands its flag to the wizard's opener"
+    )
+    modal = _cog_class(tree, "_SetupModal")
+    submit = _cog_function(modal, "on_submit")
+    view_calls = _calls_of_name(submit, "_SetupTypeView")
+    assert view_calls and any(keyword.arg == "from_tester" for keyword in view_calls[0].keywords), (
+        "the modal hands the flag to the type view"
+    )
+    view = _cog_class(tree, "_SetupTypeView")
+    create = _cog_function(view, "_create")
+    body_calls = _calls_of_name(create, "_setup_body")
+    assert body_calls and any(keyword.arg == "import_roster" for keyword in body_calls[0].keywords), (
+        "the Create door hands the flag to the body as the roster import"
+    )
+
+    # the body: the roster read AND the creation both sit behind the
+    # flag - a prod tournament opens on the registrations alone
+    body = _cog_function(tree, "_setup_body")
+    assert "import_roster" in (
+        {arg.arg for arg in body.args.args} | {arg.arg for arg in body.args.kwonlyargs}
+    ), "the body carries the import_roster flag"
+    roster_calls = _calls_named(body, "engine_roster")
+    assert roster_calls, "the tester's body still reads the test roster"
+    assert any(
+        isinstance(node, ast.If)
+        and any(
+            isinstance(item, ast.Name) and item.id == "import_roster"
+            for item in ast.walk(node.test)
+        )
+        and _calls_named(node, "engine_roster")
+        for node in ast.walk(body)
+    ), "the roster read rides the import_roster flag (the prod body reads nobody)"
+    setup_calls = _calls_named(body, "engine_setup")
+    assert setup_calls and any(
+        keyword.arg == "import_roster" for keyword in setup_calls[0].keywords
+    ), "the creation carries the flag to the contract's own door"
+
+
+def test_the_validation_bridges_the_tournaments_own_roster() -> None:
+    """The validation bridges the tournament's OWN roster (2026-12-21):
+    the just-enrolled participants - the imported test players and the
+    door's newcomers alike - never the static test list, so a prod
+    validation never writes the test roster onto the platform's pins.
+    A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the validation guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    validate = _cog_function(tree, "_step_validate")
+    assert _calls_named(validate, "engine_live_roster"), (
+        "the validation bridges the live tournament's enrolled roster"
+    )
+    assert not _calls_named(validate, "engine_roster"), (
+        "the static test roster never rides the validation bridge"
+    )
+
+
 def test_the_renderer_never_receives_its_own_parameter_names() -> None:
     """The i18n seam's own parameters are never placeholder names (the
     2026-12-20 live crash): ``_tr(key, locale, **kwargs)`` renders the

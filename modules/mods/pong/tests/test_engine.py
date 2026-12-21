@@ -22,6 +22,7 @@ from botforge.mods.pong.errors import (
     NoPendingResult,
     NoSchedule,
     NotTablePlayer,
+    PreviewEmpty,
     ResultContested,
     RoundClosed,
     RoundIncomplete,
@@ -1132,16 +1133,33 @@ async def test_an_unknown_move_policy_refuses() -> None:
     assert len(await engine._load_rounds(tournament_id)) == 1, "the refusal persists nothing"
 
 
-async def test_the_preview_needs_a_running_tournament() -> None:
-    """The projection door stays shut until the season actually runs."""
+async def test_the_preview_needs_a_live_tournament() -> None:
+    """The projection door stays shut without a live tournament."""
     fresh = PongSeasonEngine(guild_id="guild-r8-fresh", database=FakeDatabase())
     with pytest.raises(NoLiveTournament):
         await fresh.pairing_preview()
 
+
+async def test_the_preview_projects_the_enrollment_while_it_stands() -> None:
+    """The registrations' preview (2026-12-21): while the tournament
+    enrolls the projection rides the CANDIDATES - the round-1
+    seed-adjacent draw the current sign-ups would make, stored
+    nowhere. An empty roster answers PreviewEmpty (nobody to pair)."""
     engine = PongSeasonEngine(guild_id="guild-r8", database=FakeDatabase())
-    await engine.ensure_tournament(name="Test", locale="en", now=1000)
-    with pytest.raises(TournamentStateError):
+    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000)
+    assert tournament["state"] == "enrolling"
+    with pytest.raises(PreviewEmpty):
         await engine.pairing_preview()
+
+    seeded = PongSeasonEngine(guild_id="guild-r8b", database=FakeDatabase())
+    live = await seeded.ensure_tournament(name="Test", locale="en", now=1000)
+    await seeded.import_roster(str(live["_id"]), players=import_players(), now=1001)
+    preview = await seeded.pairing_preview()
+    assert preview["round"] == 1, "the enrollment projects the round-1 draw"
+    assert preview["move_policy"] == "seed_adjacent", "no movement while nobody plays"
+    assert len(preview["tables"]) == 5
+    assert all(len(table["players"]) == 2 for table in preview["tables"])
+    assert await seeded._load_rounds(str(live["_id"])) == [], "the projection persists nothing"
 
 
 async def test_the_civ_draft_base_preset_reads_the_declared_setting() -> None:

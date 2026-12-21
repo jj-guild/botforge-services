@@ -27,6 +27,7 @@ from botforge.core.services.mod_layout import default_repo_root
 from botforge.core.services.mod_storage import ModStorage
 from botforge.core.services.tournament_registry import (
     ROSTER_STATE_CANDIDATE,
+    ROSTER_STATE_DEPARTED,
     ROSTER_STATE_ENROLLED,
     TOURNAMENT_STATE_CLOSED,
     TOURNAMENT_STATE_CLOSING,
@@ -43,6 +44,7 @@ from botforge.mods.pong.errors import (
     NoPendingResult,
     NoSchedule,
     NotTablePlayer,
+    PreviewEmpty,
     ResultContested,
     RoundClosed,
     RoundIncomplete,
@@ -290,6 +292,30 @@ class PongSeasonEngine:
         except TournamentStateError:
             return {"registered": False, "reason": "locked"}
         return {"registered": True, "already": False, "state": ROSTER_STATE_CANDIDATE}
+
+    async def withdraw_candidate(self, discord_id: str, *, now: int) -> dict[str, Any]:
+        """Withdraw one candidate's seat (the player's own door, 2026-12-21).
+
+        The owner's 2026-12-21 direction: a CANDIDATE may leave on
+        their own - the register door offers the withdrawal beside the
+        bare recognition, and a departed seat re-opens in place on the
+        next registration (the registry's own re-apply rule, the same
+        seam the bulk import rides). A player already ENROLLED answers
+        "enrolled" (a mid-tournament departure is the organizer's
+        arbitration, never the player's own click); no live tournament
+        answers "no_tournament", an unknown player "unknown" (nothing
+        persists in either case).
+        """
+        document = await self.live_tournament()
+        if document is None:
+            return {"withdrawn": False, "reason": "no_tournament"}
+        known = await self.roster_lookup(discord_id)
+        if known is None:
+            return {"withdrawn": False, "reason": "unknown"}
+        if str(known.get("state") or "") == ROSTER_STATE_ENROLLED:
+            return {"withdrawn": False, "reason": "enrolled"}
+        await self._registry.depart(str(document["_id"]), discord_id, now)
+        return {"withdrawn": True, "state": ROSTER_STATE_DEPARTED}
 
     async def validate_candidates(self, tournament_id: str, *, now: int) -> dict[str, int]:
         """Enroll every candidate: the admin's deliberate validation."""
@@ -707,19 +733,32 @@ class PongSeasonEngine:
         ``moved_from`` so the admin reads the ups and downs. The names
         carry the same R{round}-T{n} pattern the next opening would
         stamp - nothing lands in storage until the real opening.
+
+        The owner's 2026-12-21 direction: the preview runs DURING the
+        registrations too - while the tournament enrolls the projection
+        rides the CANDIDATES (the draw the current sign-ups would make,
+        still the round-1 seed-adjacent pairing), so the organizer
+        reads the shape the inscriptions carry before freezing them.
         """
         document = await self.live_tournament()
         if document is None:
             raise NoLiveTournament("no live tournament rides the guild")
         state = str(document.get("state") or "")
-        if state != "running":
+        if state not in ("running", "enrolling"):
             raise TournamentStateError(
                 f"tournament {document['_id']!r} is {state!r} - start it before previewing a round"
             )
         tournament_id = str(document["_id"])
-        roster = await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED)
+        # the enrollment's own roster: the registered candidates while
+        # the inscriptions stand, the enrolled participants once it runs
+        roster = await self._registry.roster(
+            tournament_id,
+            state=ROSTER_STATE_ENROLLED if state == "running" else ROSTER_STATE_CANDIDATE,
+        )
         if not roster:
-            raise ValueError(f"tournament {tournament_id!r} has no enrolled player")
+            raise PreviewEmpty(
+                f"tournament {tournament_id!r} has no registered player yet"
+            )
         rounds = await self._load_rounds(tournament_id)
         round_index = max((int(item.get("round") or 0) for item in rounds), default=0) + 1
         previous = next(
