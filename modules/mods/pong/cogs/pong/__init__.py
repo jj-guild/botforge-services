@@ -4607,7 +4607,11 @@ def _update_elo_handler(bot: Any, service: Any) -> Any:
     profile through the stats seam (the same account_elo_by_profile
     board), and hands the pairs to the engine - the registry ratchets
     the hidden ratings and reseeds the roster (D-PONG-007/013), so
-    the next draw pairs on the refreshed level.
+    the next draw pairs on the refreshed level. A seat without its
+    relic id resolves the player's LINKED aoe2 account through the
+    platform's registrations (the owner's 2026-12-21 evening report:
+    the level follows the Discord account's own binding), and the
+    pair lands the relic id on the seat for the next refresh.
     """
 
     async def handler(interaction: discord.Interaction) -> None:
@@ -4640,11 +4644,22 @@ def _update_elo_handler(bot: Any, service: Any) -> Any:
                     _tr("pong.engine.update_elo_unavailable", locale), ephemeral=True
                 )
                 return
-            by_profile = {
-                str((entry.get("profile") or {}).get("profile_id") or ""): entry
-                for entry in roster
-                if str((entry.get("profile") or {}).get("profile_id") or "")
-            }
+            by_profile: dict[str, dict[str, Any]] = {}
+            for entry in roster:
+                # the owner's 2026-12-21 evening report ("Aramatu 0
+                # (max 0)" while the linked account reads APM |
+                # Aramatu): a seat may predate the register door's own
+                # binding resolution - the refresh resolves the LINKED
+                # aoe2 account through the platform's registrations
+                # (the same seam the door uses), never trusting the
+                # bare seat alone; a resolved pair lands the relic id
+                # on the seat, so the NEXT refresh reads it there
+                profile_id = str((entry.get("profile") or {}).get("profile_id") or "")
+                if not profile_id:
+                    bound, _ = await _bound_aoe2_profile(interaction, str(entry.get("discord_id") or ""))
+                    profile_id = str(bound.get("profile_id") or "")
+                if profile_id:
+                    by_profile[profile_id] = entry
             # the store-only seam: account_stats never probes on the read
             # path, so the refresh syncs first (the profiles the history
             # has never touched read unknown otherwise - the owner's
@@ -4698,6 +4713,7 @@ def _update_elo_handler(bot: Any, service: Any) -> Any:
                 ratings.append(
                     {
                         "discord_id": str(entry.get("discord_id") or ""),
+                        "profile_id": str(account.profile_id or ""),
                         "current_elo": int(board.current),
                         "max_elo": int(board.max),
                         **({"display_name": alias} if alias else {}),

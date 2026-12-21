@@ -646,6 +646,10 @@ class PongSeasonEngine:
         ratchet and the reseed ride the phase's own roster (the
         candidates while enrolling, the enrolled participants once it
         runs), so the organizer seeds the levels BEFORE freezing them.
+        A pair carrying a ``profile_id`` (the platform-bound aoe2
+        relic id, resolved by the door when the seat is bare) rides
+        verbatim: the registry lands the binding on the seat's
+        profile, so the intros and the NEXT refresh read it there.
         """
         document = await self.live_tournament()
         if document is None:

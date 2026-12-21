@@ -1584,6 +1584,39 @@ def test_the_elo_refresh_reads_the_phase_roster() -> None:
     )
 
 
+def test_the_refresh_resolves_the_linked_account() -> None:
+    """The elo refresh follows the Discord account's OWN linked aoe2
+    account (2026-12-21, the evening report): a seat that predates the
+    register door's binding resolution read "Aramatu 0 (max 0)" while
+    the linked account held the real level - the refresh resolves the
+    platform binding for every bare seat (the same seam the door uses)
+    and the rating pair carries the relic id to the seat. A structural
+    guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the linked account guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    door = _cog_function(tree, "_update_elo_handler")
+    handler = _cog_function(door, "handler")
+    assert _calls_of_name(handler, "_bound_aoe2_profile"), (
+        "the refresh resolves the linked aoe2 account for a bare seat"
+    )
+    pairs = [
+        node
+        for node in ast.walk(handler)
+        if isinstance(node, ast.Dict)
+        and any(isinstance(key, ast.Constant) and key.value == "profile_id" for key in node.keys)
+        and any(isinstance(key, ast.Constant) and key.value == "discord_id" for key in node.keys)
+    ]
+    assert pairs, "the rating pair carries the resolved relic id to the seat"
+
+
 def test_the_recognized_candidate_relands_their_application() -> None:
     """The register door heals the recognized candidate's platform
     application (2026-12-21): a CANDIDATE seat that predates the

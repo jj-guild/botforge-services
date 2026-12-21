@@ -614,8 +614,12 @@ class TournamentRegistry:
         inscriptions stand. The ratings ratchet (never backwards,
         D-PONG-051), the seed lands back on the roster entry exactly
         like the freeze's - the next draw pairs on the refreshed
-        level. Roster players without a pair count unknown; the
-        counts return for the reply.
+        level. A pair carrying a ``profile_id`` (the platform-bound
+        aoe2 relic id, resolved through the caller's registration
+        seam) lands on the roster entry's profile: a seat that
+        predates the register door's own binding resolution keeps its
+        linked account from the first refresh on. Roster players
+        without a pair count unknown; the counts return for the reply.
         """
         updated = 0
         unchanged = 0
@@ -633,6 +637,14 @@ class TournamentRegistry:
                 discord_id, current_elo, int(snapshot.get("max_elo") or current_elo), now
             )
             profile = dict(entry.get("profile") or {})
+            bound_id = str(snapshot.get("profile_id") or "")
+            if bound_id:
+                # the owner's 2026-12-21 evening report: the pair may
+                # carry the platform-bound aoe2 relic id (a seat that
+                # predates the door's own binding resolution) - the
+                # binding lands here, the intros and the NEXT refresh
+                # read it from the seat
+                profile["profile_id"] = bound_id
             profile["current_elo"] = current_elo
             profile["max_elo"] = max(
                 int(profile.get("max_elo") or 0), int(snapshot.get("max_elo") or 0)

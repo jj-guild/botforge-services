@@ -1213,6 +1213,41 @@ async def test_the_elo_refresh_covers_the_enrollment_while_it_stands() -> None:
     assert second["updated"] == 1, "the ratchet walks forward on the enrolled side too"
 
 
+async def test_the_refresh_lands_the_linked_account_on_the_seat() -> None:
+    """The refresh's pair carries the platform-bound aoe2 relic id
+    (2026-12-21, the owner's evening report "Aramatu 0 (max 0)"): a
+    seat that predates the register door's own binding resolution
+    reads its level through the Discord account's LINKED account -
+    the pair lands the relic id on the seat once, the intros and the
+    NEXT refresh read it from the seat."""
+    engine = PongSeasonEngine(guild_id="guild-r12", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000)
+    bare = dict(import_players()[0])
+    bare["profile"] = {
+        key: value for key, value in (bare.get("profile") or {}).items() if key != "profile_id"
+    }
+    assert not str((bare["profile"] or {}).get("profile_id") or ""), "the seat starts bare"
+    await engine.import_roster(str(tournament["_id"]), players=[bare], now=1001)
+    discord_id = str(bare["discord_id"])
+    summary = await engine.update_roster_elo(
+        [
+            {
+                "discord_id": discord_id,
+                "profile_id": "1326949",
+                "current_elo": 2500,
+                "max_elo": 2600,
+            }
+        ],
+        now=1010,
+    )
+    assert summary["updated"] == 1, "the bare seat ratchets through its linked account"
+    seat = await engine.roster_lookup(discord_id)
+    profile = dict((seat or {}).get("profile") or {})
+    assert str(profile.get("profile_id") or "") == "1326949", (
+        "the refresh's pair lands the linked account on the seat"
+    )
+
+
 async def test_the_reapplied_seat_keeps_its_profile() -> None:
     """A withdrawn candidate's re-application keeps the seat's profile
     (2026-12-21): the departed entry reopens IN PLACE - the aoe2

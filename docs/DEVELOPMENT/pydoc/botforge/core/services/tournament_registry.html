@@ -630,8 +630,12 @@ tournament&nbsp;runs&nbsp;(the&nbsp;default),&nbsp;the&nbsp;candidates&nbsp;whil
 inscriptions&nbsp;stand.&nbsp;The&nbsp;ratings&nbsp;ratchet&nbsp;(never&nbsp;backwards,<br>
 D-PONG-051),&nbsp;the&nbsp;seed&nbsp;lands&nbsp;back&nbsp;on&nbsp;the&nbsp;roster&nbsp;entry&nbsp;exactly<br>
 like&nbsp;the&nbsp;freeze's&nbsp;-&nbsp;the&nbsp;next&nbsp;draw&nbsp;pairs&nbsp;on&nbsp;the&nbsp;refreshed<br>
-level.&nbsp;Roster&nbsp;players&nbsp;without&nbsp;a&nbsp;pair&nbsp;count&nbsp;unknown;&nbsp;the<br>
-counts&nbsp;return&nbsp;for&nbsp;the&nbsp;reply.</span></dd></dl>
+level.&nbsp;A&nbsp;pair&nbsp;carrying&nbsp;a&nbsp;``profile_id``&nbsp;(the&nbsp;platform-bound<br>
+aoe2&nbsp;relic&nbsp;id,&nbsp;resolved&nbsp;through&nbsp;the&nbsp;caller's&nbsp;registration<br>
+seam)&nbsp;lands&nbsp;on&nbsp;the&nbsp;roster&nbsp;entry's&nbsp;profile:&nbsp;a&nbsp;seat&nbsp;that<br>
+predates&nbsp;the&nbsp;register&nbsp;door's&nbsp;own&nbsp;binding&nbsp;resolution&nbsp;keeps&nbsp;its<br>
+linked&nbsp;account&nbsp;from&nbsp;the&nbsp;first&nbsp;refresh&nbsp;on.&nbsp;Roster&nbsp;players<br>
+without&nbsp;a&nbsp;pair&nbsp;count&nbsp;unknown;&nbsp;the&nbsp;counts&nbsp;return&nbsp;for&nbsp;the&nbsp;reply.</span></dd></dl>
 
 <dl><dt>async <a name="TournamentRegistry-rename_tournament"><strong>rename_tournament</strong></a>(self, tournament_id: 'str', *, name: 'str', locale: 'str', now: 'int') -&gt; 'dict[str, Any]'</dt><dd><span class="code">Apply&nbsp;the&nbsp;wizard's&nbsp;name&nbsp;(and&nbsp;locale)&nbsp;onto&nbsp;the&nbsp;live&nbsp;tournament.<br>
 &nbsp;<br>

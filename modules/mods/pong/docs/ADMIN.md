@@ -122,9 +122,14 @@ panel's second row):
    (2026-12-21): while the registrations stand it ratchets and
    reseeds the CANDIDATES (run it at the registrations' close to
    seed the levels before the draw), once the tournament runs it
-   covers the enrolled participants. Players with no platform
-   binding read "unknown" honestly — the refresh never invents a
-   level.
+   covers the enrolled participants. A seat that predates the
+   register door's binding resolution carries no platform id — the
+   refresh resolves the aoe2 account LINKED to the Discord account
+   through the platform's registration seam (the same seam as the
+   door) and the pair lands the relic id on the seat: one refresh
+   repairs the old seats, the next ones read it directly. Players
+   with no platform binding read "unknown" honestly — the refresh
+   never invents a level.
 The scope's **Repair channels & roles** door rides the HOME menu
 (/home > Mods > Pong), not this panel: a repair door must survive its
 own folder - an uninstall that drops the channels takes every pinned

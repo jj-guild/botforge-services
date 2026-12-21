@@ -386,6 +386,25 @@ async def test_import_candidates_requires_a_discord_id() -> None:
         )
 
 
+async def test_refresh_roster_elo_lands_the_bound_profile_id() -> None:
+    """A refresh pair carrying the platform-bound aoe2 relic id lands
+    it on the seat's profile (2026-12-21): a seat that predates the
+    register door's binding resolution keeps its linked account from
+    the first refresh on - the intros and the NEXT refresh read the
+    relic id from the seat."""
+    registry, tournament = await create_published()
+    await add_player(registry, tournament["_id"], "u1", 1200, now=2_100)
+    result = await registry.refresh_roster_elo(
+        tournament["_id"],
+        ratings=[{"discord_id": "u1", "profile_id": "1326949", "current_elo": 1400, "max_elo": 1450}],
+        now=2_200,
+        state=ROSTER_STATE_CANDIDATE,
+    )
+    assert result == {"updated": 1, "unchanged": 0, "unknown": 0}
+    entry = (await registry.roster(tournament["_id"], state=ROSTER_STATE_CANDIDATE))[0]
+    assert str((entry.get("profile") or {}).get("profile_id") or "") == "1326949"
+
+
 # --- start: the same-moment freeze ------------------------------------------
 
 
