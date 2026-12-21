@@ -59,10 +59,18 @@ class PongServiceImpl(PongContract):
         return await self._engine(guild_id).roster_lookup(discord_id)
 
     async def engine_register_candidate(
-        self, guild_id: str, discord_id: str, display_name: str, now: int
+        self,
+        guild_id: str,
+        discord_id: str,
+        display_name: str,
+        now: int,
+        *,
+        profile: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Register one consenting player as a live-tournament candidate."""
-        return await self._engine(guild_id).register_candidate(discord_id, display_name, now=now)
+        return await self._engine(guild_id).register_candidate(
+            discord_id, display_name, now=now, profile=profile
+        )
 
     async def engine_live(self, guild_id: str) -> dict[str, Any] | None:
         """Return the guild's live pong tournament (None when absent)."""
@@ -191,6 +199,10 @@ class PongServiceImpl(PongContract):
     async def engine_live_roster(self, guild_id: str) -> list[dict[str, Any]]:
         """The live tournament's enrolled roster (the refresh's fetch list)."""
         return await self._engine(guild_id).live_roster()
+
+    async def engine_phase_roster(self, guild_id: str) -> list[dict[str, Any]]:
+        """The phase's own roster: the candidates while enrolling, the enrolled once running."""
+        return await self._engine(guild_id).phase_roster()
 
     async def engine_update_elo(
         self, guild_id: str, ratings: list[dict[str, Any]], now: int

@@ -224,9 +224,22 @@ class PongSeasonEngine:
         return None
 
     async def ensure_tournament(self, *, name: str, locale: str, now: int) -> dict[str, Any]:
-        """Return the live tournament, creating and opening it when absent."""
+        """Return the live tournament, creating and opening it when absent.
+
+        The owner's 2026-12-21 direction: a reconfigure RENAMES - the
+        wizard's name (and locale) field lands on the live document
+        (the settings panel, the preview and the pins read the fresh
+        name right away), the lifecycle never moves.
+        """
         live = await self.live_tournament()
         if live is not None:
+            if str(name or "") and (
+                str(live.get("name") or "") != str(name)
+                or str(live.get("locale") or "") != str(locale)
+            ):
+                live = await self._registry.rename_tournament(
+                    str(live["_id"]), name=str(name), locale=str(locale), now=now
+                )
             return live
         document = await self._registry.create_tournament(
             tournament_type=self.TOURNAMENT_TYPE, name=name, locale=locale, now=now
@@ -259,7 +272,7 @@ class PongSeasonEngine:
         return None
 
     async def register_candidate(
-        self, discord_id: str, display_name: str, *, now: int
+        self, discord_id: str, display_name: str, *, now: int, profile: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         """Register one consenting player as a roster candidate (RG-REG-1).
 
@@ -270,6 +283,9 @@ class PongSeasonEngine:
         A player the roster already knows answers "already"; a started
         tournament answers "locked" (the registry's import guard); no
         live tournament answers "no_tournament" (nothing persists).
+        The caller may carry the player's platform-bound aoe2 relic id
+        (``profile``): the seat lands its profile, so the enrollment's
+        own elo refresh fetches their live level (2026-12-21).
         """
         document = await self.live_tournament()
         if document is None:
@@ -284,7 +300,7 @@ class PongSeasonEngine:
                     {
                         "discord_id": str(discord_id),
                         "display_name": str(display_name or "") or str(discord_id),
-                        "profile": {},
+                        "profile": dict(profile or {}),
                     }
                 ],
                 now=now,
@@ -598,6 +614,24 @@ class PongSeasonEngine:
             return []
         return await self._registry.roster(str(document["_id"]), state=ROSTER_STATE_ENROLLED)
 
+    async def phase_roster(self) -> list[dict[str, Any]]:
+        """The roster the CURRENT phase acts on (the refresh's fetch list).
+
+        The owner's 2026-12-21 direction: the elo refresh runs DURING
+        the registrations too - while the tournament enrolls the door
+        carries the CANDIDATES (the level the inscriptions hold before
+        the freeze); once it runs, the enrolled participants. [] when
+        no live tournament rides.
+        """
+        document = await self.live_tournament()
+        if document is None:
+            return []
+        state = str(document.get("state") or "")
+        roster_state = (
+            ROSTER_STATE_ENROLLED if state == TOURNAMENT_STATE_RUNNING else ROSTER_STATE_CANDIDATE
+        )
+        return await self._registry.roster(str(document["_id"]), state=roster_state)
+
     async def update_roster_elo(
         self, ratings: list[dict[str, Any]], *, now: int
     ) -> dict[str, Any]:
@@ -607,16 +641,24 @@ class PongSeasonEngine:
         rm-1v1 elo per profile, R7: no network in the engine); the
         registry ratchets the hidden ratings and reseeds the roster
         (D-PONG-007/013), and the reply carries the projected roster
-        for the ephemeral confirmation.
+        for the ephemeral confirmation. The owner's 2026-12-21
+        direction: the refresh runs DURING the registrations too - the
+        ratchet and the reseed ride the phase's own roster (the
+        candidates while enrolling, the enrolled participants once it
+        runs), so the organizer seeds the levels BEFORE freezing them.
         """
         document = await self.live_tournament()
         if document is None:
             raise NoLiveTournament("no live tournament rides the guild")
         tournament_id = str(document["_id"])
-        counts = await self._registry.refresh_roster_elo(
-            tournament_id, ratings=ratings, now=now
+        state = str(document.get("state") or "")
+        roster_state = (
+            ROSTER_STATE_ENROLLED if state == TOURNAMENT_STATE_RUNNING else ROSTER_STATE_CANDIDATE
         )
-        roster = await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED)
+        counts = await self._registry.refresh_roster_elo(
+            tournament_id, ratings=ratings, now=now, state=roster_state
+        )
+        roster = await self._registry.roster(tournament_id, state=roster_state)
         await self._sync_round_names(tournament_id, roster)
         return {
             "tournament": str(document.get("name") or ""),

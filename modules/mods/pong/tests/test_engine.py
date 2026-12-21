@@ -1162,6 +1162,93 @@ async def test_the_preview_projects_the_enrollment_while_it_stands() -> None:
     assert await seeded._load_rounds(str(live["_id"])) == [], "the projection persists nothing"
 
 
+async def test_the_reconfigure_renames_the_live_tournament() -> None:
+    """A reconfigure renames the live tournament (2026-12-21): the
+    wizard's name (and locale) field lands on the document - the
+    settings panel, the preview and the pins read the fresh name, the
+    lifecycle never moves."""
+    engine = PongSeasonEngine(guild_id="guild-r9", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000)
+    assert tournament["state"] == "enrolling"
+    renamed = await engine.ensure_tournament(name="Coupe du gild", locale="fr", now=1002)
+    assert str(renamed["_id"]) == str(tournament["_id"]), "the rename never mints a second tournament"
+    assert renamed["name"] == "Coupe du gild"
+    assert renamed["locale"] == "fr"
+    live = await engine.live_tournament()
+    assert live is not None
+    assert live["name"] == "Coupe du gild"
+    assert live["state"] == "enrolling", "the rename never moves the lifecycle"
+    # an identical reconfigure is a plain no-op read
+    again = await engine.ensure_tournament(name="Coupe du gild", locale="fr", now=1003)
+    assert again["name"] == "Coupe du gild"
+
+
+async def test_the_elo_refresh_covers_the_enrollment_while_it_stands() -> None:
+    """The refresh runs DURING the registrations (2026-12-21): while the
+    tournament enrolls the ratchet and the reseed ride the CANDIDATES
+    (the levels seed BEFORE the freeze, the preview pairs on them);
+    once it runs, the enrolled participants."""
+    engine = PongSeasonEngine(guild_id="guild-r10", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000)
+    await engine.import_roster(str(tournament["_id"]), players=import_players(), now=1001)
+    phase = await engine.phase_roster()
+    assert len(phase) == 10, "while enrolling the phase roster reads the CANDIDATES"
+    first_id = str(import_players()[0]["discord_id"])
+    summary = await engine.update_roster_elo(
+        [{"discord_id": first_id, "current_elo": 2500, "max_elo": 2600}], now=1010
+    )
+    assert summary["unknown"] == 9
+    assert len(summary["roster"]) == 10, "the reply carries the phase's own roster"
+    seeded = next(item for item in summary["roster"] if str(item.get("discord_id")) == first_id)
+    assert seeded["current_elo"] == 2500
+    assert int(seeded.get("seed") or 0) > 0, "the candidate lands its seed before the freeze"
+    # once it runs, the same door rides the enrolled participants
+    await engine.validate_candidates(str(tournament["_id"]), now=1011)
+    await engine.start(str(tournament["_id"]), now=1012)
+    running = await engine.phase_roster()
+    assert len(running) == 10, "once running the phase roster reads the enrolled participants"
+    second = await engine.update_roster_elo(
+        [{"discord_id": first_id, "current_elo": 2600, "max_elo": 2600}], now=1013
+    )
+    assert second["updated"] == 1, "the ratchet walks forward on the enrolled side too"
+
+
+async def test_the_reapplied_seat_keeps_its_profile() -> None:
+    """A withdrawn candidate's re-application keeps the seat's profile
+    (2026-12-21): the departed entry reopens IN PLACE - the aoe2
+    binding and the ratings survive the withdraw/re-register round
+    trip (an empty incoming profile never strips them, the owner's own
+    seat lost its elo to exactly that)."""
+    engine = PongSeasonEngine(guild_id="guild-r11", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000)
+    player = dict(import_players()[0])
+    await engine.import_roster(str(tournament["_id"]), players=[player], now=1001)
+    discord_id = str(player["discord_id"])
+    prior = await engine.roster_lookup(discord_id)
+    assert prior is not None
+    prior_profile = dict(prior.get("profile") or {})
+    assert prior_profile.get("profile_id"), "the imported seat carries its binding"
+    prior_elo = int(prior_profile.get("current_elo") or 0)
+    assert prior_elo > 0, "the imported seat carries its ratings"
+
+    outcome = await engine.withdraw_candidate(discord_id, now=1002)
+    assert outcome["withdrawn"] is True
+    assert await engine.roster_lookup(discord_id) is None, "the lookup never answers a departed seat"
+
+    joined = await engine.register_candidate(discord_id, "Fresh Name", now=1003)
+    assert joined["registered"] is True and not joined.get("already")
+    reapplied = await engine.roster_lookup(discord_id)
+    assert reapplied is not None
+    kept_profile = dict(reapplied.get("profile") or {})
+    assert kept_profile.get("profile_id") == prior_profile.get("profile_id"), (
+        "the re-applied seat keeps its aoe2 binding"
+    )
+    assert int(kept_profile.get("current_elo") or 0) == prior_elo, (
+        "the re-applied seat keeps its ratings"
+    )
+    assert reapplied.get("display_name") == "Fresh Name", "the fresh name still lands"
+
+
 async def test_the_civ_draft_base_preset_reads_the_declared_setting() -> None:
     """civ_draft_base_preset: the declared base (mod.yaml) the drafts draw from.
 

@@ -1557,6 +1557,121 @@ def test_the_register_doors_defer_before_their_slow_work() -> None:
         ], f"{name} never answers a slow path through the raw response"
 
 
+def test_the_elo_refresh_reads_the_phase_roster() -> None:
+    """The elo refresh runs DURING the registrations (2026-12-21): the
+    fetch list follows the phase - the CANDIDATES while the tournament
+    enrolls, the enrolled participants once it runs. The enrolled-only
+    read answered "create a tournament first" through the WHOLE
+    enrollment (the owner's live report). A structural guard (the
+    2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the phase roster guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    door = _cog_function(tree, "_update_elo_handler")
+    handler = _cog_function(door, "handler")
+    assert _calls_named(handler, "engine_phase_roster"), (
+        "the refresh fetches the phase's own roster (the candidates while enrolling)"
+    )
+    assert not _calls_named(handler, "engine_live_roster"), (
+        "the enrolled-only read never rides the refresh door again"
+    )
+
+
+def test_the_recognized_candidate_relands_their_application() -> None:
+    """The register door heals the recognized candidate's platform
+    application (2026-12-21): a CANDIDATE seat that predates the
+    newcomer bridge (or lost its application to a withdrawal) re-lands
+    its pending application at the door - the candidates pin and the
+    preview read the same truth. A structural guard (the 2ca7c40
+    precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the recognized bridge guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    builder = _cog_function(tree, "_register_handler")
+    finish = _cog_function(builder, "_finish")
+    bridges = _calls_of_name(builder, "_bridge_applications")
+    assert len(bridges) == 2, (
+        "the door bridges BOTH stores for the newcomer AND the recognized candidate"
+    )
+    assert any(call.lineno < finish.lineno for call in bridges), (
+        "the recognized candidate's bridge rides the recognition branch, before the consent flow"
+    )
+    assert len(_calls_of_name(builder, "_refresh_all_season_posts")) == 2, (
+        "both bridges refresh the season pins on the spot"
+    )
+
+
+def test_the_newcomer_seat_carries_the_bound_profile() -> None:
+    """The newcomer's platform binding seeds the engine seat
+    (2026-12-21): a relic id bound in a previous season rides the
+    registration, so the enrollment's own elo refresh fetches their
+    live level instead of leaving the seat at 0. A structural guard
+    (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the bound profile guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    builder = _cog_function(tree, "_register_handler")
+    finish = _cog_function(builder, "_finish")
+    assert _calls_named(finish, "list_bindings"), (
+        "the newcomer's platform binding is read at the door"
+    )
+    register_calls = _calls_named(finish, "engine_register_candidate")
+    assert register_calls and any(
+        keyword.arg == "profile" for keyword in register_calls[0].keywords
+    ), "the registration carries the bound profile to the engine seat"
+
+
+def test_the_settings_panel_titles_with_the_live_tournament() -> None:
+    """The settings panel titles with the live tournament's OWN name
+    (2026-12-21): a rename through the wizard reads on the pinned
+    panel right away - the title never renders the empty constant the
+    live report read. A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the settings title guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    body = _cog_function(tree, "_settings_body")
+    titles = [
+        call
+        for call in _calls_of_name(body, "_tr")
+        if call.args
+        and isinstance(call.args[0], ast.Constant)
+        and call.args[0].value == "pong.settings.title"
+    ]
+    assert titles, "the settings panel renders the title key"
+    tournament = [keyword for keyword in titles[0].keywords if keyword.arg == "tournament"]
+    assert tournament and not isinstance(tournament[0].value, ast.Constant), (
+        "the title carries the live tournament's name, never a bare constant"
+    )
+
+
 def test_the_renderer_never_receives_its_own_parameter_names() -> None:
     """The i18n seam's own parameters are never placeholder names (the
     2026-12-20 live crash): ``_tr(key, locale, **kwargs)`` renders the

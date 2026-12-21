@@ -435,6 +435,31 @@ class TournamentRegistry:
         await self._audit_record("tournament.delete", {"tournament_id": tournament_id})
         return document
 
+    async def rename_tournament(
+        self, tournament_id: str, *, name: str, locale: str, now: int
+    ) -> dict[str, Any]:
+        """Apply the wizard's name (and locale) onto the live tournament.
+
+        The owner's 2026-12-21 direction: a reconfigure RENAMES - the
+        re-opened wizard's name field is the tournament's own name,
+        never a creation-only hint. The registry stays the unique
+        writer (D-PONG-038): the document upserts with the fresh name
+        and locale (never a state move - the lifecycle is untouched),
+        and one audit line rides the change.
+        """
+        document = await self._require(tournament_id)
+        document = {
+            **document,
+            "name": str(name or document.get("name") or ""),
+            "locale": str(locale or document.get("locale") or ""),
+        }
+        await self._db.upsert_tournament(document)
+        await self._audit_record(
+            "tournament.rename",
+            {"tournament_id": tournament_id, "name": document.get("name"), "at": now},
+        )
+        return document
+
     # --- roster --------------------------------------------------------------
 
     async def add_candidate(
@@ -464,6 +489,12 @@ class TournamentRegistry:
             raise RosterEntryExistsError(
                 f"player {discord_id!r} already holds a {existing.get('state')!r} entry in {tournament_id!r}"
             )
+        if existing is not None:
+            # the departed entry reopens IN PLACE (2026-12-21): the
+            # returning player keeps their binding and ratings - an
+            # empty incoming profile never strips the aoe2 account the
+            # seat already held
+            profile = {**dict(existing.get("profile") or {}), **profile}
         current_elo = int(profile.get("current_elo") or 0)
         max_elo = int(profile.get("max_elo") or current_elo)
         await self._ratings.ratchet(discord_id, current_elo, max_elo, now)
@@ -532,6 +563,12 @@ class TournamentRegistry:
             if existing is not None and existing.get("state") != ROSTER_STATE_DEPARTED:
                 kept += 1
                 continue
+            if existing is not None:
+                # a departed entry reopens IN PLACE (2026-12-21): the
+                # returning player keeps their binding and ratings - an
+                # empty incoming profile (the door's newcomer shape)
+                # never strips the aoe2 account the seat already held
+                profile = {**dict(existing.get("profile") or {}), **profile}
             current_elo = int(profile.get("current_elo") or 0)
             max_elo = int(profile.get("max_elo") or current_elo)
             await self._ratings.ratchet(discord_id, current_elo, max_elo, now)
@@ -558,23 +595,33 @@ class TournamentRegistry:
         return {"imported": imported, "kept": kept}
 
     async def refresh_roster_elo(
-        self, tournament_id: str, *, ratings: list[dict[str, Any]], now: int
+        self,
+        tournament_id: str,
+        *,
+        ratings: list[dict[str, Any]],
+        now: int,
+        state: str = ROSTER_STATE_ENROLLED,
     ) -> dict[str, int]:
-        """Re-ratchet the enrolled roster's ratings and reseed it (D-PONG-007/013).
+        """Re-ratchet the roster's ratings and reseed it (D-PONG-007/013).
 
-        The between-rounds refresh door: the caller fetched the live
-        snapshot through the provider seam and hands the pairs over
-        (discord_id + current_elo + max_elo). The ratings ratchet
-        (never backwards, D-PONG-051), the seed lands back on the
-        roster entry exactly like the freeze's - the next draw pairs on
-        the refreshed level. Roster players without a pair count
-        unknown; the counts return for the reply.
+        The between-rounds refresh door AND the enrollment's own
+        refresh (the owner's 2026-12-21 direction: the organizer
+        seeds the levels BEFORE freezing the roster): the caller
+        fetched the live snapshot through the provider seam and hands
+        the pairs over (discord_id + current_elo + max_elo). ``state``
+        picks the phase's roster - the enrolled participants once the
+        tournament runs (the default), the candidates while the
+        inscriptions stand. The ratings ratchet (never backwards,
+        D-PONG-051), the seed lands back on the roster entry exactly
+        like the freeze's - the next draw pairs on the refreshed
+        level. Roster players without a pair count unknown; the
+        counts return for the reply.
         """
         updated = 0
         unchanged = 0
         unknown = 0
         by_id = {str(item.get("discord_id") or ""): item for item in ratings or ()}
-        for entry in await self._db.list_roster(tournament_id, state=ROSTER_STATE_ENROLLED):
+        for entry in await self._db.list_roster(tournament_id, state=state):
             discord_id = str(entry.get("discord_id") or "")
             snapshot = by_id.get(discord_id)
             current_elo = int((snapshot or {}).get("current_elo") or 0)

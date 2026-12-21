@@ -70,8 +70,10 @@ panel's second row):
    creates and announces the registrations' opening; with a live
    tournament the SAME wizard re-opens pre-filled (the live
    tournament's own name and language, the pinned registration
-   deadline) and its door reads **Apply**: the pins refresh, the
-   tournament itself never resets and the announcement never repeats.
+   deadline) and its door reads **Apply**: the pins refresh, the live
+   tournament takes the wizard's name (the settings panel and the
+   pinned views retitle with it, 2026-12-21), the tournament itself
+   never resets and the announcement never repeats.
    The handbook is this wizard's field since the standalone door
    retired (2026-12-20): the pre-filled answer is the whole truth —
    an empty answer CLEARS the pin (the reads fall back to the
@@ -116,7 +118,13 @@ panel's second row):
 7. **Refresh the elo** — the retired manage menu's action: the live
    elo refresh from the stats provider, with the provider's history
    synced first and the current in-game aliases carried into the
-   roster and the round documents.
+   roster and the round documents. The refresh follows the phase
+   (2026-12-21): while the registrations stand it ratchets and
+   reseeds the CANDIDATES (run it at the registrations' close to
+   seed the levels before the draw), once the tournament runs it
+   covers the enrolled participants. Players with no platform
+   binding read "unknown" honestly — the refresh never invents a
+   level.
 The scope's **Repair channels & roles** door rides the HOME menu
 (/home > Mods > Pong), not this panel: a repair door must survive its
 own folder - an uninstall that drops the channels takes every pinned
@@ -130,8 +138,10 @@ folder from scratch).
 The panel refreshes at every lifecycle move (setup, validate, start,
 round, close, sweep, reset) and shows the tournament state, the
 current round with its deadline, the settled-tables count, the
-retention, the timezone and the key channels. It renders in the
-tournament's language.
+retention, the timezone and the key channels. The panel's title
+carries the live tournament's own name (2026-12-21): the wizard's
+Apply rename reads on it immediately. It renders in the tournament's
+language.
 
 ## The tournaments view (🏆 tournois)
 
@@ -269,17 +279,25 @@ The home menu's **S'inscrire** keeps the two stores ONE truth
 application land together, so the 🧝 candidats pin always shows the
 tournament's real candidates.
 
-- A player the tournament already knows reads their seat on the spot.
-  A **candidate** also gets their own exit (2026-12-21): **Se
+- A player the tournament already knows reads their seat on the spot,
+  and a known **candidate**'s click relands BOTH stores (2026-12-21):
+  the engine seat AND the pending application on the candidats pin,
+  so a re-enrolled candidate never ghosts on the platform side. A
+  **candidate** also gets their own exit (2026-12-21): **Se
   désinscrire** departs the engine's seat and withdraws the
   platform's application in one click (the candidats pin drops the
   name, the roles follow), and the seat re-opens in place on their
-  next registration — no "already registered" ghost. A
-  **participant** keeps the arbitration line: once the tournament
+  next registration — no "already registered" ghost, and the
+  re-opened seat KEEPS the player's profile (the bound RELIC id and
+  the seeded elo survive the withdraw round-trip, 2026-12-21).
+  A **participant** keeps the arbitration line: once the tournament
   runs, a departure settles with the organizer, never alone.
 - A consenting newcomer lands BOTH stores at once: the engine's
   candidate seat and the pending application on the candidats pin
-  (the organizer's validation accepts it with the enrollment).
+  (the organizer's validation accepts it with the enrollment). The
+  seat carries the player's bound platform profile (the RELIC
+  binding resolved through the platform's registrations,
+  2026-12-21), so the level seeds from the first click.
 - The validation step bridges the tournament's OWN roster — the
   imported test players and the door's newcomers alike — so a prod
   tournament never writes the test roster onto the platform's pins.

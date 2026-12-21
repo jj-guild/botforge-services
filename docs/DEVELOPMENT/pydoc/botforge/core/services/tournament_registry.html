@@ -618,15 +618,29 @@ before&nbsp;the&nbsp;real&nbsp;call.&nbsp;One&nbsp;batch,&nbsp;one&nbsp;audit&nb
 
 <dl><dt>async <a name="TournamentRegistry-live_tournaments"><strong>live_tournaments</strong></a>(self) -&gt; 'list[dict[str, Any]]'</dt><dd><span class="code">List&nbsp;the&nbsp;guild's&nbsp;live&nbsp;tournaments&nbsp;(everything&nbsp;not&nbsp;closed/purged).</span></dd></dl>
 
-<dl><dt>async <a name="TournamentRegistry-refresh_roster_elo"><strong>refresh_roster_elo</strong></a>(self, tournament_id: 'str', *, ratings: 'list[dict[str, Any]]', now: 'int') -&gt; 'dict[str, int]'</dt><dd><span class="code">Re-ratchet&nbsp;the&nbsp;enrolled&nbsp;roster's&nbsp;ratings&nbsp;and&nbsp;reseed&nbsp;it&nbsp;(D-PONG-007/013).<br>
+<dl><dt>async <a name="TournamentRegistry-refresh_roster_elo"><strong>refresh_roster_elo</strong></a>(self, tournament_id: 'str', *, ratings: 'list[dict[str, Any]]', now: 'int', state: 'str' = 'enrolled') -&gt; 'dict[str, int]'</dt><dd><span class="code">Re-ratchet&nbsp;the&nbsp;roster's&nbsp;ratings&nbsp;and&nbsp;reseed&nbsp;it&nbsp;(D-PONG-007/013).<br>
 &nbsp;<br>
-The&nbsp;between-rounds&nbsp;refresh&nbsp;door:&nbsp;the&nbsp;caller&nbsp;fetched&nbsp;the&nbsp;live<br>
-snapshot&nbsp;through&nbsp;the&nbsp;provider&nbsp;seam&nbsp;and&nbsp;hands&nbsp;the&nbsp;pairs&nbsp;over<br>
-(discord_id&nbsp;+&nbsp;current_elo&nbsp;+&nbsp;max_elo).&nbsp;The&nbsp;ratings&nbsp;ratchet<br>
-(never&nbsp;backwards,&nbsp;D-PONG-051),&nbsp;the&nbsp;seed&nbsp;lands&nbsp;back&nbsp;on&nbsp;the<br>
-roster&nbsp;entry&nbsp;exactly&nbsp;like&nbsp;the&nbsp;freeze's&nbsp;-&nbsp;the&nbsp;next&nbsp;draw&nbsp;pairs&nbsp;on<br>
-the&nbsp;refreshed&nbsp;level.&nbsp;Roster&nbsp;players&nbsp;without&nbsp;a&nbsp;pair&nbsp;count<br>
-unknown;&nbsp;the&nbsp;counts&nbsp;return&nbsp;for&nbsp;the&nbsp;reply.</span></dd></dl>
+The&nbsp;between-rounds&nbsp;refresh&nbsp;door&nbsp;AND&nbsp;the&nbsp;enrollment's&nbsp;own<br>
+refresh&nbsp;(the&nbsp;owner's&nbsp;2026-12-21&nbsp;direction:&nbsp;the&nbsp;organizer<br>
+seeds&nbsp;the&nbsp;levels&nbsp;BEFORE&nbsp;freezing&nbsp;the&nbsp;roster):&nbsp;the&nbsp;caller<br>
+fetched&nbsp;the&nbsp;live&nbsp;snapshot&nbsp;through&nbsp;the&nbsp;provider&nbsp;seam&nbsp;and&nbsp;hands<br>
+the&nbsp;pairs&nbsp;over&nbsp;(discord_id&nbsp;+&nbsp;current_elo&nbsp;+&nbsp;max_elo).&nbsp;``state``<br>
+picks&nbsp;the&nbsp;phase's&nbsp;roster&nbsp;-&nbsp;the&nbsp;enrolled&nbsp;participants&nbsp;once&nbsp;the<br>
+tournament&nbsp;runs&nbsp;(the&nbsp;default),&nbsp;the&nbsp;candidates&nbsp;while&nbsp;the<br>
+inscriptions&nbsp;stand.&nbsp;The&nbsp;ratings&nbsp;ratchet&nbsp;(never&nbsp;backwards,<br>
+D-PONG-051),&nbsp;the&nbsp;seed&nbsp;lands&nbsp;back&nbsp;on&nbsp;the&nbsp;roster&nbsp;entry&nbsp;exactly<br>
+like&nbsp;the&nbsp;freeze's&nbsp;-&nbsp;the&nbsp;next&nbsp;draw&nbsp;pairs&nbsp;on&nbsp;the&nbsp;refreshed<br>
+level.&nbsp;Roster&nbsp;players&nbsp;without&nbsp;a&nbsp;pair&nbsp;count&nbsp;unknown;&nbsp;the<br>
+counts&nbsp;return&nbsp;for&nbsp;the&nbsp;reply.</span></dd></dl>
+
+<dl><dt>async <a name="TournamentRegistry-rename_tournament"><strong>rename_tournament</strong></a>(self, tournament_id: 'str', *, name: 'str', locale: 'str', now: 'int') -&gt; 'dict[str, Any]'</dt><dd><span class="code">Apply&nbsp;the&nbsp;wizard's&nbsp;name&nbsp;(and&nbsp;locale)&nbsp;onto&nbsp;the&nbsp;live&nbsp;tournament.<br>
+&nbsp;<br>
+The&nbsp;owner's&nbsp;2026-12-21&nbsp;direction:&nbsp;a&nbsp;reconfigure&nbsp;RENAMES&nbsp;-&nbsp;the<br>
+re-opened&nbsp;wizard's&nbsp;name&nbsp;field&nbsp;is&nbsp;the&nbsp;tournament's&nbsp;own&nbsp;name,<br>
+never&nbsp;a&nbsp;creation-only&nbsp;hint.&nbsp;The&nbsp;registry&nbsp;stays&nbsp;the&nbsp;unique<br>
+writer&nbsp;(D-PONG-038):&nbsp;the&nbsp;document&nbsp;upserts&nbsp;with&nbsp;the&nbsp;fresh&nbsp;name<br>
+and&nbsp;locale&nbsp;(never&nbsp;a&nbsp;state&nbsp;move&nbsp;-&nbsp;the&nbsp;lifecycle&nbsp;is&nbsp;untouched),<br>
+and&nbsp;one&nbsp;audit&nbsp;line&nbsp;rides&nbsp;the&nbsp;change.</span></dd></dl>
 
 <dl><dt>async <a name="TournamentRegistry-roster"><strong>roster</strong></a>(self, tournament_id: 'str', state: 'str | None' = None) -&gt; 'list[dict[str, Any]]'</dt><dd><span class="code">List&nbsp;one&nbsp;tournament's&nbsp;roster&nbsp;entries&nbsp;(optionally&nbsp;by&nbsp;state).</span></dd></dl>
 

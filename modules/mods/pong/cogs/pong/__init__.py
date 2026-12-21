@@ -203,6 +203,26 @@ def _register_handler(service: Any) -> Any:
             # profile.bound event; a failed bind never blocks the door
             await _bridge_bindings(interaction.client, guild_id, [known])
             state = str(known.get("state") or "")
+            if state != "enrolled":
+                # the owner's 2026-12-21 direction: the two stores stay
+                # ONE truth for the RECOGNIZED candidate too - a seat
+                # that predates the newcomer bridge (or a withdrawn
+                # application) re-lands its platform application here,
+                # idempotently: the candidates pin picks them up and
+                # the organizer's validation accepts them all anyway
+                try:
+                    await _bridge_applications(
+                        interaction.client, guild_id, [known], accept=False
+                    )
+                    from botforge.discord.season_panels import _refresh_all_season_posts
+
+                    await _refresh_all_season_posts(interaction.client, guild_id, "pong")
+                except Exception:  # noqa: BLE001 - the bridge degrades, the door keeps going
+                    logger.warning(
+                        "PONG REGISTER: the recognized candidate bridge failed on guild %s",
+                        guild_id,
+                        exc_info=True,
+                    )
             if state == "enrolled":
                 # a participant's departure is the organizer's
                 # arbitration (D-PONG-023), never the player's own click
@@ -272,9 +292,34 @@ def _register_handler(service: Any) -> Any:
             if consent:
                 # the consenting newcomer joins the live tournament as a
                 # candidate (2026-12-17): the organizer's validation enrolls
+                profile: dict[str, Any] = {}
+                # the owner's 2026-12-21 direction: the newcomer's elo
+                # rides their platform binding - a relic id bound in a
+                # previous season seeds the engine seat, so the
+                # enrollment's own elo refresh fetches their live level
+                # (best-effort: an unbound player joins bare, the
+                # refresh counts them unknown)
+                try:
+                    registration = getattr(interaction.client, "registration_service", None)
+                    if registration is not None:
+                        for binding in await registration.list_bindings(discord_id):
+                            bound_id = str((binding or {}).get("profile_id") or "")
+                            if bound_id:
+                                profile = {"profile_id": bound_id}
+                                break
+                except Exception:  # noqa: BLE001 - the binding degrades to the bare seat
+                    logger.warning(
+                        "PONG REGISTER: the binding lookup failed on guild %s",
+                        guild_id,
+                        exc_info=True,
+                    )
                 try:
                     joined = await service.engine_register_candidate(
-                        guild_id, discord_id, str(interaction.user.display_name), int(time.time())
+                        guild_id,
+                        discord_id,
+                        str(interaction.user.display_name),
+                        int(time.time()),
+                        profile=profile,
                     )
                 except Exception as exc:  # noqa: BLE001 - the join degrades to the slice's answer
                     logger.warning(
@@ -2730,7 +2775,11 @@ async def _settings_body(bot: Any, guild_id: str, service: Any, locale: str) -> 
     except Exception:  # noqa: BLE001 - the declared data degrades to the defaults
         logger.warning("PONG SETTINGS: the declared settings unreadable", exc_info=True)
     live = await service.engine_live(guild_id)
-    lines = [_tr("pong.settings.title", locale, tournament="")]
+    # the owner's 2026-12-21 direction: the panel titles with the live
+    # tournament's OWN name - a rename through the wizard reads here
+    # right away (the reconfigure renames the document)
+    name = str((live or {}).get("name") or "")
+    lines = [_tr("pong.settings.title", locale, tournament=name)]
     if live is None:
         lines.append(_tr("pong.settings.no_tournament", locale))
     else:
@@ -4543,7 +4592,12 @@ def _update_elo_handler(bot: Any, service: Any) -> Any:
             return
         await interaction.response.defer(ephemeral=True)
         try:
-            roster = await service.engine_live_roster(guild_id)
+            # the owner's 2026-12-21 direction: the refresh runs during
+            # the registrations too - the fetch list follows the phase
+            # (the candidates while enrolling, the enrolled once it
+            # runs), never the enrolled-only read that answered
+            # "setup first" through the whole enrollment
+            roster = await service.engine_phase_roster(guild_id)
             if not roster:
                 await interaction.followup.send(
                     _tr("pong.engine.setup_first", locale), ephemeral=True

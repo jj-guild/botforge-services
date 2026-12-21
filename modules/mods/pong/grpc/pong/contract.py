@@ -30,9 +30,20 @@ class PongContract(Protocol):
         ...
 
     async def engine_register_candidate(
-        self, guild_id: str, discord_id: str, display_name: str, now: int
+        self,
+        guild_id: str,
+        discord_id: str,
+        display_name: str,
+        now: int,
+        *,
+        profile: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Register one consenting player as a live-tournament candidate."""
+        """Register one consenting player as a live-tournament candidate.
+
+        ``profile`` may carry the player's platform-bound aoe2 relic id
+        (2026-12-21): the seat lands its profile, so the enrollment's
+        own elo refresh fetches their live level.
+        """
         ...
 
     async def engine_live(self, guild_id: str) -> dict[str, Any] | None:
@@ -147,6 +158,10 @@ class PongContract(Protocol):
 
     async def engine_live_roster(self, guild_id: str) -> list[dict[str, Any]]:
         """The live tournament's enrolled roster (the refresh's fetch list)."""
+        ...
+
+    async def engine_phase_roster(self, guild_id: str) -> list[dict[str, Any]]:
+        """The phase's own roster: the candidates while enrolling, the enrolled once running."""
         ...
 
     async def engine_update_elo(
