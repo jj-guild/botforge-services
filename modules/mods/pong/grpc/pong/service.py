@@ -77,9 +77,16 @@ class PongServiceImpl(PongContract):
         return await self._engine(guild_id).live_tournament()
 
     async def engine_setup(
-        self, guild_id: str, name: str, locale: str, now: int, *, import_roster: bool = True
+        self,
+        guild_id: str,
+        name: str,
+        locale: str,
+        now: int,
+        *,
+        from_tester: bool = False,
+        import_roster: bool = True,
     ) -> dict[str, Any]:
-        """Ensure the live tournament; the roster rides a FRESH creation alone.
+        """Ensure the live tournament; the roster rides a FRESH TESTER-BORN creation alone.
 
         The owner's 2026-12-21 evening report: a wizard that
         reconfigures a standing tournament never re-imports the test
@@ -87,10 +94,19 @@ class PongServiceImpl(PongContract):
         rename, the deadline, the format) and the seats it finds stay
         exactly what they are, an imported seat once withdrawn never
         returns through the wizard either.
+
+        The owner's 2026-12-21 incident report adds the origin rails:
+        a FRESH creation carries ``from_tester`` (the 🧪 panel births
+        a test tournament, ⚙️ births a prod one), and the import rides
+        the tester-born creation ALONE - an ``import_roster`` request
+        that reaches a prod-born tournament (a fresh prod creation
+        included) never lands a single test seat.
         """
         engine = self._engine(guild_id)
         standing = await engine.live_tournament()
-        tournament = await engine.ensure_tournament(name=name, locale=locale, now=now)
+        tournament = await engine.ensure_tournament(
+            name=name, locale=locale, now=now, from_tester=from_tester
+        )
         if not import_roster:
             # the PROD wizard (2026-12-21): the tournament opens on the
             # players' own registrations - the test roster never lands
@@ -99,6 +115,11 @@ class PongServiceImpl(PongContract):
             # a RECONFIGURE never re-imports (the owner's evening
             # report): the roster that stands - the registered players
             # and the withdrawn test seats alike - stays as it is
+            return {"tournament_id": str(tournament["_id"]), "imported": 0, "kept": 0}
+        if not from_tester:
+            # the owner's incident report: the test roster only lands
+            # on a creation BORN in the tester panel - a prod-born
+            # tournament never takes a single test seat
             return {"tournament_id": str(tournament["_id"]), "imported": 0, "kept": 0}
         counts = await engine.import_roster(str(tournament["_id"]), players=import_players(), now=now)
         return {"tournament_id": str(tournament["_id"]), **counts}
@@ -141,7 +162,13 @@ class PongServiceImpl(PongContract):
         return await self._engine(guild_id).record_channels(round_id, mapping)
 
     async def engine_reset(self, guild_id: str, now: int) -> dict[str, Any]:
-        """Tear down the guild's live tournament and rounds (the test reset)."""
+        """Tear down the guild's live tournament and rounds (the test reset).
+
+        The owner's 2026-12-21 incident report: a tournament born
+        outside the 🧪 tester panel is not the cleanup's to touch - the
+        engine refuses (``NotTestTournament``) before a single document
+        moves, the prod data all stands.
+        """
         return await self._engine(guild_id).reset(now=now)
 
     async def engine_submit_result(

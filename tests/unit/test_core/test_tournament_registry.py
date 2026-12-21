@@ -188,6 +188,23 @@ async def test_create_tournament_index_increments_per_type() -> None:
     )
 
 
+async def test_create_tournament_carries_the_origin_flag() -> None:
+    """The tournament's ORIGIN is fixed at birth (2026-12-21, the
+    owner's incident report): a tester-born creation carries the flag,
+    a prod-born one does not, and the reconfigure's rename never
+    rewrites it - the cleanup door reads the birth flag alone, so the
+    test data can never wipe a prod tournament again."""
+    registry, _, _, _ = build()
+    tester = await registry.create_tournament(
+        tournament_type="pong", name="Test", locale="fr", now=1, from_tester=True
+    )
+    prod = await registry.create_tournament(tournament_type="pong", name="Cup", locale="fr", now=2)
+    assert tester["from_tester"] is True
+    assert prod["from_tester"] is False
+    renamed = await registry.rename_tournament(tester["_id"], name="Renamed", locale="en", now=3)
+    assert renamed["from_tester"] is True, "the origin survives the reconfigure's rename"
+
+
 async def test_transition_walks_the_whole_machine() -> None:
     registry, _, _, _ = build()
     tournament = await registry.create_tournament(tournament_type="pong", name="Cup", locale="fr", now=1_000)

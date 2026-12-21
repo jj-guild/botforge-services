@@ -602,14 +602,21 @@ open&nbsp;or&nbsp;an&nbsp;enrolling&nbsp;roster&nbsp;clears,&nbsp;anything&nbsp;
 machine&nbsp;refuses:&nbsp;a&nbsp;running&nbsp;tournament's&nbsp;seats&nbsp;belong&nbsp;to&nbsp;its<br>
 tables,&nbsp;never&nbsp;to&nbsp;a&nbsp;cleanup&nbsp;pass.</span></dd></dl>
 
-<dl><dt>async <a name="TournamentRegistry-create_tournament"><strong>create_tournament</strong></a>(self, *, tournament_type: 'str', name: 'str', locale: 'str', now: 'int', starts_at: 'int | None' = None, ends_at: 'int | None' = None, logo: 'str | None' = None) -&gt; 'dict[str, Any]'</dt><dd><span class="code">Create&nbsp;a&nbsp;draft&nbsp;tournament;&nbsp;the&nbsp;visible&nbsp;id&nbsp;embeds&nbsp;its&nbsp;parts.<br>
+<dl><dt>async <a name="TournamentRegistry-create_tournament"><strong>create_tournament</strong></a>(self, *, tournament_type: 'str', name: 'str', locale: 'str', now: 'int', starts_at: 'int | None' = None, ends_at: 'int | None' = None, logo: 'str | None' = None, from_tester: 'bool' = False) -&gt; 'dict[str, Any]'</dt><dd><span class="code">Create&nbsp;a&nbsp;draft&nbsp;tournament;&nbsp;the&nbsp;visible&nbsp;id&nbsp;embeds&nbsp;its&nbsp;parts.<br>
 &nbsp;<br>
 ``tournament:&lt;guild&nbsp;id&gt;:&lt;type&gt;:&lt;index&gt;``&nbsp;—&nbsp;the&nbsp;index&nbsp;is<br>
 incremental&nbsp;per&nbsp;(guild,&nbsp;type);&nbsp;uniqueness&nbsp;is&nbsp;the&nbsp;embedded&nbsp;key<br>
 pair,&nbsp;never&nbsp;the&nbsp;name.&nbsp;Several&nbsp;tournaments&nbsp;may&nbsp;live&nbsp;at&nbsp;once&nbsp;on<br>
 one&nbsp;guild&nbsp;(the&nbsp;FR&nbsp;and&nbsp;EN&nbsp;instances&nbsp;of&nbsp;the&nbsp;same&nbsp;type&nbsp;included&nbsp;—<br>
 D-PONG-040);&nbsp;the&nbsp;wizard&nbsp;owns&nbsp;that&nbsp;policy,&nbsp;the&nbsp;registry&nbsp;only<br>
-guarantees&nbsp;the&nbsp;ids.</span></dd></dl>
+guarantees&nbsp;the&nbsp;ids.<br>
+&nbsp;<br>
+``from_tester``&nbsp;marks&nbsp;the&nbsp;tournament's&nbsp;ORIGIN&nbsp;(the&nbsp;owner's<br>
+2026-12-21&nbsp;incident&nbsp;report):&nbsp;a&nbsp;tournament&nbsp;born&nbsp;in&nbsp;the&nbsp;🧪<br>
+tester&nbsp;panel&nbsp;carries&nbsp;``True``&nbsp;and&nbsp;the&nbsp;test&nbsp;cleanup&nbsp;owns&nbsp;it;&nbsp;a<br>
+tournament&nbsp;born&nbsp;anywhere&nbsp;else&nbsp;carries&nbsp;``False``&nbsp;and&nbsp;the&nbsp;test<br>
+doors&nbsp;never&nbsp;touch&nbsp;it.&nbsp;The&nbsp;flag&nbsp;is&nbsp;fixed&nbsp;at&nbsp;birth&nbsp;-&nbsp;a<br>
+reconfigure&nbsp;never&nbsp;rewrites&nbsp;it.</span></dd></dl>
 
 <dl><dt>async <a name="TournamentRegistry-delete_tournament"><strong>delete_tournament</strong></a>(self, tournament_id: 'str') -&gt; 'dict[str, Any]'</dt><dd><span class="code">Delete&nbsp;a&nbsp;never-published&nbsp;draft&nbsp;(a&nbsp;published&nbsp;tournament&nbsp;is&nbsp;history).</span></dd></dl>
 

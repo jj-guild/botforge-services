@@ -339,6 +339,7 @@ class TournamentRegistry:
         starts_at: int | None = None,
         ends_at: int | None = None,
         logo: str | None = None,
+        from_tester: bool = False,
     ) -> dict[str, Any]:
         """Create a draft tournament; the visible id embeds its parts.
 
@@ -348,6 +349,13 @@ class TournamentRegistry:
         one guild (the FR and EN instances of the same type included —
         D-PONG-040); the wizard owns that policy, the registry only
         guarantees the ids.
+
+        ``from_tester`` marks the tournament's ORIGIN (the owner's
+        2026-12-21 incident report): a tournament born in the 🧪
+        tester panel carries ``True`` and the test cleanup owns it; a
+        tournament born anywhere else carries ``False`` and the test
+        doors never touch it. The flag is fixed at birth - a
+        reconfigure never rewrites it.
         """
         existing = await self._db.list_tournaments()
         index = max(
@@ -365,6 +373,7 @@ class TournamentRegistry:
             "logo": logo,
             "starts_at": starts_at,
             "ends_at": ends_at,
+            "from_tester": bool(from_tester),
             "state": TOURNAMENT_STATE_DRAFT,
             "created_at": now,
             "state_history": [{"state": TOURNAMENT_STATE_DRAFT, "at": now}],

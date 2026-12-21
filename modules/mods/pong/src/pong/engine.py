@@ -44,6 +44,7 @@ from botforge.mods.pong.errors import (
     NoPendingResult,
     NoSchedule,
     NotTablePlayer,
+    NotTestTournament,
     PreviewEmpty,
     ResultContested,
     RoundClosed,
@@ -223,13 +224,21 @@ class PongSeasonEngine:
                 return document
         return None
 
-    async def ensure_tournament(self, *, name: str, locale: str, now: int) -> dict[str, Any]:
+    async def ensure_tournament(
+        self, *, name: str, locale: str, now: int, from_tester: bool = False
+    ) -> dict[str, Any]:
         """Return the live tournament, creating and opening it when absent.
 
         The owner's 2026-12-21 direction: a reconfigure RENAMES - the
         wizard's name (and locale) field lands on the live document
         (the settings panel, the preview and the pins read the fresh
         name right away), the lifecycle never moves.
+
+        The owner's 2026-12-21 incident report adds the ORIGIN: a
+        FRESH creation carries ``from_tester`` (the wizard's own door
+        - the 🧪 panel births a test tournament, ⚙️ births a prod
+        one); a reconfigure never rewrites the flag, the tournament
+        keeps the origin it was born with.
         """
         live = await self.live_tournament()
         if live is not None:
@@ -242,7 +251,11 @@ class PongSeasonEngine:
                 )
             return live
         document = await self._registry.create_tournament(
-            tournament_type=self.TOURNAMENT_TYPE, name=name, locale=locale, now=now
+            tournament_type=self.TOURNAMENT_TYPE,
+            name=name,
+            locale=locale,
+            now=now,
+            from_tester=from_tester,
         )
         published = await self._registry.transition(str(document["_id"]), "publish", now)
         return await self._registry.transition(str(published["_id"]), "open_enrollment", now)
@@ -1230,7 +1243,18 @@ class PongSeasonEngine:
         but its ROSTER clears with the rest of the test data (the
         owner's 2026-12-21 evening report: the imported test seats
         survived every cleanup) - the registrations start over clean.
+
+        The owner's 2026-12-21 incident report adds the hard gate: a
+        tournament born OUTSIDE the 🧪 tester panel is not the
+        cleanup's to touch - the reset refuses before a single
+        document moves (``NotTestTournament``, nothing is wiped: the
+        rounds, the casts, the seats and the applications all stand).
         """
+        live = await self.live_tournament()
+        if live is not None and not bool(live.get("from_tester")):
+            raise NotTestTournament(
+                "the cleanup door only owns tournaments born in the tester panel"
+            )
         prefix = f"tournament:{self._guild_id}:"
         channels: list[str] = []
         names: list[str] = []

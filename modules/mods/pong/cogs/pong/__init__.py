@@ -801,11 +801,30 @@ async def _setup_body(
     tester door ALONE - the PROD wizard (``import_roster`` False)
     opens the tournament on the players' own registrations, the
     roster never lands uninvited.
+
+    The owner's 2026-12-21 incident report adds the ORIGIN rails: a
+    tournament born in one panel is that panel's alone - the 🧪 wizard
+    refuses to touch a PROD-born tournament (the door that wiped one
+    whole), the ⚙️ wizard refuses to touch a TESTER-born one (the
+    test tournament leaves through the 🧪 cleanup, never through a
+    prod reconfigure). The fresh creation carries the door's own
+    origin (``from_tester``), the roster import rides a TESTER-born
+    creation alone.
     """
     guild_id = str(interaction.guild_id or "")
     admin_id = str(interaction.user.id)
     now = int(time.time())
     live = await service.engine_live(guild_id)
+    if live is not None:
+        # the owner's 2026-12-21 incident report: each panel owns its
+        # OWN tournament - the origin is fixed at birth and no wizard
+        # ever crosses it (the 🧪 door once reconfigured, and wiped
+        # through its cleanup, a standing PROD tournament)
+        born_test = bool(live.get("from_tester"))
+        if born_test and not import_roster:
+            return _tr("pong.setup.prod_refuses_test", locale)
+        if not born_test and import_roster:
+            return _tr("pong.setup.test_refuses_prod", locale)
     if live is None:
         # the wizard's handbook pin lands BEFORE the gate reads: the
         # link answered in the modal IS the gate's own input, a re-read
@@ -859,7 +878,12 @@ async def _setup_body(
             now,
         )
     result = await service.engine_setup(
-        guild_id, tournament_name, resolved_locale, now=now, import_roster=import_roster
+        guild_id,
+        tournament_name,
+        resolved_locale,
+        now=now,
+        from_tester=import_roster,
+        import_roster=import_roster,
     )
     # the registrations' close epoch is the modal's authoritative
     # answer: a given date pins it, an EMPTY answer clears the pin
@@ -1355,6 +1379,10 @@ async def _step_validate(bot: Any, service: Any, interaction: discord.Interactio
     live = await service.engine_live(guild_id)
     if live is None:
         return _tr("pong.engine.setup_first", locale)
+    if not bool(live.get("from_tester")):
+        # the owner's 2026-12-21 incident report: the validate door is
+        # a TEST door - it never touches a PROD-born tournament
+        return _tr("pong.setup.test_refuses_prod", locale)
     result = await service.engine_validate(guild_id, str(live["_id"]), now=int(time.time()))
     # the owner's 2026-12-21 direction: the validation bridges the
     # tournament's OWN roster (the just-enrolled participants, whoever
@@ -5070,6 +5098,18 @@ def _reset_handler(bot: Any, service: Any) -> Any:
             return
         guild = interaction.guild
 
+        live = await service.engine_live(str(guild.id))
+        if live is not None and not bool(live.get("from_tester")):
+            # the owner's 2026-12-21 incident report: the cleanup is a
+            # TEST door - a tournament born outside the 🧪 panel is not
+            # the tester's to touch, the confirmation never even opens
+            # (nothing to delete, nothing to confirm - the prod data
+            # all stands)
+            await interaction.response.send_message(
+                _tr("pong.engine.reset_not_test", locale), ephemeral=True
+            )
+            return
+
         async def on_confirm(click: discord.Interaction) -> None:
             await click.response.defer()
             try:
@@ -5083,6 +5123,15 @@ def _reset_handler(bot: Any, service: Any) -> Any:
                 # the saisons view follows the reset (best-effort): a kept
                 # tournament stays open, a purged one closes its season
                 await _sync_season_with_tournament(bot, str(guild.id), service)
+            except PongError as exc:
+                # the typed refusals render their own key (the engine's
+                # NotTestTournament gate included - the defense in depth:
+                # even a race between the door's check and the confirm
+                # wipes nothing, the prod data all stands)
+                await click.followup.edit_message(
+                    click.message.id, content=_tr(exc.user_key, locale), view=None
+                )
+                return
             except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
                 reason = str(exc).split("\n")[0][:180]
                 logger.warning(

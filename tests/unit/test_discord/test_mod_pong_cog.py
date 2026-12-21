@@ -1597,6 +1597,201 @@ def test_the_reset_reports_the_cleared_roster() -> None:
     raise AssertionError("the cog never declares _RESET_OUTCOME_KEYS")
 
 
+def test_the_cleanup_never_touches_a_prod_tournament() -> None:
+    """The cleanup only owns TEST tournaments (2026-12-21, the owner's
+    incident report): the owner's live cleanup wiped a standing PROD
+    tournament whole - the rounds, the seats, the applications. The
+    reset now refuses BEFORE a single document moves: the engine gate
+    raises ahead of every delete, the door never even opens the
+    confirmation, and the typed refusal renders its own key. A
+    structural guard (the 2ca7c40 precedent).
+    """
+    root = default_repo_root()
+    assert root is not None, "the cleanup guard needs the repo checkout"
+
+    engine_source = root / "modules" / "mods" / "pong" / "src" / "pong" / "engine.py"
+    engine_tree = ast.parse(engine_source.read_text(encoding="utf-8"))
+    reset = _cog_function(engine_tree, "reset")
+    raises = [
+        node for node in ast.walk(reset) if isinstance(node, ast.Raise)
+    ]
+    typed_refusals = [
+        node
+        for node in raises
+        if any(
+            isinstance(item, ast.Name) and item.id == "NotTestTournament"
+            for item in ast.walk(node)
+        )
+    ]
+    assert typed_refusals, "the engine's reset raises the typed refusal"
+    deletes = _calls_named(reset, "_delete_rounds") + _calls_named(reset, "delete_many")
+    assert deletes, "the reset still deletes the test data"
+    assert typed_refusals[0].lineno < min(call.lineno for call in deletes), (
+        "the refusal precedes every delete - a prod tournament never loses a document"
+    )
+
+    cog_source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    cog_tree = ast.parse(cog_source.read_text(encoding="utf-8"))
+    reset_builder = _cog_function(cog_tree, "_reset_handler")
+    handler = next(
+        node
+        for node in ast.walk(reset_builder)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "handler"
+    )
+    on_confirm = next(
+        node
+        for node in ast.walk(reset_builder)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "on_confirm"
+    )
+    gates = [
+        node
+        for node in ast.walk(handler)
+        if isinstance(node, ast.If)
+        and any(isinstance(item, ast.Name) and item.id == "live" for item in ast.walk(node.test))
+        and any(
+            isinstance(item, ast.Constant) and item.value == "from_tester"
+            for item in ast.walk(node.test)
+        )
+        and any(isinstance(item, ast.Return) for item in node.body)
+    ]
+    assert gates, "the door checks the live tournament's origin before anything else"
+    confirms = _calls_of_name(handler, "ConfirmationView")
+    assert confirms, "the door still builds its confirmation for a test tournament"
+    typed_reply = [
+        call
+        for call in _calls_of_name(handler, "_tr")
+        if any(
+            isinstance(item, ast.Constant) and item.value == "pong.engine.reset_not_test"
+            for item in call.args
+        )
+    ]
+    assert typed_reply, "the refusal renders its own key"
+    assert gates[0].lineno < confirms[0].lineno and gates[0].lineno < typed_reply[0].lineno, (
+        "the origin gate precedes the confirmation - the door never opens on a prod tournament"
+    )
+    pong_catches = [
+        node
+        for node in ast.walk(on_confirm)
+        if isinstance(node, ast.ExceptHandler) and node.type is not None
+        and (
+            (isinstance(node.type, ast.Name) and node.type.id == "PongError")
+            or (
+                isinstance(node.type, ast.Attribute)
+                and node.type.attr == "PongError"
+            )
+        )
+    ]
+    assert pong_catches, "the confirm renders the typed refusals' own key (the defense in depth)"
+
+
+def test_the_test_doors_refuse_a_prod_tournament() -> None:
+    """The test doors never touch a PROD-born tournament and the prod
+    wizard never touches a TESTER-born one (2026-12-21, the owner's
+    incident report): the origin is fixed at birth and no wizard ever
+    crosses it - the 🧪 setup and validate doors refuse a prod
+    tournament, the ⚙️ setup door refuses a tester-born one. A
+    structural guard (the 2ca7c40 precedent).
+    """
+    root = default_repo_root()
+    assert root is not None, "the origin rails guard needs the repo checkout"
+    cog_source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    cog_tree = ast.parse(cog_source.read_text(encoding="utf-8"))
+
+    body = _cog_function(cog_tree, "_setup_body")
+    origin_gates = [
+        node
+        for node in ast.walk(body)
+        if isinstance(node, ast.If)
+        and any(isinstance(item, ast.Name) and item.id == "born_test" for item in ast.walk(node.test))
+        and any(
+            isinstance(item, ast.Name) and item.id == "import_roster" for item in ast.walk(node.test)
+        )
+        and any(isinstance(item, ast.Return) for item in node.body)
+    ]
+    assert len(origin_gates) == 2, "both crossings refuse (🧪 on prod, ⚙️ on tester-born)"
+    keys = {
+        key
+        for node in origin_gates
+        for key in (
+            item.value
+            for item in ast.walk(node)
+            if isinstance(item, ast.Constant) and isinstance(item.value, str)
+            and item.value.startswith("pong.setup.")
+        )
+    }
+    assert keys == {"pong.setup.prod_refuses_test", "pong.setup.test_refuses_prod"}, (
+        "each crossing carries its own refusal key"
+    )
+
+    validate = _cog_function(cog_tree, "_step_validate")
+    validate_gates = [
+        node
+        for node in ast.walk(validate)
+        if isinstance(node, ast.If)
+        and any(
+            isinstance(item, ast.Constant) and item.value == "from_tester"
+            for item in ast.walk(node.test)
+        )
+        and any(isinstance(item, ast.Return) for item in node.body)
+    ]
+    assert validate_gates, "the validate door (a TEST door) checks the origin first"
+    engine_validates = _calls_named(validate, "engine_validate")
+    assert engine_validates, "the validation still runs for a test tournament"
+    assert validate_gates[0].lineno < engine_validates[0].lineno, (
+        "the origin gate precedes the validation - the test door never enrolls a prod roster"
+    )
+
+
+def test_the_import_lands_on_a_tester_born_creation_alone() -> None:
+    """The test roster rides a TESTER-BORN creation alone (2026-12-21,
+    the owner's incident report): the creation carries the wizard's
+    own origin, the import follows the origin gate (an import_roster
+    request that reaches a prod-born tournament never lands a single
+    test seat), and the contract rides the origin flag. A structural
+    guard (the 2ca7c40 precedent).
+    """
+    root = default_repo_root()
+    assert root is not None, "the origin rails guard needs the repo checkout"
+
+    service_source = root / "modules" / "mods" / "pong" / "grpc" / "pong" / "service.py"
+    service_tree = ast.parse(service_source.read_text(encoding="utf-8"))
+    setup = _cog_function(service_tree, "engine_setup")
+    ensures = _calls_named(setup, "ensure_tournament")
+    assert ensures, "the service still ensures the live tournament"
+    ensure_keywords = {keyword.arg for keyword in ensures[0].keywords}
+    assert "from_tester" in ensure_keywords, "the creation carries the wizard's origin"
+    origin_gates = [
+        node
+        for node in ast.walk(setup)
+        if isinstance(node, ast.If)
+        and any(isinstance(item, ast.Name) and item.id == "from_tester" for item in ast.walk(node.test))
+        and any(isinstance(item, ast.Return) for item in node.body)
+    ]
+    assert origin_gates, "a prod-born creation gates the import away"
+    imports = _calls_named(setup, "import_roster")
+    assert imports, "a tester-born creation still imports the test roster"
+    assert origin_gates[0].lineno < imports[0].lineno, (
+        "the import follows the origin gate - the roster never lands on a prod-born tournament"
+    )
+
+    contract_source = root / "modules" / "mods" / "pong" / "grpc" / "pong" / "contract.py"
+    contract_tree = ast.parse(contract_source.read_text(encoding="utf-8"))
+    contract_setup = _cog_function(contract_tree, "engine_setup")
+    assert any(
+        arg.arg == "from_tester" for arg in getattr(contract_setup.args, "kwonlyargs", [])
+    ), "the contract carries the from_tester flag"
+
+    cog_source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    cog_tree = ast.parse(cog_source.read_text(encoding="utf-8"))
+    body = _cog_function(cog_tree, "_setup_body")
+    setup_calls = _calls_named(body, "engine_setup")
+    assert setup_calls, "the body still calls the setup"
+    body_keywords = {keyword.arg for keyword in setup_calls[0].keywords}
+    assert {"from_tester", "import_roster"} <= body_keywords, (
+        "the body passes both flags - the creation carries the door's origin"
+    )
+
+
 def test_the_validation_bridges_the_tournaments_own_roster() -> None:
     """The validation bridges the tournament's OWN roster (2026-12-21):
     the just-enrolled participants - the imported test players and the

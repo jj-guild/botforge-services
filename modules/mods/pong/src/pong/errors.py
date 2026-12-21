@@ -117,6 +117,19 @@ class PreviewEmpty(PongError):
     user_key = "pong.engine.preview_empty"
 
 
+class NotTestTournament(PongError):
+    """The cleanup door met a tournament the tester panel never created.
+
+    The owner's 2026-12-21 incident report: the test cleanup wiped a
+    standing PROD tournament whole (the rounds, the seats, the
+    applications). The reset now refuses before anything moves - a
+    tournament born outside the 🧪 panel is not the tester's to touch.
+    """
+
+    code = "NOT_TEST_TOURNAMENT"
+    user_key = "pong.engine.reset_not_test"
+
+
 class RoundClosed(PongError):
     """The round is closed; the players' doors refuse (the admin settles)."""
 

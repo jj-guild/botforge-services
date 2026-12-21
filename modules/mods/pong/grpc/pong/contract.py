@@ -51,9 +51,23 @@ class PongContract(Protocol):
         ...
 
     async def engine_setup(
-        self, guild_id: str, name: str, locale: str, now: int, *, import_roster: bool = True
+        self,
+        guild_id: str,
+        name: str,
+        locale: str,
+        now: int,
+        *,
+        from_tester: bool = False,
+        import_roster: bool = True,
     ) -> dict[str, Any]:
-        """Ensure the live tournament; the test roster rides the TESTER door alone."""
+        """Ensure the live tournament; the test roster rides the TESTER door alone.
+
+        ``from_tester`` marks the creation's ORIGIN (the owner's
+        2026-12-21 incident report): the 🧪 wizard births a TEST
+        tournament and the cleanup owns it; the ⚙️ wizard births a
+        PROD one and the test doors never touch it. The roster import
+        lands on a FRESH TESTER-BORN creation alone.
+        """
         ...
 
     async def engine_withdraw_candidate(

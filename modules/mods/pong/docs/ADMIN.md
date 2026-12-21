@@ -44,6 +44,17 @@ off the previous one.
   CLEARS the roster (the tournament stays standing and reusable,
   the teardown door stays closed — #505): the seats leave with the
   rest of the test data and the registrations start over clean.
+  The ORIGIN is fixed at birth (2026-12-21, the incident report):
+  a tournament born in the 🧪 tester panel carries the test flag
+  and the cleanup owns it; a tournament born anywhere else is NOT
+  the tester's to touch — the Nettoyer refuses BEFORE a single
+  document moves (nothing is wiped, the confirmation never even
+  opens), the 🧪 setup and validate doors refuse a prod-born
+  tournament, and the ⚙️ wizard refuses a tester-born one (the test
+  tournament leaves through the 🧪 cleanup, never a prod
+  reconfigure). The roster import rides a TESTER-BORN creation
+  alone: an import request that reaches a prod-born tournament
+  never lands a single test seat.
 - The **menu:mod:pong:manage** menu is RETIRED (2026-12-15): its elo
   refresh moved to the settings panel and its draw
   preview / civ preset doors already lived there. The home carries
@@ -171,7 +182,10 @@ phase follows the cycle: **Inscriptions ouvertes** while the
 candidates enroll, **Ouverte** once the freeze seeds the roster, and
 **Fermée** when the reset purges the tournament (a cleared tournament
 stays open on the view — the roster drops but the tournament
-stands). The wizard's opening creates the underlying
+stands). The cleanup only ever purges or clears a TEST-born
+tournament (2026-12-21, the incident report): a prod-born
+tournament's data never leaves through the 🧪 Nettoyer — the door
+refuses before a single document moves. The wizard's opening creates the underlying
 season when none stands (a previous season must close first — the
 reset's purge frees the gate); every sync refreshes the pinned
 panels immediately, and the platform's 5-minute refresher heals any

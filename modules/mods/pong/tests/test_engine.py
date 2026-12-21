@@ -22,6 +22,7 @@ from botforge.mods.pong.errors import (
     NoPendingResult,
     NoSchedule,
     NotTablePlayer,
+    NotTestTournament,
     PreviewEmpty,
     ResultContested,
     RoundClosed,
@@ -535,7 +536,7 @@ async def test_open_round_requires_a_running_tournament() -> None:
 async def test_reset_tears_the_test_env_down() -> None:
     """A full cycle then reset: rounds wiped, roster dropped, no live tournament."""
     engine = PongSeasonEngine(guild_id="guild-3", database=FakeDatabase())
-    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000)
+    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000, from_tester=True)
     tournament_id = str(tournament["_id"])
     await engine.import_roster(tournament_id, players=import_players(), now=1001)
     await engine.validate_candidates(tournament_id, now=1002)
@@ -1257,7 +1258,7 @@ async def test_the_reset_clears_the_enrollment_roster() -> None:
     registrations start over clean, and the preview answers the
     honest empty line."""
     engine = PongSeasonEngine(guild_id="guild-r13", database=FakeDatabase())
-    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000)
+    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000, from_tester=True)
     tid = str(tournament["_id"])
     await engine.import_roster(tid, players=import_players(), now=1001)
     assert len(await engine.phase_roster()) == 10, "the test seats stand"
@@ -1279,17 +1280,71 @@ async def test_the_tester_setup_never_reimports_a_standing_roster() -> None:
     engine = PongSeasonEngine(guild_id="guild-r14", database=FakeDatabase())
     service = PongServiceImpl()
     service._engine = lambda guild_id: engine
-    first = await service.engine_setup("guild-r14", "Test", "en", 1000, import_roster=True)
+    first = await service.engine_setup(
+        "guild-r14", "Test", "en", 1000, from_tester=True, import_roster=True
+    )
     assert int(first.get("imported") or 0) == 10, "a fresh creation imports the test roster"
     first_seat = str(import_players()[0]["discord_id"])
     await engine.withdraw_candidate(first_seat, now=1001)
     remaining = len(await engine.phase_roster())
     assert remaining == 9, "one test seat withdrew"
-    second = await service.engine_setup("guild-r14", "Test", "en", 1002, import_roster=True)
+    second = await service.engine_setup(
+        "guild-r14", "Test", "en", 1002, from_tester=True, import_roster=True
+    )
     assert second.get("imported") == 0 and second.get("kept") == 0, (
         "a reconfigure never re-imports (and never counts the standing seats as kept)"
     )
     assert len(await engine.phase_roster()) == 9, "the withdrawn seat never returns through the wizard"
+
+
+async def test_the_reset_refuses_a_prod_tournament() -> None:
+    """The cleanup only owns TEST tournaments (2026-12-21, the owner's
+    incident report): the owner's live cleanup wiped a standing PROD
+    tournament whole. The reset now refuses BEFORE a single document
+    moves - the rounds, the casts, the seats and the tournament all
+    stand exactly as they were."""
+    engine = PongSeasonEngine(guild_id="guild-r15", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Prod Cup", locale="en", now=1000)
+    tid = str(tournament["_id"])
+    await engine.import_roster(tid, players=import_players(), now=1001)
+    await engine.validate_candidates(tid, now=1002)
+    await engine.start(tid, now=1003)
+    round_document = await engine.open_round(tid, now=1004)
+    with pytest.raises(NotTestTournament):
+        await engine.reset(now=1005)
+    live = await engine.live_tournament()
+    assert live is not None, "the prod tournament stands"
+    assert not bool(live.get("from_tester")), "the prod origin stays"
+    assert len(await engine.phase_roster()) == 10, "every seat stands"
+    still = [item for item in await engine._all_rounds() if str(item.get("tournament_id")) == tid]
+    assert len(still) == 1, "the round stands - nothing was wiped"
+
+
+async def test_the_import_never_lands_on_a_prod_creation() -> None:
+    """The test roster rides a TESTER-BORN creation alone (2026-12-21,
+    the owner's incident report): an import_roster request that
+    reaches a prod-born tournament (a fresh prod creation included)
+    never lands a single test seat - and a wizard reconfigure never
+    rewrites the origin either."""
+    engine = PongSeasonEngine(guild_id="guild-r16", database=FakeDatabase())
+    service = PongServiceImpl()
+    service._engine = lambda guild_id: engine
+    setup = await service.engine_setup(
+        "guild-r16", "Prod Cup", "en", 1000, from_tester=False, import_roster=True
+    )
+    assert int(setup.get("imported") or 0) == 0, "a prod-born creation never takes test seats"
+    assert int(setup.get("kept") or 0) == 0
+    assert await engine.phase_roster() == [], "the prod registrations start alone"
+    live = await engine.live_tournament()
+    assert live is not None and not bool(live.get("from_tester"))
+    tester_engine = PongSeasonEngine(guild_id="guild-r17", database=FakeDatabase())
+    tester_service = PongServiceImpl()
+    tester_service._engine = lambda guild_id: tester_engine
+    born = await tester_service.engine_setup(
+        "guild-r17", "Test", "en", 1000, from_tester=True, import_roster=True
+    )
+    assert int(born.get("imported") or 0) == 10, "a tester-born creation imports alone"
+    assert len(await tester_engine.phase_roster()) == 10
 
 
 async def test_the_reapplied_seat_keeps_its_profile() -> None:
