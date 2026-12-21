@@ -141,8 +141,8 @@ channels:
       view: [admin]
       post: [admin]
   - key: seasons
-    display_name: 📅 saisons
-    description: The seasonal lifecycle pins (the admin rides the ephemeral bars)
+    display_name: 🏆 tournois
+    description: The tournaments view — the live tournament's name, phase and counts (read-only, no buttons under the pin)
     access:
       everyone_view: true
       everyone_post: false

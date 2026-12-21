@@ -95,16 +95,28 @@ class TestCandidatesPanel:
 
 
 class TestPhasePanel:
-    async def test_the_panel_renders_the_phase_and_transitions(self) -> None:
+    async def test_the_public_panel_is_read_only(self) -> None:
         bot = SimpleNamespace()
         bot.state_service = None
         bot.season_stacks = {}
         view = await build_seasons_panel(bot, "123", "kingdom")
         rows = _rows_of(view)
-        buttons = [i for r in rows for i in r.children]
-        # no active season: the ADMIN door only (the create button is
-        # private — it lives in the ephemeral admin bar)
-        assert any(str(getattr(b, "label", "")) == "Admin" for b in buttons)
+        # no active season: NO button at all (the owner's 2026-12-21
+        # rule — the read post shows what happens, the actions live in
+        # the mod's home menu)
+        assert not rows
+
+    async def test_the_live_panel_stays_read_only(self) -> None:
+        season = SimpleNamespace(id="s1", name="S5")
+        stack = SimpleNamespace(
+            active_season=AsyncMock(return_value=season),
+            enrollment=_FakeEnrollment([]),
+        )
+        bot = SimpleNamespace(state_service=None, season_stacks={("kingdom", "123"): stack})
+        view = await build_seasons_panel(bot, "123", "kingdom")
+        # a live season changes the TEXT (the name, the phase, the
+        # counts) — never the shape: no button row under the pin
+        assert not _rows_of(view)
 
 
 class _FakeIdentity:

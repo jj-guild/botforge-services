@@ -10,7 +10,7 @@ staff. It is maintained with the mod; the pinned helper in
 | --- | --- |
 | /home > Mods > Pong | The mod's front door: registration, the scope's repair door and the admin menus |
 | 📣 annonces | Round openings: the deadline, the tables with their players |
-| 📅 saisons | The platform's seasons view: the live tournament as the visible season (its name, its phase following the cycle) |
+| 🏆 tournois | The tournaments view: the live tournament's name, phase and counts — a read post, no buttons under the pin |
 | 📅 planification | The planning board: ONE pinned message (all rounds), the scheduled matches sorted chronologically |
 | 🏓 ᴛᴀʙʟᴇs | The table salons, generated per round (`R{round}-T{n}`) |
 | 🗄️ ᴀʀᴄʜɪᴠᴇs | The settled salons, swept after the retention window |
@@ -125,18 +125,27 @@ current round with its deadline, the settled-tables count, the
 retention, the timezone and the key channels. It renders in the
 tournament's language.
 
-## The saisons view (📅 saisons)
+## The tournaments view (🏆 tournois)
 
-The platform's seasons panel mirrors the tournament (2026-12-21):
-the moment the wizard opens the registrations the tournament IS the
-visible season — the panel carries the tournament's own name and its
+The tournaments view mirrors the tournament (2026-12-21): the moment
+the wizard opens the registrations the tournament IS the visible
+tournament — the panel carries the tournament's own name and its
 phase follows the cycle: **Inscriptions ouvertes** while the
 candidates enroll, **Ouverte** once the freeze seeds the roster, and
 **Fermée** when the reset purges the tournament (a kept tournament
-stays open on the view). The wizard's opening creates the season when
-none stands (a previous season must close first — the reset's purge
-frees the gate); every sync refreshes the pinned panels immediately,
-and the platform's 5-minute season refresher heals any miss.
+stays open on the view). The wizard's opening creates the underlying
+season when none stands (a previous season must close first — the
+reset's purge frees the gate); every sync refreshes the pinned
+panels immediately, and the platform's 5-minute refresher heals any
+miss.
+
+The salon renamed from 📅 saisons (2026-12-21) to prepare for the
+various tournament types; the repair door carries the rename to the
+live server. The pin is a READ POST (the owner's 2026-12-21 rule):
+no button under it — the registration lives in the 🚪 accueil home
+menu, the candidates and participants in their own salons, the
+tournament's lifecycle on the ⚙️ settings panel. The name readies the
+fit with the various tournament types (the wizard's type step).
 
 ## The table salons
 
@@ -215,7 +224,7 @@ server until that button runs.
 | Salon | Access |
 | --- | --- |
 | 🚪 accueil | RO for everyone, RW admins (the scope's front door — renamed from 🛡️ général) |
-| 📅 saisons / 🧡 candidats / 👥 participants | RO for everyone, RW admins |
+| 🏆 tournois / 🧡 candidats / 👥 participants | RO for everyone, RW admins |
 | 🔒 admin | hidden from @everyone (a Discord Administrator bypasses the deny) |
 | 📣 annonces-pong | RO for everyone, RW admins |
 | 🤖 bot-commands | RO for players + casters, RW admins |

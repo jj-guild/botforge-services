@@ -1,14 +1,17 @@
-"""The seasonal mods' pinned panels — saisons, candidats, inscrits (P3).
+"""The seasonal mods' pinned panels — tournois, candidats, inscrits (P3).
 
 The owner's spec (2026-11-14): every seasonal mod's folder carries
 three pinned surfaces:
 
-- **saisons** — the active season's state + the creation button (the
-  wizard: the enrollment parameters, the validation mode, the player
-  bounds, the dates); a new season only when the active is finished
-  (the SeasonService's gate)
-- **candidats** — admin-only: the pending queue, one validate/refuse
-  pair per candidate; only the admins decide
+- **tournois** — the active season's state, READ-ONLY (the owner's
+  2026-12-21 rule: the salons that show what happens carry no button
+  under the pin — the registration lives in the mod's home menu, the
+  candidates and participants in their own salons, the season's
+  lifecycle in the tournament's own cycle, the pong mirror); a new
+  season only when the active is finished (the SeasonService's gate)
+- **candidats** — the pending queue, read-only on the pin; only the
+  admins decide (the announce's validate/refuse pair, the ephemeral
+  bar)
 - **inscrits** — the season's participants list
 
 The panels ride the per-mod season stack (SeasonService +
@@ -149,13 +152,14 @@ class SeasonPhaseButton(
 
 
 async def build_seasons_panel(bot: Any, guild_id: str, mod: str, locale: str = "fr") -> discord.ui.LayoutView:
-    """Build the SAISONS panel (the owner's drastic simplification).
+    """Build the TOURNOIS panel (the owner's read-only direction).
 
     The name, the season id, the phase, the TODO criteria, the
-    counts — and the player's buttons: Je veux m'inscrire (when the
-    inscriptions are open), the candidates list, the participants
-    list, the admin door. The phase transitions live in the admin
-    submenu, never here.
+    counts — and NO button at all (the owner's 2026-12-21 rule):
+    the salons that show what happens stay clean read posts. The
+    registration lives in the mod's home menu, the candidates and
+    participants in their own salons, and the season's lifecycle in
+    the tournament's own cycle (the pong mirror, 2026-12-21).
     """
     stack = _stack(bot, mod, guild_id)
     active = None
@@ -168,18 +172,15 @@ async def build_seasons_panel(bot: Any, guild_id: str, mod: str, locale: str = "
     if active is None:
         view.add_item(
             discord.ui.Container(
-                discord.ui.TextDisplay(f"# \U0001f4c5 {mod.capitalize()} — saisons"),
-                discord.ui.TextDisplay("_Aucune saison active._"),
+                discord.ui.TextDisplay(f"# \U0001f3c6 {mod.capitalize()} — tournois"),
+                discord.ui.TextDisplay("_Aucun tournoi actif._"),
             )
         )
-        from botforge.discord.ui.factory import split_action_rows
         from botforge.discord.ui.view_footer import add_view_footer
 
-        # the public panel carries the ADMIN door only — the create
-        # button lives in the ephemeral admin bar (no admin buttons in
-        # public, the owner's rule)
-        for row in split_action_rows([SeasonAdminButton(mod).item]):
-            view.add_item(row)
+        # the read post carries NO button (the owner's 2026-12-21
+        # rule): the view shows what happens — the actions live in
+        # the mod's home menu (the register door) and its admin bar
         add_view_footer(view, f"panel:mod:{mod}:seasons")
         return view
     season_id = str(getattr(active, "id", ""))
@@ -194,21 +195,12 @@ async def build_seasons_panel(bot: Any, guild_id: str, mod: str, locale: str = "
     lines.append("**Crit\u00e8res** : un compte AoE2 + validation dans le channel admin")
     lines.append(f"\U0001f9e1 Candidats : **{candidates}** \u00b7 \U0001f465 Participants : **{participants}**")
     view.add_item(discord.ui.Container(discord.ui.TextDisplay("\n".join(lines))))
-    from botforge.discord.ui.factory import split_action_rows
     from botforge.discord.ui.view_footer import add_view_footer
 
-    items: list[Any] = []
-    if phase == "inscriptions":
-        items.append(SeasonApplyButton(mod).item)
-        # the candidates list rides only while the inscriptions are OPEN
-        items.append(SeasonListButton(mod, "candidates").item)
-    if phase != "preparation":
-        # the participants list rides once the season is past preparation
-        items.append(SeasonListButton(mod, "participants").item)
-    # the admin door rides ALWAYS LAST (the owner's order)
-    items.append(SeasonAdminButton(mod).item)
-    for row in split_action_rows(items):
-        view.add_item(row)
+    # the read post carries NO button row (the owner's 2026-12-21
+    # rule): the candidates and participants live in their own salons,
+    # the registration in the mod's home menu, and the season's phase
+    # follows the tournament's own cycle (the pong mirror, 2026-12-21)
     # the panel id: panel:<season id> (panel:mod:<mod>:season:<guild>:<n>)
     add_view_footer(view, f"panel:{season_id}")
     return view

@@ -517,7 +517,7 @@ def _seasonal_standard_channels(definition: Any) -> tuple[Any, ...]:
     Every mod's scope carries its BACK-END channels (general + admin —
     the pins' targets, the scope's own surfaces, whatever the mod
     declares); every SEASONAL mod adds the enrollment surfaces
-    (owner spec 2026-11-14): seasons (the management panel), candidates
+    (owner spec 2026-11-14): seasons (the tournaments view, read-only), candidates
     (admin-only, the apply + the queue), enrolled (the members list).
     Injected by the SDK — a mod overriding a standard key KEEPS ITS OWN
     declaration (the display name and the access policy are the mod's
@@ -560,8 +560,8 @@ def _seasonal_standard_channels(definition: Any) -> tuple[Any, ...]:
             out.append(
                 ChannelCategoryDef(
                     key="seasons",
-                    display_name="📅 saisons",
-                    description="The seasons management panel",
+                    display_name="🏆 tournois",
+                    description="The tournaments view (read-only)",
                 )
             )
         if "candidates" not in declared_keys:

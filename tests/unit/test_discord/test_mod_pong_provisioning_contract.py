@@ -33,7 +33,7 @@ def test_a_mods_declared_standard_channels_survive_the_filter() -> None:
     declared = (
         _chan("general", "🚪 accueil"),
         _chan("admin", "🔒 admin", admin_only=True),
-        _chan("seasons", "📅 saisons"),
+        _chan("seasons", "🏆 tournois"),
         _chan("candidates", "🧡 candidats"),
         _chan("participants", "👥 participants"),
         _chan("announcements", "📣 annonces-pong", group="ladder"),
