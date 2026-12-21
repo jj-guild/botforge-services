@@ -174,6 +174,34 @@ async def _withdraw_candidate(
     return _tr("pong.register.withdrawn", locale)
 
 
+async def _bound_aoe2_profile(interaction: discord.Interaction, discord_id: str) -> tuple[dict[str, Any], bool]:
+    """Resolve the player's platform-bound aoe2 profile at the door.
+
+    The owner's 2026-12-21 evening direction: no seat without the
+    tournament's own game account - the aoe2 relic id bound on the
+    platform is the level source (an unbound player reads unknown to
+    the elo refresh forever). Returns (profile, checked): the profile
+    carries the bound relic id when one stands, checked tells whether
+    the registration seam answered at all - an unreachable service
+    never blocks the door (the best-effort degradation stands).
+    """
+    profile: dict[str, Any] = {}
+    try:
+        registration = getattr(interaction.client, "registration_service", None)
+        if registration is not None:
+            for binding in await registration.list_bindings(discord_id):
+                bound_id = str((binding or {}).get("profile_id") or "")
+                if bound_id and str((binding or {}).get("game_key") or "") == "aoe2":
+                    profile = {"profile_id": bound_id}
+                    break
+            return profile, True
+    except Exception:  # noqa: BLE001 - the lookup degrades to the bare seat
+        logger.warning(
+            "PONG REGISTER: the binding lookup failed for %s", discord_id, exc_info=True
+        )
+    return profile, False
+
+
 def _register_handler(service: Any) -> Any:
     """Build the register action handler over the mod's callable surface."""
 
@@ -184,7 +212,9 @@ def _register_handler(service: Any) -> Any:
         already knows (the imported roster) is recognized on the spot -
         one click, their nickname, their seat, no consent form to scare
         the uneasy ones; a newcomer rides the consent gate and lands a
-        CANDIDATE seat the organizer's validation enrolls.
+        CANDIDATE seat the organizer's validation enrolls. The evening
+        direction: the newcomer's seat REQUIRES the aoe2 profile bound
+        on the platform - no account, no seat (the level source).
         """
         locale = _locale(interaction)
         guild_id = str(interaction.guild_id) if interaction.guild_id else ""
@@ -281,6 +311,18 @@ def _register_handler(service: Any) -> Any:
             )
             return
 
+        # the owner's 2026-12-21 evening direction: no seat without the
+        # tournament's own game account - the door refuses BEFORE the
+        # consent question (no consent stored for a seat that cannot
+        # land), the honest line points at the profile flow; an
+        # unreachable registration seam never blocks the door
+        profile, bindings_checked = await _bound_aoe2_profile(interaction, discord_id)
+        if bindings_checked and not profile:
+            await interaction.response.send_message(
+                _tr("pong.register.needs_profile", locale), ephemeral=True
+            )
+            return
+
         async def _finish(click: discord.Interaction, consent: bool) -> None:
             # the consenting landing writes BOTH stores before its
             # answer - the click defers FIRST (Discord's 3-second rule,
@@ -291,28 +333,12 @@ def _register_handler(service: Any) -> Any:
             joined: dict[str, Any] | None = None
             if consent:
                 # the consenting newcomer joins the live tournament as a
-                # candidate (2026-12-17): the organizer's validation enrolls
-                profile: dict[str, Any] = {}
-                # the owner's 2026-12-21 direction: the newcomer's elo
-                # rides their platform binding - a relic id bound in a
-                # previous season seeds the engine seat, so the
-                # enrollment's own elo refresh fetches their live level
-                # (best-effort: an unbound player joins bare, the
-                # refresh counts them unknown)
-                try:
-                    registration = getattr(interaction.client, "registration_service", None)
-                    if registration is not None:
-                        for binding in await registration.list_bindings(discord_id):
-                            bound_id = str((binding or {}).get("profile_id") or "")
-                            if bound_id:
-                                profile = {"profile_id": bound_id}
-                                break
-                except Exception:  # noqa: BLE001 - the binding degrades to the bare seat
-                    logger.warning(
-                        "PONG REGISTER: the binding lookup failed on guild %s",
-                        guild_id,
-                        exc_info=True,
-                    )
+                # candidate (2026-12-17): the organizer's validation
+                # enrolls. The seat carries the aoe2 profile resolved at
+                # the door (2026-12-21): the bound relic id seeds the
+                # engine seat so the enrollment's own elo refresh
+                # fetches their live level - and the door's guard above
+                # guarantees a binding stands when the seam answered
                 try:
                     joined = await service.engine_register_candidate(
                         guild_id,
@@ -2957,9 +2983,11 @@ async def _refresh_helper(bot: Any, guild_id: str, service: Any) -> None:
     """Refresh the 🤖 bot-commands helper (the pinned front door).
 
     The helper carries what is RUNNING (the owner's 2026-12-15
-    direction): the tournament and round state, where to register,
-    the results and schedule flows, the key channels and the links
-    (the handbook, the admin guide - docs/ADMIN.md).
+    direction): the tournament and round state, the profile step (the
+    2026-12-21 evening direction: the registration requires the aoe2
+    account linked first), where to register, the results and schedule
+    flows, the key channels and the links (the handbook, the admin
+    guide - docs/ADMIN.md).
     """
     from botforge.discord.ui.panels_provisioning import stored_channel_id
 
@@ -3005,6 +3033,7 @@ async def _refresh_helper(bot: Any, guild_id: str, service: Any) -> None:
         lines.append(_tr("pong.helper.flow_head", locale))
         lines.extend(
             (
+                _tr("pong.helper.flow_profile", locale),
                 _tr("pong.helper.flow_register", locale),
                 _tr("pong.helper.flow_candidates_head", locale),
                 _tr("pong.helper.flow_candidate", locale),

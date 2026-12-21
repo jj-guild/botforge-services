@@ -297,7 +297,14 @@ tournament's real candidates.
   (the organizer's validation accepts it with the enrollment). The
   seat carries the player's bound platform profile (the RELIC
   binding resolved through the platform's registrations,
-  2026-12-21), so the level seeds from the first click.
+  2026-12-21), so the level seeds from the first click. The seat
+  REQUIRES it (2026-12-21, evening): a player with NO aoe2 profile
+  bound on the platform (/home → Profil → Ajouter un compte) is
+  refused BEFORE the consent question — no account, no seat (the
+  level source; the refresh counts an unbound player unknown
+  forever). The refusal is honest: it points at the profile flow.
+  An unreachable registration seam never blocks the door
+  (best-effort, the seat lands bare).
 - The validation step bridges the tournament's OWN roster — the
   imported test players and the door's newcomers alike — so a prod
   tournament never writes the test roster onto the platform's pins.
@@ -306,8 +313,9 @@ tournament's real candidates.
 
 A pinned message refreshed at every lifecycle move, in airy sections:
 the running tournament and round (the deadline as a Discord
-timestamp), the four-step flow (register, the tables, the result,
-the schedule), the key channels (annonces, planification, records,
+timestamp), the five-step flow (link your AoE2 profile — the
+registration requires it, register, the tables, the result, the
+schedule), the key channels (annonces, planification, records,
 casting) and the links (handbook + this guide).
 
 ## The declared settings (conf/mod.yaml)

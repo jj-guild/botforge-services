@@ -1619,8 +1619,10 @@ def test_the_newcomer_seat_carries_the_bound_profile() -> None:
     """The newcomer's platform binding seeds the engine seat
     (2026-12-21): a relic id bound in a previous season rides the
     registration, so the enrollment's own elo refresh fetches their
-    live level instead of leaving the seat at 0. A structural guard
-    (the 2ca7c40 precedent).
+    live level instead of leaving the seat at 0. The binding is read
+    at the DOOR (the evening refactoring, module-level helper - the
+    same read guards the entrance). A structural guard (the 2ca7c40
+    precedent).
     """
     load_mod_package("pong", default_repo_root())
     from botforge.mods.pong import cogs as pong_cog
@@ -1631,15 +1633,87 @@ def test_the_newcomer_seat_carries_the_bound_profile() -> None:
         assert root is not None, "the bound profile guard needs the repo checkout"
         source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
     tree = ast.parse(source.read_text(encoding="utf-8"))
+    binder = _cog_function(tree, "_bound_aoe2_profile")
+    assert _calls_named(binder, "list_bindings"), (
+        "the player's platform binding is read at the door"
+    )
+    assert "aoe2" in _string_constants(binder), (
+        "the seat requires the tournament's own game account (aoe2)"
+    )
     builder = _cog_function(tree, "_register_handler")
     finish = _cog_function(builder, "_finish")
-    assert _calls_named(finish, "list_bindings"), (
-        "the newcomer's platform binding is read at the door"
-    )
     register_calls = _calls_named(finish, "engine_register_candidate")
     assert register_calls and any(
         keyword.arg == "profile" for keyword in register_calls[0].keywords
     ), "the registration carries the bound profile to the engine seat"
+
+
+def test_the_registration_requires_the_bound_aoe2_profile() -> None:
+    """The register door refuses the unbound player (2026-12-21, the
+    evening direction): no seat without the tournament's own game
+    account - an unbound player reads unknown to the elo refresh
+    forever, so the door answers BEFORE the consent question (no
+    consent stored for a seat that cannot land) with the honest line
+    that points at the profile flow. A structural guard (the 2ca7c40
+    precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the account guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    builder = _cog_function(tree, "_register_handler")
+    finish = _cog_function(builder, "_finish")
+    binds = _calls_of_name(builder, "_bound_aoe2_profile")
+    assert binds, "the door resolves the player's aoe2 binding before any seat"
+    refusals = [
+        call
+        for call in _calls_of_name(builder, "_tr")
+        if call.args
+        and isinstance(call.args[0], ast.Constant)
+        and call.args[0].value == "pong.register.needs_profile"
+    ]
+    assert refusals, "the door refuses the player without a linked aoe2 profile"
+    assert refusals[0].lineno > binds[0].lineno, (
+        "the refusal follows the binding read (checked and empty)"
+    )
+    assert refusals[0].lineno < finish.lineno, (
+        "the refusal rides BEFORE the consent flow - no consent stored for a seat that cannot land"
+    )
+
+
+def test_the_helper_teaches_the_linked_profile_step() -> None:
+    """The helper's flow starts with the profile step (2026-12-21, the
+    evening direction): the registration requires the aoe2 account
+    linked first, so the pinned helper teaches the profile flow BEFORE
+    the register step - the newcomer reads the requirement before they
+    hit the door's refusal. A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the helper profile guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    body = _cog_function(tree, "_refresh_helper")
+    keys = [
+        call.args[0].value
+        for call in _calls_of_name(body, "_tr")
+        if call.args and isinstance(call.args[0], ast.Constant)
+    ]
+    assert "pong.helper.flow_profile" in keys, (
+        "the helper teaches the linked-profile step"
+    )
+    assert keys.index("pong.helper.flow_profile") < keys.index("pong.helper.flow_register"), (
+        "the profile step comes before the register step"
+    )
 
 
 def test_the_settings_panel_titles_with_the_live_tournament() -> None:
