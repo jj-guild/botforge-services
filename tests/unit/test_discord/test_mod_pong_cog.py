@@ -1516,6 +1516,47 @@ def test_the_validation_bridges_the_tournaments_own_roster() -> None:
     )
 
 
+def test_the_register_doors_defer_before_their_slow_work() -> None:
+    """The register door's slow clicks defer FIRST (2026-12-21): the
+    withdrawal and the newcomer's landing both write BOTH stores before
+    their answer - Discord's 3-second rule (and the platform's
+    dead-letter) ate the confirmation until the click deferred and the
+    answer rode the followup edit, the edit that rewrites the question
+    (view=None - the button cannot ride a second click). A structural
+    guard (the 6c2e218 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the register defer guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    builder = _cog_function(tree, "_register_handler")
+    for name, work in (("on_withdraw", "_withdraw_candidate"), ("_finish", "register_player")):
+        step = _cog_function(builder, name)
+        defers = _calls_named(step, "defer")
+        assert defers, f"{name} acknowledges the click before its slow work"
+        work_calls = _calls_of_name(step, work) or _calls_named(step, work)
+        assert work_calls, f"{name} still runs its slow work ({work})"
+        assert defers[0].lineno < work_calls[0].lineno, (
+            f"{name} defers BEFORE the slow work (the 3-second rule)"
+        )
+        edits = _calls_named(step, "edit_message")
+        assert [
+            call
+            for call in edits
+            if isinstance(call.func.value, ast.Attribute) and call.func.value.attr == "followup"
+        ], f"{name} rewrites the question through the followup edit"
+        assert not [
+            call
+            for call in edits
+            if isinstance(call.func.value, ast.Attribute) and call.func.value.attr == "response"
+        ], f"{name} never answers a slow path through the raw response"
+
+
 def test_the_renderer_never_receives_its_own_parameter_names() -> None:
     """The i18n seam's own parameters are never placeholder names (the
     2026-12-20 live crash): ``_tr(key, locale, **kwargs)`` renders the

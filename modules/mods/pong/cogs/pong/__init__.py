@@ -220,10 +220,18 @@ def _register_handler(service: Any) -> Any:
             # recognition, and the departed seat re-opens on the next
             # registration (the registry's own re-apply rule)
             async def on_withdraw(click: discord.Interaction) -> None:
+                # the withdrawal writes BOTH stores before its answer -
+                # the click defers FIRST (Discord's 3-second rule, the
+                # 6c2e218 precedent), then the followup rewrites the
+                # question into the confirmation (view=None - the
+                # button cannot ride a second click)
+                await click.response.defer()
                 content = await _withdraw_candidate(
                     interaction.client, service, guild_id, discord_id, locale
                 )
-                await click.response.edit_message(content=content, view=None)
+                await click.followup.edit_message(
+                    click.message.id, content=content, view=None
+                )
 
             async def on_stay(click: discord.Interaction) -> None:
                 await click.response.edit_message(
@@ -254,6 +262,11 @@ def _register_handler(service: Any) -> Any:
             return
 
         async def _finish(click: discord.Interaction, consent: bool) -> None:
+            # the consenting landing writes BOTH stores before its
+            # answer - the click defers FIRST (Discord's 3-second rule,
+            # the 6c2e218 precedent), the followup rewrites the
+            # question into the outcome (view=None - no second click)
+            await click.response.defer()
             result = await service.register_player(guild_id, discord_id, consent)
             joined: dict[str, Any] | None = None
             if consent:
@@ -313,7 +326,7 @@ def _register_handler(service: Any) -> Any:
                         guild_id,
                         exc_info=True,
                     )
-            await click.response.edit_message(content=content, view=None)
+            await click.followup.edit_message(click.message.id, content=content, view=None)
 
         async def on_confirm(click: discord.Interaction) -> None:
             await _finish(click, consent=True)
