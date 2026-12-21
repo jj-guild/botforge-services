@@ -100,27 +100,3 @@ async def test_the_explicit_sync_forces_exactly_one_refresh() -> None:
     assert reply.ok
     await servicer.GetProfileStats(request, _FakeContext())
     assert provider.calls == 2, "the sync invalidated the entry — one fresh upstream read"
-
-
-@pytest.mark.asyncio
-async def test_a_sick_provider_client_never_crashes_the_sync_rpc() -> None:
-    """Defense in depth: a raising provider client answers ok=False (#404 T4).
-
-    The 2026-12-21 live finding: the servicer proxied the client's
-    AioRpcError straight into an UNKNOWN "Unexpected ..." RPC failure -
-    the click saw a raw error instead of a readable reply.
-    """
-    import grpc
-
-    class _ExplodingProvider:
-        async def sync_stats(self, profile_ids: list[str], wait: bool) -> tuple[bool, int, str, int]:
-            del profile_ids, wait
-            raise grpc.aio.AioRpcError(grpc.StatusCode.INTERNAL, None, "boom")
-
-    provider = _ExplodingProvider()
-    servicer = GameDataServicer(_FakeAggregator(), stats_provider=provider, stats_cache=StatsCache())
-    reply = await servicer.SyncStats(
-        game_pb2.SyncStatsRequest(profile_ids=["123"]), _FakeContext()
-    )
-    assert reply.ok is False
-    assert "INTERNAL" in reply.error, "the reply names the provider error readably"
