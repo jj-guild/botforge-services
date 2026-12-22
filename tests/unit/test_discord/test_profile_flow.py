@@ -467,3 +467,26 @@ async def test_remove_failure_names_the_entry() -> None:
     assert any("Removal failed for" in t and "Age of Empires II" in t for t in texts), (
         "the failure rides the refreshed view's banner and names the entry"
     )
+
+
+def test_expected_bind_refusals_skip_the_admin_dm() -> None:
+    """The bind refusals a player triggers answer the note, never the admins' DM."""
+    import ast
+    import inspect
+    import textwrap
+
+    source = textwrap.dedent(inspect.getsource(home_module._bind_error_note))
+    tree = ast.parse(source)
+    names = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+    assert {"ProfileBoundError", "InvalidProfileError"} <= names, (
+        "the expected bind refusals must be named before the note mapping"
+    )
+    reported_in_else = any(
+        isinstance(call.func, ast.Name) and call.func.id == "_report_profile_error"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.If)
+        for stmt in node.orelse
+        for call in ast.walk(stmt)
+        if isinstance(call, ast.Call)
+    )
+    assert reported_in_else, "the admins' traceback DM rides the unexpected branch only"

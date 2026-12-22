@@ -692,7 +692,16 @@ def _candidate_line(candidate: dict[str, Any]) -> str:
 
 async def _bind_error_note(interaction: discord.Interaction, exc: Exception, game: str, typed: str) -> str:
     """Map a binding failure to its player-facing note (the add flow)."""
-    await _report_profile_error(interaction, "profile.add", game, exc)
+    # The EXPECTED refusals (the monkey test 2026-12-22): a profile
+    # already bound to another member, an unknown profile id - the
+    # player's own note answers them; the admins' DM keeps its
+    # traceback for the unexpected failures, never a normal refusal.
+    from botforge.core.services.registration import InvalidProfileError, ProfileBoundError
+
+    if isinstance(exc, (ProfileBoundError, InvalidProfileError)):
+        logger.info("PROFILE add refused: %s", exc)
+    else:
+        await _report_profile_error(interaction, "profile.add", game, exc)
     reason = str(exc).lower()
     if "d\u00e9j\u00e0" in reason or "already" in reason:
         return await reply(interaction, "profile.add_taken")
