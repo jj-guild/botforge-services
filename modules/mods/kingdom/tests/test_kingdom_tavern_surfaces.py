@@ -22,14 +22,14 @@ def test_tavern_modules_import() -> None:
 
 def test_tavern_error_hierarchy() -> None:
     """The tavern and mercenary errors nest under the mod's own error base."""
-    from botforge.mods.kingdom.mercenary import MercenaryError, MercenaryWindowError
+    from botforge.mods.kingdom.mercenary import MercenaryError, MercenaryNotHereError
     from botforge.mods.kingdom.service import KingdomModError
     from botforge.mods.kingdom.tavern import TavernCooldownError, TavernError
 
     assert issubclass(TavernError, KingdomModError)
     assert issubclass(TavernCooldownError, TavernError)
     assert issubclass(MercenaryError, KingdomModError)
-    assert issubclass(MercenaryWindowError, MercenaryError)
+    assert issubclass(MercenaryNotHereError, MercenaryError)
 
 
 def test_civ_names_reads_the_catalog() -> None:
@@ -55,12 +55,17 @@ def test_civ_names_reads_the_catalog() -> None:
 
 
 def test_tavern_error_note_maps_engine_errors() -> None:
-    """Each tavern/mercenary engine refusal maps to its player-facing note."""
+    """Each tavern/mercenary engine refusal maps to its player-facing note.
+
+    chef-mercenaire-v2 (Drasah 22/12): the bid ladder is gone — the
+    mapping covers the contract refusals (sold, held, closed).
+    """
     from botforge.mods.kingdom.cogs.strings import strings
     from botforge.mods.kingdom.cogs.tavern import _error_note
     from botforge.mods.kingdom.mercenary import (
-        MercenaryBidTooLowError,
+        MercenaryAlreadyHeldError,
         MercenaryMarketClosedError,
+        MercenarySoldError,
     )
     from botforge.mods.kingdom.service import NoSeasonError
     from botforge.mods.kingdom.tavern import (
@@ -72,8 +77,9 @@ def test_tavern_error_note_maps_engine_errors() -> None:
     assert _error_note(NoSeasonError("x"), s) == s["tavern_no_season"]
     assert _error_note(TavernCooldownError("x", next_at="1"), s) == s["tavern_cooldown_note"]
     assert _error_note(TavernInsufficientPurseError("x"), s) == s["tavern_no_purse"]
-    assert _error_note(MercenaryBidTooLowError("x"), s) == s["mercenary_bid_too_low"]
+    assert _error_note(MercenarySoldError("x"), s) == s["mercenary_sold"]
     assert _error_note(MercenaryMarketClosedError("x"), s) == s["mercenary_closed_note"]
+    assert _error_note(MercenaryAlreadyHeldError("x"), s) == s["mercenary_already_held"]
 
 
 def test_market_lines_carry_lots_and_own_bid() -> None:

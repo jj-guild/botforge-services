@@ -935,24 +935,25 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "tavern_season_closed": "❌ La saison est terminée — le comptoir est fermé.",
         "tavern_error": "❌ La Taverne refuse : {0}",
         "mercenary_title": "🗡️ Le Chef Mercenaire",
-        "mercenary_lot_line": "• **{0}** ({1} usage(s)) — plus haute offre : **{2}** 🪙",
-        "mercenary_own_bid": "_Tu as misé {0} 🪙._",
-        "mercenary_winners": "🏆 Lots remportés : {0}",
-        "mercenary_no_winner": "🍂 Aucun lot n'a trouvé preneur.",
-        "mercenary_select_lot": "Choisissez un lot pour enchérir :",
-        "mercenary_select_amount": "Montant de ton offre (écus) :",
-        "mercenary_bid_placed": "🗡️ Offre de **{1}** 🪙 placée sur **{0}** — les écus sont séquestrés.",
-        "mercenary_withdraw": "Retirer mon offre",
-        "mercenary_withdraw_done": "✅ Ton offre est retirée — les écus séquestrés sont remboursés.",
-        "mercenary_withdraw_none": "ℹ️ Tu n'as aucune offre en cours.",
-        "mercenary_none": (
-            "🍂 Le Chef Mercenaire n'est pas là — il se tient à la Taverne"
-            " entre 20h et 21h (heure de Paris)."
+        "mercenary_lot_line": "• **{0}** — **{1}** 🪙 · {2} usage(s) de draft",
+        "mercenary_select_lot": "Choisissez un contrat à signer :",
+        "mercenary_confirm_title": "🗡️ Signer le contrat",
+        "mercenary_confirm_sub": (
+            "Prix : **{0}** 🪙 — usages de draft : **{1}**. Le contrat"
+            " appartient à ton royaume, et c'est acheté, c'est acheté."
         ),
-        "mercenary_bid_too_low": "❌ L'offre doit STRICTEMENT dépasser la plus haute en cours.",
-        "mercenary_not_open_yet": "⏳ Les enchères ne sont pas encore ouvertes.",
+        "mercenary_yes": "Signer le contrat",
+        "mercenary_bought": (
+            "🗡️ Contrat signé : **{0}** — **{1}** usage(s). Il te reste"
+            " **{2}** 🪙 en bourse."
+        ),
+        "mercenary_sold": "✅ Ce contrat vient de trouver preneur — la table du Chef bouge.",
+        "mercenary_none": (
+            "🍂 Le Chef Mercenaire n'est pas là — il ne prévient jamais."
+            " Repasse jeter un œil, la taverne garde ses secrets."
+        ),
         "mercenary_closed_note": "❌ Le marché est fermé.",
-        "mercenary_already_held": "❌ Un seul peuple mercenaire à la fois — tu en tiens déjà un.",
+        "mercenary_already_held": "❌ Un royaume détient déjà ce peuple — jusqu'à épuisement de ses usages.",
         "mercenary_open_note": (
             "🗡️ **Le Chef Mercenaire est là** — la bourse aux mercenaires est ouverte,"
             " les enchères ferment à l'heure affichée sur place. À la Taverne !"
@@ -2044,24 +2045,25 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "tavern_season_closed": "❌ The season is over — the counter is closed.",
         "tavern_error": "❌ The Taverne refuses: {0}",
         "mercenary_title": "🗡️ The Mercenary Chief",
-        "mercenary_lot_line": "• **{0}** ({1} use(s)) — highest bid: **{2}** 🪙",
-        "mercenary_own_bid": "_You bid {0} 🪙._",
-        "mercenary_winners": "🏆 Lots awarded: {0}",
-        "mercenary_no_winner": "🍂 No lot found a buyer.",
-        "mercenary_select_lot": "Choose a lot to bid on:",
-        "mercenary_select_amount": "Your bid amount (écus):",
-        "mercenary_bid_placed": "🗡️ Bid of **{1}** 🪙 placed on **{0}** — the écus are escrowed.",
-        "mercenary_withdraw": "Withdraw my bid",
-        "mercenary_withdraw_done": "✅ Your bid is withdrawn — the escrowed écus are refunded.",
-        "mercenary_withdraw_none": "ℹ️ You hold no bid.",
-        "mercenary_none": (
-            "🍂 The Mercenary Chief is not here — he stands at the Taverne"
-            " between 8pm and 9pm Paris time."
+        "mercenary_lot_line": "• **{0}** — **{1}** 🪙 · {2} draft use(s)",
+        "mercenary_select_lot": "Choose a contract to sign:",
+        "mercenary_confirm_title": "🗡️ Sign the contract",
+        "mercenary_confirm_sub": (
+            "Price: **{0}** 🪙 — draft uses: **{1}**. The contract belongs"
+            " to your kingdom, and bought is bought."
         ),
-        "mercenary_bid_too_low": "❌ The bid must STRICTLY exceed the current highest.",
-        "mercenary_not_open_yet": "⏳ The bids are not open yet.",
+        "mercenary_yes": "Sign the contract",
+        "mercenary_bought": (
+            "🗡️ Contract signed: **{0}** — **{1}** use(s). **{2}** 🪙 left"
+            " in your purse."
+        ),
+        "mercenary_sold": "✅ This contract just found its buyer — the Chief's table moves on.",
+        "mercenary_none": (
+            "🍂 The Mercenary Chief is not here — he never warns anyone."
+            " Come back and peek again; the taverne keeps its secrets."
+        ),
         "mercenary_closed_note": "❌ The market is closed.",
-        "mercenary_already_held": "❌ One mercenary civilization at a time — you already hold one.",
+        "mercenary_already_held": "❌ A kingdom already holds this civilization — until its uses run out.",
         "mercenary_open_note": (
             "🗡️ **The Mercenary Chief is here** — the mercenary market is open,"
             " the bids close at the time shown on the spot. At the Taverne!"
