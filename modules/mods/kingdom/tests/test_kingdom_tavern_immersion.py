@@ -21,6 +21,17 @@ class _Target:
         self.id = target_id
         self.name = name
         self._overwrites: dict[int, Any] = {}
+        self._seen_through_allow = False  # the role-allow conflict flag
+
+    def permissions_for(self, member: Any) -> Any:
+        """The mock's union computation: whether the member still sees the
+        target through a role ALLOW (the case needing the member deny)."""
+        import discord as _discord
+
+        perms = _discord.Permissions()
+        if self._seen_through_allow:
+            perms.view_channel = True
+        return perms
 
     @property
     def overwrites(self) -> dict[int, Any]:
@@ -78,10 +89,12 @@ async def test_entering_blinds_every_other_category() -> None:
     role = _Member(5)  # roles are id-bearers here
     member = _Member(7, roles=())
     guild._members[7] = member
+    # a lord's case: the kingdom carries a role ALLOW the union keeps
+    guild.kingdom._seen_through_allow = True
     await ti.enter_tavern(guild, member, role, taverne_category_id=1)
     assert role in member.roles, "the door role lands"
     deny = guild.kingdom.permission_overwrite_for(member)
-    assert deny is not None and deny.view_channel is False, "the court goes blind"
+    assert deny is not None and deny.view_channel is False, "the conflict closes"
     assert guild.taverne.permission_overwrite_for(member) is None, "the Taverne stays open"
 
 
@@ -96,6 +109,7 @@ async def test_the_realm_view_allow_survives_the_stay() -> None:
     guild._members[7] = member
     realm_allow = discord.PermissionOverwrite(view_channel=True)
     guild.kingdom._overwrites[member.id] = realm_allow
+    guild.kingdom._seen_through_allow = True
     await ti.enter_tavern(guild, member, role, taverne_category_id=1)
     assert guild.kingdom.permission_overwrite_for(member).view_channel is False
     await ti.exit_tavern(guild, member, role, taverne_category_id=1)
@@ -119,3 +133,17 @@ async def test_the_sweep_heals_a_half_done_exit() -> None:
     await ti.sweep_member_denies(guild, role, taverne_category_id=1)
     assert guild.kingdom.permission_overwrite_for(insider) is None or True  # insider: no prior overwrite, nothing to deny
     assert guild.kingdom.permission_overwrite_for(leaver) is None, "the stale deny is swept"
+
+
+async def test_a_member_without_role_allows_costs_zero_writes() -> None:
+    """taverne-immersion-v2 (Drasah 22/12): the declared role deny hides
+    the whole category at the grant — a member seeing NO target through
+    a role allow pays ZERO member writes (the category-hide behavior,
+    uniform for everyone)."""
+    _snapshot_clear()
+    guild = _Guild()
+    role = _Member(5)
+    member = _Member(7, roles=())
+    guild._members[7] = member
+    await ti.enter_tavern(guild, member, role, taverne_category_id=1)
+    assert guild.kingdom.permission_overwrite_for(member) is None, "no write — the role deny owns the hiding"

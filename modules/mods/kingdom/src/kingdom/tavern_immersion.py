@@ -7,9 +7,15 @@ category — the insider sees ONLY the Taverne, a door closing on the
 court. Leaving removes the role FIRST (atomic: a hard failure leaves
 him coherently inside) and restores the court.
 
-The lessons of the reference ride along:
-- member overwrites only (a role deny cannot beat a role allow —
-  Discord unions the member's role overwrites);
+The lessons of the reference ride along, made SURGICAL (Drasah 22/12,
+the blank report: the categories vanished one by one, a write storm
+per enter):
+- the DECLARED role deny (tavern_inside on every group) is the PRIMARY
+  mechanism — zero writes, the whole category vanishes at the grant;
+- a member deny is posed ONLY where Discord forces it: a member whose
+  OTHER roles carry an explicit view ALLOW on the target (a lord on
+  the player categories) still sees it through the union — for him,
+  and him only, the member deny closes the door;
 - the entry SNAPSHOTs any pre-existing member overwrite (a realm view
   allow) and the exit restores it — set_permissions REPLACES the whole
   row;
@@ -51,6 +57,25 @@ def immersion_targets(guild: Any, taverne_category_id: Any) -> list[Any]:
             continue  # the category deny covers the synced channels
         targets.append(channel)
     return targets
+
+
+def role_allow_conflict(target: Any, member: Any) -> bool:
+    """Whether the member still sees the target through a role ALLOW.
+
+    The DECLARED role deny hides the whole category at the grant — but
+    Discord unions role overwrites: a member whose other roles carry an
+    explicit view ALLOW on the target keeps seeing it. Only that case
+    needs the member deny. permissions_for computes the union already
+    (mock- and prod-compatible); an unreadable computation errs on the
+    SAFE side (pose the deny — never leave a lord seeing the court).
+    """
+    compute = getattr(target, "permissions_for", None)
+    if compute is not None:
+        try:
+            return bool(compute(member).view_channel)
+        except Exception:
+            return True
+    return True
 
 
 def member_overwrite(target: Any, member: Any) -> Any:
@@ -126,10 +151,17 @@ def member_overwrite_ids(target: Any, bot_id: Any) -> list[int]:
 
 
 async def enter_tavern(guild: Any, member: Any, role: Any, taverne_category_id: Any) -> None:
-    """Give the door role, then hide the rest of the server (member level)."""
-    await member.add_roles(role, reason="taverne-immersion-v1: entrée")
+    """Give the door role, then close ONLY the doors Discord keeps open.
+
+    taverne-immersion-v2 (Drasah 22/12): the role grant hides every
+    category at once (the declared deny) — the member layer is surgical,
+    posed solely on the targets the member still sees through a role
+    allow. A blank costs ZERO writes; a lord pays the strict minimum.
+    """
+    await member.add_roles(role, reason="taverne-immersion-v2: entrée")
     for target in immersion_targets(guild, taverne_category_id):
-        await deny_member_view(target, member)
+        if role_allow_conflict(target, member):
+            await deny_member_view(target, member)
 
 
 async def exit_tavern(guild: Any, member: Any, role: Any, taverne_category_id: Any) -> None:
@@ -183,7 +215,8 @@ async def sweep_member_denies(guild: Any, role: Any, taverne_category_id: Any) -
                 continue  # unresolvable — leave the overwrite untouched
             before = member_overwrite(target, member)
             if role in list(getattr(member, "roles", []) or []):
-                await deny_member_view(target, member)
+                if role_allow_conflict(target, member):
+                    await deny_member_view(target, member)
             else:
                 await clear_member_view_deny(target, member)
             if member_overwrite(target, member) is not before:
