@@ -29,11 +29,13 @@ _NS = "modbeta"
 
 async def _beta_guard(interaction: discord.Interaction) -> bool:
     """Guard the beta console: bot-admin only, checked at click time."""
-    from botforge.discord.guards import require_admin
+    from botforge.discord.guards import localized_denied, require_admin
 
     bot = interaction.client
     admins = tuple(getattr(getattr(bot, "status_service", None), "bot_admins", ()) or ())
-    return bool(await require_admin(interaction, admins))
+    return bool(
+        await require_admin(interaction, admins, denied_message=await localized_denied(interaction))
+    )
 
 
 class BetaActionButton(

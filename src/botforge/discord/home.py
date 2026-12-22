@@ -4178,11 +4178,16 @@ async def open_home_view_for_guild(interaction: discord.Interaction, view_key: s
 
 async def _view_admin_for_guild(interaction: discord.Interaction, guild_id: str) -> None:
     """Open the new admin menu ephemerally, guarded at click time."""
-    from botforge.discord.guards import require_admin
+    from botforge.discord.guards import localized_denied, require_admin
 
     bot = interaction.client
     admins = tuple(getattr(getattr(bot, "status_service", None), "bot_admins", ()) or ())
-    if not await require_admin(interaction, admins, getattr(bot, "roles_service", None)):
+    if not await require_admin(
+        interaction,
+        admins,
+        getattr(bot, "roles_service", None),
+        denied_message=await localized_denied(interaction),
+    ):
         return
     from botforge.discord.admin_tree import build_admin_menu
 
