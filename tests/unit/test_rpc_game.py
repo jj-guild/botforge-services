@@ -483,11 +483,12 @@ def test_a_sick_provider_degrades_the_sync_to_a_readable_reply() -> None:
     """
     import ast
     import inspect
+    import textwrap
 
     from botforge.core.rpc.game_client import GameProviderClient
 
     source = inspect.getsource(GameProviderClient.sync_stats)
-    node = ast.parse(source).body[0]
+    node = ast.parse(textwrap.dedent(source)).body[0]
     assert "except grpc.aio.AioRpcError as exc:" in source, "the seam catches the provider error"
     assert 'return False, 0, f"{reason}: {exc.code()}", 0' in source, (
         "every provider code degrades to a readable (False, 0, error, 0) reply"
