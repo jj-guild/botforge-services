@@ -369,7 +369,11 @@ async def _profile_followup(
         # the profile view whenever the user owns at least one aoe2
         # account (a new game's stats will widen the guard).
         if any(str(b.get("game_key")) == "aoe2" for b in bindings):
-            row.add_item(ProfileMatchesButton(await tr(interaction, "replies.profile.matches_button", "Last matches played")))
+            row.add_item(
+                ProfileMatchesButton(
+                    await tr(interaction, "replies.profile.matches_button", "Last matches played")
+                )
+            )
     header = await _profile_header(interaction, user_id)
     if banner:
         header = f"{header}\n\n{banner}"
