@@ -32,11 +32,10 @@ def _error_note(exc: Exception, strings: dict[str, str]) -> str:
     """Every engine refusal is a note — the strings carry the common ones."""
     from botforge.mods.kingdom.mercenary import (
         MercenaryAlreadyHeldError,
-        MercenaryBidTooLowError,
         MercenaryInsufficientPurseError,
         MercenaryMarketClosedError,
-        MercenaryNotOpenYetError,
         MercenarySeasonClosedError,
+        MercenarySoldError,
     )
     from botforge.mods.kingdom.service import NoSeasonError
     from botforge.mods.kingdom.tavern import (
@@ -53,12 +52,10 @@ def _error_note(exc: Exception, strings: dict[str, str]) -> str:
         return str(strings["tavern_cooldown_note"])
     if isinstance(exc, (TavernInsufficientPurseError, MercenaryInsufficientPurseError)):
         return str(strings["tavern_no_purse"])
-    if isinstance(exc, MercenaryBidTooLowError):
-        return str(strings["mercenary_bid_too_low"])
-    if isinstance(exc, MercenaryNotOpenYetError):
-        return str(strings["mercenary_not_open_yet"])
     if isinstance(exc, MercenaryMarketClosedError):
         return str(strings["mercenary_closed_note"])
+    if isinstance(exc, MercenarySoldError):
+        return str(strings["mercenary_sold"])
     if isinstance(exc, MercenaryAlreadyHeldError):
         return str(strings["mercenary_already_held"])
     return str(strings["tavern_error"]).format(str(exc)[:150])
@@ -203,33 +200,18 @@ def _tavern_view_legacy(stack: Any, lord: Any, strings: dict[str, str]) -> disco
 # ---------------------------------------------------------------------------
 
 
-def _highest(lot: dict[str, Any]) -> int:
-    return max((int(bid.get("amount", 0) or 0) for bid in lot.get("bids", [])), default=0)
-
-
-def _market_lines(doc: dict[str, Any], lord_id: str, strings: dict[str, str], names: dict[str, str]) -> list[str]:
-    """The live market's lots — the highest bid and the clicker's own line."""
+def _market_lines(doc: dict[str, Any], strings: dict[str, str], names: dict[str, str]) -> list[str]:
+    """The Chief's table — every unsold contract at its drawn price (v2)."""
     lines = [f"## {strings['mercenary_title']}"]
     for lot in doc.get("lots", []):
+        if bool(lot.get("sold", False)):
+            continue
         civ = names.get(str(lot.get("civ")), str(lot.get("civ")))
-        highest = _highest(lot)
-        line = str(strings["mercenary_lot_line"]).format(civ, int(lot.get("uses", 0) or 0), highest)
-        mine = next(
-            (b for b in lot.get("bids", []) if str(b.get("lord")) == lord_id), None
+        lines.append(
+            str(strings["mercenary_lot_line"]).format(civ, int(lot.get("price", 0) or 0), int(lot.get("uses", 0) or 0))
         )
-        if mine is not None:
-            line += " " + str(strings["mercenary_own_bid"]).format(int(mine.get("amount", 0)))
-        lines.append(line)
     if doc.get("closed", False):
-        winners = [
-            names.get(str(lot.get("civ")), str(lot.get("civ")))
-            for lot in doc.get("lots", [])
-            if lot.get("winner")
-        ]
-        if winners:
-            lines.append(str(strings["mercenary_winners"]).format(" · ".join(winners)))
-        else:
-            lines.append(str(strings["mercenary_no_winner"]))
+        lines.append(str(strings["mercenary_closed_note"]))
     return lines
 
 
@@ -239,12 +221,17 @@ def _mercenary_view(
     lord: Any,
     strings: dict[str, str],
 ) -> discord.ui.LayoutView:
-    """The market window — the lots, a bid ladder, a withdraw button."""
+    """The stand's window — the table, a pick, a firm signature (v2).
+
+    chef-mercenaire-v2 (Drasah 22/12): no bids, no ladder, no withdraw —
+    the Chief's contracts at their drawn prices, one select, one
+    confirm, and the signature is FIRM: the signing lord's purse pays,
+    the contract belongs to his kingdom.
+    """
     names = _civ_names(stack)
-    lord_id = str(lord.id)
     from .common import surface
 
-    lines = _market_lines(doc, lord_id, strings, names)
+    lines = _market_lines(doc, strings, names)
     from .tavern_art import taverne_art_item
 
     merc_art = taverne_art_item("mercenaire")
@@ -262,6 +249,7 @@ def _mercenary_view(
             value=str(lot.get("civ"))[:100],
         )
         for lot in doc.get("lots", [])
+        if not bool(lot.get("sold", False))
     ][:25]
     select: discord.ui.Select[Any] = discord.ui.Select(
         custom_id="kingdom:attack:mercenarylot",
@@ -275,88 +263,67 @@ def _mercenary_view(
         if not chosen:
             return
         civ = chosen[0]
-        lot = next((lot for lot in doc.get("lots", []) if str(lot.get("civ")) == civ), None)
-        if lot is None:
-            return
-        floor = max(
-            int(getattr(getattr(stack.config, "mercenary", None), "starting_bid", 1) or 1),
-            _highest(lot) + 1,
+        lot = next(
+            (
+                item
+                for item in doc.get("lots", [])
+                if str(item.get("civ")) == civ and not bool(item.get("sold", False))
+            ),
+            None,
         )
-        purse = int(getattr(lord, "purse", 0) or 0)
-        amounts = [a for a in range(floor, floor + 8) if a <= purse]
-        if not amounts:
+        if lot is None:
             await target.response.edit_message(
-                content=str(strings["tavern_no_purse"]), view=None
+                content=str(strings["mercenary_sold"]), view=None
             )
             return
-        amount_select: discord.ui.Select[Any] = discord.ui.Select(
-            custom_id="kingdom:attack:mercenaryamount",
-            placeholder=str(strings["mercenary_select_amount"])[:100],
-            options=[
-                discord.SelectOption(label=f"{a} 🪙", value=str(a)) for a in amounts
-            ][:25],
+        body = (
+            f"## {strings['mercenary_confirm_title']}\n"
+            f"**{names.get(civ, civ)}**\n"
+            f"{str(strings['mercenary_confirm_sub']).format(int(lot.get('price', 0) or 0), int(lot.get('uses', 0) or 0))}"
+        )
+        yes: discord.ui.Button[Any] = discord.ui.Button(
+            label=str(strings["mercenary_yes"])[:80],
+            custom_id="kingdom:attack:mercenyes",
+            style=discord.ButtonStyle.success,
         )
 
-        async def on_amount(target: discord.Interaction) -> None:
-            vals = getattr(target, "data", None) or {}
-            picked = [str(v) for v in vals.get("values", [])]
-            if not picked:
-                return
+        async def on_yes(target: discord.Interaction) -> None:
             await target.response.defer()
             try:
-                await stack.mercenary.place_bid(str(target.user.id), civ, int(picked[0]))
+                lord_after, lot_after = await stack.mercenary.buy_contract(
+                    str(target.user.id), civ
+                )
             except Exception as exc:  # noqa: BLE001 — every refusal is a note
                 await target.followup.send(_error_note(exc, strings), ephemeral=True)
                 return
-            note = str(strings["mercenary_bid_placed"]).format(
-                names.get(civ, civ), int(picked[0])
+            note = str(strings["mercenary_bought"]).format(
+                names.get(civ, civ),
+                int(lot_after.get("uses", 0) or 0),
+                int(lord_after.purse),
             )
             try:
                 await target.edit_original_response(content=note, view=None)
             except Exception:
                 await target.followup.send(note, ephemeral=True)
 
-        amount_select.callback = on_amount  # type: ignore[method-assign, assignment]
+        yes.callback = on_yes  # type: ignore[method-assign, assignment]
         from .common import surface as _surface
 
-        ladder = _surface(
+        confirm = _surface(
             "panel:mod:kingdom:mercenary:ladder",
-            discord.ui.ActionRow(amount_select),
+            discord.ui.TextDisplay(body),
+            discord.ui.ActionRow(yes),
         )
-        await target.response.edit_message(content=None, view=ladder)
+        await target.response.edit_message(content=None, view=confirm)
 
     select.callback = on_lot  # type: ignore[method-assign, assignment]
-    withdraw: discord.ui.Button[Any] = discord.ui.Button(
-        label=str(strings["mercenary_withdraw"])[:80],
-        custom_id="kingdom:attack:mercenwithdraw",
-        style=discord.ButtonStyle.secondary,
-    )
-
-    async def on_withdraw(target: discord.Interaction) -> None:
-        await target.response.defer()
-        try:
-            result = await stack.mercenary.withdraw_bid(str(target.user.id))
-        except Exception as exc:  # noqa: BLE001 — every refusal is a note
-            await target.followup.send(_error_note(exc, strings), ephemeral=True)
-            return
-        if result is None:
-            await target.followup.send(strings["mercenary_withdraw_none"], ephemeral=True)
-            return
-        try:
-            await target.edit_original_response(
-                content=strings["mercenary_withdraw_done"], view=None
-            )
-        except Exception:
-            await target.followup.send(strings["mercenary_withdraw_done"], ephemeral=True)
-
-    withdraw.callback = on_withdraw  # type: ignore[method-assign, assignment]
     from .common import surface
 
     return surface(
         "panel:mod:kingdom:mercenary",
         *head,
         discord.ui.TextDisplay("\n".join(lines)),
-        discord.ui.ActionRow(select, withdraw),
+        discord.ui.ActionRow(select),
     )
 
 
@@ -432,10 +399,10 @@ class MercenaryButton(
             await open_unique_ephemeral(interaction, strings["not_a_lord"])
             return
         try:
-            doc = await stack.mercenary.market()
+            doc = await stack.mercenary.ensure_market()
         except Exception:  # noqa: BLE001 — a read failure is a note, never a crash
             doc = None
-        if not doc:
+        if not doc or bool(doc.get("closed", False)):
             await open_unique_ephemeral(interaction, strings["mercenary_none"])
             return
         await open_unique_ephemeral(

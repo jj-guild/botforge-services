@@ -668,15 +668,13 @@ async def _alliances_body(
     hand = _hand_line(strings, stack, kingdom)
     mercenary: list[str] = []
     try:
-        for member in await stack.kingdoms.lords():
-            if str(getattr(member, "kingdom_id", "")) != str(kingdom.id):
-                continue
-            merc_civ = getattr(member, "mercenary_civilization", None)
-            merc_uses = int(getattr(member, "mercenary_uses_left", 0) or 0)
-            if merc_civ and merc_uses > 0:
+        # chef-mercenaire-v2 (Drasah 22/12): the contracts belong to the
+        # KINGDOM — the block lists them, not the lords.
+        for contract in list(getattr(kingdom, "mercenary_contracts", None) or []):
+            uses = int(getattr(contract, "uses_left", 0) or 0)
+            if uses > 0:
                 mercenary.append(
-                    f"⚔️ **{getattr(member, 'display_name', '?')}** —"
-                    f" {_civ_name(stack, str(merc_civ))} ({merc_uses})"
+                    f"⚔️ {_civ_name(stack, str(getattr(contract, 'civ', '')))} ({uses})"
                 )
     except Exception:  # noqa: BLE001
         mercenary = []
@@ -1258,14 +1256,11 @@ async def _mercenaries_signature(stack: Any, kingdom: Any) -> str:
     """The kingdom's mercenary block, signature-shaped (lord:civ:uses)."""
     parts: list[str] = []
     try:
-        for member in await stack.kingdoms.lords():
-            if str(getattr(member, "kingdom_id", "")) != str(kingdom.id):
-                continue
-            merc_civ = getattr(member, "mercenary_civilization", None)
-            if merc_civ:
-                parts.append(
-                    f"{member.id}:{merc_civ}:{int(getattr(member, 'mercenary_uses_left', 0) or 0)}"
-                )
+        # chef-mercenaire-v2: the kingdom's contracts, signature-shaped.
+        for contract in list(getattr(kingdom, "mercenary_contracts", None) or []):
+            uses = int(getattr(contract, "uses_left", 0) or 0)
+            if uses > 0:
+                parts.append(f"{getattr(contract, 'civ', '')}:{uses}")
     except Exception:  # noqa: BLE001 — a read is never a blocker
         pass
     return ";".join(sorted(parts))

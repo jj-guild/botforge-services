@@ -1286,22 +1286,16 @@ async def run_event_slots_safe(bot: Any) -> None:
 
 
 async def run_mercenary_tick_safe(bot: Any) -> None:
-    """Run the Chef Mercenaire tick (chef-mercenaire-v1).
+    """Run the Chef Mercenaire tick (chef-mercenaire-v2, Drasah 22/12).
 
-    The Chief's clock is REAL Paris wall time (never the offset game
-    clock): inside the 20h-21h window the daily market opens
-    (idempotent — a CLOSED market of TODAY stays displayed, a closed
-    market of ANOTHER day lets a fresh one open) and every tick closes
-    the due market (replay-safe awards/refunds). The opening is
-    skipped on a paused (frozen/setup) season, but a live market
-    still closes — the escrowed écus must always come home. The open
-    and close notes land in Géopolitique, best effort per guild.
+    The peddler's convergence: the engine's ensure_market redraws the
+    beta table at the Paris day's turn, honors the classic weekly pop
+    (picked once per ISO week — one random day, arrival 20h-03h, stay
+    1-2h) and closes the last table when the Chief leaves. NO
+    announcement ever (Drasah's rule): the only way to find him is to
+    look at the taverne. The panels refresh when the state moved.
     """
-    from datetime import UTC, datetime
-    from zoneinfo import ZoneInfo
-
-    from .battle import _geopolitics_channel
-    from .common import strings_by_locale, wiring
+    from .common import wiring
 
     stack = wiring()
     if stack is None:
@@ -1309,89 +1303,28 @@ async def run_mercenary_tick_safe(bot: Any) -> None:
     mercenary = getattr(stack, "mercenary", None)
     if mercenary is None:
         return
-    moment = datetime.now(UTC)
-    paris_today = moment.astimezone(ZoneInfo("Europe/Paris")).strftime("%Y-%m-%d")
-
-    opened = False
     try:
-        doc = await mercenary.market()
+        before = await mercenary.market()
     except Exception:  # noqa: BLE001 — a read failure defers to the next tick
         logger.warning("kingdom: mercenary market read failed — best-effort", exc_info=True)
         return
-    opens = False
-    if doc is None:
-        opens = True
-    elif doc.get("closed", False):
-        opens = str(doc.get("date")) != paris_today
-    if opens and mercenary.inside_window(moment):
-        try:
-            season = await stack.kingdoms.current_season()
-            if season is not None and not season.frozen and season.phase != "setup":
-                await mercenary.open_market(now=moment)
-                opened = True
-                logger.info("kingdom: mercenary market opened (window)")
-        except Exception:  # noqa: BLE001 — the window guard raced us, next tick retries
-            logger.warning("kingdom: mercenary open failed — best-effort", exc_info=True)
-    awards: list[Any] = []
     try:
-        awards = await mercenary.close_if_due(now=moment)
+        after = await mercenary.ensure_market()
     except Exception:  # noqa: BLE001
-        logger.warning("kingdom: mercenary close failed — best-effort", exc_info=True)
+        logger.warning("kingdom: mercenary convergence failed — best-effort", exc_info=True)
         return
-    if not opened and not awards:
+    moved = bool(
+        (before or {}).get("id") != (after or {}).get("id")
+        or bool((before or {}).get("closed")) != bool((after or {}).get("closed"))
+        or bool(before) != bool(after)
+    )
+    if not moved:
         return
-    for guild in list(getattr(bot, "guilds", []) or []):
-        locale = await _guild_locale(bot, str(guild.id))
-        strings = strings_by_locale(locale)
-        try:
-            channel = _geopolitics_channel(guild)
-            if channel is None:
-                continue
-            if opened:
-                await channel.send(
-                    view=_event_card_view(
-                        "mercenary",
-                        str(strings["mercenary_open_title"]),
-                        str(strings["mercenary_open_body"]),
-                    )
-                )
-            if awards:
-                lots = len(awards)
-                await channel.send(
-                    view=_event_card_view(
-                        "mercenary",
-                        str(strings["mercenary_close_title"]),
-                        str(
-                            strings[
-                                "mercenary_close_lots_one"
-                                if lots == 1
-                                else "mercenary_close_lots_many"
-                            ]
-                        ).format(lots),
-                    )
-                )
-        except Exception:  # noqa: BLE001
-            logger.warning("kingdom: one mercenary announcement failed — best-effort", exc_info=True)
-    # alliances-evenementiel-v1 (Drasah 29/11) : une attribution
-    # mercenaire CHANGE le bloc mercenaire du panneau 🏆 — refresh des
-    # royaumes primés ; et la garde de signature (qui inclut le bloc
-    # mercenaire) capte les épuisements d'usages à chaque tick : zéro
-    # appel Discord tant que rien n'a bougé.
+    # the state moved — the alliance panels' mercenary blocks re-render
     try:
         from .realm_content import refresh_alliance_panels
 
-        if awards:
-            lords_by_id = {str(l.id): l for l in await stack.kingdoms.lords()}
-            kingdom_ids = [
-                str(lords_by_id[str(a.get("lord_id"))].kingdom_id)
-                for a in awards
-                if str(a.get("lord_id")) in lords_by_id
-                and lords_by_id[str(a.get("lord_id"))].kingdom_id
-            ]
-            if kingdom_ids:
-                await refresh_alliance_panels(bot, kingdom_ids)
-        else:
-            await refresh_alliance_panels(bot)
+        await refresh_alliance_panels(bot)
     except Exception:  # noqa: BLE001
         logger.warning("kingdom: mercenary panel refresh failed — best-effort", exc_info=True)
 
