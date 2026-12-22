@@ -70,17 +70,12 @@ jobs:
           uv run pytest > /tmp/pytest.log 2>&1
           status=$?
           cat /tmp/pytest.log
-          python3 - <<'PYEOF' > /tmp/body.json
-import json
-log = open("/tmp/pytest.log", encoding="utf-8", errors="replace").read()
-tail = "\n".join(log.splitlines()[-150:])
-body = "### Pytest reporter (temporary round-42 helper)\n\n```\n" + tail + "\n```\n"
-print(json.dumps({"body": body}))
-PYEOF
+          tail -n 150 /tmp/pytest.log > /tmp/pytest-tail.txt
+          body=$(python3 -c 'import json; print(json.dumps({"body": "### Pytest reporter (temporary round-42 helper)\n\n```\n" + open("/tmp/pytest-tail.txt", encoding="utf-8", errors="replace").read() + "\n```\n"}))')
           curl -sS -X POST \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            --data-binary @/tmp/body.json \
+            -d "$body" \
             https://api.github.com/repos/jj-guild/botforge-services/issues/500/comments
           exit $status
 
