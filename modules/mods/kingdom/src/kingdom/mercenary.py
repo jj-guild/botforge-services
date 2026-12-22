@@ -1,42 +1,36 @@
-"""Kingdom Chef Mercenaire service (chef-mercenaire-v1, Drasah 24/10).
+"""Kingdom Chef Mercenaire service (chef-mercenaire-v2, Drasah 22/12).
 
-The Chef Mercenaire is the Taverne's evening auction: between 20h00
-and 21h00 REAL Paris time (never the offset game clock) the Chief
-offers FIVE civilizations drawn from the catalogue minus the married
-ones — each carrying a random, VISIBLE number of draft uses (1-3).
-The bids open at 20h15, the base close sits at 20h30, an anti-snipe
-bid inside the last two minutes pushes the close one minute further
-and the HARD close is 20h45; the results stay displayed until the
-Chief leaves at 21h00.
+The Chef Mercenaire is a PEDDLER, not an auctioneer — the auction is
+RETIRED (Drasah 22/12): he carries FIVE civilization contracts at
+random prices, his table is drawn anew at EVERY appearance, and he
+NEVER announces himself.
 
-Rules frozen by Drasah (24/10 evening, taverne-v1-spec):
-- pool = catalogue HORS civs mariées — the duplicates with the
-  kingdoms' HANDS are allowed (draft starter, conquête, volière);
-- the window is REAL wall-clock Paris on a classic season — in beta
-  a console button calls the Chief at ANY moment (`force=True`
-  skips the window check and draws a fresh market at once);
-- a mercenary civilization is SABOTABLE like any hand civilization;
-- ONE civilization per lord at a time, starting bid 1 écu, ONE lot
-  at a time (a bid on a new lot MOVES the previous one — the écus
-  are re-injected by design), the withdrawal refunds, and when the
-  highest bidder withdraws the SECOND highest takes the lot;
-- one DRAFT consumes one use — the civilization disappears when the
-  uses run out;
-- a civilization acquired by MARRIAGE strips the holder of his
-  mercenary copy and refunds him a FIXED 1 écu (config).
+Rules frozen by Drasah (22/12):
+- BETA seasons: the stand is open AT ALL TIMES, the table redraws
+  every REAL Paris day (the beta rule — testing at any hour);
+- CLASSIC seasons: the Chief POPS one random day of the week, his
+  arrival anywhere between 20h00 and 03h00 REAL Paris, he stays 1-2
+  hours, and NO ONE is told — the only way to find him is to look at
+  the taverne from time to time;
+- the table: 5 civs drawn from the catalogue minus the civs under
+  ACTIVE contracts (married civs ARE offerable — a marriage never
+  locked anything), each at a random price 2-4 écus with no logic,
+  carrying 1-2 draft uses — the 3-uses contract is the ULTRA RARE
+  jackpot;
+- a contract is bought FIRM by the signing lord's personal purse and
+  belongs to his KINGDOM: a civ under contract is exclusive to that
+  kingdom while its uses live; when they run out the contract ENDS
+  and the civ returns to the Chief's pool.
 
-Tranche 1 of the patch: THIS module is the engine — the market state
-rides the season document (`SeasonState.mercenary_market`) exactly
-like the Corbeau theft rides the kingdom (plain data, restart-safe).
-The Discord surface (the Chief's taverne panel with the per-lot bid
-buttons), the daily scheduler, the beta console command and the
-draft/Alliances wiring land with the next tranches.
+The market state rides the season document (`SeasonState.mercenary_market`,
+`SeasonState.mercenary_pop`) and the contracts ride the kingdom
+(`KingdomModel.mercenary_contracts`) — plain data, restart-safe.
 """
 from __future__ import annotations
 
 import logging
 import random
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
@@ -45,21 +39,21 @@ from botforge.mods.kingdom.service import KingdomModError, NoSeasonError
 
 if TYPE_CHECKING:
     from botforge.mods.kingdom.config import KingdomSeasonConfig, MercenarySettings
-    from botforge.mods.kingdom.models import LordModel
+    from botforge.mods.kingdom.models import KingdomModel, LordModel
     from botforge.mods.kingdom.storage import KingdomStore
 
 logger = logging.getLogger("kingdom.mercenary")
 
 DEFAULT_TZ = "Europe/Paris"
-"""The Chief's wall clock — the window is REAL Paris time (Drasah
-24/10), never the offset game clock."""
+"""The Chief's wall clock — his schedule is REAL Paris time (Drasah
+22/12), never the offset game clock."""
 
 _TZ = ZoneInfo(DEFAULT_TZ)
 _rng = random.SystemRandom()
 
 
 class MercenaryError(KingdomModError):
-    """Base of the Chef Mercenaire errors (chef-mercenaire-v1)."""
+    """Base of the Chef Mercenaire errors (chef-mercenaire-v2)."""
 
     code = "KINGDOMS_MERCENARY_ERROR"
     message_key = "kingdoms.errors.mercenary_unexpected"
@@ -79,64 +73,59 @@ class MercenarySeasonClosedError(MercenaryError):
     message_key = "kingdoms.errors.mercenary_season_closed"
 
 
-class MercenaryWindowError(MercenaryError):
-    """Raised when the Chief is called outside his 20h-21h window."""
+class MercenaryNotHereError(MercenaryError):
+    """Raised when the Chief is not at his stand (the classic pop rule)."""
 
     code = "KINGDOMS_MERCENARY_WINDOW"
     message_key = "kingdoms.errors.mercenary_window"
 
 
 class MercenaryNoMarketError(MercenaryError):
-    """Raised when no live market exists (nothing was drawn)."""
+    """Raised when no live table exists (nothing was drawn)."""
 
     code = "KINGDOMS_MERCENARY_NO_MARKET"
     message_key = "kingdoms.errors.mercenary_no_market"
 
 
-class MercenaryNotOpenYetError(MercenaryError):
-    """Raised when the bids are placed before the 20h15 opening."""
-
-    code = "KINGDOMS_MERCENARY_NOT_OPEN_YET"
-    message_key = "kingdoms.errors.mercenary_not_open_yet"
-
-
 class MercenaryMarketClosedError(MercenaryError):
-    """Raised when the market is closed (base/hard close passed)."""
+    """Raised when the market is closed."""
 
     code = "KINGDOMS_MERCENARY_CLOSED"
     message_key = "kingdoms.errors.mercenary_closed"
 
 
 class MercenaryLotNotFoundError(MercenaryError):
-    """Raised when the asked civilization is not in today's pool."""
+    """Raised when the asked civilization is not on today's table."""
 
     code = "KINGDOMS_MERCENARY_LOT_NOT_FOUND"
     message_key = "kingdoms.errors.mercenary_lot_not_found"
 
 
-class MercenaryBidTooLowError(MercenaryError):
-    """Raised when the bid does not strictly exceed the highest."""
+class MercenarySoldError(MercenaryError):
+    """Raised when the contract just left with another buyer (bought =
+    bought, one civ one kingdom)."""
 
-    code = "KINGDOMS_MERCENARY_BID_TOO_LOW"
-    message_key = "kingdoms.errors.mercenary_bid_too_low"
+    code = "KINGDOMS_MERCENARY_SOLD"
+    message_key = "kingdoms.errors.mercenary_sold"
 
 
 class MercenaryInsufficientPurseError(MercenaryError):
-    """Raised when the purse cannot cover the escrowed bid."""
+    """Raised when the purse cannot afford the contract."""
 
     code = "KINGDOMS_MERCENARY_INSUFFICIENT_PURSE"
     message_key = "kingdoms.errors.mercenary_insufficient_purse"
 
 
 class MercenaryAlreadyHeldError(MercenaryError):
-    """Raised when the lord already holds a live mercenary civ."""
+    """Raised when the civ is already under an active contract (the
+    exclusivity rule — one civ, one kingdom, until the uses run out)."""
 
     code = "KINGDOMS_MERCENARY_ALREADY_HELD"
     message_key = "kingdoms.errors.mercenary_already_held"
 
 
 class MercenaryService:
-    """The Chef Mercenaire auction engine over the season document."""
+    """The peddler's engine: the table, the pop, the contracts."""
 
     def __init__(
         self,
@@ -144,35 +133,25 @@ class MercenaryService:
         config: KingdomSeasonConfig,
         kingdoms: Any,
     ) -> None:
-        """Store the seams: the season documents and the config."""
+        """Store the seams: the documents and the season config."""
         self._store = store
         self._config = config
         self._kingdoms = kingdoms
+
+    @property
+    def settings(self) -> MercenarySettings:
+        """The Chef Mercenaire settings block of the season config."""
+        return self._config.mercenary
 
     # ------------------------------------------------------------------
     # Reads
     # ------------------------------------------------------------------
 
-    @property
-    def settings(self) -> MercenarySettings:
-        """Return the Chef Mercenaire config section."""
-        return self._config.mercenary
-
     async def market(self) -> dict[str, Any] | None:
-        """Return the live-or-closed market document (None when absent)."""
+        """Return the season's market document (None when none lives)."""
         season = await self._kingdoms.current_season()
-        if season is None:
-            return None
-        doc = season.mercenary_market
+        doc = None if season is None else season.mercenary_market
         return dict(doc) if doc else None
-
-    @staticmethod
-    def lot(doc: dict[str, Any], civ_key: str) -> dict[str, Any] | None:
-        """Return the market's lot of a civilization (None when absent)."""
-        return next(
-            (lot for lot in doc.get("lots", []) if str(lot.get("civ")) == civ_key),
-            None,
-        )
 
     async def lord(self, player_id: str) -> LordModel:
         """Return the player's ACTIVE lord document or raise."""
@@ -184,69 +163,142 @@ class MercenaryService:
             raise NotEnrolledError("the player belongs to no kingdom of the current season")
         return lord
 
+    async def active_contract_civs(self) -> set[str]:
+        """The civs exclusive to a kingdom — every ACTIVE contract's civ."""
+        taken: set[str] = set()
+        for kingdom in await self._kingdoms.kingdoms():
+            for contract in list(getattr(kingdom, "mercenary_contracts", None) or []):
+                if int(getattr(contract, "uses_left", 0) or 0) > 0:
+                    taken.add(str(getattr(contract, "civ", "")))
+        return taken
+
     # ------------------------------------------------------------------
-    # The market
+    # The stand's state (the convergence pass)
     # ------------------------------------------------------------------
 
-    def inside_window(self, moment: datetime) -> bool:
-        """Whether the REAL Paris wall clock sits inside the window."""
-        local = moment.astimezone(_TZ)
-        return int(self.settings.window_start_hour) <= local.hour < int(
-            self.settings.window_end_hour
-        )
+    async def ensure_market(self, *, now: datetime | None = None) -> dict[str, Any] | None:
+        """Converge the Chief's state; return the OPEN table or None.
 
-    async def open_market(
-        self,
-        *,
-        now: datetime | None = None,
-        force: bool = False,
-    ) -> dict[str, Any]:
-        """Open (or read back) the market — idempotent while it lives.
-
-        The window guard is REAL Paris time; `force` (the beta
-        console button) skips it and opens at any moment. A closed
-        market never blocks a new one — the Chief sells again.
+        Idempotent, replay-safe: BETA redraws the table every REAL
+        Paris day and stays open; CLASSIC checks the weekly pop (picked
+        once per ISO week, stored on the season) — inside the stay the
+        pop's table lives, outside it the last table closes and the
+        Chief is not here.
         """
         season = await self._kingdoms.current_season()
-        if season is None:
-            raise NoSeasonError("no season is running")
-        if season.finished:
-            raise MercenarySeasonClosedError("the season is over — the Chief is gone")
+        if season is None or season.finished:
+            return None
         settings = self.settings
-        if not settings.enabled and not force:
-            raise MercenaryDisabledError("the Chef Mercenaire is disabled")
-        moment = now or datetime.now(UTC)
+        if not settings.enabled:
+            return None
+        moment = (now or datetime.now(UTC)).astimezone(_TZ)
+        today = moment.date().isoformat()
+        beta = bool(getattr(season, "beta_name", None) or getattr(season, "beta_start_at", None))
         existing = season.mercenary_market
-        if existing and not existing.get("closed", False):
-            return dict(existing)
-        if not force and not self.inside_window(moment):
-            raise MercenaryWindowError("the Chief only stands 20h-21h Paris")
-        married = {
-            lord.married_civilization
-            for lord in await self._kingdoms.lords()
-            if not lord.left and lord.married_civilization
+        if beta:
+            if (
+                existing
+                and not existing.get("closed", False)
+                and existing.get("mode") == "beta"
+                and str(existing.get("date", "")) == today
+            ):
+                return dict(existing)
+            return await self._draw_table(season, mode="beta", moment=moment, closes_at=None)
+        # the classic pop: one random arrival per ISO week
+        iso = moment.date().isocalendar()
+        week_key = f"{int(iso[0])}-W{int(iso[1]):02d}"
+        pop = dict(getattr(season, "mercenary_pop", None) or {})
+        if str(pop.get("week", "")) != week_key:
+            pop = self._pick_pop(week_key, moment)
+            season.mercenary_pop = pop
+            await self._store.upsert_season(season.to_mongo())
+        arrival = int(pop.get("arrival", 0) or 0)
+        stay = int(pop.get("duration", 0) or 0) * 60
+        now_ts = int(moment.timestamp())
+        if not arrival or not stay or not (arrival <= now_ts < arrival + stay):
+            # the Chief is not here — the last table closes behind him
+            if existing and not existing.get("closed", False):
+                existing["closed"] = True
+                existing["closed_at"] = now_ts
+                season.mercenary_market = existing
+                await self._store.upsert_season(season.to_mongo())
+            return None
+        if existing and not existing.get("closed", False) and int(existing.get("pop_id", 0) or 0) == arrival:
+            return dict(existing)  # the pop's table lives
+        return await self._draw_table(
+            season, mode="classic", moment=moment, closes_at=arrival + stay, pop_id=arrival
+        )
+
+    def _pick_pop(self, week_key: str, moment: datetime) -> dict[str, Any]:
+        """Draw the week's pop: one random day, arrival 20h-03h, 1-2h stay.
+
+        The day is drawn in the REMAINING week (a late-week pick never
+        lands in the past — the players of a running week always have
+        their chance), the arrival anywhere in the 20h-03h span, the
+        stay between the configured bounds. No one is told.
+        """
+        settings = self.settings
+        day_offset = _rng.randint(0, max(0, 6 - moment.weekday()))
+        day = moment.date() + timedelta(days=day_offset)
+        anchor = datetime(
+            day.year,
+            day.month,
+            day.day,
+            int(settings.pop_window_start_hour),
+            0,
+            tzinfo=_TZ,
+        )
+        minutes_in = _rng.randint(0, max(0, int(settings.pop_window_span_hours) * 60 - 1))
+        duration = _rng.randint(
+            int(settings.pop_stay_min_minutes), int(settings.pop_stay_max_minutes)
+        )
+        return {
+            "week": week_key,
+            "arrival": int(anchor.timestamp()) + minutes_in * 60,
+            "duration": duration,
         }
-        pool = [civ.key for civ in self._config.civilizations if civ.key not in married]
+
+    async def _draw_table(
+        self,
+        season: Any,
+        *,
+        mode: str,
+        moment: datetime,
+        closes_at: int | None,
+        pop_id: int | None = None,
+    ) -> dict[str, Any]:
+        """Draw the Chief's table — NEVER the same twice (Drasah 22/12).
+
+        Five civs from the catalogue minus the civs under ACTIVE
+        contracts (married civs are offerable), each at a random price
+        in the configured bounds with no logic, carrying 1-2 uses —
+        the rare-uses jackpot at its configured chance.
+        """
+        settings = self.settings
+        taken = await self.active_contract_civs()
+        pool = [civ.key for civ in self._config.civilizations if civ.key not in taken]
         drawn = _rng.sample(pool, min(int(settings.pool_size), len(pool)))
-        lots: list[dict[str, Any]] = [
-            {
-                "civ": civ,
-                "uses": _rng.randint(int(settings.min_uses), int(settings.max_uses)),
-                "bids": [],
-                "winner": None,
-            }
-            for civ in drawn
-        ]
-        opened = int(moment.timestamp())
-        local = moment.astimezone(_TZ)
+        lots: list[dict[str, Any]] = []
+        for civ in drawn:
+            if _rng.random() < float(settings.uses_rare_chance):
+                uses = int(settings.uses_rare)
+            else:
+                uses = _rng.randint(int(settings.uses_min), int(settings.uses_max))
+            lots.append(
+                {
+                    "civ": civ,
+                    "price": _rng.randint(int(settings.price_min), int(settings.price_max)),
+                    "uses": uses,
+                    "sold": False,
+                }
+            )
         doc: dict[str, Any] = {
-            "id": "m-" + local.strftime("%Y%m%d-%H%M%S"),
-            "date": local.strftime("%Y-%m-%d"),
-            "forced": bool(force),
-            "opened_at": opened,
-            "bids_open_at": opened + int(settings.bids_open_minutes) * 60,
-            "closes_at": opened + int(settings.base_close_minutes) * 60,
-            "hard_close_at": opened + int(settings.hard_close_minutes) * 60,
+            "id": "m-" + moment.strftime("%Y%m%d-%H%M%S"),
+            "mode": mode,
+            "date": moment.date().isoformat(),
+            "pop_id": pop_id,
+            "opened_at": int(moment.timestamp()),
+            "closes_at": closes_at,
             "closed": False,
             "closed_at": None,
             "lots": lots,
@@ -254,304 +306,163 @@ class MercenaryService:
         season.mercenary_market = doc
         await self._store.upsert_season(season.to_mongo())
         logger.info(
-            "kingdoms: mercenary market %s opened (%s lots)", doc["id"], len(lots)
+            "kingdoms: the Chief's table %s drawn (%d lots, %s)",
+            doc["id"],
+            len(lots),
+            mode,
         )
         return dict(doc)
 
-    def _require_live(
-        self, doc: dict[str, Any] | None, now_ts: int, *, for_bid: bool
-    ) -> dict[str, Any]:
-        """Validate the market against the live-bid rules or raise."""
-        if doc is None:
-            raise MercenaryNoMarketError("no live market — the Chief is not here")
-        if doc.get("closed", False):
-            raise MercenaryMarketClosedError("the market is closed")
-        if for_bid:
-            if now_ts < int(doc["bids_open_at"]):
-                raise MercenaryNotOpenYetError("the bids open at 20h15")
-            if now_ts >= int(doc["closes_at"]):
-                raise MercenaryMarketClosedError("the market is closed")
-        return doc
+    # ------------------------------------------------------------------
+    # The purchase (bought = bought)
+    # ------------------------------------------------------------------
 
-    @staticmethod
-    def _own_bid(
-        doc: dict[str, Any], lord_id: str
-    ) -> tuple[dict[str, Any], dict[str, Any]] | None:
-        """Return the (lot, bid) a lord currently holds, None when none."""
-        for lot in doc.get("lots", []):
-            bid = next(
-                (b for b in lot.get("bids", []) if str(b.get("lord")) == lord_id),
-                None,
-            )
-            if bid is not None:
-                return lot, bid
-        return None
-
-    async def place_bid(
+    async def buy_contract(
         self,
-        lord_id: str,
+        player_id: str,
         civ_key: str,
-        amount: int,
         *,
         now: datetime | None = None,
-    ) -> tuple[dict[str, Any], LordModel]:
-        """Escrow one bid — ONE lot at a time (a new bid MOVES the old).
+    ) -> tuple[Any, dict[str, Any]]:
+        """Sign one contract: debit the purse, hand the civ to the kingdom.
 
-        The escrow debits the purse at once; a moved or withdrawn bid
-        refunds it (Drasah: « les écus sont réinjectables sur une autre
-        civ »). A bid strictly exceeds the current highest; inside the
-        last two minutes it pushes the close +1 minute, capped at the
-        HARD close.
+        The signing lord's PERSONAL purse pays the table's price; the
+        contract belongs to his KINGDOM (exclusivity while the uses
+        live). The lot leaves the table — bought is bought, no one
+        else can buy it.
         """
         season = await self._kingdoms.current_season()
         if season is None:
             raise NoSeasonError("no season is running")
-        moment = now or datetime.now(UTC)
-        now_ts = int(moment.timestamp())
-        doc = self._require_live(season.mercenary_market, now_ts, for_bid=True)
-        lot = self.lot(doc, civ_key)
-        if lot is None:
-            raise MercenaryLotNotFoundError("no lot for civilization " + str(civ_key))
-        lord = await self.lord(lord_id)
-        if lord.mercenary_civilization and int(lord.mercenary_uses_left) > 0:
-            raise MercenaryAlreadyHeldError(
-                "one mercenary civilization per lord at a time",
-                civ=str(lord.mercenary_civilization),
-            )
-        settings = self.settings
-        value = int(amount)
-        highest = max(
-            (int(bid["amount"]) for bid in lot.get("bids", [])), default=0
+        if season.finished:
+            raise MercenarySeasonClosedError("the season is over — the Chief is gone")
+        if not self.settings.enabled:
+            raise MercenaryDisabledError("the Chef Mercenaire is disabled")
+        doc = await self.ensure_market(now=now)
+        if doc is None:
+            raise MercenaryNotHereError("the Chief is not at his stand")
+        lot = next(
+            (
+                item
+                for item in doc.get("lots", [])
+                if str(item.get("civ")) == str(civ_key) and not bool(item.get("sold"))
+            ),
+            None,
         )
-        if value < int(settings.starting_bid) or value <= highest:
-            raise MercenaryBidTooLowError(
-                "the bid must strictly exceed the current highest",
-                current=str(highest),
-                starting=str(settings.starting_bid),
-            )
-        own = self._own_bid(doc, lord_id)
-        available = int(lord.purse) + (int(own[1]["amount"]) if own else 0)
-        if value > available:
+        if lot is None:
+            if any(str(item.get("civ")) == str(civ_key) for item in doc.get("lots", [])):
+                raise MercenarySoldError("this contract just left with another buyer")
+            raise MercenaryLotNotFoundError(f"the asked civilization is not on the table: {civ_key}")
+        lord = await self.lord(player_id)
+        price = int(lot.get("price", 0) or 0)
+        if int(lord.purse) < price:
             raise MercenaryInsufficientPurseError(
-                "the purse cannot cover the escrowed bid",
-                price=str(value),
+                "the purse cannot afford this contract",
+                price=str(price),
                 purse=str(lord.purse),
             )
-        if own is not None:
-            # ONE lot at a time: the previous bid re-enters the purse.
-            own[0]["bids"] = [
-                bid for bid in own[0].get("bids", []) if str(bid.get("lord")) != lord_id
-            ]
-            lord.purse += int(own[1]["amount"])
-        lot["bids"] = [*lot.get("bids", []), {"lord": lord_id, "amount": value}]
-        lord.purse -= value
-        closes = int(doc["closes_at"])
-        if closes - now_ts <= int(settings.antisnipe_trigger_minutes) * 60:
-            doc["closes_at"] = min(
-                closes + int(settings.antisnipe_extension_minutes) * 60,
-                int(doc["hard_close_at"]),
+        kingdom = next(
+            (
+                item
+                for item in await self._kingdoms.kingdoms()
+                if str(item.id) == str(lord.kingdom_id)
+            ),
+            None,
+        )
+        if kingdom is None:
+            raise NotEnrolledError("the lord's kingdom is not of the current season")
+        # the exclusivity race-guard: the table's draw already excluded
+        # the taken civs — a second buyer of the same tick still checks.
+        taken = await self.active_contract_civs()
+        if str(civ_key) in taken:
+            raise MercenaryAlreadyHeldError(
+                "a kingdom already holds this civilization — until its uses run out"
             )
+        from botforge.mods.kingdom.models import MercenaryContractModel
+
+        moment = (now or datetime.now(UTC)).astimezone(_TZ)
+        kingdom.mercenary_contracts.append(
+            MercenaryContractModel(
+                civ=str(civ_key),
+                uses_left=int(lot.get("uses", 0) or 0),
+                price=price,
+                signed_by=str(player_id),
+                signed_at=moment,
+            )
+        )
+        lot["sold"] = True
         season.mercenary_market = doc
+        lord.purse = int(lord.purse) - price
         await self._store.upsert_lord(lord.to_mongo())
+        await self._kingdoms.save_kingdom(kingdom)
         await self._store.upsert_season(season.to_mongo())
         logger.info(
-            "kingdoms: %s bid %s écu(s) on %s (market %s)",
-            lord_id,
-            value,
+            "kingdoms: %s signed %s for %d écu(s) (%d uses) — kingdom %s",
+            player_id,
             civ_key,
-            doc["id"],
+            price,
+            int(lot.get("uses", 0) or 0),
+            str(kingdom.id),
         )
-        return dict(doc), lord
-
-    async def withdraw_bid(
-        self, lord_id: str, *, now: datetime | None = None
-    ) -> tuple[dict[str, Any], LordModel] | None:
-        """Withdraw the lord's bid and refund the escrow (None when no bid).
-
-        The SECOND highest naturally takes the lot — the close always
-        awards the current highest, whatever left the table before.
-        """
-        season = await self._kingdoms.current_season()
-        if season is None:
-            raise NoSeasonError("no season is running")
-        moment = now or datetime.now(UTC)
-        doc = self._require_live(
-            season.mercenary_market, int(moment.timestamp()), for_bid=False
-        )
-        own = self._own_bid(doc, lord_id)
-        if own is None:
-            return None
-        lot, bid = own
-        lot["bids"] = [
-            item for item in lot.get("bids", []) if str(item.get("lord")) != lord_id
-        ]
-        lord = await self.lord(lord_id)
-        lord.purse += int(bid["amount"])
-        season.mercenary_market = doc
-        await self._store.upsert_lord(lord.to_mongo())
-        await self._store.upsert_season(season.to_mongo())
-        logger.info(
-            "kingdoms: %s withdrew his bid on %s (market %s)",
-            lord_id,
-            lot["civ"],
-            doc["id"],
-        )
-        return dict(doc), lord
-
-    async def close_if_due(
-        self,
-        *,
-        now: datetime | None = None,
-        force: bool = False,
-    ) -> list[dict[str, Any]]:
-        """Close the due market: award the lots, refund every loser.
-
-        Idempotent and replay-safe: a closed (or absent) market returns
-        an empty list. A winner holds ONE civ with its uses; a lord who
-        left the season meanwhile is refunded instead of awarded.
-        ``force`` (the beta console's ``chef_mercenaire fermer``) closes
-        the live market at once, whatever the close timestamp says.
-        """
-        season = await self._kingdoms.current_season()
-        if season is None:
-            return []
-        doc = season.mercenary_market
-        if not doc or doc.get("closed", False):
-            return []
-        moment = now or datetime.now(UTC)
-        now_ts = int(moment.timestamp())
-        if now_ts < int(doc["closes_at"]) and not force:
-            return []
-        lords = {lord.id: lord for lord in await self._kingdoms.lords()}
-        awards: list[dict[str, Any]] = []
-        refunds: dict[str, int] = {}
-        touched: set[str] = set()
-        for lot in doc.get("lots", []):
-            bids = sorted(
-                lot.get("bids", []),
-                key=lambda bid: int(bid.get("amount", 0)),
-                reverse=True,
-            )
-            winner_id: str | None = None
-            for bid in bids:
-                lord = lords.get(str(bid.get("lord")))
-                if lord is None or lord.left or lord.kingdom_id is None:
-                    refunds[str(bid.get("lord"))] = (
-                        refunds.get(str(bid.get("lord")), 0) + int(bid.get("amount", 0))
-                    )
-                    continue
-                winner_id = str(bid.get("lord"))
-                break
-            lot["winner"] = winner_id
-            if winner_id is None:
-                for bid in bids:
-                    refunds[str(bid.get("lord"))] = (
-                        refunds.get(str(bid.get("lord")), 0) + int(bid.get("amount", 0))
-                    )
-                continue
-            winner = lords[winner_id]
-            winner.mercenary_civilization = str(lot["civ"])
-            winner.mercenary_uses_left = int(lot["uses"])
-            touched.add(winner.id)
-            awards.append(
-                {"lord_id": winner.id, "civ": str(lot["civ"]), "uses": int(lot["uses"])}
-            )
-            for bid in bids:
-                if str(bid.get("lord")) != winner_id:
-                    refunds[str(bid.get("lord"))] = (
-                        refunds.get(str(bid.get("lord")), 0) + int(bid.get("amount", 0))
-                    )
-        for lord_id, amount in refunds.items():
-            lord = lords.get(lord_id)
-            if lord is not None:
-                lord.purse += amount
-                touched.add(lord.id)
-        # alliances-lisibilite-v1 (Drasah 25/10): a mercenary award is
-        # an acquisition origin of the winner's kingdom ledger (📜
-        # Mercenaire) — append-only, the FIRST origin of the civ is kept.
-        if awards:
-            kingdoms_by_id = {k.id: k for k in await self._kingdoms.kingdoms()}
-            for award in awards:
-                winner_kingdom = kingdoms_by_id.get(
-                    str(lords[str(award["lord_id"])].kingdom_id)
-                )
-                if winner_kingdom is None:
-                    continue
-                winner_kingdom.record_acquisition(
-                    str(award["civ"]), "mercenary", now_ts
-                )
-                await self._store.upsert_kingdom(winner_kingdom.to_mongo())
-        doc["closed"] = True
-        doc["closed_at"] = now_ts
-        season.mercenary_market = doc
-        await self._store.upsert_season(season.to_mongo())
-        for lord_id in touched:
-            await self._store.upsert_lord(lords[lord_id].to_mongo())
-        if awards:
-            logger.info(
-                "kingdoms: mercenary market %s closed — %s award(s)",
-                doc["id"],
-                len(awards),
-            )
-        return awards
+        return lord, dict(lot)
 
     # ------------------------------------------------------------------
-    # The holdings
+    # The draft (one draft consumes one use)
     # ------------------------------------------------------------------
 
     async def consume_draft_use(self, lord_id: str, civ_key: str) -> int | None:
-        """Consume ONE draft use of the lord's mercenary civilization.
+        """Consume ONE draft use of the KINGDOM's contract of the civ.
 
         Returns the uses left after the consumption, None when the
-        lord holds no mercenary copy of the asked civilization (the
-        hand civilizations never pass here).
+        lord's kingdom holds no active contract of the asked civ (the
+        hand civilizations never pass here). When the uses run out the
+        contract ENDS — pruned, the civ returns to the Chief's pool.
         """
         lord = next(
             (item for item in await self._kingdoms.lords() if item.id == lord_id),
             None,
         )
-        if (
-            lord is None
-            or lord.mercenary_civilization != civ_key
-            or int(lord.mercenary_uses_left) <= 0
-        ):
+        if lord is None or lord.kingdom_id is None:
             return None
-        lord.mercenary_uses_left -= 1
-        if int(lord.mercenary_uses_left) <= 0:
-            lord.mercenary_civilization = None
-            lord.mercenary_uses_left = 0
-        await self._store.upsert_lord(lord.to_mongo())
+        kingdom = next(
+            (
+                item
+                for item in await self._kingdoms.kingdoms()
+                if str(item.id) == str(lord.kingdom_id)
+            ),
+            None,
+        )
+        if kingdom is None:
+            return None
+        kept: list[Any] = []
+        uses_left: int | None = None
+        for contract in list(getattr(kingdom, "mercenary_contracts", None) or []):
+            if str(getattr(contract, "civ", "")) != str(civ_key) or uses_left is not None:
+                kept.append(contract)
+                continue
+            left = int(getattr(contract, "uses_left", 0) or 0)
+            if left <= 0:
+                kept.append(contract)
+                continue
+            left -= 1
+            uses_left = left
+            if left > 0:
+                contract.uses_left = left
+                kept.append(contract)
+            else:
+                logger.info(
+                    "kingdoms: the %s contract of kingdom %s ran out — the civ returns to the pool",
+                    civ_key,
+                    str(kingdom.id),
+                )
+        if uses_left is None:
+            return None
+        kingdom.mercenary_contracts = kept
+        await self._kingdoms.save_kingdom(kingdom)
         logger.info(
             "kingdoms: %s consumed a draft use of %s (%s left)",
             lord_id,
             civ_key,
-            lord.mercenary_uses_left,
+            uses_left,
         )
-        return int(lord.mercenary_uses_left)
-
-    async def resolve_marriage_acquired(
-        self, civ_key: str
-    ) -> list[tuple[LordModel, str]]:
-        """Strip every holder of a civ acquired by MARRIAGE — fixed refund.
-
-        Drasah 24/10: the marriage strips the mercenary holder of his
-        copy and refunds him a FIXED 1 écu (config
-        `marriage_refund_ecus`, whatever he paid at auction). The
-        surface turns each returned (lord, civ) into the « Remboursement
-        de 1 écu » DM.
-        """
-        stripped: list[tuple[LordModel, str]] = []
-        for lord in await self._kingdoms.lords():
-            if lord.mercenary_civilization == civ_key:
-                lord.mercenary_civilization = None
-                lord.mercenary_uses_left = 0
-                lord.purse += int(self.settings.marriage_refund_ecus)
-                await self._store.upsert_lord(lord.to_mongo())
-                stripped.append((lord, civ_key))
-        if stripped:
-            logger.info(
-                "kingdoms: %s mercenary holder(s) of %s stripped by a marriage",
-                len(stripped),
-                civ_key,
-            )
-        return stripped
+        return uses_left

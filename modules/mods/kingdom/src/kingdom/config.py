@@ -485,38 +485,38 @@ class TavernSettings(BaseModel):
 
 
 class MercenarySettings(BaseModel):
-    """The Chef Mercenaire knobs (chef-mercenaire-v1, Drasah 24/10/2026).
+    """The Chef Mercenaire knobs (chef-mercenaire-v2, Drasah 22/12).
 
-    Drasah's frozen values: the Chief stands in the Taverne between
-    20h00 and 21h00 REAL Paris time (never the offset game clock),
-    the bids open at 20h15 and the base close sits at 20h30 — an
-    anti-snipe bid inside the last two minutes pushes the close one
-    minute further, the HARD close is 20h45 and the results stay
-    displayed until the Chief leaves at 21h00. Five civilizations are
-    drawn from the catalogue minus the MARRIED ones (duplicates with
-    the kingdoms' hands are allowed), each carrying a random, VISIBLE
-    number of draft uses (1-3), starting bid 1 écu, and a marriage
-    acquiring a held civ strips the mercenary holder of it and
-    refunds him a FIXED 1 écu.
+    The peddler, not the auctioneer (the auction is RETIRED): he
+    carries FIVE civilization contracts at random prices, his table is
+    drawn anew at EVERY appearance — never the same twice — and he
+    NEVER announces himself. Beta seasons: the stand is open at all
+    times and the table redraws every REAL Paris day. Classic
+    seasons: the Chief pops one random day of the week, his arrival
+    anywhere between 20h00 and 03h00 REAL Paris, and stays 1-2 hours.
     """
 
     model_config = ConfigDict(strict=True)
 
     enabled: bool = True
-    window_start_hour: int = Field(default=20, ge=0, le=23)
-    """The Chief arrives at this REAL Paris hour (classic seasons — a
-    beta console button calls him at any moment instead)."""
-    window_end_hour: int = Field(default=21, ge=1, le=23)
-    bids_open_minutes: int = Field(default=15, ge=0)
-    base_close_minutes: int = Field(default=30, ge=0)
-    hard_close_minutes: int = Field(default=45, ge=0)
     pool_size: int = Field(default=5, ge=1)
-    min_uses: int = Field(default=1, ge=1)
-    max_uses: int = Field(default=3, ge=1)
-    starting_bid: int = Field(default=1, ge=1)
-    antisnipe_trigger_minutes: int = Field(default=2, ge=1)
-    antisnipe_extension_minutes: int = Field(default=1, ge=1)
-    marriage_refund_ecus: int = Field(default=1, ge=0)
+    """The table's size — ALWAYS five, whatever the player count."""
+    price_min: int = Field(default=2, ge=0)
+    price_max: int = Field(default=4, ge=0)
+    """The fluctuating prices — random between the bounds, no logic."""
+    uses_min: int = Field(default=1, ge=1)
+    uses_max: int = Field(default=2, ge=1)
+    uses_rare: int = Field(default=3, ge=1)
+    uses_rare_chance: float = Field(default=0.1, ge=0.0, le=1.0)
+    """The ULTRA RARE jackpot: each lot carries uses_rare uses with
+    this probability, else the 1-2 range."""
+    pop_window_start_hour: int = Field(default=20, ge=0, le=24)
+    pop_window_span_hours: int = Field(default=7, ge=1, le=12)
+    """The classic pop window: the arrival lands anywhere in the span
+    (20h00 → 03:00 = 7 hours), on ONE random day of the week."""
+    pop_stay_min_minutes: int = Field(default=60, ge=5)
+    pop_stay_max_minutes: int = Field(default=120, ge=5)
+    """The stay duration — 1 to 2 hours, random too."""
 
 
 class KingdomSeasonConfig(BaseModel):

@@ -117,6 +117,27 @@ Drasah 25/10): 🎲 starter draft, 🗺️ cadastre condition, 💍 standard
 marriage, 🐝 royal marriage (Reine), 📜 Chef Mercenaire, 🧭 expedition
 (exploration-expedition-v1, Drasah 30/10)."""
 
+class MercenaryContractModel(BaseModel):
+    """One civilization contract signed at the Chief's stand (v2, 22/12)."""
+
+    model_config = ConfigDict(strict=True)
+
+    civ: str
+    """The contracted civilization's catalogue key."""
+    uses_left: int = Field(ge=0)
+    """The remaining DRAFT uses — the contract's whole lifetime."""
+    price: int = Field(ge=0)
+    """What the signing lord paid (the fluctuating table price)."""
+    signed_by: str
+    """The lord who signed (his personal purse paid)."""
+    signed_at: datetime
+    """The signing moment (REAL Paris wall clock)."""
+
+    def to_mongo(self) -> dict[str, Any]:
+        """Convert to a MongoDB document."""
+        return self.model_dump(by_alias=True)
+
+
 class KingdomModel(BaseModel):
     """A kingdom of the current season (player or Gaïa)."""
 
@@ -239,6 +260,12 @@ class KingdomModel(BaseModel):
     ``ends_at`` (unix, sailing only), ``locked`` (lord ids locked at
     launch)."""
     council_objectives: dict[str, Any] = Field(default_factory=dict)
+    mercenary_contracts: list[MercenaryContractModel] = Field(default_factory=list)
+    """chef-mercenaire-v2 (Drasah 22/12): the kingdom's civilization
+    contracts bought from the Chief — one entry per signed contract
+    (civ, uses left, price, signer). A contract is EXCLUSIVE to the
+    kingdom while its uses live; when they run out the contract is
+    pruned and the civ returns to the Chief's pool."""
     """conseil-objectif-v1 (Drasah 01/11): the King's INDICATIVE goals —
     ``{"target_kingdom", "target_territory", "target_alliance",
     "updated_at"}`` set through the 🎯 Objectif button of the Salle du
@@ -748,6 +775,12 @@ class SeasonState(BaseModel):
     the end slot applies the full season-end verdict (results +
     rewards) at that exact moment."""
     mercenary_market: dict[str, Any] | None = None
+    mercenary_pop: dict[str, Any] | None = None
+    """chef-mercenaire-v2 (Drasah 22/12): the classic season's weekly
+    pop schedule — {week, arrival, duration}: one random day a week,
+    the Chief arrives anywhere between 20h00 and 03h00 REAL Paris and
+    stays 1-2 hours. NO ONE is told — the only way to find him is to
+    look at the taverne."""
     """Chef Mercenaire (chef-mercenaire-v1, Drasah 24/10/2026): the ONE
     live auction market of the day — None when none is running. The
     state rides the season document exactly like the Corbeau theft
