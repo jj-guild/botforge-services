@@ -54,7 +54,7 @@ jobs:
   test:
     name: Unit tests (pytest)
     permissions:
-      pull-requests: write  # TEMPORARY round-42 reporter, revert follows
+      contents: write  # TEMPORARY round-42 reporter, revert follows
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -62,21 +62,24 @@ jobs:
         with:
           python-version: "3.12"
       - name: Run pytest (temporary round-42 reporter)
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           uv sync
           set +e
           uv run pytest > /tmp/pytest.log 2>&1
           status=$?
           cat /tmp/pytest.log
-          tail -n 150 /tmp/pytest.log > /tmp/pytest-tail.txt
-          body=$(python3 -c 'import json; print(json.dumps({"body": "### Pytest reporter (temporary round-42 helper)\n\n```\n" + open("/tmp/pytest-tail.txt", encoding="utf-8", errors="replace").read() + "\n```\n"}))')
-          curl -sS -X POST \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            -d "$body" \
-            https://api.github.com/repos/jj-guild/botforge-services/issues/500/comments
+          if [ ! -f pytest-reporter.log ]; then
+            git config user.name "botforge-ci"
+            git config user.email "botforge-ci@users.noreply.github.com"
+            git fetch origin vibe/mod-pong
+            git checkout -B vibe/mod-pong FETCH_HEAD
+            tail -n 400 /tmp/pytest.log > pytest-reporter.log
+            git add pytest-reporter.log
+            git commit -m "chore(ci): pytest reporter snapshot (temporary)"
+            git push origin vibe/mod-pong
+          else
+            echo "snapshot already on the branch - skipping the push"
+          fi
           exit $status
 
   cli-doctor:
