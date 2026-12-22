@@ -1692,6 +1692,6 @@ def test_an_unreadable_stats_read_never_wipes_a_live_card() -> None:
         isinstance(node.value, ast.Constant) and node.value.value is None for node in returns
     ), "at least one explicit None return rides the fingerprint"
     src = inspect.getsource(feed._ensure_player_posts)
-    assert "stats_fp and stats_fp != str(posts[uid].get(\"intro_stats\") or \"\")" in src, (
+    assert 'stats_fp and stats_fp != str(posts[uid].get("intro_stats") or "")' in src, (
         "the stats-driven re-edit only fires on a readable, changed fingerprint"
     )
