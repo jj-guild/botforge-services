@@ -53,34 +53,16 @@ jobs:
 
   test:
     name: Unit tests (pytest)
-    permissions:
-      contents: write  # TEMPORARY round-42 reporter, revert follows
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
-      - name: Run pytest (temporary round-42 reporter)
+      - name: Run pytest
         run: |
           uv sync
-          set +e
-          uv run pytest > /tmp/pytest.log 2>&1
-          status=$?
-          cat /tmp/pytest.log
-          if [ ! -f pytest-reporter.log ]; then
-            git config user.name "botforge-ci"
-            git config user.email "botforge-ci@users.noreply.github.com"
-            git fetch origin vibe/mod-pong
-            git checkout -B vibe/mod-pong FETCH_HEAD
-            tail -n 400 /tmp/pytest.log > pytest-reporter.log
-            git add pytest-reporter.log
-            git commit -m "chore(ci): pytest reporter snapshot (temporary)"
-            git push origin vibe/mod-pong
-          else
-            echo "snapshot already on the branch - skipping the push"
-          fi
-          exit $status
+          uv run pytest
 
   cli-doctor:
     # botforge-services#188: the `botforge` CLI is the front door for
