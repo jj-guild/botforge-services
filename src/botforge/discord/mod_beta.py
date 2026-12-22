@@ -21,7 +21,6 @@ from botforge.core.services.beta import (
     is_beta,
     registered_beta_actions,
 )
-
 from botforge.discord.commands_i18n import tr
 
 logger = logging.getLogger("botforge.discord.mod_beta")
