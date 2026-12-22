@@ -116,17 +116,19 @@ async def deny_member_view(target: Any, member: Any) -> None:
         )
 
 
-async def clear_member_view_deny(target: Any, member: Any) -> None:
+async def clear_member_view_deny(target: Any, member: Any) -> bool:
     """Drop OUR member deny — RESTORING what was there before it.
 
     Writing None alone deletes the whole row — including the member
     ALLOW that granted the realm view. The entry-time snapshot is
-    restored; with no snapshot (a restart mid-stay) the row falls back
-    to None and the realm provisioning re-poses its allow at its pass.
+    restored; with NO snapshot (a restart mid-stay — the blank incident,
+    Drasah 22/12) the row falls back to None and the caller MUST re-pose
+    the realm allow (the realm overwrites are the source of truth).
+    Returns True when the clear fell back — never a silent loss.
     """
     overwrite = member_overwrite(target, member)
     if overwrite is None or overwrite.view_channel is not False:
-        return
+        return False
     key = (getattr(target, "id", None), getattr(member, "id", None))
     snapshot = _MEMBER_SNAPSHOT.pop(key, None)
     try:
@@ -138,6 +140,7 @@ async def clear_member_view_deny(target: Any, member: Any) -> None:
             getattr(member, "id", "?"),
             exc_info=True,
         )
+    return snapshot is None
 
 
 def member_overwrite_ids(target: Any, bot_id: Any) -> list[int]:
@@ -164,26 +167,47 @@ async def enter_tavern(guild: Any, member: Any, role: Any, taverne_category_id: 
             await deny_member_view(target, member)
 
 
-async def exit_tavern(guild: Any, member: Any, role: Any, taverne_category_id: Any) -> None:
+async def exit_tavern(
+    guild: Any,
+    member: Any,
+    role: Any,
+    taverne_category_id: Any,
+    restore: Any = None,
+) -> None:
     """Close the door FIRST (the role, retried), then restore the court.
 
     The role is the ONLY truth of « inside » — removing it first makes
     the exit atomic: a hard failure leaves the player COHERENTLY inside
     (role + denies intact), never half out.
+
+    The restore callback (the cog's restore_realm_member_allow_safe)
+    re-poses the realm member allow when a snapshotless clear dropped
+    the row — the blank incident (Drasah 22/12, the kingdom lost at the
+    taverne door) never again. Best effort: a failed restore never
+    breaks the exit.
     """
     for attempt in range(3):
         try:
-            await member.remove_roles(role, reason="taverne-immersion-v1: sortie")
+            await member.remove_roles(role, reason="taverne-immersion-v2: sortie")
             break
         except Exception:
             if attempt == 2:
                 raise
             await asyncio.sleep(2.0 * (attempt + 1))
+    fell_back = False
     for target in immersion_targets(guild, taverne_category_id):
-        await clear_member_view_deny(target, member)
+        if await clear_member_view_deny(target, member):
+            fell_back = True
+    if fell_back and restore is not None:
+        try:
+            await restore(guild, member)
+        except Exception:
+            logger.warning("taverne: the realm allow restore failed", exc_info=True)
 
 
-async def sweep_member_denies(guild: Any, role: Any, taverne_category_id: Any) -> int:
+async def sweep_member_denies(
+    guild: Any, role: Any, taverne_category_id: Any, restore: Any = None
+) -> int:
     """Heal the member layer from the overwrites themselves.
 
     The members intent may be absent — the sweep reads the member ids
@@ -218,7 +242,15 @@ async def sweep_member_denies(guild: Any, role: Any, taverne_category_id: Any) -
                 if role_allow_conflict(target, member):
                     await deny_member_view(target, member)
             else:
-                await clear_member_view_deny(target, member)
+                if await clear_member_view_deny(target, member) and restore is not None:
+                    # a snapshotless clear dropped the row — the realm
+                    # allow is rebuilt from the realm's own member list
+                    try:
+                        await restore(guild, member)
+                    except Exception:
+                        logger.warning(
+                            "taverne: the sweep's realm allow restore failed", exc_info=True
+                        )
             if member_overwrite(target, member) is not before:
                 writes += 1
     return writes

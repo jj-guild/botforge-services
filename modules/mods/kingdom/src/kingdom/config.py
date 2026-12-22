@@ -446,11 +446,13 @@ class CardKitEntry(BaseModel):
 
 
 class TavernSettings(BaseModel):
-    """The Taverne knobs (taverne-v1, Drasah 24/10/2026).
+    """The Taverne knobs (taverne-v1, Drasah 24/10/2026; economy
+    dime-journaliere-v1, Drasah 22/12).
 
-    Drasah's frozen values: every lord starts with 10 écus, the drinks
-    cost 2/4/8 écus with a 1h/3h/6h combat lock, and a GLOBAL 24h
-    cooldown separates two drinks (anti-spam).
+    Drasah's frozen values: every lord starts with 5 écus and earns
+    ONE écu per REAL Paris day (the only income — the bets are
+    retired), the drinks cost 2/4/8 écus with a 1h/3h/6h combat
+    lock, and a GLOBAL 24h cooldown separates two drinks.
     """
 
     model_config = ConfigDict(strict=True)
@@ -459,8 +461,11 @@ class TavernSettings(BaseModel):
     # comptoir and the Chef Mercenaire's stand close with it.
     enabled: bool = True
 
-    purse_start: int = Field(default=10, ge=0)
-    """The opening purse of every lord (écus)."""
+    purse_start: int = Field(default=5, ge=0)
+    """The opening purse of every lord (écus — dime-journaliere-v1)."""
+    daily_dime: int = Field(default=1, ge=0)
+    """The daily income: every enrolled lord earns this many écus per
+    REAL Paris day (Drasah's rule: one a day, tout simplement)."""
     drink_cooldown_hours: int = Field(default=24, ge=0)
     """The GLOBAL delay between two drinks, whatever the drink."""
     drinks: tuple[TavernDrink, ...] = (

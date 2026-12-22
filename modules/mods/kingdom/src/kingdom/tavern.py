@@ -23,6 +23,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
 from botforge.mods.kingdom.attacks import NotEnrolledError
 from botforge.mods.kingdom.game_clock import game_now
@@ -180,6 +181,49 @@ class TavernService:
             str(lord.tavern_locked_until),
         )
         return lord, drink
+
+    # ------------------------------------------------------------------
+    # The daily dîme (dime-journaliere-v1, Drasah 22/12)
+    # ------------------------------------------------------------------
+
+    async def pay_daily_dime(self, *, now: datetime | None = None) -> int:
+        """Pay every enrolled lord the daily écu (idempotent).
+
+        Drasah's economy (22/12): 5 écus to start, then ONE écu per
+        REAL Paris day — the only income of the game (the bets are
+        retired). The marker is the lord's own 'tavern_dime_date'
+        (the Paris day already paid): a bot downtime between two ticks
+        NEVER double-pays, and the day's écu lands on the first tick of
+        the day whatever the hour. Returns the number of lords paid.
+        """
+        season = await self._kingdoms.current_season()
+        if season is None or season.finished:
+            return 0
+        if not bool(getattr(self._config, "tavern", None) and self._config.tavern.enabled):
+            return 0
+        paris = ZoneInfo("Europe/Paris")
+        stamp = now.astimezone(paris) if now is not None else datetime.now(tz=paris)
+        today = stamp.date().isoformat()
+        amount = int(getattr(self._config.tavern, "daily_dime", 1) or 0)
+        if amount <= 0:
+            return 0
+        paid = 0
+        for lord in await self._kingdoms.lords():
+            if lord.left or lord.kingdom_id is None:
+                continue
+            if str(getattr(lord, "tavern_dime_date", "") or "") == today:
+                continue
+            lord.purse = int(lord.purse) + amount
+            lord.tavern_dime_date = today
+            await self._store.upsert_lord(lord.to_mongo())
+            paid += 1
+            logger.info(
+                "kingdoms: daily dime +%d écu -> %s (purse %s)",
+                amount,
+                lord.id,
+                lord.purse,
+            )
+        return paid
 
 
 def _bypass(guard: str) -> bool:

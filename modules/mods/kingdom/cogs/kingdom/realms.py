@@ -655,6 +655,54 @@ async def sweep_realm_structures(bot: Any) -> int:
     return touched
 
 
+async def restore_realm_member_allow_safe(guild: Any, member: Any) -> bool:
+    """taverne-exit-fix-v1 (Drasah 22/12, the blank report): re-pose the
+    member's realm view allow from the realm's OWN member list.
+
+    The taverne exit clears its blindness denies by RESTORING the
+    entry-time snapshot — but the snapshot dies with the process (a
+    restart mid-stay) and the clear then DELETED the whole overwrite
+    row, the realm member allow included: the player left the Taverne
+    with his kingdom invisible. The realm overwrites are the source of
+    truth: one re-apply rebuilds every member's allow, snapshot or not.
+    Best effort, never a raise; returns True when a realm was healed.
+    """
+    stack = wiring()
+    service = _realm_service(stack)
+    member_id = int(getattr(member, "id", 0) or 0)
+    if service is None or not member_id:
+        return False
+    try:
+        realms = await service.realms()
+    except Exception:  # noqa: BLE001 — a read, never a raise
+        logger.warning("kingdom realms: the restore read failed", exc_info=True)
+        return False
+    for realm in realms:
+        if getattr(realm, "archived_at", 0):
+            continue
+        if member_id not in [int(m) for m in _member_ids(realm)]:
+            continue
+        category = _find_realm_category(guild, str(getattr(realm, "name", "")))
+        if category is None:
+            continue
+        try:
+            await _apply_category_overwrites(guild, category, _member_ids(realm))
+            logger.info(
+                "kingdom realms: the realm allow of %s rebuilt (%s)",
+                getattr(member, "id", "?"),
+                getattr(realm, "name", "?"),
+            )
+            return True
+        except Exception:  # noqa: BLE001 — best effort, never a raise
+            logger.warning(
+                "kingdom realms: the realm allow rebuild failed (%s)",
+                getattr(realm, "name", "?"),
+                exc_info=True,
+            )
+            return False
+    return False
+
+
 async def dismantle_realm_category(bot: Any, realm: Any) -> int:
     """Demolish the realm's Discord family (salons then the category).
 

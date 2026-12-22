@@ -332,12 +332,17 @@ class LordModel(BaseModel):
     """AoE II Insight pseudo (Seigneurie V2, Drasah 15/10/2026): the
     external ladder identity displayed on the fiche seigneur — the
     field is entered Merlin-side (treated as if the field exists)."""
-    purse: int = Field(default=10, ge=0)
-    """Personal purse in écus (taverne-v1, Drasah 24/10/2026): every
-    lord starts the season with ``purse_start`` écus (default 10) and
-    spends them in the Taverne — the drinks first (tranche 1), the
-    bets and the Mercenary Chief later. The only income for now: the
-    winning bets (pari mutuel)."""
+    purse: int = Field(default=5, ge=0)
+    """Personal purse in écus (dime-journaliere-v1, Drasah 22/12): every
+    lord starts the season with ``purse_start`` écus (5) and earns ONE
+    écu per REAL Paris day — the economy's ONLY income (the bets are
+    RETIRED, Drasah 22/12) — spent at the comptoir and at the Chief's
+    stand."""
+    tavern_dime_date: str | None = None
+    """dime-journaliere-v1 (Drasah 22/12): the last REAL Paris day the
+    daily écu landed (ISO date) — the marker makes the pass idempotent:
+    a bot downtime never double-pays, and the day's écu lands on the
+    first tick of the day whatever the hour."""
     tavern_locked_until: int | None = None
     """Taverne drink lock (taverne-v1, Drasah 24/10/2026): a drinking
     lord is locked out of combat exactly like the battle lock — no
