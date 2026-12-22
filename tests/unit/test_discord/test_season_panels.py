@@ -24,6 +24,7 @@ import pytest
 import botforge.discord.ui.panels_provisioning as panels_provisioning
 from botforge.discord.season_panels import (
     SeasonApplyButton,
+    _roster_style_lines,
     build_candidates_panel,
     build_seasons_panel,
 )
@@ -92,6 +93,23 @@ class TestCandidatesPanel:
         # the public view: NO rows of buttons at all (the decisions are
         # private — the admin announce + the ephemeral bar)
         assert not rows
+
+
+class TestRosterStyleLines:
+    async def test_the_lines_read_the_live_pseudo(self) -> None:
+        """A rename through the profile panel heals the pin (2026-12-22)."""
+        application = SimpleNamespace(user_id="42", display_name="OldName", profiles=())
+        bot = SimpleNamespace(identity_service=_FakeIdentity("Toto"))
+        lines = await _roster_style_lines(bot, "123", "kingdom", [application], "_Aucun._")
+        assert lines and "Toto" in lines[0]
+        assert "OldName" not in lines[0]
+
+    async def test_the_lines_fall_back_to_the_stored_name(self) -> None:
+        """A missing identity service keeps the stored application name."""
+        application = SimpleNamespace(user_id="42", display_name="OldName", profiles=())
+        bot = SimpleNamespace()
+        lines = await _roster_style_lines(bot, "123", "kingdom", [application], "_Aucun._")
+        assert lines and "OldName" in lines[0]
 
 
 class TestPhasePanel:

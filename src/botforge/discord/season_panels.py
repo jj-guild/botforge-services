@@ -606,7 +606,14 @@ async def _roster_style_lines(
     lines: list[str] = []
     for application in applications:
         user_id = str(getattr(application, "user_id", "?"))
-        pseudo = str(getattr(application, "display_name", "?"))
+        # the LIVE pseudo wins (the monkey-test rename report,
+        # 2026-12-22): a player renamed through the profile panel
+        # stayed under their enrollment-time name on the pins - the
+        # panels read the live name (the owner's 2026-12-15 direction),
+        # the stored application name is only the fallback
+        pseudo = await _core_display_name(bot, user_id) or str(
+            getattr(application, "display_name", "?")
+        )
         names = await _profile_names(bot, user_id, game_key) if game_key else {}
         profiles: list[str] = []
         for pid in getattr(application, "profiles", ()) or ():
