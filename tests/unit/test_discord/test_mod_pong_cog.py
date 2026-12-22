@@ -2193,3 +2193,31 @@ def test_the_preview_names_its_unseeded_seats() -> None:
         for node in ast.walk(body)
         if isinstance(node, ast.JoinedStr)
     ), "no f-string renders the seat level outside the unseeded-aware note"
+
+
+def test_the_validation_names_the_deleted_accounts() -> None:
+    """The validate step surfaces the seats whose linked account left
+    the player's bindings (the monkey-test report, 2026-12-22): the
+    seat keeps the relic id the door resolved, the adoption bridge
+    re-binds it at the validation - the organizer sees the line.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the deleted-accounts guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    validate = _cog_function(tree, "_step_validate")
+    assert _calls_of_name(validate, "_unbound_seat_names"), (
+        "the validate step names the seats whose linked account left the bindings"
+    )
+    assert "pong.engine.validate_unbound" in _string_constants(validate), (
+        "the validate reply carries the deleted-accounts line"
+    )
+    helper = _cog_function(tree, "_unbound_seat_names")
+    assert "registration_service" in _string_constants(helper), (
+        "the helper reads the live bindings through the registration seam"
+    )

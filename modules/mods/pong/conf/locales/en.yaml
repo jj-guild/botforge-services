@@ -60,6 +60,7 @@ en:
       validate_bound: "aoe2 accounts bound (the players forum): {count}"
       bridge_failed: "Season panel sync failure: {reason}"
       bind_failed: "aoe2 account binding failure: {reason}"
+      validate_unbound: "Seats whose linked account was deleted: {count} ({names}) - validation re-adopts those accounts; ask for the withdrawal when that is not intended."
       start_done: "Tournament running - roster frozen and seeded (players): {count}"
       round_opened: "Round opened: {round}"
       round_tables: "Tables: {count}"

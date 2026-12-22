@@ -61,6 +61,7 @@ fr:
       validate_bound: "Comptes aoe2 liés (le forum des joueurs) : {count}"
       bridge_failed: "Échec de la synchro avec le panneau de saison : {reason}"
       bind_failed: "Échec de liaison d'un compte aoe2 : {reason}"
+      validate_unbound: "Sièges dont le compte lié a été supprimé : {count} ({names}) - la validation ré-adopte ces comptes ; demandez le retrait si ce n'est pas voulu."
       start_done: "Tournoi en cours - roster figé et seedé (joueurs) : {count}"
       round_opened: "Ronde ouverte : {round}"
       round_tables: "Tables : {count}"

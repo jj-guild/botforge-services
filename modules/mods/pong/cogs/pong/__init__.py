@@ -683,6 +683,33 @@ async def _bridge_bindings(
     return bound, first_reason
 
 
+async def _unbound_seat_names(bot: Any, roster: list[dict[str, Any]]) -> list[str]:
+    """Name the seats whose linked aoe2 account left the player's bindings.
+
+    The deleted-account case (the monkey-test report, 2026-12-22): the
+    seat keeps the relic id the door resolved, but the player removed
+    the account afterwards - the adoption bridge re-binds it at the
+    validation. The names give the organizer the honest line; an
+    unreadable registration seam answers empty (never blocks the step).
+    """
+    registration = getattr(bot, "registration_service", None)
+    if registration is None:
+        return []
+    names: list[str] = []
+    for player in roster or ():
+        discord_id = str(player.get("discord_id") or "")
+        profile_id = str((player.get("profile") or {}).get("profile_id") or "")
+        if not discord_id or not profile_id:
+            continue
+        try:
+            bindings = await registration.list_bindings(discord_id)
+        except Exception:  # noqa: BLE001 - the honesty degrades, the step stands
+            continue
+        if not any(str(item.get("profile_id") or "") == profile_id for item in bindings or ()):
+            names.append(str(player.get("display_name") or discord_id))
+    return names
+
+
 def _slug(name: str) -> str:
     """A salon slug: lowercase alphanumerics joined by dashes."""
     return _SLUG_RE.sub("-", name.lower()).strip("-") or "table"
@@ -1389,6 +1416,11 @@ async def _step_validate(bot: Any, service: Any, interaction: discord.Interactio
     # they are - the imported test players or the door's newcomers),
     # never the static test list
     roster = await service.engine_live_roster(guild_id)
+    # the monkey-test report (2026-12-22): a player who deletes their
+    # linked aoe2 account after the door keeps their seat, and the
+    # adoption bridge below re-binds the departed relic id right here -
+    # the organizer must SEE the resurrection before it lands
+    unbound = await _unbound_seat_names(bot, roster)
     bridged, bridge_reason = await _bridge_applications(bot, guild_id, roster, accept=True)
     bound, bind_reason = await _bridge_bindings(bot, guild_id, roster)
     logger.info(
@@ -1409,6 +1441,10 @@ async def _step_validate(bot: Any, service: Any, interaction: discord.Interactio
         lines.append(_tr("pong.engine.bridge_failed", locale, reason=bridge_reason))
     if bind_reason:
         lines.append(_tr("pong.engine.bind_failed", locale, reason=bind_reason))
+    if unbound:
+        lines.append(
+            _tr("pong.engine.validate_unbound", locale, count=len(unbound), names=", ".join(unbound))
+        )
     # the boards pick the enrollment up (best-effort)
     await _refresh_settings_panel(bot, guild_id, service)
     await _refresh_tester_panel(bot, guild_id, service)

@@ -346,6 +346,12 @@ tournament's real candidates.
   forever). The refusal is honest: it points at the profile flow.
   An unreachable registration seam never blocks the door
   (best-effort, the seat lands bare).
+- A player who deletes their aoe2 account AFTER the door keeps
+  their seat (2026-12-22, the monkey-test report): the validation's
+  reply names those seats — "Sièges dont le compte lié a été
+  supprimé" — because the adoption bridge re-binds the departed
+  relic id right there. Ask the player to withdraw through their own
+  register door when the resurrection is not wanted.
 - The validation step bridges the tournament's OWN roster — the
   imported test players and the door's newcomers alike — so a prod
   tournament never writes the test roster onto the platform's pins.
