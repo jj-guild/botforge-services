@@ -123,3 +123,22 @@ def test_no_locale_shows_the_project_name() -> None:
             if "BotForge" in str(catalog.render(key, locale))
         ]
         assert not offenders, f"{locale} shows the project name: {offenders}"
+
+
+def test_no_locale_value_carries_a_literal_escape() -> None:
+    """A single-quoted yaml value never decodes unicode escapes (2026-12-22).
+
+    The last-matches empty note rendered a literal escaped accent to the
+    players (the monkey test's encoding report): a json-escaped string
+    had landed between SINGLE quotes, where yaml keeps every backslash
+    verbatim. Double-quoted values decode their escapes; the guard keeps
+    every future locale edit honest.
+    """
+    import re
+
+    for name in ("fr.yaml", "en.yaml"):
+        raw = (CONFIG_DIR / "locales" / name).read_text(encoding="utf-8")
+        for line in raw.splitlines():
+            value = line.split(":", 1)[-1].strip()
+            if value.startswith("'") and re.search(r"\\u[0-9a-fA-F]{4}|\\U[0-9a-fA-F]{8}", value):
+                raise AssertionError(f"{name} renders literal escapes: {line.strip()}")
