@@ -1651,3 +1651,47 @@ def test_a_post_never_imports_history_only_the_known_matches() -> None:
     assert feed._known_refs_of(posts, exclude="u2") == {"507"}
     assert feed._known_refs_of(posts, exclude="u1") == set()
     assert feed._known_refs_of(posts) == {"507"}
+
+
+def test_the_intro_card_re_renders_when_the_stats_arrive() -> None:
+    """The players-forum card re-edits when the store learns its stats
+    (bug report 2026-12-22): a card rendered before its elos reached
+    the store never refreshed - the intro signature was stats-blind;
+    the ensure now carries a stats fingerprint beside the signature
+    and persists it on every re-edit."""
+    import inspect
+
+    src = inspect.getsource(feed._ensure_player_posts)
+    assert "_post_intro_stats_fingerprint" in src, (
+        "the ensure reads the card's stats fingerprint"
+    )
+    assert "intro_stats" in src, (
+        "the ensure compares against the persisted fingerprint"
+    )
+    refresh = inspect.getsource(feed._refresh_post_intro)
+    assert "stats_fingerprint" in refresh, (
+        "the re-edit carries the stats fingerprint"
+    )
+    assert 'entry["intro_stats"] = stats_fingerprint or ""' in refresh, (
+        "the re-edit persists the fingerprint (the empty marker on an unreadable read)"
+    )
+
+
+def test_an_unreadable_stats_read_never_wipes_a_live_card() -> None:
+    """The fingerprint degrades to None on a failed read, and the
+    ensure's re-edit never fires on None: an outage must not strip
+    the elo lines off a card that already renders them."""
+    import ast
+    import inspect
+
+    fingerprint = inspect.getsource(feed._post_intro_stats_fingerprint)
+    assert "return None" in fingerprint, "the fingerprint keeps its explicit degradation returns"
+    tree = ast.parse(fingerprint)
+    returns = [node for node in ast.walk(tree) if isinstance(node, ast.Return)]
+    assert any(
+        isinstance(node.value, ast.Constant) and node.value.value is None for node in returns
+    ), "at least one explicit None return rides the fingerprint"
+    src = inspect.getsource(feed._ensure_player_posts)
+    assert "stats_fp and stats_fp != str(posts[uid].get(\"intro_stats\") or \"\")" in src, (
+        "the stats-driven re-edit only fires on a readable, changed fingerprint"
+    )

@@ -197,6 +197,23 @@ def register_view_router(bot: discord.Client) -> None:
     bot.add_dynamic_items(ActionButton)
 
 
+def ensure_router_items(bot: discord.Client) -> None:
+    """Re-register the router's DynamicItems (the self-healing re-arm).
+
+    discord.py keeps every DynamicItem class in one global
+    pattern-keyed store, and a view-lifecycle event can silently
+    drop a pattern from it. Once the router's ``view:open`` pattern
+    is gone every navigation click dies in silence: no dispatch,
+    no error, only the dead letter's misleading expiry note (the
+    2026-12-22 report: five orphan ``view:open`` clicks, the
+    ``view:act`` buttons alive beside them). The factory calls this
+    on every interaction, idempotently (two dict writes): a dropped
+    pattern disarms the router for at most one click.
+    """
+    bot.add_dynamic_items(ViewOpenButton)
+    bot.add_dynamic_items(ActionButton)
+
+
 LOCALE_LABELS = {"en": "\U0001F1EC\U0001F1E7 English", "fr": "\U0001F1EB\U0001F1F7 Fran\u00e7ais"}
 
 
@@ -284,6 +301,7 @@ __all__ = [
     "ActionButton",
     "ViewOpenButton",
     "action_is_wired",
+    "ensure_router_items",
     "open_declared_view",
     "register_view_router",
     "run_declared_action",

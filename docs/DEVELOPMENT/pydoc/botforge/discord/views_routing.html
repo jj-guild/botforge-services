@@ -345,6 +345,17 @@ classes&nbsp;in&nbsp;the&nbsp;first&nbsp;place&nbsp;with&nbsp;`class&nbsp;Foo[T]
     
 <tr><td class="decor functions-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
 <td class="singlecolumn"><dl><dt><a name="-action_is_wired"><strong>action_is_wired</strong></a>(view_id: 'str', action_id: 'str') -&gt; 'bool'</dt><dd><span class="code">Whether&nbsp;a&nbsp;declared&nbsp;action&nbsp;has&nbsp;a&nbsp;handler.</span></dd></dl>
+ <dl><dt><a name="-ensure_router_items"><strong>ensure_router_items</strong></a>(bot: 'discord.Client') -&gt; 'None'</dt><dd><span class="code">Re-register&nbsp;the&nbsp;router's&nbsp;DynamicItems&nbsp;(the&nbsp;self-healing&nbsp;re-arm).<br>
+&nbsp;<br>
+discord.py&nbsp;keeps&nbsp;every&nbsp;<a href="discord.ui.dynamic.html#DynamicItem">DynamicItem</a>&nbsp;class&nbsp;in&nbsp;one&nbsp;global<br>
+pattern-keyed&nbsp;store,&nbsp;and&nbsp;a&nbsp;view-lifecycle&nbsp;event&nbsp;can&nbsp;silently<br>
+drop&nbsp;a&nbsp;pattern&nbsp;from&nbsp;it.&nbsp;Once&nbsp;the&nbsp;router's&nbsp;``view:open``&nbsp;pattern<br>
+is&nbsp;gone&nbsp;every&nbsp;navigation&nbsp;click&nbsp;dies&nbsp;in&nbsp;silence:&nbsp;no&nbsp;dispatch,<br>
+no&nbsp;error,&nbsp;only&nbsp;the&nbsp;dead&nbsp;letter's&nbsp;misleading&nbsp;expiry&nbsp;note&nbsp;(the<br>
+2026-12-22&nbsp;report:&nbsp;five&nbsp;orphan&nbsp;``view:open``&nbsp;clicks,&nbsp;the<br>
+``view:act``&nbsp;buttons&nbsp;alive&nbsp;beside&nbsp;them).&nbsp;The&nbsp;factory&nbsp;calls&nbsp;this<br>
+on&nbsp;every&nbsp;interaction,&nbsp;idempotently&nbsp;(two&nbsp;dict&nbsp;writes):&nbsp;a&nbsp;dropped<br>
+pattern&nbsp;disarms&nbsp;the&nbsp;router&nbsp;for&nbsp;at&nbsp;most&nbsp;one&nbsp;click.</span></dd></dl>
  <dl><dt>async <a name="-open_declared_view"><strong>open_declared_view</strong></a>(interaction: 'discord.Interaction', view_id: 'str') -&gt; 'None'</dt><dd><span class="code">Open&nbsp;a&nbsp;declared&nbsp;view&nbsp;by&nbsp;id&nbsp;(ephemeral),&nbsp;unknown&nbsp;ids&nbsp;answered.<br>
 &nbsp;<br>
 A&nbsp;wired&nbsp;panel&nbsp;runs&nbsp;its&nbsp;handler;&nbsp;a&nbsp;menu&nbsp;(no&nbsp;handler&nbsp;—&nbsp;menus&nbsp;only<br>
@@ -364,6 +375,6 @@ an&nbsp;id&nbsp;that&nbsp;is&nbsp;neither&nbsp;wired&nbsp;nor&nbsp;declared&nbsp
 <tr><td class="decor data-decor"><span class="code">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td>&nbsp;</td>
 <td class="singlecolumn"><strong>ACT_NAMESPACE</strong> = 'view:act'<br>
 <strong>BUTTON_TEMPLATE</strong> = re.compile('view:open:(?P&lt;view_id&gt;[a-z0-9:_-]+)')<br>
-<strong>__all__</strong> = ['ACT_NAMESPACE', 'BUTTON_TEMPLATE', 'ActionButton', 'ViewOpenButton', 'action_is_wired', 'open_declared_view', 'register_view_router', 'run_declared_action', 'wire_action', 'wire_view', 'wired_actions', 'wired_views']<br>
+<strong>__all__</strong> = ['ACT_NAMESPACE', 'BUTTON_TEMPLATE', 'ActionButton', 'ViewOpenButton', 'action_is_wired', 'ensure_router_items', 'open_declared_view', 'register_view_router', 'run_declared_action', 'wire_action', 'wire_view', 'wired_actions', 'wired_views']<br>
 <strong>__annotations__</strong> = {'_ACTION_HANDLERS': 'dict[str, Handler]', '_HANDLERS': 'dict[str, Handler]'}</td></tr></table>
 </body></html>

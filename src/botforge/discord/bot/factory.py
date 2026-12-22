@@ -798,6 +798,16 @@ class BotforgeBot(discord.Client):
         user's language only inside interactions; the interaction-free
         DMs render in the language the user was last seen using).
         """
+        # the ROUTER RE-ARM (2026-12-22): discord.py's global
+        # DynamicItem store can silently drop a pattern (a
+        # view-lifecycle event), and a dropped ``view:open`` pattern
+        # kills every navigation click without one error line — the
+        # re-registration is idempotent, one per interaction; the
+        # orphan click that revealed the drop answers the expiry note
+        # once, every later click routes
+        from botforge.discord.views_routing import ensure_router_items
+
+        ensure_router_items(self)
         try:
             kind = (
                 "command"

@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+import ast
+import inspect
+import textwrap
+
 import pytest
 
+from botforge.discord import views_routing
+from botforge.discord.bot.factory import BotforgeBot
 from botforge.discord.views_declared import declare_views_from_config
 from botforge.discord.views_registry import (
     ADMIN_EMOJI,
@@ -247,3 +253,45 @@ def test_scope_surfaces_registry_runs_the_scope_and_its_descendants() -> None:
     total = asyncio.run(run_scope_syncs("1", None, "mods"))
     assert ran == ["mods"]
     clear_scope_syncs()
+
+
+def test_the_router_re_arms_on_every_interaction() -> None:
+    """The router re-registers its items on every interaction
+    (2026-12-22): discord.py's global DynamicItem store can silently
+    drop a pattern, and a dropped ``view:open`` pattern killed every
+    navigation click - five orphan dead letters in one morning, the
+    ``view:act`` buttons alive beside them; the re-arm is idempotent
+    and disarms the router for at most one click."""
+    src = inspect.getsource(views_routing.ensure_router_items)
+    assert "bot.add_dynamic_items(ViewOpenButton)" in src, (
+        "the re-arm re-registers the navigation pattern"
+    )
+    assert "bot.add_dynamic_items(ActionButton)" in src, (
+        "the re-arm re-registers the action pattern"
+    )
+    assert "ensure_router_items" in views_routing.__all__, (
+        "the re-arm is part of the router's public surface"
+    )
+    body = inspect.getsource(BotforgeBot.on_interaction)
+    tree = ast.parse(textwrap.dedent(body))
+    calls = [
+        node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+    ]
+    assert "ensure_router_items" in calls, (
+        "the factory re-arms the router inside on_interaction"
+    )
+    assert "schedule_dead_letter_check" in calls, (
+        "the dead-letter watchdog still rides on_interaction"
+    )
+
+
+def test_the_re_arm_precedes_the_dead_letter_watchdog() -> None:
+    """The re-arm runs before the dead-letter watchdog is scheduled:
+    the watchdog owns the interaction after the grace window, the
+    re-arm must have restored the router pattern long before that."""
+    body = inspect.getsource(BotforgeBot.on_interaction)
+    assert body.index("ensure_router_items") < body.index("schedule_dead_letter_check"), (
+        "the re-arm precedes the dead-letter scheduling"
+    )
