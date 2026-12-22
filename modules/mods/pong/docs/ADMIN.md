@@ -111,6 +111,13 @@ panel's second row):
    standing tournament's draw anymore — it lands on a fresh 🧪
    creation alone, and the Nettoyer clears it from the enrollment
    states, so the preview draws the registered players alone.
+   A seat born after the last refresh holds no level (2026-12-22):
+   the registration lands the linked aoe2 relic id alone, the level
+   only rides the Actualiser les elo click — such a seat displays
+   « niveau jamais actualisé » instead of a bare (0), and the
+   footer counts the seats to seed. Refresh the elos before opening
+   (the draw pairs on the refreshed seed, zeros would skew the
+   tables).
 3. **Open the next round** — the button disappears from the panel
    while a round still runs (unsettled tables, not closed): no
    second opening by mistake. It returns once the round closes or

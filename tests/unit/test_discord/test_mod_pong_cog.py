@@ -2158,3 +2158,38 @@ def test_the_helper_explains_the_candidate_seat() -> None:
         "enrolling",
     ):
         assert constant in tester_constants, f"the tester panel carries the {constant!r} line"
+
+
+def test_the_preview_names_its_unseeded_seats() -> None:
+    """The projection never displays a bare (0) (the 2026-12-22
+    report): a candidate registered after the last refresh holds no
+    level, and the bare zero read like a real level while both
+    players' linked accounts carried the live elo - the seat's line
+    names the missing refresh, the footer counts the seats to seed
+    before the opening.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the unseeded preview guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    body = _cog_function(tree, "_preview_body")
+    assert _cog_function(body, "_elo_note") is not None, (
+        "the projection renders each seat's level through the unseeded-aware note"
+    )
+    constants = _string_constants(body)
+    assert "pong.engine.preview_unseeded" in constants, (
+        "an unseeded seat says so instead of a bare (0)"
+    )
+    assert "pong.engine.preview_unseeded_hint" in constants, (
+        "the preview counts the seats to seed before the opening"
+    )
+    assert not any(
+        "current_elo" in ast.dump(node)
+        for node in ast.walk(body)
+        if isinstance(node, ast.JoinedStr)
+    ), "no f-string renders the seat level outside the unseeded-aware note"

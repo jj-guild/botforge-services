@@ -4851,17 +4851,28 @@ def _preview_body(payload: dict[str, Any], locale: str) -> str:
             return f", {_tr('pong.engine.preview_move_waitlisted', locale)}"
         return ""
 
+    def _elo_note(player: dict[str, Any]) -> str:
+        """The seat's level, an unseeded seat SAYS so (never a bare 0).
+
+        A candidate registered after the last refresh holds no level -
+        the projection pairs on the stored seed, and a bare ``(0)``
+        read like a real level (the owner's 2026-12-22 report: two
+        linked accounts displayed at 0 while their store carried the
+        live elo). The honest line names the missing refresh instead.
+        """
+        if not int(player.get("current_elo") or 0):
+            return _tr("pong.engine.preview_unseeded", locale)
+        return str(int(player.get("current_elo") or 0))
+
     for table in payload.get("tables") or ():
         players = list(table.get("players") or ())
         name = str(table.get("name") or "")
         if len(players) == 2:
             lines.append(
                 f"- **{name}** {str(players[0].get('display_name') or '')}"
-                f" ({int(players[0].get('current_elo') or 0)}"
-                f"{_move_note(players[0])}) vs"
+                f" ({_elo_note(players[0])}{_move_note(players[0])}) vs"
                 f" {str(players[1].get('display_name') or '')}"
-                f" ({int(players[1].get('current_elo') or 0)}"
-                f"{_move_note(players[1])})"
+                f" ({_elo_note(players[1])}{_move_note(players[1])})"
             )
         else:
             lines.append(f"- **{name}**")
@@ -4871,6 +4882,18 @@ def _preview_body(payload: dict[str, Any], locale: str) -> str:
     ]
     if waiting:
         lines.append(_tr("pong.engine.preview_waitlist", locale, names=", ".join(waiting)))
+    unseeded = sum(
+        1
+        for table in payload.get("tables") or ()
+        for player in table.get("players") or ()
+        if not int(player.get("current_elo") or 0)
+    ) + sum(
+        1
+        for player in payload.get("waitlist") or ()
+        if not int(player.get("current_elo") or 0)
+    )
+    if unseeded:
+        lines.append(_tr("pong.engine.preview_unseeded_hint", locale, count=unseeded))
     lines.append(_tr("pong.engine.preview_note", locale))
     return "\n".join(lines)
 

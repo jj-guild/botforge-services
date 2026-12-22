@@ -127,6 +127,8 @@ en:
       preview_move: "Projected movement: {move} - the opening offers the choice."
       preview_waitlist: "Waitlist: {names}"
       preview_note: "A projection only - nothing is stored until the round opens."
+      preview_unseeded: "level never refreshed"
+      preview_unseeded_hint: "Seats without a level: {count} - refresh the elos before opening the round."
       preview_empty: "Nobody to project - no registered player yet."
       preview_move_up: "moves up from {table}"
       preview_move_down: "moves down from {table}"

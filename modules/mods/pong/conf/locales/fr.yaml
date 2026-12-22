@@ -128,6 +128,8 @@ fr:
       preview_move: "Mouvement projeté : {move} - l'ouverture proposera le choix."
       preview_waitlist: "Liste d'attente : {names}"
       preview_note: "Une projection seule - rien n'est enregistré avant l'ouverture de la ronde."
+      preview_unseeded: "niveau jamais actualisé"
+      preview_unseeded_hint: "Sièges sans niveau : {count} - « Actualiser les elo » avant d'ouvrir la ronde."
       preview_empty: "Personne à projeter - aucun inscrit pour l'instant."
       preview_move_up: "monte depuis {table}"
       preview_move_down: "descend depuis {table}"
