@@ -227,7 +227,7 @@ classes&nbsp;in&nbsp;the&nbsp;first&nbsp;place&nbsp;with&nbsp;`class&nbsp;Foo[T]
 <td class="section-title" colspan=3>&nbsp;<br><a name="LiveGamePicker">class <strong>LiveGamePicker</strong></a>(<a href="discord.ui.modal.html#Modal">discord.ui.modal.Modal</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#LiveGamePicker">LiveGamePicker</a>(games:&nbsp;'list[tuple[str,&nbsp;str]]')&nbsp;-&amp;gt;&nbsp;'None'<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#LiveGamePicker">LiveGamePicker</a>(games:&nbsp;'list[tuple[str,&nbsp;str]]',&nbsp;*,&nbsp;title:&nbsp;'str'&nbsp;=&nbsp;'Live&nbsp;dashboard&nbsp;—&nbsp;pick&nbsp;a&nbsp;game',&nbsp;placeholder:&nbsp;'str'&nbsp;=&nbsp;'Game')&nbsp;-&amp;gt;&nbsp;'None'<br>
 &nbsp;<br>
 The&nbsp;/live&nbsp;game&nbsp;picker:&nbsp;one&nbsp;select,&nbsp;the&nbsp;installed&nbsp;games.<br>
 &nbsp;<br>
@@ -243,7 +243,7 @@ ephemerally&nbsp;on&nbsp;submit.<br>&nbsp;</span></td></tr>
 </dl>
 <hr>
 Methods defined here:<br>
-<dl><dt><a name="LiveGamePicker-__init__"><strong>__init__</strong></a>(self, games: 'list[tuple[str, str]]') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+<dl><dt><a name="LiveGamePicker-__init__"><strong>__init__</strong></a>(self, games: 'list[tuple[str, str]]', *, title: 'str' = 'Live dashboard — pick a game', placeholder: 'str' = 'Game') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
 <dl><dt>async <a name="LiveGamePicker-on_submit"><strong>on_submit</strong></a>(self, interaction: 'discord.Interaction') -&gt; 'None'</dt><dd><span class="code">Render&nbsp;the&nbsp;chosen&nbsp;game's&nbsp;dashboard&nbsp;ephemerally.</span></dd></dl>
 
@@ -471,7 +471,7 @@ Data and other attributes inherited from <a href="discord.ui.view.html#BaseView"
 <td class="section-title" colspan=3>&nbsp;<br><a name="ProfileAddAccountButton">class <strong>ProfileAddAccountButton</strong></a>(<a href="discord.ui.dynamic.html#DynamicItem">discord.ui.dynamic.DynamicItem</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileAddAccountButton">ProfileAddAccountButton</a>(label:&nbsp;'str'&nbsp;=&nbsp;'Ajouter&nbsp;un&nbsp;compte',&nbsp;target:&nbsp;'str'&nbsp;=&nbsp;'')&nbsp;-&amp;gt;&nbsp;'None'<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileAddAccountButton">ProfileAddAccountButton</a>(label:&nbsp;'str'&nbsp;=&nbsp;'Add&nbsp;an&nbsp;account',&nbsp;target:&nbsp;'str'&nbsp;=&nbsp;'')&nbsp;-&amp;gt;&nbsp;'None'<br>
 &nbsp;<br>
 Open&nbsp;the&nbsp;add-account&nbsp;modal&nbsp;(profile&nbsp;id).<br>
 &nbsp;<br>
@@ -488,7 +488,7 @@ clicker's&nbsp;own&nbsp;-&nbsp;aoe2-focused,&nbsp;no&nbsp;game&nbsp;picker.<br>&
 </dl>
 <hr>
 Methods defined here:<br>
-<dl><dt><a name="ProfileAddAccountButton-__init__"><strong>__init__</strong></a>(self, label: 'str' = 'Ajouter un compte', target: 'str' = '') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(<a href="#ProfileAddAccountButton-type">type</a>(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+<dl><dt><a name="ProfileAddAccountButton-__init__"><strong>__init__</strong></a>(self, label: 'str' = 'Add an account', target: 'str' = '') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(<a href="#ProfileAddAccountButton-type">type</a>(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
 <dl><dt>async <a name="ProfileAddAccountButton-callback"><strong>callback</strong></a>(self, interaction: 'discord.Interaction') -&gt; 'None'</dt><dd><span class="code">Open&nbsp;the&nbsp;add-account&nbsp;modal&nbsp;(game&nbsp;options,&nbsp;aoe2-only&nbsp;fallback).</span></dd></dl>
 
@@ -615,7 +615,7 @@ classes&nbsp;in&nbsp;the&nbsp;first&nbsp;place&nbsp;with&nbsp;`class&nbsp;Foo[T]
 <td class="section-title" colspan=3>&nbsp;<br><a name="ProfileAddAccountModal">class <strong>ProfileAddAccountModal</strong></a>(<a href="discord.ui.modal.html#Modal">discord.ui.modal.Modal</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileAddAccountModal">ProfileAddAccountModal</a>(options:&nbsp;'list[discord.SelectOption]&nbsp;|&nbsp;None'&nbsp;=&nbsp;None,&nbsp;origin:&nbsp;'Any'&nbsp;=&nbsp;None,&nbsp;target:&nbsp;'str'&nbsp;=&nbsp;'')&nbsp;-&amp;gt;&nbsp;'None'<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileAddAccountModal">ProfileAddAccountModal</a>(options:&nbsp;'list[discord.SelectOption]&nbsp;|&nbsp;None'&nbsp;=&nbsp;None,&nbsp;origin:&nbsp;'Any'&nbsp;=&nbsp;None,&nbsp;target:&nbsp;'str'&nbsp;=&nbsp;'',&nbsp;*,&nbsp;title:&nbsp;'str'&nbsp;=&nbsp;'Add&nbsp;an&nbsp;account',&nbsp;game_label:&nbsp;'str'&nbsp;=&nbsp;'Account&nbsp;game',&nbsp;game_placeholder:&nbsp;'str'&nbsp;=&nbsp;'Account&nbsp;game...',&nbsp;add_label:&nbsp;'str'&nbsp;=&nbsp;'Your&nbsp;in-game&nbsp;name&nbsp;or&nbsp;your&nbsp;Relic&nbsp;ID',&nbsp;add_placeholder:&nbsp;'str'&nbsp;=&nbsp;'e.g.&nbsp;JeanJack&nbsp;or&nbsp;17190369')&nbsp;-&amp;gt;&nbsp;'None'<br>
 &nbsp;<br>
 The&nbsp;add-account&nbsp;form:&nbsp;game&nbsp;select&nbsp;(aoe2&nbsp;preselected)&nbsp;+&nbsp;profile&nbsp;id.<br>&nbsp;</span></td></tr>
 <tr><td>&nbsp;</td>
@@ -627,7 +627,7 @@ The&nbsp;add-account&nbsp;form:&nbsp;game&nbsp;select&nbsp;(aoe2&nbsp;preselecte
 </dl>
 <hr>
 Methods defined here:<br>
-<dl><dt><a name="ProfileAddAccountModal-__init__"><strong>__init__</strong></a>(self, options: 'list[discord.SelectOption] | None' = None, origin: 'Any' = None, target: 'str' = '') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+<dl><dt><a name="ProfileAddAccountModal-__init__"><strong>__init__</strong></a>(self, options: 'list[discord.SelectOption] | None' = None, origin: 'Any' = None, target: 'str' = '', *, title: 'str' = 'Add an account', game_label: 'str' = 'Account game', game_placeholder: 'str' = 'Account game...', add_label: 'str' = 'Your in-game name or your Relic ID', add_placeholder: 'str' = 'e.g. JeanJack or 17190369') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
 <dl><dt>async <a name="ProfileAddAccountModal-on_submit"><strong>on_submit</strong></a>(self, interaction: 'discord.Interaction') -&gt; 'None'</dt><dd><span class="code">Bind&nbsp;the&nbsp;account,&nbsp;audit,&nbsp;confirm,&nbsp;then&nbsp;refresh&nbsp;the&nbsp;profile&nbsp;view.<br>
 &nbsp;<br>
@@ -859,7 +859,7 @@ Data and other attributes inherited from <a href="discord.ui.view.html#BaseView"
 <td class="section-title" colspan=3>&nbsp;<br><a name="ProfileMatchesButton">class <strong>ProfileMatchesButton</strong></a>(<a href="discord.ui.dynamic.html#DynamicItem">discord.ui.dynamic.DynamicItem</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileMatchesButton">ProfileMatchesButton</a>(label:&nbsp;'str'&nbsp;=&nbsp;'Derniers&nbsp;matchs')&nbsp;-&amp;gt;&nbsp;'None'<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileMatchesButton">ProfileMatchesButton</a>(label:&nbsp;'str'&nbsp;=&nbsp;'Last&nbsp;matches&nbsp;played')&nbsp;-&amp;gt;&nbsp;'None'<br>
 &nbsp;<br>
 Show&nbsp;the&nbsp;accounts'&nbsp;last&nbsp;matches&nbsp;(ephemeral,&nbsp;10&nbsp;lines).<br>&nbsp;</span></td></tr>
 <tr><td>&nbsp;</td>
@@ -872,7 +872,7 @@ Show&nbsp;the&nbsp;accounts'&nbsp;last&nbsp;matches&nbsp;(ephemeral,&nbsp;10&nbs
 </dl>
 <hr>
 Methods defined here:<br>
-<dl><dt><a name="ProfileMatchesButton-__init__"><strong>__init__</strong></a>(self, label: 'str' = 'Derniers matchs') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(<a href="#ProfileMatchesButton-type">type</a>(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+<dl><dt><a name="ProfileMatchesButton-__init__"><strong>__init__</strong></a>(self, label: 'str' = 'Last matches played') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(<a href="#ProfileMatchesButton-type">type</a>(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
 <dl><dt>async <a name="ProfileMatchesButton-callback"><strong>callback</strong></a>(self, interaction: 'discord.Interaction') -&gt; 'None'</dt><dd><span class="code">List&nbsp;the&nbsp;matches:&nbsp;live&nbsp;first&nbsp;(when&nbsp;any),&nbsp;then&nbsp;the&nbsp;last&nbsp;finished&nbsp;ones.</span></dd></dl>
 
@@ -999,7 +999,7 @@ classes&nbsp;in&nbsp;the&nbsp;first&nbsp;place&nbsp;with&nbsp;`class&nbsp;Foo[T]
 <td class="section-title" colspan=3>&nbsp;<br><a name="ProfileRemoveAccountButton">class <strong>ProfileRemoveAccountButton</strong></a>(<a href="discord.ui.dynamic.html#DynamicItem">discord.ui.dynamic.DynamicItem</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileRemoveAccountButton">ProfileRemoveAccountButton</a>(label:&nbsp;'str'&nbsp;=&nbsp;'Retirer&nbsp;un&nbsp;compte',&nbsp;target:&nbsp;'str'&nbsp;=&nbsp;'')&nbsp;-&amp;gt;&nbsp;'None'<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileRemoveAccountButton">ProfileRemoveAccountButton</a>(label:&nbsp;'str'&nbsp;=&nbsp;'Remove&nbsp;an&nbsp;account',&nbsp;target:&nbsp;'str'&nbsp;=&nbsp;'')&nbsp;-&amp;gt;&nbsp;'None'<br>
 &nbsp;<br>
 Open&nbsp;the&nbsp;remove-account&nbsp;modal&nbsp;(multi-select&nbsp;of&nbsp;the&nbsp;linked&nbsp;accounts).<br>
 &nbsp;<br>
@@ -1015,7 +1015,7 @@ admin&nbsp;menu)&nbsp;unlinks&nbsp;the&nbsp;DISPLAYED&nbsp;player's&nbsp;account
 </dl>
 <hr>
 Methods defined here:<br>
-<dl><dt><a name="ProfileRemoveAccountButton-__init__"><strong>__init__</strong></a>(self, label: 'str' = 'Retirer un compte', target: 'str' = '') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(<a href="#ProfileRemoveAccountButton-type">type</a>(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+<dl><dt><a name="ProfileRemoveAccountButton-__init__"><strong>__init__</strong></a>(self, label: 'str' = 'Remove an account', target: 'str' = '') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(<a href="#ProfileRemoveAccountButton-type">type</a>(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
 <dl><dt>async <a name="ProfileRemoveAccountButton-callback"><strong>callback</strong></a>(self, interaction: 'discord.Interaction') -&gt; 'None'</dt><dd><span class="code">Open&nbsp;the&nbsp;multi-select&nbsp;remove&nbsp;modal&nbsp;(accounts&nbsp;read&nbsp;fast,&nbsp;aoe2&nbsp;cap).</span></dd></dl>
 
@@ -1142,7 +1142,7 @@ classes&nbsp;in&nbsp;the&nbsp;first&nbsp;place&nbsp;with&nbsp;`class&nbsp;Foo[T]
 <td class="section-title" colspan=3>&nbsp;<br><a name="ProfileRemoveAccountModal">class <strong>ProfileRemoveAccountModal</strong></a>(<a href="discord.ui.modal.html#Modal">discord.ui.modal.Modal</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileRemoveAccountModal">ProfileRemoveAccountModal</a>(options:&nbsp;'list[discord.SelectOption]',&nbsp;origin:&nbsp;'Any'&nbsp;=&nbsp;None,&nbsp;target:&nbsp;'str'&nbsp;=&nbsp;'',&nbsp;bindings:&nbsp;'list[dict[str,&nbsp;Any]]&nbsp;|&nbsp;None'&nbsp;=&nbsp;None)&nbsp;-&amp;gt;&nbsp;'None'<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileRemoveAccountModal">ProfileRemoveAccountModal</a>(options:&nbsp;'list[discord.SelectOption]',&nbsp;origin:&nbsp;'Any'&nbsp;=&nbsp;None,&nbsp;target:&nbsp;'str'&nbsp;=&nbsp;'',&nbsp;bindings:&nbsp;'list[dict[str,&nbsp;Any]]&nbsp;|&nbsp;None'&nbsp;=&nbsp;None,&nbsp;*,&nbsp;title:&nbsp;'str'&nbsp;=&nbsp;'Remove&nbsp;accounts',&nbsp;placeholder:&nbsp;'str'&nbsp;=&nbsp;'Accounts&nbsp;to&nbsp;remove...',&nbsp;label:&nbsp;'str'&nbsp;=&nbsp;'Accounts&nbsp;to&nbsp;remove')&nbsp;-&amp;gt;&nbsp;'None'<br>
 &nbsp;<br>
 The&nbsp;remove-account&nbsp;form:&nbsp;one&nbsp;multi-select&nbsp;of&nbsp;the&nbsp;linked&nbsp;accounts.<br>&nbsp;</span></td></tr>
 <tr><td>&nbsp;</td>
@@ -1154,7 +1154,7 @@ The&nbsp;remove-account&nbsp;form:&nbsp;one&nbsp;multi-select&nbsp;of&nbsp;the&n
 </dl>
 <hr>
 Methods defined here:<br>
-<dl><dt><a name="ProfileRemoveAccountModal-__init__"><strong>__init__</strong></a>(self, options: 'list[discord.SelectOption]', origin: 'Any' = None, target: 'str' = '', bindings: 'list[dict[str, Any]] | None' = None) -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+<dl><dt><a name="ProfileRemoveAccountModal-__init__"><strong>__init__</strong></a>(self, options: 'list[discord.SelectOption]', origin: 'Any' = None, target: 'str' = '', bindings: 'list[dict[str, Any]] | None' = None, *, title: 'str' = 'Remove accounts', placeholder: 'str' = 'Accounts to remove...', label: 'str' = 'Accounts to remove') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
 <dl><dt>async <a name="ProfileRemoveAccountModal-on_submit"><strong>on_submit</strong></a>(self, interaction: 'discord.Interaction') -&gt; 'None'</dt><dd><span class="code">Unlink&nbsp;every&nbsp;chosen&nbsp;account,&nbsp;then&nbsp;refresh&nbsp;the&nbsp;profile&nbsp;view.</span></dd></dl>
 
@@ -1382,7 +1382,7 @@ Data and other attributes inherited from <a href="discord.ui.view.html#BaseView"
 <td class="section-title" colspan=3>&nbsp;<br><a name="ProfileRenameButton">class <strong>ProfileRenameButton</strong></a>(<a href="discord.ui.dynamic.html#DynamicItem">discord.ui.dynamic.DynamicItem</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileRenameButton">ProfileRenameButton</a>(label:&nbsp;'str'&nbsp;=&nbsp;'Changer&nbsp;de&nbsp;pseudo',&nbsp;target:&nbsp;'str'&nbsp;=&nbsp;'')&nbsp;-&amp;gt;&nbsp;'None'<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileRenameButton">ProfileRenameButton</a>(label:&nbsp;'str'&nbsp;=&nbsp;'Change&nbsp;your&nbsp;nickname',&nbsp;target:&nbsp;'str'&nbsp;=&nbsp;'')&nbsp;-&amp;gt;&nbsp;'None'<br>
 &nbsp;<br>
 Open&nbsp;the&nbsp;rename&nbsp;modal&nbsp;(the&nbsp;user's&nbsp;chosen&nbsp;gamer&nbsp;name).<br>
 &nbsp;<br>
@@ -1400,7 +1400,7 @@ displayed&nbsp;player&nbsp;himself)&nbsp;applies&nbsp;before&nbsp;the&nbsp;modal
 </dl>
 <hr>
 Methods defined here:<br>
-<dl><dt><a name="ProfileRenameButton-__init__"><strong>__init__</strong></a>(self, label: 'str' = 'Changer de pseudo', target: 'str' = '') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(<a href="#ProfileRenameButton-type">type</a>(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+<dl><dt><a name="ProfileRenameButton-__init__"><strong>__init__</strong></a>(self, label: 'str' = 'Change your nickname', target: 'str' = '') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(<a href="#ProfileRenameButton-type">type</a>(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
 <dl><dt>async <a name="ProfileRenameButton-callback"><strong>callback</strong></a>(self, interaction: 'discord.Interaction') -&gt; 'None'</dt><dd><span class="code">Open&nbsp;the&nbsp;rename&nbsp;modal,&nbsp;prefilled&nbsp;with&nbsp;the&nbsp;current&nbsp;nickname.</span></dd></dl>
 
@@ -1527,7 +1527,7 @@ classes&nbsp;in&nbsp;the&nbsp;first&nbsp;place&nbsp;with&nbsp;`class&nbsp;Foo[T]
 <td class="section-title" colspan=3>&nbsp;<br><a name="ProfileRenameModal">class <strong>ProfileRenameModal</strong></a>(<a href="discord.ui.modal.html#Modal">discord.ui.modal.Modal</a>)</td></tr>
     
 <tr><td class="decor title-decor" rowspan=2><span class="code">&nbsp;&nbsp;&nbsp;</span></td>
-<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileRenameModal">ProfileRenameModal</a>(current:&nbsp;'str'&nbsp;=&nbsp;'',&nbsp;origin:&nbsp;'Any'&nbsp;=&nbsp;None,&nbsp;target:&nbsp;'str'&nbsp;=&nbsp;'')&nbsp;-&amp;gt;&nbsp;'None'<br>
+<td class="decor title-decor" colspan=2><span class="code"><a href="#ProfileRenameModal">ProfileRenameModal</a>(current:&nbsp;'str'&nbsp;=&nbsp;'',&nbsp;origin:&nbsp;'Any'&nbsp;=&nbsp;None,&nbsp;target:&nbsp;'str'&nbsp;=&nbsp;'',&nbsp;*,&nbsp;title:&nbsp;'str'&nbsp;=&nbsp;'Your&nbsp;nickname',&nbsp;label:&nbsp;'str'&nbsp;=&nbsp;'Nickname&nbsp;(16&nbsp;chars&nbsp;max)')&nbsp;-&amp;gt;&nbsp;'None'<br>
 &nbsp;<br>
 The&nbsp;rename&nbsp;form:&nbsp;the&nbsp;user's&nbsp;chosen&nbsp;name&nbsp;(1-16&nbsp;chars).<br>
 &nbsp;<br>
@@ -1543,7 +1543,7 @@ renamed&nbsp;user,&nbsp;the&nbsp;success&nbsp;banner&nbsp;answers&nbsp;the&nbsp;
 </dl>
 <hr>
 Methods defined here:<br>
-<dl><dt><a name="ProfileRenameModal-__init__"><strong>__init__</strong></a>(self, current: 'str' = '', origin: 'Any' = None, target: 'str' = '') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
+<dl><dt><a name="ProfileRenameModal-__init__"><strong>__init__</strong></a>(self, current: 'str' = '', origin: 'Any' = None, target: 'str' = '', *, title: 'str' = 'Your nickname', label: 'str' = 'Nickname (16 chars max)') -&gt; 'None'</dt><dd><span class="code">Initialize&nbsp;self.&nbsp;&nbsp;See&nbsp;help(type(self))&nbsp;for&nbsp;accurate&nbsp;signature.</span></dd></dl>
 
 <dl><dt>async <a name="ProfileRenameModal-on_submit"><strong>on_submit</strong></a>(self, interaction: 'discord.Interaction') -&gt; 'None'</dt><dd><span class="code">Persist&nbsp;the&nbsp;new&nbsp;name,&nbsp;confirm,&nbsp;then&nbsp;refresh&nbsp;the&nbsp;profile&nbsp;view.</span></dd></dl>
 
