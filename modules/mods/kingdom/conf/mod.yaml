@@ -199,7 +199,7 @@ channels:
       view: [kingdom_lord, kingdom_king, admin]
   - key: tavern
     display_name: 🍺 taverne
-    description: The lords' tavern — drinks, rumors, bets and the Mercenary Chief (taverne-v1)
+    description: The lords' tavern — drinks, rumors and the stand of Le mercenaire (taverne-v1)
     group: kingdom
     position: 25
     access:

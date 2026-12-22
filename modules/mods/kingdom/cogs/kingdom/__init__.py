@@ -599,6 +599,19 @@ def setup_hook(bot: Any) -> None:
             exc_info=True,
         )
 
+    # dime-journaliere-v1 (Drasah 22/12): the daily +1 écu loop — the
+    # economy's only income (5 to start, one a day).
+    try:
+        from .tavern import start_dime_refresher
+
+        start_dime_refresher(bot)
+    except Exception:
+        _boot_logger.error(
+            "kingdom: the daily dime refresher FAILED TO START — "
+            "the daily écu is OFF until the next boot",
+            exc_info=True,
+        )
+
     # The boot passes (epic #412): one pass per guild shortly after the
     # gateway is ready — the pins land (the Repair seam) and the mod's
     # declared surfaces exist on every served guild.

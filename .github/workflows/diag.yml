@@ -26,6 +26,11 @@ jobs:
           { uv run ruff check src/ tests/; } > /tmp/ruff.out 2>&1 || true
           { uv run mypy src/; } > /tmp/mypy.out 2>&1 || true
           { uv run pytest tests/unit/test_discord/test_machine_room.py -q; } > /tmp/pytest.out 2>&1 || true
+      # modules-compile (Drasah 22/12): the mod's tree was INVISIBLE to
+      # every check — a SyntaxError in selfheal.py passed all greens while
+      # the boot passes died in silence. compileall is the floor: every
+      # module file must at least PARSE.
+      { uv run python -m compileall -q modules/; } > /tmp/modules.out 2>&1 || true
           {
             echo "### Diagnostics — ruff / mypy / pytest output"
             echo
@@ -39,7 +44,10 @@ jobs:
             head -c 5000 /tmp/mypy.out
             echo '```'
             echo
-            echo "#### pytest"
+            echo "#### modules (compileall)"
+      head -c 3000 /tmp/modules.out
+      echo ""
+      echo "#### pytest"
             echo '```'
             head -c 5000 /tmp/pytest.out
             echo '```'

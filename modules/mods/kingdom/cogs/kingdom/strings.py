@@ -996,6 +996,11 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "tavern_effect_generic": "les langues se délient",
         "tavern_purse_line": "💰 Ta bourse contient **{0}** écu(s).",
         "tavern_exit_button": "🚪 Sortir de la Taverne",
+        "tavern_menu_closed": (
+            "🚧 Le tenancier essuie le comptoir : « Le prochain fût"
+            " arrive, seigneur — les breuvages se préparent en cuisine."
+            " Reviens quand leurs effets seront tirés. »"
+        ),
         "tavern_door_not_ready": (
             "🚧 La porte n'est pas encore posée — la taverne attend"
             " sa provision (catégorie + rôle). Réessaie après la"
@@ -2099,6 +2104,11 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "tavern_effect_generic": "tongues loosen",
         "tavern_purse_line": "💰 Your purse holds **{0}** écu(s).",
         "tavern_exit_button": "🚪 Leave the Taverne",
+        "tavern_menu_closed": (
+            "🚧 The barkeep wipes the counter: « The next keg is coming,"
+            " my lord — the brews are still in the kitchen. Come back"
+            " once their effects are drawn. »"
+        ),
         "tavern_door_not_ready": (
             "🚧 The door is not hung yet — the Taverne waits for its"
             " provision (category + role). Try again after the next pass."

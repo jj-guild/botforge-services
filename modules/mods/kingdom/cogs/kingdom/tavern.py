@@ -82,7 +82,43 @@ def _drinks_options(stack: Any, strings: dict[str, str]) -> list[discord.SelectO
 
 
 def _tavern_view(stack: Any, lord: Any, strings: dict[str, str]) -> discord.ui.LayoutView:
-    """The Taverne window — purse, cooldown state, one select of drinks."""
+    """The Taverne window — the purse and the honest comptoir.
+
+    comptoir-honnete-v1 (Drasah 22/12, option B): the drinks are LISTED
+    (their price, their lock, their promised effect) but NOT sold — the
+    tranche-2 effects are not wired yet, and a payable drink with no
+    effect is a trap. The tenancier says it himself: the next keg is
+    coming. The pour returns when the effects land.
+    """
+    from botforge.mods.kingdom.game_clock import game_now
+
+    now_ts = int(game_now().timestamp())
+    purse = int(getattr(lord, "purse", 0) or 0)
+    lines = [f"## {strings['tavern_title']}", str(strings["tavern_purse"]).format(purse)]
+    cooldown = getattr(lord, "tavern_next_drink_at", None)
+    if cooldown is not None and int(cooldown) > now_ts:
+        lines.append(str(strings["tavern_cooldown"]).format(int(cooldown)))
+    locked = getattr(lord, "tavern_locked_until", None)
+    if locked is not None and int(locked) > now_ts:
+        lines.append(str(strings["tavern_locked"]).format(int(locked)))
+    for drink in (getattr(getattr(stack.config, "tavern", None), "drinks", ()) or ()):
+        effect = strings.get(f"tavern_effect_{drink.key}", strings["tavern_effect_generic"])
+        lines.append(
+            str(strings["tavern_drink_line"]).format(drink.label, drink.price)
+            + f" · verrou {drink.lock_minutes} min — {effect}"
+        )
+    lines.append("")
+    lines.append(str(strings["tavern_menu_closed"]))
+    from .common import surface
+
+    return surface(
+        "panel:mod:kingdom:tavern",
+        discord.ui.TextDisplay("\n".join(lines)),
+    )
+
+
+def _tavern_view_legacy(stack: Any, lord: Any, strings: dict[str, str]) -> discord.ui.LayoutView:
+    """The pour window — kept for the day the tranche-2 effects land."""
     from botforge.mods.kingdom.game_clock import game_now
 
     now_ts = int(game_now().timestamp())
@@ -485,18 +521,28 @@ class TavernExitButton(
         return cls(strings_for(interaction)["tavern_exit_button"])
 
     async def callback(self, interaction: discord.Interaction) -> None:
-        await interaction.response.defer(ephemeral=True)
         strings = strings_for(interaction)
         guild = interaction.guild
         role_id = await _tavern_inside_role_id(interaction.client, str(guild.id)) if guild else None
         role = guild.get_role(int(role_id)) if guild and role_id else None
         if guild is None or role is None:
+            await interaction.response.defer(ephemeral=True)
             await open_unique_ephemeral(interaction, strings["tavern_exit_note"])
             return
+        # the silence of the doors (Drasah 22/12) — and the SAFETY NET:
+        # the exit never drops a realm allow silently, snapshot or not.
+        await interaction.response.defer()
         from botforge.mods.kingdom.tavern_immersion import exit_tavern
 
-        await exit_tavern(guild, interaction.user, role, await _taverne_category_id(guild))
-        await open_unique_ephemeral(interaction, strings["tavern_exit_note"])
+        from .realms import restore_realm_member_allow_safe
+
+        await exit_tavern(
+            guild,
+            interaction.user,
+            role,
+            await _taverne_category_id(guild),
+            restore=restore_realm_member_allow_safe,
+        )
 
 
 async def _open_tavern_menu(interaction: discord.Interaction) -> None:
@@ -669,7 +715,6 @@ class TavernEnterButton(
         provisioned door (no role/category yet), the ephemeral interior
         stays the fallback — never a dead button.
         """
-        await interaction.response.defer(ephemeral=True)
         strings = strings_for(interaction)
         guild = interaction.guild
         role_id = await _tavern_inside_role_id(interaction.client, str(guild.id)) if guild else None
@@ -678,12 +723,16 @@ class TavernEnterButton(
         if guild is None or role is None or category_id is None:
             # the door is not provisioned yet — a NOTE, never a window:
             # the button's ONLY job is the role (Drasah 20/12).
+            await interaction.response.defer(ephemeral=True)
             await open_unique_ephemeral(interaction, strings["tavern_door_not_ready"])
             return
+        # the silence of the doors (Drasah 22/12): the world's change IS
+        # the answer — the role lands, the court vanishes, the Taverne
+        # appears. A note would speak into a room the door just closed.
+        await interaction.response.defer()
         from botforge.mods.kingdom.tavern_immersion import enter_tavern
 
         await enter_tavern(guild, interaction.user, role, category_id)
-        await open_unique_ephemeral(interaction, strings["tavern_enter_note"])
 
 
 async def _tavern_inside_role_id(client: Any, guild_id: str) -> str | None:
@@ -730,7 +779,14 @@ async def sweep_tavern_zone(bot: Any, guild: Any) -> None:
         return
     from botforge.mods.kingdom.tavern_immersion import sweep_member_denies
 
-    await sweep_member_denies(guild, role, await _taverne_category_id(guild))
+    from .realms import restore_realm_member_allow_safe
+
+    await sweep_member_denies(
+        guild,
+        role,
+        await _taverne_category_id(guild),
+        restore=restore_realm_member_allow_safe,
+    )
 
 
 async def build_comptoir_panel(guild_id: str) -> discord.ui.LayoutView:
@@ -792,6 +848,43 @@ async def build_mercenaire_panel(guild_id: str) -> discord.ui.LayoutView:
         discord.ui.ActionRow(MercenaryButton(strings_map["mercenary_button"])),
     ]
     return surface("panel:mod:kingdom:mercenaire:pin", *items)
+
+
+async def _dime_loop(bot: Any) -> None:
+    """dime-journaliere-v1 (Drasah 22/12): the daily +1 écu pass.
+
+    One tick every 10 minutes: the ENGINE's marker makes the pay
+    idempotent (a lord is paid once per REAL Paris day whatever the
+    tick's hour) — a bot downtime never double-pays and never skips.
+    """
+    import asyncio
+
+    while True:
+        await asyncio.sleep(600.0)
+        try:
+            stack = wiring()
+            tavern = getattr(stack, "tavern", None)
+            if tavern is None:
+                continue
+            paid = await tavern.pay_daily_dime()
+            if paid:
+                logger.info("kingdom: the daily dime landed — %d lord(s) paid", paid)
+        except Exception:  # noqa: BLE001 — a failed tick never kills the loop
+            logger.warning("kingdom: the daily dime pass failed", exc_info=True)
+
+
+def start_dime_refresher(bot: Any) -> None:
+    """Start the daily dîme loop — never a raise, a failure logs LOUD
+    (the boot never hides a loop that failed to start)."""
+    import asyncio
+    import logging
+
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    loop.create_task(_dime_loop(bot))
+    logging.getLogger("kingdom.boot").info("kingdom: the daily dime refresher started")
 
 
 def tavern_dynamic_items() -> tuple:
