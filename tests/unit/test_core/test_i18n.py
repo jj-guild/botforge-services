@@ -144,7 +144,6 @@ def test_no_locale_value_carries_a_literal_escape() -> None:
                 raise AssertionError(f"{name} renders literal escapes: {line.strip()}")
 
 
-
 def test_the_wired_discord_keys_resolve_in_both_locales() -> None:
     """Every literal i18n key the Discord layer wires must resolve (2026-12-22).
 

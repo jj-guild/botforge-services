@@ -978,7 +978,7 @@ async def _add_account_modal(
     interaction: discord.Interaction,
     options: list[discord.SelectOption] | None,
     target: str = "",
-) -> "ProfileAddAccountModal":
+) -> ProfileAddAccountModal:
     """Build the add-account modal with every string catalog-rendered."""
     # every add-modal string rides the catalog (2026-12-22): the
     # literals shipped French to every locale.
