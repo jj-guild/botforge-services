@@ -1263,11 +1263,8 @@ async def _post_intro_stats_fingerprint(bot: discord.Client, profiles: dict[str,
     for pid, mine in (boards or {}).items():
         for key in ("rm_1v1", "rm_team"):
             board = mine.get(key)
-            if board is not None and getattr(board, "current", 0):
-                payload["boards"].setdefault(str(pid), {})[key] = [
-                    int(getattr(board, "current", 0)),
-                    int(getattr(board, "max", 0)),
-                ]
+            if board is not None and board.current:
+                payload["boards"].setdefault(str(pid), {})[key] = [board.current, board.max]
     if not payload["boards"] and not payload["latest"]:
         return None
     return json.dumps(payload, sort_keys=True, ensure_ascii=False)
