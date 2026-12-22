@@ -234,8 +234,10 @@ def register_admin_command(
                 admin_view = await build_admin_dm_panel(interaction)
                 await interaction.followup.send(view=admin_view, ephemeral=True)
             else:
+                from botforge.discord.commands_i18n import reply_locale
+
                 await interaction.followup.send(
-                    "Réglages personnels : la langue suit celle de ton client Discord.",
+                    _t(catalog, await reply_locale(interaction), "settings_locale_note"),
                     ephemeral=True,
                 )
             return

@@ -91,6 +91,7 @@ en:
       remove_label: Accounts to remove
       add_label: Your in-game name or your Relic ID
       add_placeholder: e.g. JeanJack or 17190369 (on aoe2insights, click the id under your avatar then copy)
+      candidates_placeholder: "Pick your account..."
       game_label: Account game
       game_placeholder: Account game...
       rename_title: Your nickname
@@ -342,6 +343,7 @@ en:
     visibility_admin_hint: Guild admins and BOT_ADMINS only
     visibility_public_label: Public
     visibility_public_hint: Everyone may read the logs
+    settings_locale_note: "Personal settings: the language follows your Discord client."
     channels: Channels
     channels_placeholder: Manage a channel…
     roles_button: View roles
@@ -440,6 +442,8 @@ en:
     no_players: No linked players yet — add your AoE2 profile from the profile menu (/home → Profile).
     all_offline: Everyone is offline.
     refresh: Refresh
+    picker_title: "Live dashboard — pick a game"
+    picker_placeholder: Game
     unavailable: 'Live dashboard unavailable: CORE_URI not configured.'
     linked: Linked profile `{profile}` to <@{user}> — the dashboard will show it. Add more from the profile
       menu (/home → Profile).
@@ -470,6 +474,12 @@ en:
       button_player: Sync stats
       modal_title: "Player stats sync"
       games_label: "Games to sync"
+
+    beta:
+      action_gone: "This beta action is not registered anymore."
+      action_failed: "The action failed — see the logs."
+      entered: "Beta phase on — the rules bend."
+      exited: "Beta phase off — the rules straighten."
 
     profile:
     tree:

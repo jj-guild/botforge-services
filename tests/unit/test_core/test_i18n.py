@@ -142,3 +142,45 @@ def test_no_locale_value_carries_a_literal_escape() -> None:
             value = line.split(":", 1)[-1].strip()
             if value.startswith("'") and re.search(r"\\u[0-9a-fA-F]{4}|\\U[0-9a-fA-F]{8}", value):
                 raise AssertionError(f"{name} renders literal escapes: {line.strip()}")
+
+
+
+def test_the_wired_discord_keys_resolve_in_both_locales() -> None:
+    """Every literal i18n key the Discord layer wires must resolve (2026-12-22).
+
+    The monkey test surfaced hardcoded-by-fallback strings: home.py called
+    tr with a bare profile.add_button key while it lives under
+    replies.profile. - the render silently fell back to the French
+    fallback in every locale. The guard extracts the literal keys each
+    module wires (each with its own wrapper's prefix) and asserts both
+    locales carry them; a misplaced key can never ship again.
+    """
+    import re
+
+    catalog = MessageCatalog(CONFIG_DIR)
+    discord_dir = CONFIG_DIR.parent / "src" / "botforge" / "discord"
+    wrappers = {
+        "home.py": {"tr": "", "reply": "replies.", "tr_guild": "", "reply_guild": "replies."},
+        "console.py": {"tr": "console.", "_tr_guild": "console."},
+        "mods_forum.py": {"_tr": "mods.forum."},
+        "mod_beta.py": {"tr": ""},
+        "admin.py": {"_t": "admin.", "localized": "commands."},
+        "scope_pins.py": {"_tr": ""},
+        "live_activity.py": {"tr": "", "reply": "replies.", "tr_guild": "", "reply_guild": "replies."},
+    }
+    for name, plans in wrappers.items():
+        path = discord_dir / name
+        if not path.exists():
+            continue
+        source = path.read_text(encoding="utf-8")
+        for fn, prefix in plans.items():
+            pattern = rf"(?<![\w.]){fn}\((?:[^\n]{{0,160}}?)[\"']([a-z_][a-z0-9_.]*)[\"']"
+            for key in sorted(set(re.findall(pattern, source))):
+                if len(key) <= 2:
+                    continue
+                candidates = [prefix + key, key] if prefix else [key]
+                for locale in ("fr", "en"):
+                    flat = catalog._sections.get(locale, {})
+                    assert any(c in flat for c in candidates), (
+                        f"{name} wires {fn}({key!r}) which no catalog path resolves ({locale})"
+                    )

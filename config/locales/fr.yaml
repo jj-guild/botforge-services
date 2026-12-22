@@ -91,6 +91,7 @@ fr:
       remove_label: Comptes à retirer
       add_label: Ton pseudo en jeu ou ton Relic ID
       add_placeholder: Ex. JeanJack ou 17190369 (sur aoe2insights, clique l'id sous ton avatar puis copie)
+      candidates_placeholder: "Choisis ton compte..."
       game_label: Jeu du compte
       game_placeholder: Jeu du compte...
       rename_title: Ton pseudo
@@ -339,6 +340,7 @@ fr:
     visibility_admin_hint: Admins du serveur et BOT_ADMINS uniquement
     visibility_public_label: Public
     visibility_public_hint: Tout le monde peut lire les logs
+    settings_locale_note: "Réglages personnels : la langue suit celle de ton client Discord."
     channels: Channels
     channels_placeholder: Gérer un channel…
     mods_placeholder: Section d'un mod…
@@ -437,6 +439,8 @@ fr:
     no_players: Aucun joueur lié — ajoutez votre profil AoE2 depuis le menu profil (/home → Profil).
     all_offline: Tout le monde est hors ligne.
     refresh: Rafraîchir
+    picker_title: "Dashboard en direct — choisis un jeu"
+    picker_placeholder: Jeu
     unavailable: 'Dashboard indisponible : CORE_URI n''est pas configuré.'
     linked: Profil `{profile}` lié à <@{user}> — le dashboard l'affichera. Ajoutez-en d'autres depuis
       le menu profil (/home → Profil).
@@ -467,6 +471,12 @@ fr:
       button_player: Synchroniser les stats
       modal_title: "Synchro des stats joueurs"
       games_label: "Jeux à synchroniser"
+
+    beta:
+      action_gone: "Cette action bêta n'est plus enregistrée."
+      action_failed: "L'action a échoué — voir les logs."
+      entered: "Phase bêta activée — les règles se plient."
+      exited: "Phase bêta quittée — les règles se redressent."
 
     profile:
     tree:

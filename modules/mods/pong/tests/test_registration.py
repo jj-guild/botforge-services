@@ -177,3 +177,30 @@ def test_the_catalog_resolves_the_mod_keys() -> None:
     catalog = MessageCatalog(default_repo_root() / "modules" / "mods" / "pong" / "conf")
     assert catalog.render("pong.engine.setup_name", "fr", name="Test") == "Tournoi prêt : Test"
     assert catalog.render("pong.engine.setup_name", "en", name="Test") == "Tournament ready: Test"
+
+
+
+def test_the_wired_cog_keys_resolve_in_both_locales() -> None:
+    """Every literal pong.* key the cog wires must resolve (2026-12-22).
+
+    The origin gate's refusal keys were wired with a wrong section name
+    (pong.setup.* while the keys live under pong.settings.*): the render
+    fell back to the bare dotted key in every locale. The guard extracts
+    the literal keys the cog passes to _tr and asserts both mod locales
+    carry them.
+    """
+    import re
+
+    from botforge.core.services.i18n import MessageCatalog
+    from botforge.core.services.mod_layout import default_repo_root
+
+    mod_root = default_repo_root() / "modules" / "mods" / "pong"
+    cog = (mod_root / "cogs" / "pong" / "__init__.py").read_text(encoding="utf-8")
+    catalog = MessageCatalog(mod_root / "conf")
+    pattern = r'(?<![\w.])_tr\(\s*["\']([a-z_][a-z0-9_.]*)["\']'
+    for key in sorted(set(re.findall(pattern, cog))):
+        if len(key) <= 2:
+            continue
+        for locale in ("fr", "en"):
+            flat = catalog._sections.get(locale, {})
+            assert key in flat, f"the cog wires {key!r} which {locale} does not carry"

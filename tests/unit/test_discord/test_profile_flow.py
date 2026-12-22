@@ -428,7 +428,7 @@ def test_add_modal_payload_shape_is_the_proven_one() -> None:
         if component.get("type") == 1:
             inner = component["components"][0]
             assert inner["type"] == 4, "the ActionRow wraps the TextInput"
-            assert inner.get("label") == "Ton pseudo en jeu ou ton Relic ID"
+            assert inner.get("label") == "Your in-game name or your Relic ID"
 
 
 @pytest.mark.asyncio

@@ -849,9 +849,9 @@ async def _setup_body(
         # through its cleanup, a standing PROD tournament)
         born_test = bool(live.get("from_tester"))
         if born_test and not import_roster:
-            return _tr("pong.setup.prod_refuses_test", locale)
+            return _tr("pong.settings.prod_refuses_test", locale)
         if not born_test and import_roster:
-            return _tr("pong.setup.test_refuses_prod", locale)
+            return _tr("pong.settings.test_refuses_prod", locale)
     if live is None:
         # the wizard's handbook pin lands BEFORE the gate reads: the
         # link answered in the modal IS the gate's own input, a re-read
@@ -1027,7 +1027,7 @@ class _SetupModal(discord.ui.Modal):
         )
         self.handbook = discord.ui.TextInput(
             label=_tr("pong.settings.setup_handbook_label", locale),
-            placeholder="https://... | (empty = none)",
+            placeholder=_tr("pong.settings.setup_handbook_placeholder", locale),
             default=str(self._settings.get("handbook_url") or ""),
             required=False,
             min_length=0,
@@ -1036,7 +1036,7 @@ class _SetupModal(discord.ui.Modal):
         pinned_ends = int(self._settings.get("registration_ends_at") or 0)
         self.ends = discord.ui.TextInput(
             label=_tr("pong.settings.setup_close_label", locale),
-            placeholder="<t:1766000000:F> | 2026-12-26 20:30 | (empty = no announced close)",
+            placeholder=_tr("pong.settings.setup_close_placeholder", locale),
             default=f"<t:{pinned_ends}:F>" if pinned_ends else "",
             required=False,
             min_length=0,
@@ -1044,7 +1044,7 @@ class _SetupModal(discord.ui.Modal):
         )
         self.map_preset = discord.ui.TextInput(
             label=_tr("pong.settings.setup_map_label", locale),
-            placeholder="https://aoe2cm.net/preset/... | (empty = the declared default)",
+            placeholder=_tr("pong.settings.setup_map_placeholder", locale),
             default=str(self._settings.get("draft_map_preset") or ""),
             required=False,
             min_length=0,
@@ -1052,7 +1052,7 @@ class _SetupModal(discord.ui.Modal):
         )
         self.civ_preset = discord.ui.TextInput(
             label=_tr("pong.settings.setup_civ_label", locale),
-            placeholder="https://cm.aoe2.se/preset/... | (empty = the declared default)",
+            placeholder=_tr("pong.settings.setup_civ_placeholder", locale),
             default=str(self._settings.get("civ_draft_base_preset") or ""),
             required=False,
             min_length=0,
@@ -1409,7 +1409,7 @@ async def _step_validate(bot: Any, service: Any, interaction: discord.Interactio
     if not bool(live.get("from_tester")):
         # the owner's 2026-12-21 incident report: the validate door is
         # a TEST door - it never touches a PROD-born tournament
-        return _tr("pong.setup.test_refuses_prod", locale)
+        return _tr("pong.settings.test_refuses_prod", locale)
     result = await service.engine_validate(guild_id, str(live["_id"]), now=int(time.time()))
     # the owner's 2026-12-21 direction: the validation bridges the
     # tournament's OWN roster (the just-enrolled participants, whoever
@@ -1713,7 +1713,7 @@ class _RoundModal(discord.ui.Modal):
         self._timezone = timezone
         self.deadline = discord.ui.TextInput(
             label=_tr("pong.engine.round_modal_label", locale),
-            placeholder="<t:1766000000:F> | 2026-12-22 20:30 | (empty = standard window)",
+            placeholder=_tr("pong.engine.round_modal_placeholder", self._locale),
             required=False,
             min_length=0,
             max_length=64,
