@@ -47,8 +47,10 @@ class _Role:
         self.id = role_id
 
 
-def _interaction(user: MockUser, guild: MockGuild | None = None) -> MockInteraction:
-    interaction = MockInteraction(user=user, guild=guild)
+def _interaction(
+    user: MockUser, guild: MockGuild | None = None, client: Any | None = None
+) -> MockInteraction:
+    interaction = MockInteraction(user=user, guild=guild, client=client)
     interaction.guild_id = guild.id if guild is not None else None
     return interaction
 
@@ -114,9 +116,12 @@ async def test_require_admin_passes_silently_for_operators() -> None:
 @pytest.mark.asyncio
 async def test_localized_denied_renders_the_catalog_line() -> None:
     """The refusal line renders guards.denied when the catalog carries it."""
-    interaction = _interaction(MockUser(id=99), MockGuild(id=1))
-    interaction.client = SimpleNamespace(
-        messages=SimpleNamespace(render=lambda key, locale: "Refus localise"),
+    interaction = _interaction(
+        MockUser(id=99),
+        MockGuild(id=1),
+        client=SimpleNamespace(
+            messages=SimpleNamespace(render=lambda key, locale: "Refus localise"),
+        ),
     )
     assert await localized_denied(interaction) == "Refus localise"
 
@@ -124,6 +129,5 @@ async def test_localized_denied_renders_the_catalog_line() -> None:
 @pytest.mark.asyncio
 async def test_localized_denied_falls_back_to_the_builtin_english() -> None:
     """No catalog (or a missing key) answers the built-in English line."""
-    interaction = _interaction(MockUser(id=99), MockGuild(id=1))
-    interaction.client = SimpleNamespace()
+    interaction = _interaction(MockUser(id=99), MockGuild(id=1), client=SimpleNamespace())
     assert await localized_denied(interaction) == DENIED_MESSAGE
