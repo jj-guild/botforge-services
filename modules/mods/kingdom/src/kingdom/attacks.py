@@ -2605,17 +2605,18 @@ class AttackService:
         pickban = dict(attack.pickban)
         pickban[f"{side}_picks"] = list(picks)
         pickban[f"{side}_sabotages"] = []  # legacy field — the draft is sabotage-free
-        mercenary_civ = self._live_mercenary_civ(picker)
-        if (
-            mercenary_civ is not None
-            and mercenary_civ in picks
-            and not pickban.get(f"{side}_mercenary_used")
-        ):
-            # ONE submission consumes ONE use — a resubmission never
-            # double-pays (the guard rides the pickban document).
-            if self._mercenary is not None:
-                await self._mercenary.consume_draft_use(player_id, mercenary_civ)
-                pickban[f"{side}_mercenary_used"] = True
+        # chef-mercenaire-v2 (Drasah 22/12): one submission consumes ONE
+        # use per contracted civ in the picks — a resubmission never
+        # double-pays (the per-civ guard rides the pickban document).
+        if self._mercenary is not None:
+            contracted = await self._kingdom_contract_civs(
+                attack.attacker_kingdom_id if side == "attacker" else attack.defender_kingdom_id
+            )
+            for civ in [str(pick) for pick in picks if str(pick) in contracted]:
+                guard = f"{side}_mercenary_used_{civ}"
+                if not pickban.get(guard):
+                    await self._mercenary.consume_draft_use(player_id, civ)
+                    pickban[guard] = True
         attack.pickban = pickban
         await self._store.upsert_attack(attack.to_mongo())
         await chronicle.record(
@@ -2789,35 +2790,41 @@ class AttackService:
 
 
 
-    def _live_mercenary_civ(self, lord: Any) -> str | None:
-        """Return the lord's LIVE mercenary civilization key (None).
+    async def _kingdom_contract_civs(self, kingdom_id: str) -> list[str]:
+        """The kingdom's ACTIVE contract civs (chef-mercenaire-v2).
 
-        chef-mercenaire-v1 (Drasah 24/10): a civilization with uses
-        left is pickable in the draft — one pick consumes one use.
+        Drasah 22/12: a contract belongs to the KINGDOM — every active
+        contract's civ is pickable in the draft by any of its lords,
+        and one pick consumes one use of that civ.
         """
-        civ = str(getattr(lord, "mercenary_civilization", "") or "")
-        uses = int(getattr(lord, "mercenary_uses_left", 0) or 0)
-        return civ if civ and uses > 0 else None
+        if self._mercenary is None:
+            return []
+        try:
+            kingdom = await self._kingdom_by_id(kingdom_id)
+        except Exception:  # noqa: BLE001 — a read is never a blocker
+            return []
+        out: list[str] = []
+        for contract in list(getattr(kingdom, "mercenary_contracts", None) or []):
+            if int(getattr(contract, "uses_left", 0) or 0) > 0:
+                civ = str(getattr(contract, "civ", ""))
+                if civ:
+                    out.append(civ)
+        return out
 
 
 
     async def pickban_hand(self, kingdom_id: str, player_id: str) -> list[str]:
-        """Return ONE player's pick & ban hand (kingdom + mercenary).
+        """One side's pick & ban hand (kingdom + the contracts).
 
-        chef-mercenaire-v1 T2c (Drasah 25/10): the kingdom's hand plus
-        the player's live mercenary civilization, when he holds one —
-        the draft DM reads this hand. Without the mercenary seam the
-        hand stays the kingdom's own (the legacy behaviour).
+        chef-mercenaire-v2 (Drasah 22/12): the kingdom's hand plus
+        every ACTIVE contract's civ — the draft DM reads this hand.
+        Without the mercenary seam the hand stays the kingdom's own
+        (the legacy behaviour).
         """
         hand = await self._side_hand(kingdom_id)
-        civ: str | None = None
-        if self._mercenary is not None:
-            try:
-                civ = self._live_mercenary_civ(await self._require_lord(player_id))
-            except Exception:
-                civ = None
-        if civ is not None and civ not in hand:
-            return [*hand, civ]
+        for civ in await self._kingdom_contract_civs(kingdom_id):
+            if civ not in hand:
+                hand.append(civ)
         return hand
 
 
