@@ -1119,6 +1119,38 @@ DEFAULTS: dict[str, dict[str, str]] = {
             "Départ <t:{0}:R> — le salon ouvrira à l'heure dite. Soyez prêts,"
             " aventuriers."
         ),
+        "ffa_host_note": (
+            "👑 **C'est TOI l'hôte** — {0}/{1} place(s) tenue(s). Crée la"
+            " partie et renseigne son ID avec **🔑** : sans ID de ta part"
+            " dans 5 minutes, la saisie s'ouvrira à tous."
+        ),
+        "ffa_id_button": "🔑 Renseigner l'ID",
+        "ffa_id_title": "L'ID de la partie",
+        "ffa_id_label": "ID du lobby AoE2",
+        "ffa_id_line": "🔑 **ID de la partie :** ||{value}|| — entrez tous !",
+        "ffa_declare_button": "🏁 Déclarer le résultat",
+        "ffa_declare_title": "Le classement de l'Expédition",
+        "ffa_declare_label": "Un nom par ligne, le meilleur en premier",
+        "ffa_declare_unmatched": (
+            "❌ Un nom de ta liste ne correspond à aucun participant —"
+            " recopie les noms tels qu'ils apparaissent dans la partie,"
+            " un par ligne."
+        ),
+        "ffa_result_minutes": "15",
+        "ffa_result_declared": (
+            "🏁 **Le classement est déclaré :**\n{ranking}\n\nLes lots"
+            " coulent dessus. Un résultat DIFFÉRENT déclaré dans les"
+            " {minutes} prochaines minutes ouvrira le litige — passé ce"
+            " délai, la vérité est actée et le salon se referme."
+        ),
+        "ffa_result_confirmed": (
+            "✅ **Le classement est confirmé par un second participant :**\n{ranking}\n\nLa vérité est actée — le salon se referme."
+        ),
+        "ffa_result_disputed": (
+            "⚖️ **LITIGE — deux classements divergent.**\n{ranking}\n\nLes"
+            " Dieux examinent l'affaire : un admin vérifiera et tranchera."
+            " Les lots déjà versés pourront être récupérés."
+        ),
         "ffa_salon_panel": (
             "🧭 **Le salon de l'Expédition est ouvert !**\n"
             "Adhère avec le bouton — {0}/{1} place(s) tenue(s), les équipages"
@@ -2240,6 +2272,37 @@ DEFAULTS: dict[str, dict[str, str]] = {
             "🧭 **An Expedition is being organized at the edges of the world.**\n"
             "Departure <t:{0}:R> — the salon opens at the stated hour. Be"
             " ready, adventurers."
+        ),
+        "ffa_host_note": (
+            "👑 **YOU are the host** — {0}/{1} slot(s) held. Create the"
+            " game and enter its ID with **🔑**: without your ID within"
+            " 5 minutes, the entry opens to everyone."
+        ),
+        "ffa_id_button": "🔑 Enter the game ID",
+        "ffa_id_title": "The game's ID",
+        "ffa_id_label": "AoE2 lobby ID",
+        "ffa_id_line": "🔑 **Game ID:** ||{value}|| — everyone in!",
+        "ffa_declare_button": "🏁 Declare the result",
+        "ffa_declare_title": "The Expedition's ranking",
+        "ffa_declare_label": "One name per line, best first",
+        "ffa_declare_unmatched": (
+            "❌ A name on your list matches no participant — copy the"
+            " names as they appear in the game, one per line."
+        ),
+        "ffa_result_minutes": "15",
+        "ffa_result_declared": (
+            "🏁 **The ranking is declared:**\n{ranking}\n\nThe lots pour"
+            " on it. A DIFFERENT result declared within the next"
+            " {minutes} minutes opens the dispute — past that delay, the"
+            " truth stands and the salon closes."
+        ),
+        "ffa_result_confirmed": (
+            "✅ **The ranking is confirmed by a second participant:**\n{ranking}\n\nThe truth stands — the salon closes."
+        ),
+        "ffa_result_disputed": (
+            "⚖️ **DISPUTE — two rankings diverge.**\n{ranking}\n\nThe"
+            " Gods examine the case: an admin will verify and rule."
+            " Already-poured lots may be clawed back."
         ),
         "ffa_salon_panel": (
             "🧭 **The Expedition salon is open!**\n"
