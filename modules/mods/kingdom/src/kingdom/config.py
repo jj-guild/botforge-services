@@ -295,9 +295,18 @@ class EventSettings(BaseModel):
     ffa_start_hours: tuple[int, ...] = (10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)
     """The full Paris hours the Saturday start is drawn among."""
     ffa_announce_lead_hours: int = Field(default=2, ge=0)
-    """The announcement lands this many hours before the start, and
-    the enrollments open with it (Drasah's revision: no more midnight
-    announcement — 2h before the start)."""
+    """Legacy v1 lead (unused by v2 — kept for config compatibility)."""
+    ffa_weekday_windows: dict[str, tuple[int, int]] = Field(
+        default_factory=lambda: {"fri": (18, 22), "sat": (8, 22), "sun": (8, 22)}
+    )
+    """ffa-exploration-v2 (Drasah 23/12): the HIDDEN weekend windows the
+    draw picks its day and hour from — day keys (fri/sat/sun) mapped to
+    a [start, end) Paris hour range. NEVER announced to the players:
+    the windows are a silent rule, the mystery is the game."""
+    ffa_announce_lead_minutes: int = Field(default=30, ge=0)
+    """ffa-exploration-v2: the Géopolitique card lands this many minutes
+    before the start — short and punchy, NO enrollments yet (the salon
+    pops at the drawn hour, on the spot, anonymous)."""
     ffa_game_minutes: int = Field(default=75, ge=1)
     """The single FFA game duration (1h15)."""
     ffa_no_show_lock_hours: int = Field(default=72, ge=0)
