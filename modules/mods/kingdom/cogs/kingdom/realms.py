@@ -672,6 +672,24 @@ async def restore_realm_member_allow_safe(guild: Any, member: Any) -> bool:
     member_id = int(getattr(member, "id", 0) or 0)
     if service is None or not member_id:
         return False
+    # exploration-at-sea guard (Drasah 23/12): a lord ABOARD a live
+    # exploration is masked by the boat — rebuilding his realm allow
+    # here would hand him the kingdom back from the deck. The landing
+    # (the unload) owns the unmask; the net never fights the sea.
+    try:
+        kingdoms = getattr(stack, "kingdoms", None)
+        if kingdoms is not None:
+            for kingdom in await kingdoms.kingdoms():
+                doc = dict(getattr(kingdom, "expedition", None) or {})
+                if str(doc.get("state", "")) not in ("boarding", "sailing", "returned"):
+                    continue
+                ids = [str(doc.get("chef_lord_id", "") or "")] + [
+                    str(item) for item in doc.get("crew", []) if item
+                ]
+                if str(member_id) in ids:
+                    return False
+    except Exception:  # noqa: BLE001 — a read, never a raise
+        pass
     try:
         realms = await service.realms()
     except Exception:  # noqa: BLE001 — a read, never a raise
