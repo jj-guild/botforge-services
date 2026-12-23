@@ -1,5 +1,6 @@
 
 
+
 # Strings FR du mod pong (i18n-first : aucune string UI en dur, jamais).
 # Les clés register documentent la front door d'inscription
 # (SC-PONG-001/002, porte de consentement RG-REG-1) ; les clés engine
@@ -65,6 +66,8 @@ fr:
       validate_unbound: "Sièges dont le compte lié a été supprimé : {count} ({names}) - la validation ré-adopte ces comptes ; demandez le retrait si ce n'est pas voulu."
       start_done: "Tournoi en cours - roster figé et seedé (joueurs) : {count}"
       start_empty: "Aucun joueur ne tient un siège - le tournoi ne peut pas démarrer sans inscrit ; laissez les joueurs s'inscrire puis relancez-le."
+      reopen_done: "Retour aux inscriptions - le tournoi rouvre et les sièges actuels sont conservés (aucune ronde n'a été lancée)."
+      reopen_has_rounds: "Une ronde a déjà été lancée - les inscriptions ne peuvent pas rouvrir : les sièges et les rondes tiennent."
       round_opened: "Ronde ouverte : {round}"
       round_tables: "Tables : {count}"
       round_waitlist: "En liste d'attente : {count}"
@@ -227,6 +230,7 @@ fr:
       btn_close: "Fermer la ronde"
       btn_start: "Démarrer le tournoi"
       btn_start_registrations: "Démarrer les inscriptions"
+      btn_reopen_registrations: "Rouvrir les inscriptions"
       btn_sweep: "Purger les archives"
       btn_preview: "Aperçu du tirage"
       btn_update: "Actualiser les elo"
@@ -265,7 +269,7 @@ fr:
       progress: "Tables réglées : {count}"
       retention: "Rétention des archives : {days} jours"
       timezone: "Fuseau : {timezone}"
-      hint: "Les boutons ci-dessous pilotent le tournoi - configurer le tournoi, apercevoir le tirage, ouvrir la prochaine ronde, fermer l'actuelle, démarrer les inscriptions puis le tournoi, purger les archives avant la rétention, actualiser les elo."
+      hint: "Les boutons ci-dessous pilotent le tournoi - configurer le tournoi, apercevoir le tirage, ouvrir la prochaine ronde, fermer l'actuelle, démarrer les inscriptions puis le tournoi, rouvrir les inscriptions tant qu'aucune ronde n'a commencé, purger les archives avant la rétention, actualiser les elo."
       channels: "Canaux - annonces : {announcements} - planification : {planning}"
     tester:
       title: "## 🧪 Tournoi de test - le cycle de préparation (jamais en prod)"
@@ -359,6 +363,7 @@ fr:
       step_setup: "préparation de la saison"
       step_validate: "validation du roster"
       step_start: "démarrage de la saison"
+      step_reopen: "réouverture des inscriptions"
       step_round: "ronde ouverte"
       step_reset: "nettoyage de test"
       step_update_elo: "l'actualisation elo"

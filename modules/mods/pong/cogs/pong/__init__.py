@@ -1,5 +1,6 @@
 
 
+
 """The pong mod's Discord cog (§7 cogs): the mod's only Discord layer.
 
 Owner direction 2026-11-24 (D-PONG-037): the mod ships NO slash command —
@@ -1491,6 +1492,75 @@ async def _step_start(bot: Any, service: Any, interaction: discord.Interaction, 
     return _tr("pong.engine.start_done", locale, count=len(result["roster"]))
 
 
+async def _step_reopen(
+    bot: Any, service: Any, interaction: discord.Interaction, locale: str
+) -> str:
+    """The reopen step: the registrations ride again while no round stands."""
+    guild_id = str(interaction.guild_id or "")
+    live = await service.engine_live(guild_id)
+    if live is None:
+        return _tr("pong.engine.setup_first", locale)
+    await service.engine_reopen_enrollment(guild_id, str(live["_id"]), now=int(time.time()))
+    # the boards pick the reopened tournament up (best-effort)
+    await _refresh_settings_panel(bot, guild_id, service)
+    await _refresh_tester_panel(bot, guild_id, service)
+    await _refresh_helper(bot, guild_id, service)
+    await _refresh_tutorial(bot, guild_id)
+    await _sync_season_with_tournament(bot, guild_id, service)
+    return _tr("pong.engine.reopen_done", locale)
+
+
+async def _reopen_from_started(
+    bot: Any,
+    service: Any,
+    interaction: discord.Interaction,
+    locale: str,
+    live: dict[str, Any],
+) -> bool:
+    """The started tournament's walk-home branch (the start door's third answer).
+
+    The owner's 2026-12-23 direction: a started tournament whose first
+    round never opened walks home - the door reopens the registrations
+    and answers True (the caller returns). Once a round stands the
+    branch declines (False) and the freeze door talks below: a round
+    document is the point of no return. The replies, the journal and
+    the board refreshes mirror the freeze door's own.
+    """
+    guild_id = str(interaction.guild_id or "")
+    try:
+        latest = await service.engine_latest_round(guild_id)
+    except Exception:  # noqa: BLE001 - the door reads, never crashes
+        latest = None
+    if latest is not None or str(live.get("state") or "") != "running":
+        return False
+    await interaction.response.defer(ephemeral=True)
+    try:
+        body = await _step_reopen(bot, service, interaction, locale)
+    except PongError as exc:
+        # the typed door renders its own i18n line
+        logger.info("PONG ENGINE reopen refused on guild %s: %s", guild_id, exc.code)
+        await interaction.followup.send(_tr(exc.user_key, locale), ephemeral=True)
+        return True
+    except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+        reason = str(exc).split("\n")[0][:180]
+        logger.warning("PONG ENGINE reopen failed on guild %s: %s", guild_id, reason, exc_info=True)
+        await interaction.followup.send(
+            _tr("pong.engine.error", locale, reason=reason), ephemeral=True
+        )
+        return True
+    await interaction.followup.send(body, ephemeral=True)
+    await _post_admin_journal(
+        bot,
+        guild_id,
+        (
+            _tr("pong.journal.action", locale, action=_tr("pong.journal.step_reopen", locale)),
+            _tr("pong.journal.by", locale, player=f"<@{interaction.user.id}>"),
+            _tr("pong.journal.at", locale, time=_utc_stamp()),
+        ),
+    )
+    return True
+
+
 def _start_door_handler(bot: Any, service: Any) -> Any:
     """Build the start door: the registrations' opening or the freeze.
 
@@ -1498,7 +1568,10 @@ def _start_door_handler(bot: Any, service: Any) -> Any:
     live answer - "Start the registrations" while no tournament exists
     (the click opens the Configure wizard: the creation IS the
     registrations' opening, the announcement included), "Start the
-    tournament" once one does (the deferring freeze, the roster seeds).
+    tournament" once one does (the deferring freeze, the roster seeds),
+    "Reopen the registrations" while a started one holds no round yet
+    (2026-12-23, the stranded-seats incident: the door walks the
+    tournament home).
     The door needs the raw response for the modal branch, so it
     carries its own guard and its own deferring wrapper around the
     step; the engine's typed doors guard the race anyway.
@@ -1526,6 +1599,12 @@ def _start_door_handler(bot: Any, service: Any) -> Any:
             # wizard (the handbook gate, the announcement, the pins) -
             # the PROD door never imports the test roster
             await _open_setup_wizard(bot, service, interaction, locale, from_tester=False)
+            return
+        # the third answer (2026-12-23): a STARTED tournament whose
+        # first round never opened walks home - the registrations ride
+        # again; once a round stands the branch declines and the
+        # freeze door talks below
+        if await _reopen_from_started(bot, service, interaction, locale, live):
             return
         await interaction.response.defer(ephemeral=True)
         try:
@@ -2807,7 +2886,12 @@ _SETTINGS_VIEW_ID = "panel:mod:pong:settings"
 
 
 def _settings_panel_view(
-    locale: str, *, include_round: bool = True, include_start: bool = True, start_registrations: bool = False
+    locale: str,
+    *,
+    include_round: bool = True,
+    include_start: bool = True,
+    start_registrations: bool = False,
+    reopen_registrations: bool = False,
 ) -> discord.ui.View:
     """The settings panel's buttons: the configuration, the prod lifecycle, the purge, the probes.
 
@@ -2822,7 +2906,10 @@ def _settings_panel_view(
     2026-12-20 order). The START door's LABEL follows the live
     answer (``start_registrations``): "Start the registrations"
     while no tournament exists (the click opens the wizard - the
-    creation IS the opening), "Start the tournament" once one does.
+    creation IS the opening), "Start the tournament" once one does,
+    "Reopen the registrations" while a started one still holds no
+    round (``reopen_registrations``, the owner's 2026-12-23
+    stranded-seats incident).
     The ROUND door leaves the panel while a round still runs and the
     START door leaves it while the tournament runs; the refresh
     brings them back once the round closes or every table settles,
@@ -2854,6 +2941,8 @@ def _settings_panel_view(
             continue
         if action == "engine_start" and start_registrations:
             key = "pong.settings.btn_start_registrations"
+        if action == "engine_start" and reopen_registrations:
+            key = "pong.settings.btn_reopen_registrations"
         view.add_item(ActionButton(_SETTINGS_VIEW_ID, action, _tr(key, locale)))
     return view
 
@@ -2964,7 +3053,9 @@ async def _refresh_settings_panel(bot: Any, guild_id: str, service: Any) -> None
     opening click finds no button, the engine's RoundIncomplete door
     guards the race anyway. The start door's label follows the live
     answer (2026-12-20): the registrations' opening while no
-    tournament exists, the freeze once one does.
+    tournament exists, the freeze once one does - and its third
+    answer (2026-12-23): the registrations' REOPENING while a
+    started tournament holds no round yet.
     """
     try:
         round_document = None
@@ -2990,13 +3081,20 @@ async def _refresh_settings_panel(bot: Any, guild_id: str, service: Any) -> None
             live = await service.engine_live(guild_id)
         except Exception:  # noqa: BLE001 - the panel renders without the tournament
             live = None
-        if live is not None and str(live.get("state") or "") == "running":
-            include_start = False
-        # the start door's label follows the live answer (2026-12-20):
-        # "Start the registrations" while no tournament exists (the
-        # click opens the Configure wizard - the creation IS the
-        # opening), "Start the tournament" once one does
+        # the start door's label follows the live answer (2026-12-20)
+        # and its third answer (2026-12-23): "Start the registrations"
+        # while no tournament exists (the click opens the Configure
+        # wizard - the creation IS the opening), "Start the tournament"
+        # once one enrolls, "Reopen the registrations" while a started
+        # one still holds no round (the owner's stranded-seats
+        # incident); once a round stands the door leaves the panel
         start_registrations = live is None
+        reopen_registrations = False
+        if live is not None and str(live.get("state") or "") == "running":
+            if round_document is None:
+                reopen_registrations = True
+            else:
+                include_start = False
         await _refresh_board(
             bot,
             guild_id,
@@ -3008,6 +3106,7 @@ async def _refresh_settings_panel(bot: Any, guild_id: str, service: Any) -> None
                 include_round=include_round,
                 include_start=include_start,
                 start_registrations=start_registrations,
+                reopen_registrations=reopen_registrations,
             ),
         )
     except Exception:  # noqa: BLE001 - the panel degrades, the action stands
