@@ -461,7 +461,9 @@ class EconomyService:
         state = await self._attacks.technology_state(kingdom_id)
         if (
             int(state.purchases.get(EXPLORATEUR_STOCK, 0) or 0) <= 0
-            and not EXPEDITION_BETA_UNLIMITED
+            and not getattr(
+                self._config.events, "expedition_beta_unlimited", EXPEDITION_BETA_UNLIMITED
+            )
         ):
             raise EconomyError("no explorateur token in stock — buy one at the market first")
         doc = {
@@ -645,18 +647,28 @@ class EconomyService:
         if int(chef.defense_used) >= int(self._config.attacks.defenses_per_week):
             raise EconomyError("the chef needs one AVAILABLE defence point")
         state = await self._attacks.technology_state(kingdom_id)
+        beta_unlimited = getattr(
+            self._config.events, "expedition_beta_unlimited", EXPEDITION_BETA_UNLIMITED
+        )
         stock = int(state.purchases.get(EXPLORATEUR_STOCK, 0) or 0)
-        if stock <= 0 and not EXPEDITION_BETA_UNLIMITED:
+        if stock <= 0 and not beta_unlimited:
             raise EconomyError("no explorateur token in stock — buy one at the market first")
-        if not EXPEDITION_BETA_UNLIMITED:
+        if not beta_unlimited:
             state.purchases[EXPLORATEUR_STOCK] = stock - 1
             await self._store.upsert_technology(state.to_mongo())
         crew = [str(item) for item in doc.get("crew", [])]
-        # exploration-beta-duree: 10 minutes (BETA), each mate cuts 50 s,
-        # plancher 5 minutes.
+        # exploration-profils-v1: le profil vient de la CONFIG (bêta par
+        # défaut, classique via season.yaml) — chaque matelot coupe,
+        # le plancher tient.
         seconds = max(
-            EXPEDITION_MIN_SECONDS,
-            EXPEDITION_BASE_SECONDS - EXPEDITION_PER_LORD_SECONDS * len(crew),
+            getattr(self._config.events, "expedition_min_seconds", EXPEDITION_MIN_SECONDS),
+            getattr(self._config.events, "expedition_base_seconds", EXPEDITION_BASE_SECONDS)
+            - getattr(
+                self._config.events,
+                "expedition_per_lord_seconds",
+                EXPEDITION_PER_LORD_SECONDS,
+            )
+            * len(crew),
         )
         ends_at = ts + int(seconds)
         locked = [str(doc.get("chef_lord_id", "")), *crew]
@@ -717,7 +729,9 @@ class EconomyService:
                     await self._store.upsert_lord(item.to_mongo())
             # exploration-beta-illimite: under the beta flag nothing was
             # consumed at the cast-off — refunding would mint a token.
-            if not EXPEDITION_BETA_UNLIMITED:
+            if not getattr(
+                self._config.events, "expedition_beta_unlimited", EXPEDITION_BETA_UNLIMITED
+            ):
                 tech = await self._attacks.technology_state(kingdom_id)
                 tech.purchases[EXPLORATEUR_STOCK] = (
                     int(tech.purchases.get(EXPLORATEUR_STOCK, 0) or 0) + 1
@@ -803,7 +817,15 @@ class EconomyService:
             opened_at = int(doc.get("opened_at", 0) or 0)
             if opened_at <= 0:
                 continue  # a legacy boarding without a window stamp waits
-            if opened_at + EXPEDITION_BOARDING_SECONDS > now_ts:
+            if (
+                opened_at
+                + getattr(
+                    self._config.events,
+                    "expedition_boarding_seconds",
+                    EXPEDITION_BOARDING_SECONDS,
+                )
+                > now_ts
+            ):
                 continue
             salon_id = int(doc.get("salon_id", 0) or 0)
             try:
