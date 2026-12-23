@@ -1,0 +1,58 @@
+name: Pytest findings
+
+# Temporary round-48 diagnostic (remove once the suite is green): run the
+# unit suite and post each failing test as a commit status on the head, the
+# job logs staying unreadable from the outside.
+on:
+  push:
+    branches: [vibe/pong-staging]
+
+permissions:
+  contents: read
+  statuses: write
+
+jobs:
+  findings:
+    name: Post pytest failures as statuses
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync
+      - name: Run pytest
+        run: |
+          set +e
+          uv run pytest -q --tb=short -rf > /tmp/pytest.log 2>&1
+          echo "pytest exit code: $?"
+          exit 0
+      - name: Post failures as statuses
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          lines = open('/tmp/pytest.log', encoding='utf-8', errors='replace').read().splitlines()
+          fails = [l for l in lines if l.startswith('FAILED')]
+          if not fails:
+              print('no FAILED lines in pytest output')
+              raise SystemExit(0)
+          tok = os.environ['TOKEN']
+          sha = os.environ['SHA']
+          repo = os.environ['REPO']
+          for i, line in enumerate(fails, 1):
+              body = json.dumps({
+                  'state': 'failure',
+                  'context': 'pytest-findings [%d/%d]' % (i, len(fails)),
+                  'description': line.strip()[:140],
+              }).encode()
+              req = urllib.request.Request(
+                  'https://api.github.com/repos/%s/statuses/%s' % (repo, sha),
+                  data=body, method='POST',
+                  headers={'Authorization': 'Bearer ' + tok, 'Accept': 'application/vnd.github+json'})
+              print(line.strip()[:140], '->', urllib.request.urlopen(req).status)
+          PY
