@@ -107,6 +107,68 @@ async def _vin_whisper_safe(stack: Any, strings: dict[str, str]) -> str:
         return str(strings["tavern_rumor_vin_empty"])
 
 
+
+async def _alcool_deck_pick_safe(
+    stack: Any, target: discord.Interaction, lord: Any, strings: dict[str, str]
+) -> None:
+    """taverne-alcool-v1 (Drasah 23/12) : l'alcool propose les maps non
+    sorties — la choisie monte sur la PILE du royaume (le dessus
+    sortira en premier à la prochaine révélation : l'Exploration, le
+    faucon)."""
+    drawn = await stack.territories.drawn_map_keys()
+    pool = [
+        entry
+        for entry in (getattr(stack.config, "maps", ()) or ())
+        if str(entry.key) not in drawn
+    ][:25]
+    if not pool:
+        await target.followup.send(str(strings["tavern_alcool_empty"]), ephemeral=True)
+        return
+    select: discord.ui.Select[Any] = discord.ui.Select(
+        custom_id="kingdom:tavern:alcoolpick",
+        placeholder=str(strings["tavern_alcool_prompt"])[:100],
+        options=[
+            discord.SelectOption(
+                label=str(getattr(entry, "display_name", entry.key))[:100],
+                value=str(entry.key)[:100],
+            )
+            for entry in pool
+        ],
+    )
+
+    async def on_pick(pick: discord.Interaction) -> None:
+        values = getattr(pick, "data", None) or {}
+        chosen = [str(v) for v in values.get("values", [])]
+        if not chosen:
+            return
+        try:
+            deck = await stack.economy.push_map_deck(
+                str(lord.kingdom_id), str(lord.id), chosen[0]
+            )
+        except Exception as exc:  # noqa: BLE001
+            await pick.response.send_message(
+                str(strings["tavern_error"]).format(str(exc)[:150]), ephemeral=True
+            )
+            return
+        entry = next(
+            (e for e in pool if str(e.key) == chosen[0]),
+            None,
+        )
+        label = str(getattr(entry, "display_name", chosen[0])) if entry else chosen[0]
+        note = str(strings["tavern_alcool_note"]).format(map=label, count=len(deck))
+        await pick.response.send_message(note, ephemeral=True)
+
+    select.callback = on_pick  # type: ignore[method-assign, assignment]
+    from .common import surface
+
+    await target.followup.send(
+        str(strings["tavern_alcool_intro"]),
+        view=surface(
+            "panel:mod:kingdom:tavern",
+            discord.ui.ActionRow(select),
+        ),
+        ephemeral=True,
+    )
 def _tavern_view(stack: Any, lord: Any, strings: dict[str, str]) -> discord.ui.LayoutView:
     """The Taverne window — the purse and the honest comptoir.
 
@@ -127,7 +189,7 @@ def _tavern_view(stack: Any, lord: Any, strings: dict[str, str]) -> discord.ui.L
     locked = getattr(lord, "tavern_locked_until", None)
     if locked is not None and int(locked) > now_ts:
         lines.append(str(strings["tavern_locked"]).format(int(locked)))
-    wired = ("vin",)  # the drinks whose effect is wired (comptoir-honnete-v2)
+    wired = ("vin", "alcool")  # comptoir-honnete-v2 (l'alcool : la pile, Drasah 23/12)
     pourable: list[Any] = []
     for drink in (getattr(getattr(stack.config, "tavern", None), "drinks", ()) or ()):
         effect = strings.get(f"tavern_effect_{drink.key}", strings["tavern_effect_generic"])
@@ -203,6 +265,13 @@ def _tavern_view(stack: Any, lord: Any, strings: dict[str, str]) -> discord.ui.L
                 await target.edit_original_response(content=note, view=None)
             except Exception:
                 await target.followup.send(note, ephemeral=True)
+            if str(drink_after.key) == "alcool":
+                # taverne-alcool-v1 : la map choisie monte sur la PILE du
+                # royaume — le dessus sortira en premier (LIFO, Drasah).
+                try:
+                    await _alcool_deck_pick_safe(stack, target, lord_after, strings)
+                except Exception:  # noqa: BLE001 — never break the pour
+                    logger.warning("kingdom: the alcool deck pick failed", exc_info=True)
 
         yes.callback = on_yes  # type: ignore[method-assign, assignment]
         no: discord.ui.Button[Any] = discord.ui.Button(
