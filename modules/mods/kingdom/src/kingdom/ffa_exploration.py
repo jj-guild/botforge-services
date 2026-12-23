@@ -304,6 +304,10 @@ class FFAExplorationService:
             timestamp.timestamp()
         ):
             raise LordLockedError("the lord is locked by a missed FFA (ffa-exploration-v1)")
+        # ffa-v2 tranche B : le 1er declared est l'HÔTE — lui seul
+        # héberge la partie et renseigne l'ID.
+        if not ffa.host_lord_id:
+            ffa.host_lord_id = player_id
         if len(ffa.participants) >= self._max_participants():
             raise FFAFullError("the FFA Exploration is full")
         self._refuse_second_kingdom_slot(lord, ffa, lords)
@@ -338,6 +342,109 @@ class FFAExplorationService:
     def _max_participants(self) -> int:
         return int(self._config.attacks.gaia_max_participants)
 
+
+    # ----------------------------------------------------------------
+    # ffa-exploration-v2 tranche B (Drasah 23/12) : l'ID de la partie et
+    # le litige du résultat — la confiance d'abord.
+    # ----------------------------------------------------------------
+
+    async def record_game_id(
+        self,
+        player_id: str,
+        value: str,
+        *,
+        now: datetime | None = None,
+    ) -> FFAExplorationModel:
+        """Renseigner l'ID de la partie — l'hôte d'abord, puis
+        quiconque après la grâce de 5 minutes (le backup de
+        Drasah : jamais un salon bloqué par un hôte absent)."""
+        timestamp = now or game_now()
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=UTC)
+        ffa = await self.current(timestamp)
+        if (
+            ffa is None
+            or not ffa.started
+            or ffa.finished
+            or player_id not in ffa.participants
+        ):
+            raise FFAError("only a participant of the live Expedition may set the game ID")
+        opens = _aware(ffa.id_opens_at) if ffa.id_opens_at else None
+        if str(ffa.host_lord_id) != player_id and (opens is None or timestamp < opens):
+            raise FFAError("the host alone may set the game ID until the grace opens")
+        value = str(value).strip()[:100]
+        if not value:
+            raise FFAError("the game ID is empty")
+        ffa.game_id = value
+        await self._store.upsert_ffa(ffa.to_mongo())
+        return ffa
+
+    def id_open_to_all(self, ffa: FFAExplorationModel, now: datetime) -> bool:
+        """La saisie de l'ID est-elle ouverte à tous (la grâce passée) ?"""
+        if not ffa.id_opens_at:
+            return False
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=UTC)
+        return now >= _aware(ffa.id_opens_at)
+
+    async def declare_result(
+        self,
+        player_id: str,
+        ranking: list[str],
+        *,
+        now: datetime | None = None,
+    ) -> tuple[str, FFAExplorationModel]:
+        """Déclarer le classement — la PREMIÈRE déclaration est la
+        vérité (les lots coulent dessus, la confiance de Drasah) ;
+        une déclaration IDENTIQUE la confirme, une déclaration
+        DIFFÉRENTE ouvre le litige (gel, l'admin tranche)."""
+        timestamp = now or game_now()
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=UTC)
+        ffa = await self.current(timestamp)
+        if (
+            ffa is None
+            or not ffa.started
+            or ffa.finished
+            or player_id not in ffa.participants
+        ):
+            raise FFAError("only a participant may declare the Expedition's result")
+        ranking = [str(item) for item in ranking if str(item).strip()][:10]
+        if not ranking:
+            raise FFAError("the declared ranking is empty")
+        if not ffa.result_status:
+            ffa.result_ranking = ranking
+            ffa.result_declared_by = player_id
+            ffa.result_declared_at = timestamp
+            ffa.result_status = "declared"
+            await self._store.upsert_ffa(ffa.to_mongo())
+            # la vérité coule : le pipeline historique distribue les lots
+            await self.ingest_result(ffa, ranking, now=timestamp)
+            return "declared", ffa
+        if [str(item) for item in ffa.result_ranking] == ranking:
+            ffa.result_status = "confirmed"
+            await self._store.upsert_ffa(ffa.to_mongo())
+            return "confirmed", ffa
+        ffa.result_status = "disputed"
+        ffa.disputed_by = player_id
+        await self._store.upsert_ffa(ffa.to_mongo())
+        return "disputed", ffa
+
+    def due_close(self, ffa: FFAExplorationModel, now: datetime) -> bool:
+        """Le résultat est-il prêt à refermer le salon ? La grâce de
+        15 minutes sans contestation, ou une confirmation expresse."""
+        if ffa.finished or not ffa.result_status:
+            return False
+        if ffa.result_status == "confirmed":
+            return True
+        if ffa.result_status == "disputed":
+            return False  # le litige attend l'admin (l'outil vient avec l'admin)
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=UTC)
+        declared = ffa.result_declared_at
+        if declared is None:
+            return False
+        return now >= _aware(declared) + timedelta(minutes=15)
     def max_participants(self) -> int:
         """Return the FFA participant ceiling (the Gaïa free-for-all cap, 7).
 
@@ -358,6 +465,8 @@ class FFAExplorationService:
         if ffa is None or not self.due_start(ffa, timestamp):
             return None
         ffa.started = True
+        # ffa-v2 tranche B : la grâce de l'ID (5 min sans hôte → saisie ouverte à tous)
+        ffa.id_opens_at = (now or game_now()) + timedelta(minutes=int(self._config.events.ffa_host_id_grace_minutes))
         await self._store.upsert_ffa(ffa.to_mongo())
         logger.info("kingdom: FFA Exploration of %s starts (%d participant(s))", ffa.date, len(ffa.participants))
         return ffa
