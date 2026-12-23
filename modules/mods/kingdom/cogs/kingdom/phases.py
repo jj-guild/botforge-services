@@ -986,6 +986,19 @@ async def run_economy_due_safe(bot: Any) -> None:
     except Exception:
         returns = []
         logger.warning("kingdom: expedition resolution failed — best-effort", exc_info=True)
+    # exploration-v1 (Drasah 23/12) : les hooks du voyage — l'auto-lancement
+    # masque l'équipage et salue le départ vague (personne ne l'annonce
+    # mieux que le vide) ; les résolutions rafraîchissent la face
+    # « retour » du bateau pour que le 🪜 y attende l'équipage.
+    try:
+        from .exploration import handle_auto_launches, handle_returns
+
+        if launches:
+            await handle_auto_launches(bot, stack, launches)
+        if returns:
+            await handle_returns(bot, stack, returns)
+    except Exception:  # noqa: BLE001 — best-effort, jamais bloquant
+        logger.warning("kingdom: exploration voyage hooks failed — best-effort", exc_info=True)
     if not launches and not returns:
         return
 
