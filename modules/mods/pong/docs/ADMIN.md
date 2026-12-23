@@ -214,6 +214,8 @@ Each `R{round}-T{n}` salon carries a five-button panel:
   format); the declaration is pending.
 - **Validate the result** — the table's OTHER player confirms.
 - **Contest the result** — an admin settles; the salon stays pending.
+  The publication tags the `Pong Admin` role: the ping — not the bare
+  name — carries the arbitration call.
 - **Schedule the match** — either player opens the appointment doors:
   - *Set the date*: paste a Discord timestamp (build one at
     [hammertime](https://hammertime.cyou/en)) or a plain
@@ -222,6 +224,11 @@ Each `R{round}-T{n}` salon carries a five-button panel:
     the plan appears in the planning only once BOTH players signed it
     (each reads the timestamp in their own clock).
   - *Cancel the appointment*: either player drops the plan.
+
+  Every move publishes in the salon (the owner's 2026-12-23 evening
+  direction): the proposal tags the opponent and tells them how to
+  sign, the signature and the cancel announce themselves — the room
+  follows the appointment's life (the receipts stay ephemeral).
 - **Edit the result (admin)** — the forced final score: whatever sits
   on the table (pending, contested, validated, nothing — the forfeit
   door) lands validated with the provenance kept.

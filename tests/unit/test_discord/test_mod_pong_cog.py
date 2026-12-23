@@ -1473,6 +1473,81 @@ def test_the_planning_board_reads_only_the_signed_appointments() -> None:
     assert "<#102>" not in body, "a played match leaves the board"
 
 
+def test_the_appointments_life_publishes_in_the_salon() -> None:
+    """The appointment's every move publishes (2026-12-23 evening):
+    the proposal, the signature and the cancel announce themselves in
+    the table's salon - the room (and the TAGGED opponent) follows the
+    plan instead of meeting a silent ephemeral. A structural guard
+    (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the publication guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the proposal's door: the modal publishes the proposal with the
+    # other player tagged (the receipt stays ephemeral)
+    modal = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef) and node.name == "_ScheduleModal"
+    )
+    submit = _cog_function(modal, "on_submit")
+    assert "pong.table.schedule_announced" in _string_constants(submit), (
+        "the proposal publishes in the salon"
+    )
+    assert _calls_of_name(submit, "_other_player_mention"), (
+        "the publication tags the table's other player"
+    )
+    # the signature and the cancel publish their own announcements
+    door = _cog_function(tree, "_table_schedule_handler")
+    door_constants = _string_constants(door)
+    assert "pong.table.schedule_confirmed_announced" in door_constants, (
+        "the signature publishes in the salon"
+    )
+    assert "pong.table.schedule_cancel_announced" in door_constants, (
+        "the cancel publishes in the salon"
+    )
+    # the contest's publication tags the declared admin role (the
+    # ping carries the arbitration call)
+    contest = _cog_function(tree, "_table_contest_handler")
+    assert _calls_of_name(contest, "_staff_role_mention"), (
+        "the contest resolves the declared admin role"
+    )
+    notes = [
+        call
+        for call in ast.walk(contest)
+        if isinstance(call, ast.Call)
+        and any(keyword.arg == "admins" for keyword in call.keywords)
+    ]
+    assert notes, "the contested note carries the admins tag"
+
+
+def test_the_opponent_mention_reads_the_other_side() -> None:
+    """The publication's opponent read (2026-12-23 evening): the
+    engine's answer carries the table's players - the helper returns
+    the one that is not the proposer, and degrades to empty when the
+    payload carries nobody else.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    payload = {
+        "players": [
+            {"discord_id": "11", "display_name": "Alice"},
+            {"discord_id": "22", "display_name": "Bob"},
+        ]
+    }
+    assert pong_cog._other_player_mention(payload, "11") == "<@22>"
+    assert pong_cog._other_player_mention(payload, "22") == "<@11>"
+    assert pong_cog._other_player_mention({"players": ()}, "11") == ""
+
+
 def test_the_candidate_may_withdraw_through_the_register_door() -> None:
     """The register door offers the candidate's own exit (2026-12-21):
     a recognized CANDIDATE reads their seat AND the withdrawal - the

@@ -46,11 +46,19 @@ engine peek feeds the A/B mapping), the validation belongs to the
 table's other player, a validated or forced result closes the salon
 (the writes lock, the retention sweeper deletes it once the declared
 window passes) and every admin move plus each recorded result lands
-the declared journal-admin salon (admin_log); the schedule button
-opens the appointment's doors (either player sets the match's date -
-a Discord timestamp off hammertime - or cancels it) and the 📅
-planning board follows (one pinned message per round, the scheduled
-matches sorted chronologically, a played match leaves the board).
+the declared journal-admin salon (admin_log); a contest publishes the
+red flag in the salon with the declared admin role TAGGED (the
+owner's 2026-12-23 evening direction: the ping - not the bare name -
+carries the arbitration call); the schedule button
+opens the appointment's doors (either player proposes the match's
+date - a Discord timestamp off hammertime - the OTHER player signs
+the proposal, either player cancels) and every move publishes in the
+salon (the proposal tags the opponent, the signature and the cancel
+announce themselves - the owner's 2026-12-23 evening direction: the
+room follows the appointment's life) and the 📅
+planning board follows (one pinned message per round, the CONFIRMED
+matches sorted chronologically, a bare proposal stays off the board,
+a played match leaves the board).
 The ⚙️ paramètres salon carries the settings panel (a pinned state
 message plus seven doors: CONFIGURE the tournament - the round 28
 wizard, its modal pre-filled with the standing configuration so an
@@ -4324,7 +4332,13 @@ def _table_validate_handler(bot: Any, service: Any) -> Any:
 
 
 def _table_contest_handler(bot: Any, service: Any) -> Any:
-    """Build the contest action: an admin settles (RG-RES-2)."""
+    """Build the contest action: an admin settles (RG-RES-2).
+
+    The salon's publication TAGS the declared admin role (the
+    owner's 2026-12-23 evening direction: the ping - not the bare
+    name - carries the arbitration call), the clicker's receipt
+    stays ephemeral.
+    """
 
     async def handler(interaction: discord.Interaction) -> None:
         locale = _locale(interaction)
@@ -4360,6 +4374,12 @@ def _table_contest_handler(bot: Any, service: Any) -> Any:
         channel = interaction.channel
         if isinstance(channel, discord.TextChannel):
             guild_locale = await stored_guild_locale(bot, guild_id)
+            # the note tags the declared admin role: the ping carries
+            # the arbitration call; an unresolved role degrades to
+            # the display name and the prose still reads
+            admins = (
+                await _staff_role_mention(bot, guild_id, "admin") or _role_display_name("admin")
+            )
             await channel.send(
                 "\n".join(
                     (
@@ -4368,7 +4388,7 @@ def _table_contest_handler(bot: Any, service: Any) -> Any:
                             guild_locale,
                             player=f"<@{str(interaction.user.id)}>",
                         ),
-                        _tr("pong.table.contested_note", guild_locale),
+                        _tr("pong.table.contested_note", guild_locale, admins=admins),
                     )
                 )
             )
@@ -4380,6 +4400,21 @@ def _table_contest_handler(bot: Any, service: Any) -> Any:
     return handler
 
 
+def _other_player_mention(payload: dict[str, Any], player_id: str) -> str:
+    """The table's OTHER player's mention (empty when the payload lacks them).
+
+    The proposal's publication tags the opponent (the owner's
+    2026-12-23 evening direction: the second player SEES the plan and
+    how to sign it) - the engine's answer carries the table's players,
+    this reads the one that is not the proposer.
+    """
+    for player in payload.get("players") or ():
+        discord_id = str(player.get("discord_id") or "")
+        if discord_id and discord_id != str(player_id):
+            return f"<@{discord_id}>"
+    return ""
+
+
 class _ScheduleModal(discord.ui.Modal):
     """The schedule input: a Discord timestamp off hammertime (either player).
 
@@ -4387,9 +4422,12 @@ class _ScheduleModal(discord.ui.Modal):
     timestamp), either player pins it here, the engine stores the
     stable epoch on the round document as a PROPOSAL (the owner's
     2026-12-23 direction: the plan boards only once the OTHER player
-    signs it - the reply says so, the 📅 planning board follows the
-    pair). A bare epoch or a plain ``YYYY-MM-DD HH:MM`` (the declared
-    timezone) rides along as the fallbacks.
+    signs it - the reply says so, and the SALON publishes the
+    proposal with the other player TAGGED: the owner's 2026-12-23
+    evening direction - the room reads the plan and how to sign it),
+    the 📅 planning board follows the pair. A bare epoch or a plain
+    ``YYYY-MM-DD HH:MM`` (the declared timezone) rides along as the
+    fallbacks.
     """
 
     def __init__(self, bot: Any, service: Any, locale: str, timezone: str) -> None:
@@ -4408,7 +4446,7 @@ class _ScheduleModal(discord.ui.Modal):
         self.add_item(self.when)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        """Pin the plan; the planning board follows (ephemeral reply)."""
+        """Pin the plan; the salon publishes it; the planning board follows."""
         locale = self._locale
         guild_id = str(interaction.guild_id or "")
         channel_id = str(interaction.channel_id or "")
@@ -4456,6 +4494,35 @@ class _ScheduleModal(discord.ui.Modal):
             ),
             ephemeral=True,
         )
+        # the salon publishes the proposal (the owner's 2026-12-23
+        # evening direction): the room - and the TAGGED opponent -
+        # reads the plan and how to sign it; the publication rides the
+        # tournament's own language like every salon message (D-PONG-040)
+        channel = interaction.channel
+        if isinstance(channel, discord.TextChannel):
+            guild_locale = await stored_guild_locale(self._bot, guild_id)
+            opponent = _other_player_mention(payload, player_id)
+            if opponent:
+                await channel.send(
+                    _tr(
+                        "pong.table.schedule_announced",
+                        guild_locale,
+                        player=f"<@{player_id}>",
+                        opponent=opponent,
+                        time=f"<t:{at}:F>",
+                        button=f"**{_tr('pong.table.btn_schedule', guild_locale)}**",
+                        confirm=f"**{_tr('pong.table.btn_schedule_confirm', guild_locale)}**",
+                    )
+                )
+            else:
+                await channel.send(
+                    _tr(
+                        "pong.table.schedule_set",
+                        guild_locale,
+                        time=f"<t:{at}:F>",
+                        button=f"**{_tr('pong.table.btn_schedule', guild_locale)}**",
+                    )
+                )
         await _refresh_planning(self._bot, guild_id, self._service)
 
 
@@ -4469,7 +4536,10 @@ def _table_schedule_handler(bot: Any, service: Any) -> Any:
     owner's 2026-12-23 direction: a plan boards only once BOTH
     players sign it, and the Discord timestamp renders in each
     reader's own clock). Every door stays gated on the table's two
-    players; the planning board follows either way.
+    players; the signature and the cancel PUBLISH in the salon (the
+    owner's 2026-12-23 evening direction: the room follows the
+    appointment's life, the receipts stay ephemeral) and the planning
+    board follows either way.
     """
 
     async def handler(interaction: discord.Interaction) -> None:
@@ -4513,7 +4583,7 @@ def _table_schedule_handler(bot: Any, service: Any) -> Any:
             cancel_channel = str(click.channel_id or "")
             await click.response.defer(ephemeral=True)
             try:
-                await service.engine_cancel_schedule(
+                payload = await service.engine_cancel_schedule(
                     cancel_guild, cancel_channel, str(click.user.id), int(time.time())
                 )
             except PongError as exc:
@@ -4540,6 +4610,21 @@ def _table_schedule_handler(bot: Any, service: Any) -> Any:
             await click.followup.send(
                 _tr("pong.table.schedule_cancelled", click_locale), ephemeral=True
             )
+            # the salon publishes the cancel (the owner's 2026-12-23
+            # evening direction): the room reads the appointment's
+            # death - the former slot rides the announcement so the
+            # players' calendars read the same page
+            channel = click.channel
+            if isinstance(channel, discord.TextChannel):
+                guild_locale = await stored_guild_locale(bot, cancel_guild)
+                await channel.send(
+                    _tr(
+                        "pong.table.schedule_cancel_announced",
+                        guild_locale,
+                        player=f"<@{str(click.user.id)}>",
+                        time=f"<t:{int(payload.get('cancelled_at') or 0)}:F>",
+                    )
+                )
             await _refresh_planning(bot, cancel_guild, service)
 
         async def _confirm(click: discord.Interaction) -> None:
@@ -4581,6 +4666,20 @@ def _table_schedule_handler(bot: Any, service: Any) -> Any:
                 ),
                 ephemeral=True,
             )
+            # the salon publishes the signature (the owner's
+            # 2026-12-23 evening direction): the room reads the
+            # confirmed appointment, the planning board follows
+            channel = click.channel
+            if isinstance(channel, discord.TextChannel):
+                guild_locale = await stored_guild_locale(bot, confirm_guild)
+                await channel.send(
+                    _tr(
+                        "pong.table.schedule_confirmed_announced",
+                        guild_locale,
+                        player=f"<@{str(click.user.id)}>",
+                        time=f"<t:{int(payload.get('scheduled_at') or 0)}:F>",
+                    )
+                )
             await _refresh_planning(bot, confirm_guild, service)
 
         view = discord.ui.View(timeout=None)
