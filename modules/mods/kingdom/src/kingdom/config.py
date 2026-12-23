@@ -325,6 +325,37 @@ class EventSettings(BaseModel):
     """BÊTA : le jeton 🧭 Explorateur n'est JAMAIS consommé (Drasah
     boucle les tests à volonté). CLASSIQUE : False — le jeton se
     consomme au « Lâcher les amarres », se rembourse à l'annulation"""
+    ffa_rewards_small: dict[str, tuple[int, int]] = Field(
+        default_factory=lambda: {
+            "first": (2, 2),
+            "second": (1, 2),
+            "third": (0, 0),
+            "other": (0, 0),
+        }
+    )
+    """Le lot de l'Expédition par palier (Drasah 23/12) — (⚙️ royaume,
+    🪙 seigneur) par rang. PETIT (1-2 joueurs) : la map au 1er + 2 ⚙️
+    + 2 🪙 ; le 2e 1 ⚙️ + 2 🪙 — petit voyage, petit lot."""
+    ffa_rewards_medium: dict[str, tuple[int, int]] = Field(
+        default_factory=lambda: {
+            "first": (3, 4),
+            "second": (2, 4),
+            "third": (1, 2),
+            "other": (0, 2),
+        }
+    )
+    """MOYEN (3-4 joueurs) : le 3e entre au lot, l'écu de présence
+    pour tous — l'aubaine de la taverne."""
+    ffa_rewards_large: dict[str, tuple[int, int]] = Field(
+        default_factory=lambda: {
+            "first": (4, 6),
+            "second": (3, 6),
+            "third": (2, 4),
+            "other": (1, 2),
+        }
+    )
+    """GRAND (5-7 joueurs) : l'Expédition riche — plus de monde,
+    plus d'or ; chaque rang monte d'un cran."""
     ffa_result_grace_minutes: int = Field(default=15, ge=0)
     """ffa-exploration-v2: la première déclaration du classement est la
     vérité et coule immédiatement — ce délai est la fenêtre où une
