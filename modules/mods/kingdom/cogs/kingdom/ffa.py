@@ -104,12 +104,10 @@ class FFAJoinButton(
             return
         count = len(ffa.participants)
         maximum = int(ffa_service.max_participants())
+        # ffa-exploration-v2: the note NEVER names the clicker — the
+        # crews stay anonymous until the departure (Drasah's rule).
         if state == FFA_JOINED:
-            note = str(strings["ffa_join_note"]).format(
-                interaction.user.display_name, count, maximum
-            )
+            note = str(strings["ffa_join_note"]).format(count, maximum)
         else:
-            note = str(strings["ffa_left_note"]).format(
-                interaction.user.display_name, count, maximum
-            )
+            note = str(strings["ffa_left_note"]).format(count, maximum)
         await interaction.response.send_message(note, ephemeral=True)
