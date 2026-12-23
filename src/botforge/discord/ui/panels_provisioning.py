@@ -1,3 +1,4 @@
+
 """Panels provisioning: apply the channel-tree rules to a guild.
 
 The declarative counterpart of the SDK: the scopes registered at
@@ -305,7 +306,12 @@ async def _fetch_channel_map(guild: discord.Guild) -> dict[str, Any]:
     """
     try:
         return {str(c.id): c for c in await guild.fetch_channels()}
-    except discord.HTTPException:
+    except (discord.HTTPException, discord.InvalidData):
+        # InvalidData (2026-12-23, the owner's repair incident): a
+        # guild holding ONE channel of a type this discord.py ignores
+        # (type 20 landed in the wild) poisons the WHOLE fetch - the
+        # map falls back to the cache and the provisioning walks past
+        # the one salon instead of dying on every repair
         logger.warning("panels provisioning: the channels fetch failed - falling back to the cache")
         return {str(c.id): c for c in guild.channels}
 

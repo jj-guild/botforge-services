@@ -1,4 +1,6 @@
 
+
+
 """The pong season engine v0: the tournament machinery over the registry.
 
 The platform's season panels own the player-facing lifecycle (P3);
@@ -47,10 +49,12 @@ from botforge.mods.pong.errors import (
     NotTestTournament,
     PreviewEmpty,
     ResultContested,
+    RoundAlreadyOpened,
     RoundClosed,
     RoundIncomplete,
     SelfContest,
     SelfValidation,
+    StartEmpty,
     TableNotFound,
     TooManyCasts,
 )
@@ -329,11 +333,13 @@ class PongSeasonEngine:
         their own - the register door offers the withdrawal beside the
         bare recognition, and a departed seat re-opens in place on the
         next registration (the registry's own re-apply rule, the same
-        seam the bulk import rides). A player already ENROLLED answers
-        "enrolled" (a mid-tournament departure is the organizer's
-        arbitration, never the player's own click); no live tournament
-        answers "no_tournament", an unknown player "unknown" (nothing
-        persists in either case).
+        seam the bulk import rides). A player already ENROLLED may
+        leave while the live tournament still enrolls (D-PONG-023,
+        amended 2026-12-22: the registration window's own click); once
+        it runs they answer "enrolled" (a mid-tournament departure is
+        the organizer's arbitration, never the player's own click); no
+        live tournament answers "no_tournament", an unknown player
+        "unknown" (nothing persists in either case).
         """
         document = await self.live_tournament()
         if document is None:
@@ -342,7 +348,13 @@ class PongSeasonEngine:
         if known is None:
             return {"withdrawn": False, "reason": "unknown"}
         if str(known.get("state") or "") == ROSTER_STATE_ENROLLED:
-            return {"withdrawn": False, "reason": "enrolled"}
+            # D-PONG-023, amended 2026-12-22: while the window of
+            # registrations stands the enrolled player leaves on
+            # their own click - the seat departs exactly like a
+            # candidate's; once the tournament runs the departure is
+            # the organizer's arbitration again
+            if str(document.get("state") or "") != "enrolling":
+                return {"withdrawn": False, "reason": "enrolled"}
         await self._registry.depart(str(document["_id"]), discord_id, now)
         return {"withdrawn": True, "state": ROSTER_STATE_DEPARTED}
 
@@ -355,10 +367,44 @@ class PongSeasonEngine:
         return {"enrolled": len(candidates), "participants": len(participants)}
 
     async def start(self, tournament_id: str, *, now: int) -> dict[str, Any]:
-        """Start the tournament: the registry freezes and seeds the roster."""
+        """Start the tournament: the registrations close, the roster freezes.
+
+        The owner's 2026-12-23 incident report: the prod panel holds no
+        validate door, so the register button's candidate seats stayed
+        candidates and the freeze answered ZERO players (the round door
+        then refused every opening). The start IS the enrollment's
+        close now: every CANDIDATE seat enrolls at the freeze (the
+        waitlisted and the departed stay out), a roster that would
+        freeze empty refuses (the typed door - the enrollment stands)
+        and the registry then refreshes and seeds the frozen seats.
+        """
+        for entry in await self._registry.roster(tournament_id, state=ROSTER_STATE_CANDIDATE):
+            await self._registry.enroll(tournament_id, str(entry["discord_id"]), now)
+        if not await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED):
+            raise StartEmpty(f"tournament {tournament_id!r} holds no seat to freeze")
         document = await self._registry.transition(tournament_id, "start", now)
         roster = await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED)
         return {"tournament": document, "roster": roster}
+
+    async def reopen_enrollment(self, tournament_id: str, *, now: int) -> dict[str, Any]:
+        """Reopen the registrations of a started tournament (no round yet).
+
+        The owner's 2026-12-23 direction: a tournament that started by
+        mistake - or froze a roster the organizer wants back - walks
+        home to the enrollment as long as NO round ever opened (a
+        round document is the point of no return). The seats keep
+        their states (the enrolled stay enrolled, the candidates
+        candidates), the registry stamps the move and every
+        enrollment door reads the enrollment again: the register
+        button, the withdraw window, the validate arm, the imports.
+        """
+        document = await self._registry.get_tournament(tournament_id)
+        if document is None:
+            raise ValueError(f"unknown tournament {tournament_id!r}")
+        if await self._load_rounds(tournament_id):
+            raise RoundAlreadyOpened(f"tournament {tournament_id!r} already opened a round")
+        document = await self._registry.transition(tournament_id, "reopen_enrollment", now)
+        return {"tournament": document}
 
     async def open_round(
         self,

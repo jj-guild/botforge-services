@@ -1,3 +1,5 @@
+
+
 """The pong mod's service implementation (its data, its collections).
 
 Implements the contract (contract.py); never imports Discord (R6): the
@@ -139,8 +141,14 @@ class PongServiceImpl(PongContract):
         return await self._engine(guild_id).validate_candidates(tournament_id, now=now)
 
     async def engine_start(self, guild_id: str, tournament_id: str, now: int) -> dict[str, Any]:
-        """Start the tournament (the registry freezes and seeds the roster)."""
+        """Start the tournament (the candidates enroll, the registry freezes and seeds)."""
         return await self._engine(guild_id).start(tournament_id, now=now)
+
+    async def engine_reopen_enrollment(
+        self, guild_id: str, tournament_id: str, now: int
+    ) -> dict[str, Any]:
+        """Reopen the registrations while no round stands (the start door's return)."""
+        return await self._engine(guild_id).reopen_enrollment(tournament_id, now=now)
 
     async def engine_open_round(
         self,

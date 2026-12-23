@@ -1,3 +1,5 @@
+
+
 """The v0 season engine's tests: the pairing, the names, the A-to-Z flow.
 
 FakeMongo (below) narrows to the few collection operations the stack
@@ -25,10 +27,12 @@ from botforge.mods.pong.errors import (
     NotTestTournament,
     PreviewEmpty,
     ResultContested,
+    RoundAlreadyOpened,
     RoundClosed,
     RoundIncomplete,
     SelfContest,
     SelfValidation,
+    StartEmpty,
     TableNotFound,
     TooManyCasts,
 )
@@ -1734,3 +1738,97 @@ async def test_the_format_pin_refuses_the_bad_shapes() -> None:
     settings = await engine.effective_settings()
     assert int(settings.get("bo_format") or 0) in (0, 5), "no format pin landed"
     assert str(settings.get("timezone") or "") != "Mars/Olympus", "no timezone pin landed"
+
+
+async def test_the_enrolled_seat_leaves_while_the_window_stands() -> None:
+    """D-PONG-023 amended (2026-12-22): while the live tournament still
+    enrolls, an ENROLLED player leaves on their own click - the seat
+    departs exactly like a candidate's; once the tournament runs, the
+    departure is the organizer's arbitration again and the door refuses
+    with "enrolled"."""
+    engine = PongSeasonEngine(guild_id="guild-r18", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000)
+    tid = str(tournament["_id"])
+    players = [dict(item) for item in import_players()[:2]]
+    await engine.import_roster(tid, players=players, now=1001)
+    await engine.validate_candidates(tid, now=1002)
+    first_id = str(players[0]["discord_id"])
+    second_id = str(players[1]["discord_id"])
+    first = await engine.roster_lookup(first_id)
+    assert str((first or {}).get("state") or "") == "enrolled", "the seat enrolled"
+
+    left = await engine.withdraw_candidate(first_id, now=1003)
+    assert left["withdrawn"] is True, "the window releases an enrolled seat"
+    assert await engine.roster_lookup(first_id) is None, "the seat departed"
+
+    await engine.start(tid, now=1004)
+    refused = await engine.withdraw_candidate(second_id, now=1005)
+    assert refused["withdrawn"] is False and refused["reason"] == "enrolled", (
+        "a running tournament keeps the departure the organizer's arbitration"
+    )
+    staying = await engine.roster_lookup(second_id)
+    assert str((staying or {}).get("state") or "") == "enrolled", "the seat never left"
+
+
+async def test_the_start_enrolls_the_candidates_at_the_freeze() -> None:
+    """The owner's 2026-12-23 incident: the prod panel holds no validate
+    door, so the registrations' candidates stayed candidates and the
+    freeze answered zero players. The start IS the enrollment's close
+    now - every candidate seat enrolls at the freeze."""
+    engine = PongSeasonEngine(guild_id="guild-r48a", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Prod", locale="en", now=1000)
+    tid = str(tournament["_id"])
+    await engine.import_roster(tid, players=[dict(item) for item in import_players()], now=1001)
+    started = await engine.start(tid, now=1002)
+    assert started["tournament"]["state"] == "running"
+    assert len(started["roster"]) == 10, "the freeze enrolls every candidate seat"
+    assert len(await engine.live_roster()) == 10, "the running roster reads the frozen seats"
+
+
+async def test_the_start_refuses_an_empty_roster() -> None:
+    """A freeze that would seed nobody refuses (the typed door): the
+    tournament never births into a state no round can open."""
+    engine = PongSeasonEngine(guild_id="guild-r48b", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Prod", locale="en", now=1000)
+    with pytest.raises(StartEmpty):
+        await engine.start(str(tournament["_id"]), now=1001)
+    live = await engine.live_tournament()
+    assert str((live or {}).get("state") or "") == "enrolling", "the enrollment stands"
+
+
+async def test_the_started_tournament_reopens_while_no_round_stands() -> None:
+    """The owner's 2026-12-23 direction: a started tournament whose first
+    round never opened walks home - the seats keep their states, the
+    withdraw window reads the enrollment again and a fresh start
+    refreezes the roster whole."""
+    engine = PongSeasonEngine(guild_id="guild-r48c", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Prod", locale="en", now=1000)
+    tid = str(tournament["_id"])
+    players = [dict(item) for item in import_players()]
+    await engine.import_roster(tid, players=players, now=1001)
+    await engine.start(tid, now=1002)
+    reopened = await engine.reopen_enrollment(tid, now=1003)
+    assert reopened["tournament"]["state"] == "enrolling"
+    left = await engine.withdraw_candidate(str(players[0]["discord_id"]), now=1004)
+    assert left["withdrawn"] is True, "the reopened window releases an enrolled seat"
+    await engine.register_candidate(
+        "newcomer-1", "Newcomer", now=1005, profile={"current_elo": 1200, "max_elo": 1300}
+    )
+    restarted = await engine.start(tid, now=1006)
+    assert restarted["tournament"]["state"] == "running"
+    assert len(restarted["roster"]) == 10, "the refreeze counts the nine seats and the newcomer"
+
+
+async def test_the_reopen_refuses_once_a_round_stands() -> None:
+    """A round document is the point of no return: the reopen door
+    answers the typed refusal and the tournament keeps running."""
+    engine = PongSeasonEngine(guild_id="guild-r48d", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Prod", locale="en", now=1000)
+    tid = str(tournament["_id"])
+    await engine.import_roster(tid, players=[dict(item) for item in import_players()], now=1001)
+    await engine.start(tid, now=1002)
+    await engine.open_round(tid, now=1003)
+    with pytest.raises(RoundAlreadyOpened):
+        await engine.reopen_enrollment(tid, now=1004)
+    live = await engine.live_tournament()
+    assert str((live or {}).get("state") or "") == "running", "the tournament keeps running"

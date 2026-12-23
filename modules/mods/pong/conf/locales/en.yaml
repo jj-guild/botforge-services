@@ -1,4 +1,6 @@
 
+
+
 # en strings for the pong mod (i18n-first: no raw UI strings, ever).
 # The register keys document the registration front door (SC-PONG-001/002,
 # consent gate RG-REG-1); the engine keys carry the v0 season engine's
@@ -25,12 +27,12 @@ en:
       done: "You are registered as a candidate."
       already: "You were already registered; nothing changed."
       known_candidate: "You are already in, **{name}** - a candidate seat. The organizer's validation enrolls you, nothing to do."
-      known_enrolled: "You are already in, **{name}** - a participant, ready to play. Nothing to do."
+      known_enrolled: "You are already in, **{name}** - a participant, ready to play. A mid-tournament departure settles with the organizer."
       candidate: "You are in! Your candidate seat waits for the organizer's validation, then you play."
       locked: "The tournament already started - registrations are closed. The organizer can still add you by hand."
       refused: "No data has been stored."
       no_season: "No active season yet: you will be enrolled when the next one starts."
-      withdraw_ask: "You are already in, **{name}** - a candidate seat. Stay or withdraw?"
+      withdraw_ask: "You are already in, **{name}**. Stay or withdraw?"
       withdraw: "Withdraw"
       stay: "Stay"
       withdrawn: "Withdrawal recorded - see you soon! You can register again any time."
@@ -62,6 +64,9 @@ en:
       bind_failed: "aoe2 account binding failure: {reason}"
       validate_unbound: "Seats whose linked account was deleted: {count} ({names}) - validation re-adopts those accounts; ask for the withdrawal when that is not intended."
       start_done: "Tournament running - roster frozen and seeded (players): {count}"
+      start_empty: "No player holds a seat - the tournament cannot start with nobody; let the players register, then start again."
+      reopen_done: "Back to the registrations - the tournament reopens and the standing seats are kept (no round was opened)."
+      reopen_has_rounds: "A round was already opened - the registrations cannot reopen: the seats and the rounds stand."
       round_opened: "Round opened: {round}"
       round_tables: "Tables: {count}"
       round_waitlist: "Waitlisted: {count}"
@@ -224,6 +229,7 @@ en:
       btn_close: "Close the round"
       btn_start: "Start the tournament"
       btn_start_registrations: "Start the registrations"
+      btn_reopen_registrations: "Reopen the registrations"
       btn_sweep: "Purge the archives now"
       btn_preview: "Preview the draw"
       btn_update: "Refresh the elo"
@@ -262,7 +268,7 @@ en:
       progress: "Tables settled: {count}"
       retention: "Archive retention: {days} days"
       timezone: "Timezone: {timezone}"
-      hint: "The buttons below drive the tournament - configure the tournament, preview the draw, open the next round, close the current one, start the registrations then the tournament, purge the archives ahead of the retention, refresh the elo."
+      hint: "The buttons below drive the tournament - configure the tournament, preview the draw, open the next round, close the current one, start the registrations then the tournament, reopen the registrations while no round has begun, purge the archives ahead of the retention, refresh the elo."
       channels: "Channels - announcements: {announcements} - planning: {planning}"
     tester:
       title: "## 🧪 Test tournament - the prep cycle (never in prod)"
@@ -356,6 +362,7 @@ en:
       step_setup: "season setup"
       step_validate: "roster validation"
       step_start: "season start"
+      step_reopen: "the registrations' reopening"
       step_round: "round opened"
       step_reset: "test cleanup"
       step_update_elo: "the elo refresh"
