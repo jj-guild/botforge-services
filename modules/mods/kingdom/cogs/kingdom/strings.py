@@ -992,8 +992,18 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "tavern_info_header": "**Ce que chaque boisson fait réellement :**",
         "tavern_info_line": "• {0} — {1} · verrou {2} min",
         "tavern_effect_verre": "ouvre une fenêtre d'écoute des rumeurs les plus proches",
-        "tavern_effect_vin": "révèle l'horaire des FFA",
+        "tavern_effect_vin": "fait jaser les ivrognes — on y entend parfois des choses sur la prochaine Expédition",
         "tavern_effect_alcool": "force la prochaine map",
+        "tavern_menu_soon": "bientôt tiré",
+        "tavern_rumor_vin": (
+            "🍷 *Un ivrogne se penche vers sa table et marmonne...*\n"
+            "« L'Expédition... elle lèverait l'ancre **{0} vers {1}h**... c'est ce"
+            " qu'on dit, hein... »\n*Qui croit un ivrogne ?*"
+        ),
+        "tavern_rumor_vin_empty": (
+            "🍷 *L'ivrogne marmonne dans sa barbe... rien de compréhensible"
+            " cette fois.*"
+        ),
         "tavern_effect_generic": "les langues se délient",
         "tavern_purse_line": "💰 Ta bourse contient **{0}** écu(s).",
         "tavern_exit_button": "🚪 Sortir de la Taverne",
@@ -2107,8 +2117,18 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "tavern_info_header": "**What each drink really does:**",
         "tavern_info_line": "• {0} — {1} · lock {2} min",
         "tavern_effect_verre": "opens a listening window on the closest rumors",
-        "tavern_effect_vin": "reveals the FFA schedule",
+        "tavern_effect_vin": "loosens the drunks' tongues — you sometimes hear things about the next Expedition",
         "tavern_effect_alcool": "forces the next map",
+        "tavern_menu_soon": "coming soon",
+        "tavern_rumor_vin": (
+            "🍷 *A drunk leans over his table and mumbles...*\n"
+            "« The Expedition... she'd weigh anchor **{0} around {1}:00**... so"
+            " they say, eh... »\n*Who believes a drunk?*"
+        ),
+        "tavern_rumor_vin_empty": (
+            "🍷 *The drunk mumbles into his beard... nothing worth"
+            " hearing this time.*"
+        ),
         "tavern_effect_generic": "tongues loosen",
         "tavern_purse_line": "💰 Your purse holds **{0}** écu(s).",
         "tavern_exit_button": "🚪 Leave the Taverne",
