@@ -78,7 +78,7 @@ def _drinks_options(stack: Any, strings: dict[str, str]) -> list[discord.SelectO
     ][:25]
 
 
-def _vin_whisper_safe(stack: Any, strings: dict[str, str]) -> str:
+async def _vin_whisper_safe(stack: Any, strings: dict[str, str]) -> str:
     """The 🍷 vin's effect — the SECRET truth of the taverne.
 
     taverne-vin-expedition-v1 (Drasah 23/12): the drawn Expédition hour
@@ -198,7 +198,7 @@ def _tavern_view(stack: Any, lord: Any, strings: dict[str, str]) -> discord.ui.L
                 drink_after.label, int(lord_after.purse)
             )
             if str(drink_after.key) == "vin":
-                note += "\n\n" + _vin_whisper_safe(stack, strings)
+                note += "\n\n" + await _vin_whisper_safe(stack, strings)
             try:
                 await target.edit_original_response(content=note, view=None)
             except Exception:
