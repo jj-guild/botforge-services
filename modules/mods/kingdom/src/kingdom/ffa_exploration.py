@@ -452,18 +452,14 @@ class FFAExplorationService:
         return True
 
     def _ranking_techs(self, ranking: list[str]) -> dict[str, int]:
-        """Les ⚙️ d'un classement (la formule historique de l'Expédition)."""
-        settings = self._config.events
-        rewards = {k: settings.exploration_other_tech for k in ranking}
-        if len(ranking) >= 3:
-            rewards[ranking[0]] = settings.exploration_first_tech
-            rewards[ranking[1]] = settings.exploration_second_tech
-            rewards[ranking[2]] = settings.exploration_third_tech
-        elif len(ranking) == 2:
-            rewards[ranking[0]] = settings.exploration_first_tech
-            rewards[ranking[1]] = settings.exploration_second_tech
-        elif len(ranking) == 1:
-            rewards[ranking[0]] = settings.exploration_first_tech
+        """Les ⚙️ d'un classement — le palier du lot (ffa-lots-v1)."""
+        from botforge.mods.kingdom.events import ffa_reward_tier
+
+        tier = ffa_reward_tier(self._config.events, len(ranking))
+        rewards = {k: int(tier["other"][0]) for k in ranking}
+        for index, key in enumerate(("first", "second", "third")):
+            if len(ranking) > index:
+                rewards[ranking[index]] = int(tier[key][0])
         return rewards
 
     async def rule_dispute(
@@ -510,6 +506,35 @@ class FFAExplorationService:
             else:
                 kingdom.tech_points_bank = max(0, bank + delta)
             await self._store.upsert_kingdom(kingdom.to_mongo())
+        # les 🪙 au plus juste aussi : la position de chaque seigneur
+        # dans l'ancien et le nouveau classement décide de son dû.
+        from botforge.mods.kingdom.events import ffa_reward_tier
+
+        old_positions = {str(pid): i for i, pid in enumerate(ffa.ranking)}
+
+        def _key_at(index: int) -> str:
+            return (
+                "first" if index == 0
+                else "second" if index == 1
+                else "third" if index == 2
+                else "other"
+            )
+
+        new_tier = ffa_reward_tier(self._config.events, len(ranking))
+        lords_by_id = {str(item.id): item for item in await self._kingdoms.lords()}
+        for index, lord_id in enumerate(ranking):
+            old_index = old_positions.get(str(lord_id))
+            if old_index is None:
+                continue  # pas dans l'ancien classement — l'admin arbitre à la main
+            delta = int(new_tier[_key_at(index)][1]) - int(new_tier[_key_at(old_index)][1])
+            if delta == 0:
+                continue
+            lord = lords_by_id.get(str(lord_id))
+            if lord is None:
+                continue
+            purse = int(getattr(lord, "purse", 0) or 0)
+            lord.purse = max(0, purse + delta)
+            await self._store.upsert_lord(lord.to_mongo())
         ffa.ranking = ranking
         ffa.result_status = "ruled"
         ffa.resolved_at = timestamp
@@ -584,6 +609,26 @@ class FFAExplorationService:
                 continue
             kingdom_ranking.append(lord.kingdom_id)
         report = await self._events.run_exploration(kingdom_ranking)
+        # ffa-lots-v1 (Drasah 23/12) : les 🪙 coulent dans les BOURSES
+        # des seigneurs classés — le lot personnel, selon le palier.
+        from botforge.mods.kingdom.events import ffa_reward_tier
+
+        tier = ffa_reward_tier(self._config.events, len(ffa.ranking))
+        for index, lord_id in enumerate(ffa.ranking):
+            key = (
+                "first" if index == 0
+                else "second" if index == 1
+                else "third" if index == 2
+                else "other"
+            )
+            coins = int(tier[key][1])
+            if coins <= 0:
+                continue
+            lord = lords.get(str(lord_id))
+            if lord is None:
+                continue
+            lord.purse = int(getattr(lord, "purse", 0) or 0) + coins
+            await self._store.upsert_lord(lord.to_mongo())
         logger.info(
             "kingdom: FFA Exploration of %s resolved — rewards %s, no-shows %s",
             ffa.date,
