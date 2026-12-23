@@ -405,8 +405,8 @@ class FFAExplorationService:
         if (
             ffa is None
             or not ffa.started
-            or ffa.finished
             or player_id not in ffa.participants
+            or (ffa.finished and ffa.result_status != "declared")
         ):
             raise FFAError("only a participant may declare the Expedition's result")
         ranking = [str(item) for item in ranking if str(item).strip()][:10]
@@ -419,7 +419,7 @@ class FFAExplorationService:
             ffa.result_status = "declared"
             await self._store.upsert_ffa(ffa.to_mongo())
             # la vérité coule : le pipeline historique distribue les lots
-            await self.ingest_result(ffa, ranking, now=timestamp)
+            await self.ingest_result(ranking, now=timestamp)
             return "declared", ffa
         if [str(item) for item in ffa.result_ranking] == ranking:
             ffa.result_status = "confirmed"
@@ -431,20 +431,25 @@ class FFAExplorationService:
         return "disputed", ffa
 
     def due_close(self, ffa: FFAExplorationModel, now: datetime) -> bool:
-        """Le résultat est-il prêt à refermer le salon ? La grâce de
-        15 minutes sans contestation, ou une confirmation expresse."""
-        if ffa.finished or not ffa.result_status:
-            return False
+        """Le salon peut-il se refermer ? La grâce de 15 minutes sans
+        contestation, ou une confirmation expresse ; un litige attend
+        l'admin (la vérité coule dès la première déclaration, la
+        contestation reste possible jusqu'au verdict)."""
+        if ffa.result_status == "disputed":
+            return False  # le litige attend l'admin
         if ffa.result_status == "confirmed":
             return True
-        if ffa.result_status == "disputed":
-            return False  # le litige attend l'admin (l'outil vient avec l'admin)
         if now.tzinfo is None:
             now = now.replace(tzinfo=UTC)
         declared = ffa.result_declared_at
-        if declared is None:
+        if ffa.result_status == "declared" and declared is not None:
+            grace = int(getattr(self._config.events, "ffa_result_grace_minutes", 15))
+            return now >= _aware(declared) + timedelta(minutes=grace)
+        if ffa.result_status or not ffa.finished:
             return False
-        return now >= _aware(declared) + timedelta(minutes=15)
+        # aucune déclaration (le game contract a tranché) : le salon meurt
+        # comme en v1 — les résultats admin-tranchés ferment sec.
+        return True
     def max_participants(self) -> int:
         """Return the FFA participant ceiling (the Gaïa free-for-all cap, 7).
 
