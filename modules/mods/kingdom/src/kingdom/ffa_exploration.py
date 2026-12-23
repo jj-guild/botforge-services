@@ -97,10 +97,13 @@ def _aware(value: datetime) -> datetime:
     return value
 
 
-def _saturday(now: datetime, tz: ZoneInfo) -> date:
-    """Return the local date of the (most recent) Saturday of ``now``."""
+_WEEKDAY_KEYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
+
+
+def _weekend_friday(now: datetime, tz: ZoneInfo) -> date:
+    """The date of the week's FRIDAY — one doc per weekend (ffa-v2)."""
     local = now.astimezone(tz)
-    back = (local.weekday() - 5) % 7  # Saturday = 5
+    back = (local.weekday() - 4) % 7  # Friday = 4
     return (local - timedelta(days=back)).date()
 
 
@@ -132,12 +135,12 @@ class FFAExplorationService:
         return None
 
     async def current(self, now: datetime) -> FFAExplorationModel | None:
-        """Return this Saturday's FFA document, None outside a Saturday draw."""
+        """Return the weekend's FFA document, None outside a weekend draw."""
         season = await self._kingdoms.current_season()
         if season is None or season.finished:
             return None
         tz = _schedule_timezone(self._config)
-        date = _saturday(now, tz)
+        date = _weekend_friday(now, tz)
         return await self._find_doc(self._doc_id(season.id, date))
 
     async def draw_or_get(
@@ -162,31 +165,57 @@ class FFAExplorationService:
         if now.tzinfo is None:
             now = now.replace(tzinfo=UTC)
         tz = _schedule_timezone(self._config)
-        date = _saturday(now, tz)
-        doc_id = self._doc_id(season.id, date)
+        # ffa-exploration-v2 (Drasah 23/12): the draw covers the WHOLE
+        # weekend — a day AND an hour inside the HIDDEN windows (fri
+        # 18h-22h, sat 8h-22h, sun 8h-22h Paris by default). One doc per
+        # weekend, keyed by its Friday — restart-safe like the v1 draw.
+        friday = _weekend_friday(now, tz)
+        doc_id = self._doc_id(season.id, friday.isoformat())
         existing = await self._find_doc(doc_id)
         if existing is not None:
             return existing
-        hours = tuple(settings.ffa_start_hours) or (14,)
+        windows = dict(getattr(settings, "ffa_weekday_windows", None) or {}) or {
+            "fri": (18, 22),
+            "sat": (8, 22),
+            "sun": (8, 22),
+        }
+        candidates: list[datetime] = []
+        for day_key, window in windows.items():
+            weekday = _WEEKDAY_KEYS.get(str(day_key).lower())
+            if weekday is None:
+                continue
+            try:
+                start_h, end_h = int(window[0]), int(window[1])
+            except (TypeError, ValueError):
+                continue
+            day = friday + timedelta(days=(weekday - 4))
+            for hour in range(start_h, end_h):
+                slot = datetime.combine(day, time(hour), tzinfo=tz).astimezone(UTC)
+                if slot > now:
+                    candidates.append(slot)
+        if not candidates:
+            return None  # the weekend is over — next week rolls a new doc
         generator = random.Random(seed) if seed is not None else random  # noqa: S311 - game draw, not crypto
-        start_local = datetime.combine(date, time(generator.choice(hours)), tzinfo=tz)
+        start_at = generator.choice(sorted(candidates))
         ffa = FFAExplorationModel(
             _id=doc_id,
             season_id=season.id,
-            date=date.isoformat(),
-            start_at=start_local.astimezone(UTC),
-            announce_at=start_local.astimezone(UTC)
-            - timedelta(hours=settings.ffa_announce_lead_hours),
+            date=friday.isoformat(),
+            start_at=start_at,
+            announce_at=start_at
+            - timedelta(minutes=int(settings.ffa_announce_lead_minutes)),
             one_lord_per_kingdom=bool(settings.ffa_one_lord_per_kingdom),
         )
         await self._store.upsert_ffa(ffa.to_mongo())
         logger.info(
-            "kingdom: FFA Exploration of %s drawn at %02dh (Paris)", date, start_local.hour
+            "kingdom: the weekend Expédition drawn — %s at %02dh (Paris, the windows stay secret)",
+            start_at.astimezone(tz).strftime("%a %d"),
+            start_at.astimezone(tz).hour,
         )
         return ffa
 
     def due_announce(self, ffa: FFAExplorationModel, now: datetime) -> bool:
-        """Whether the Géopolitique announcement is due (2h before)."""
+        """Whether the Géopolitique card is due (the lead before the start)."""
         if ffa.announced:
             return False
         if now.tzinfo is None:
@@ -238,12 +267,13 @@ class FFAExplorationService:
         if timestamp.tzinfo is None:
             timestamp = timestamp.replace(tzinfo=UTC)
         ffa = await self.current(timestamp)
+        # ffa-exploration-v2 (Drasah 23/12): the enrollments open WITH
+        # the salon at the drawn hour — on the spot, in the urgency —
+        # and a latecomer may still embark until the result settles.
         if (
             ffa is None
-            or not ffa.announced
-            or ffa.started
+            or not ffa.started
             or ffa.finished
-            or timestamp >= _aware(ffa.start_at)
         ):
             raise FFANotOpenError("no FFA Exploration accepts enrollments right now")
         lords = {item.id: item for item in await self._kingdoms.lords()}
