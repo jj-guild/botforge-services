@@ -1090,9 +1090,10 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "scriptorium_unknown": "inconnu",
         "ffa_join_button": "🗺️ Partir en expédition",
         "ffa_join_note": (
-            "✅ **{0}** tient un créneau de l'Expédition — {1}/{2} participant(s)."
+            "✅ Place tenue — {0}/{1} participant(s). Les équipages restent"
+            " anonymes jusqu'au départ."
         ),
-        "ffa_left_note": "🚪 **{0}** a libéré son créneau — {1}/{2} participant(s).",
+        "ffa_left_note": "🚪 Créneau libéré — {0}/{1} participant(s).",
         "ffa_not_open": "❌ Aucune expédition n'est ouverte aux inscriptions pour le moment.",
         "ffa_full": "❌ L'expédition est complète.",
         "ffa_kingdom_full": (
@@ -1102,12 +1103,17 @@ DEFAULTS: dict[str, dict[str, str]] = {
             "❌ Tu es verrouillé (verrou Explorateur 48h en cours ou FFA manqué)"
             " — inscription impossible."
         ),
+        "ffa_announce_title": "🧭 Une Expédition se prépare",
         "ffa_announce": (
-            "🧭 **Expédition — samedi <t:{0}:F>**\n"
-            "Une partie GRATUITE de {1} minutes contre l'IA Gaïa et les autres"
-            " participants — {2} places, mode : {3}. Clique sur"
-            " **« Partir en expédition »** pour réserver ton créneau (1er arrivé,"
-            " 1er servi ; re-clique pour le libérer)."
+            "🧭 **Une Expédition s'organise aux confins du monde.**\n"
+            "Départ <t:{0}:R> — le salon ouvrira à l'heure dite. Soyez prêts,"
+            " aventuriers."
+        ),
+        "ffa_salon_panel": (
+            "🧭 **Le salon de l'Expédition est ouvert !**\n"
+            "Adhère avec le bouton — {0}/{1} place(s) tenue(s), les équipages"
+            " restent anonymes. La partie est GRATUITE, l'IA Gaïa joue"
+            " toujours."
         ),
         "ffa_start": (
             "🧭 **L'expédition commence maintenant** — {0} participant(s),"
@@ -2196,9 +2202,10 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "scriptorium_unknown": "unknown",
         "ffa_join_button": "🗺️ Join the Expedition",
         "ffa_join_note": (
-            "✅ **{0}** holds an Expedition slot — {1}/{2} participant(s)."
+            "✅ Slot held — {0}/{1} participant(s). The crews stay anonymous"
+            " until the departure."
         ),
-        "ffa_left_note": "🚪 **{0}** released their slot — {1}/{2} participant(s).",
+        "ffa_left_note": "🚪 Slot released — {0}/{1} participant(s).",
         "ffa_not_open": "❌ No Expedition is open for enrollment right now.",
         "ffa_full": "❌ The Expedition is full.",
         "ffa_kingdom_full": (
@@ -2208,12 +2215,16 @@ DEFAULTS: dict[str, dict[str, str]] = {
             "❌ You are locked (a fresh Explorateur 48h lock or a missed FFA)"
             " — you cannot enroll."
         ),
+        "ffa_announce_title": "🧭 An Expedition is brewing",
         "ffa_announce": (
-            "🧭 **Expedition — Saturday <t:{0}:F>**\n"
-            "One FREE {1}-minute game against the Gaïa AI and the other"
-            " participants — {2} slots, mode: {3}. Click"
-            " **« Join the Expedition »** to reserve yours (first come, first"
-            " served; click again to release it)."
+            "🧭 **An Expedition is being organized at the edges of the world.**\n"
+            "Departure <t:{0}:R> — the salon opens at the stated hour. Be"
+            " ready, adventurers."
+        ),
+        "ffa_salon_panel": (
+            "🧭 **The Expedition salon is open!**\n"
+            "Join with the button — {0}/{1} slot(s) held, the crews stay"
+            " anonymous. The game is FREE, the Gaïa AI always plays."
         ),
         "ffa_start": (
             "🧭 **The Expedition starts now** — {0} participant(s),"
