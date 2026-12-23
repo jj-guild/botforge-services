@@ -262,6 +262,13 @@ views:
   panel:mod:kingdom:church:registre:
     kind: surface
   panel:mod:kingdom:church:next:
+    kind: surface  # ffa-exploration-v2 (Drasah 23/12) : les surfaces de l'Expédition —
+  # le panneau du bouton d'adhésion et le salon qui pop à l'heure tirée.
+  # Leur absence du registre était le crash muet de chaque annonce (le
+  # « NOT declared in conf/views.yaml » à chaque samedi).
+  panel:mod:kingdom:ffa:
+    kind: surface
+  panel:mod:kingdom:ffa:salon:
     kind: surface
   # vague2-actions-v1 (Drasah 21/11) : les nouvelles fenêtres d'action —
   # confirmation Paroisse, historiques achats/actions, choix Traquenard
