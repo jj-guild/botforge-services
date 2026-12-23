@@ -170,6 +170,11 @@ class KingdomModel(BaseModel):
     en PREMIER, une pile LIFO. Chaque révélation de map du royaume
     (l'Exploration, le faucon) pioche le dessus avant tout tirage au
     hasard ; une carte périmée (sortie entre-temps) est écartée."""
+    map_deck_last_push: int = 0
+    """L'horodatage (unix) du DERNIER empilement de la pile — sert la
+    règle de l'Expédition (Drasah 23/12) : à son tirage, LA DERNIÈRE
+    carte bue GLOBALEMENT remplace le hasard ; une fois la map révélée
+    en Géopolitique, elle est GRAVÉE, plus rien ne la change."""
     traquenard_until: int | None = None
     """Fin (timestamp Unix) de la fenêtre Traquenard ACTIVE contre ce
     royaume (Drasah 2026-10-14, recâblage v2 ; traquenard-fiche-v1,
