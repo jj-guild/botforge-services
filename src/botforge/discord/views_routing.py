@@ -217,6 +217,31 @@ def ensure_router_items(bot: discord.Client) -> None:
 LOCALE_LABELS = {"en": "\U0001F1EC\U0001F1E7 English", "fr": "\U0001F1EB\U0001F1F7 Fran\u00e7ais"}
 
 
+async def _submit_language_guard(guild_scoped: bool, interaction: discord.Interaction) -> bool:
+    """Answer whether the submit may write the locale (the 2026-12-22 report).
+
+    The guild's language is an operator setting: the panel's persistent
+    button outlived its guarded menu on old messages, so the submit
+    guards its own write - the click-time guard is the first door, this
+    is the write's door. The DM scope stays the user's own choice and
+    always passes.
+    """
+    if not (guild_scoped and interaction.guild_id):
+        return True
+    from botforge.discord.guards import localized_denied, require_admin
+
+    client = interaction.client
+    admins = tuple(
+        getattr(getattr(client, "status_service", None), "bot_admins", ()) or ()
+    )
+    return await require_admin(
+        interaction,
+        admins,
+        getattr(client, "roles_service", None),
+        denied_message=await localized_denied(interaction),
+    )
+
+
 class LanguageModal(discord.ui.Modal):
     """The language picker modal (guild or DM scope).
 
@@ -243,25 +268,11 @@ class LanguageModal(discord.ui.Modal):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         """Persist the choice, refresh, confirm."""
         # the 2026-12-22 report: the guild write is an operator
-        # setting - the panel's persistent button outlived its
-        # guarded menu on old messages, so the submit guards its
-        # own write too (the click-time guard is the first door,
-        # this is the write's door); the DM scope stays the user's
-        # own choice and rides unguarded
-        if self.guild_scoped and interaction.guild_id:
-            from botforge.discord.guards import localized_denied, require_admin
-
-            client = interaction.client
-            admins = tuple(
-                getattr(getattr(client, "status_service", None), "bot_admins", ()) or ()
-            )
-            if not await require_admin(
-                interaction,
-                admins,
-                getattr(client, "roles_service", None),
-                denied_message=await localized_denied(interaction),
-            ):
-                return
+        # setting - the submit rides its own door (the click-time
+        # guard is the first); the DM scope stays the user's own
+        # choice and passes
+        if not await _submit_language_guard(self.guild_scoped, interaction):
+            return
         from botforge.discord.commands_i18n import reply
 
         value = ""

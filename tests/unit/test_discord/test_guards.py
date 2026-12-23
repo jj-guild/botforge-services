@@ -209,6 +209,15 @@ def test_the_language_doors_guard_their_own_writes() -> None:
         for node in ast.walk(language_modal)
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "on_submit"
     )
-    assert calls_named(on_submit, "require_admin"), "the submit must guard its write"
+    assert calls_named(on_submit, "_submit_language_guard"), "the submit rides its own guard door"
     assert calls_named(on_submit, "set_locale")
-    assert max(calls_named(on_submit, "require_admin")) < min(calls_named(on_submit, "set_locale"))
+    assert max(calls_named(on_submit, "_submit_language_guard")) < min(
+        calls_named(on_submit, "set_locale")
+    )
+    submit_guard = next(
+        node
+        for node in ast.walk(routing_tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name == "_submit_language_guard"
+    )
+    assert calls_named(submit_guard, "require_admin"), "the submit's own door guards with require_admin"
