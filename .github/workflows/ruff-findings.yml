@@ -1,0 +1,51 @@
+name: Ruff findings (temporary diagnostic)
+
+# The staging line's eyes: the ruff job's log is not readable from the
+# tooling, so this temporary companion posts each finding as a commit
+# status on the PR head (readable through the statuses API). It rides
+# only pull_request events and disappears once the findings are fixed.
+
+on:
+  pull_request:
+    branches: ["vibe/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  findings:
+    name: Collect and post the ruff findings
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Collect and post the findings
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          uv sync
+          uv run ruff check src/ tests/ --output-format=concise > findings.txt || true
+          n=0
+          while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            n=$((n+1))
+            desc=$(printf '%s' "$line" | head -c 130)
+            gh api "repos/${GITHUB_REPOSITORY}/statuses/${SHA}" \
+              -f state='failure' \
+              -f "context=ruff-finding-${n}" \
+              -f "description=${desc}" >/dev/null
+          done < findings.txt
+          if [ "$n" -eq 0 ]; then
+            gh api "repos/${GITHUB_REPOSITORY}/statuses/${SHA}" \
+              -f state='success' \
+              -f 'context=ruff-findings' \
+              -f 'description=no findings' >/dev/null
+          fi
