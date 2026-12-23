@@ -250,6 +250,14 @@ class LanguageModal(discord.ui.Modal):
     setting at all), the pins refresh in the chosen language.
     """
 
+    def _selected_value(self) -> str:
+        """Read the picker's first select's chosen value (empty when none rides)."""
+        for item in self.walk_children():
+            select = getattr(item, "item", None) or item
+            if isinstance(select, discord.ui.Select):
+                return str(select.values[0]) if select.values else ""
+        return ""
+
     def __init__(self, title: str, guild_scoped: bool, current: str = "") -> None:
         super().__init__(title=title[:45], timeout=None)
         self.guild_scoped = guild_scoped
@@ -275,12 +283,7 @@ class LanguageModal(discord.ui.Modal):
             return
         from botforge.discord.commands_i18n import reply
 
-        value = ""
-        for item in self.walk_children():
-            select = getattr(item, "item", None) or item
-            if isinstance(select, discord.ui.Select):
-                value = str(select.values[0]) if select.values else ""
-                break
+        value = self._selected_value()
         if not value:
             await interaction.response.defer(ephemeral=True)
             return
