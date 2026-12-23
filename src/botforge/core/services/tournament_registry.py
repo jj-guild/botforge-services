@@ -1,3 +1,4 @@
+
 """Tournament registry: the tournament-first core, part A (D-PONG-038).
 
 Tournaments are first-class entities with a lifecycle of their own:
@@ -22,6 +23,12 @@ Machine (one tournament)::
   ranking snapshot for all the players), the hidden tournament ratings
   ratchet (D-PONG-051), and each entry lands its seed (never
   player-facing, D-PONG-027).
+- ``reopen_enrollment`` (running -> enrolling): the registrations ride
+  again - the owner's 2026-12-23 direction (a freeze that stranded the
+  seats walks home). The deliberate walk-home exception to the one-way
+  rule: the guard lives ABOVE the registry (a round document is the
+  point of no return, the caller checks), the seats keep their states
+  and every enrollment door reads the enrollment again.
 - ``close`` (running -> closing): the results are in; part F mints the
   hall-of-fame summary on this transition.
 - ``finalize`` (closing -> closed): the retention countdown starts
@@ -69,6 +76,7 @@ TRANSITIONS: dict[str, tuple[str, str]] = {
     "publish": (TOURNAMENT_STATE_DRAFT, TOURNAMENT_STATE_OPEN),
     "open_enrollment": (TOURNAMENT_STATE_OPEN, TOURNAMENT_STATE_ENROLLING),
     "start": (TOURNAMENT_STATE_ENROLLING, TOURNAMENT_STATE_RUNNING),
+    "reopen_enrollment": (TOURNAMENT_STATE_RUNNING, TOURNAMENT_STATE_ENROLLING),
     "close": (TOURNAMENT_STATE_RUNNING, TOURNAMENT_STATE_CLOSING),
     "finalize": (TOURNAMENT_STATE_CLOSING, TOURNAMENT_STATE_CLOSED),
     "purge": (TOURNAMENT_STATE_CLOSED, TOURNAMENT_STATE_PURGED),
@@ -79,6 +87,7 @@ _TRANSITION_AT: dict[str, str] = {
     "publish": "published_at",
     "open_enrollment": "enrollment_opened_at",
     "start": "started_at",
+    "reopen_enrollment": "enrollment_reopened_at",
     "close": "closing_at",
     "finalize": "finalized_at",
     "purge": "purged_at",
