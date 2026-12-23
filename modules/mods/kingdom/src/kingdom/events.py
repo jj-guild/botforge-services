@@ -863,12 +863,46 @@ class EventService:
     # Internals
     # ------------------------------------------------------------------
     async def _draw_free_map(self, *, seed: int | None = None) -> str:
-        """Draw one allowed map that is not out yet (§17)."""
+        """Draw one allowed map that is not out yet (§17).
+
+        taverne-alcool-v1 (Drasah 23/12) : la PILE sert l'Expédition —
+        à son tirage, LA DERNIÈRE carte bue GLOBALEMENT (le dessus le
+        plus frais parmi toutes les piles) remplace le hasard ; une
+        fois la map révélée, elle est GRAVÉE — plus rien ne la change.
+        Les cartes périmées sont écartées en silence."""
         out = await self._territories.drawn_map_keys()
         catalog = [entry.key for entry in self._config.maps]
         pool = [key for key in catalog if key not in out]
         if not pool:
             raise MapPoolExhaustedError("no allowed map remains to draw", missing=1)
+        try:
+            kingdoms = sorted(
+                [
+                    k
+                    for k in await self._kingdoms.kingdoms()
+                    if getattr(k, "map_deck", None)
+                ],
+                key=lambda k: int(getattr(k, "map_deck_last_push", 0) or 0),
+                reverse=True,
+            )
+            while kingdoms:
+                kingdom = kingdoms.pop(0)
+                deck = [str(item) for item in (kingdom.map_deck or [])]
+                while deck:
+                    top = deck.pop()
+                    if top in pool:
+                        kingdom.map_deck = deck
+                        await self._store.upsert_kingdom(kingdom.to_mongo())
+                        logger.info(
+                            "kingdom: la map de l'Expédition vient de la pile de %s (%s)",
+                            kingdom.id,
+                            top,
+                        )
+                        return top
+                kingdom.map_deck = []
+                await self._store.upsert_kingdom(kingdom.to_mongo())
+        except Exception:  # noqa: BLE001 — le hasard reste la roue de secours
+            logger.warning("kingdom: the piles read failed at the FFA draw", exc_info=True)
         rng = random.Random(seed)  # noqa: S311 - game draw, not crypto
         return rng.choice(pool)
 
