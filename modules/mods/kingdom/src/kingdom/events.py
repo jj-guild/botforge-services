@@ -549,19 +549,16 @@ class EventService:
         """
         season = await self._require_season()
         drawn = await self._draw_free_map(seed=seed)
+        # ffa-lots-v1 (Drasah 23/12) : le PALIER suit le nombre de
+        # joueurs — 1-2 petit, 3-4 moyen, 5-7 grand ; les ⚙️ par rang.
         rewards: dict[str, int] = {}
         settings = self._config.events
+        tier = ffa_reward_tier(settings, len(ranking))
         for kingdom_id in ranking:
-            rewards[kingdom_id] = settings.exploration_other_tech
-        if len(ranking) >= 3:
-            rewards[ranking[0]] = settings.exploration_first_tech
-            rewards[ranking[1]] = settings.exploration_second_tech
-            rewards[ranking[2]] = settings.exploration_third_tech
-        elif len(ranking) == 2:
-            rewards[ranking[0]] = settings.exploration_first_tech
-            rewards[ranking[1]] = settings.exploration_second_tech
-        elif len(ranking) == 1:
-            rewards[ranking[0]] = settings.exploration_first_tech
+            rewards[kingdom_id] = int(tier["other"][0])
+        for index, key in enumerate(("first", "second", "third")):
+            if len(ranking) > index:
+                rewards[ranking[index]] = int(tier[key][0])
         winner_ids: list[str] = ranking[:1]
         if not ranking:
             # D30: no participant - the map goes to Gaia.
@@ -862,6 +859,25 @@ class EventService:
     # ------------------------------------------------------------------
     # Internals
     # ------------------------------------------------------------------
+def ffa_reward_tier(settings: Any, count: int) -> dict[str, tuple[int, int]]:
+    """Le palier du lot selon le nombre de joueurs (ffa-lots-v1,
+    Drasah 23/12) — petit (1-2), moyen (3-4), grand (5-7)."""
+    if count <= 2:
+        tier = getattr(settings, "ffa_rewards_small", None)
+    elif count <= 4:
+        tier = getattr(settings, "ffa_rewards_medium", None)
+    else:
+        tier = getattr(settings, "ffa_rewards_large", None)
+    if not tier:
+        tier = {"first": (2, 2), "second": (1, 2), "third": (0, 0), "other": (0, 0)}
+    return {
+        "first": tuple(tier.get("first", (2, 2))),
+        "second": tuple(tier.get("second", (1, 2))),
+        "third": tuple(tier.get("third", (0, 0))),
+        "other": tuple(tier.get("other", (0, 0))),
+    }
+
+
     async def _draw_free_map(self, *, seed: int | None = None) -> str:
         """Draw one allowed map that is not out yet (§17).
 
