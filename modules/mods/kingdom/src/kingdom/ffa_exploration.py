@@ -437,7 +437,7 @@ class FFAExplorationService:
         contestation reste possible jusqu'au verdict)."""
         if ffa.result_status == "disputed":
             return False  # le litige attend l'admin
-        if ffa.result_status == "confirmed":
+        if ffa.result_status in ("confirmed", "ruled"):
             return True
         if now.tzinfo is None:
             now = now.replace(tzinfo=UTC)
@@ -450,6 +450,76 @@ class FFAExplorationService:
         # aucune déclaration (le game contract a tranché) : le salon meurt
         # comme en v1 — les résultats admin-tranchés ferment sec.
         return True
+
+    def _ranking_techs(self, ranking: list[str]) -> dict[str, int]:
+        """Les ⚙️ d'un classement (la formule historique de l'Expédition)."""
+        settings = self._config.events
+        rewards = {k: settings.exploration_other_tech for k in ranking}
+        if len(ranking) >= 3:
+            rewards[ranking[0]] = settings.exploration_first_tech
+            rewards[ranking[1]] = settings.exploration_second_tech
+            rewards[ranking[2]] = settings.exploration_third_tech
+        elif len(ranking) == 2:
+            rewards[ranking[0]] = settings.exploration_first_tech
+            rewards[ranking[1]] = settings.exploration_second_tech
+        elif len(ranking) == 1:
+            rewards[ranking[0]] = settings.exploration_first_tech
+        return rewards
+
+    async def rule_dispute(
+        self,
+        ranking: list[str],
+        *,
+        now: datetime | None = None,
+    ) -> tuple[str, FFAExplorationModel]:
+        """⚖️ Trancher le litige (l'admin) — la vérité arbitrale remplace
+        la déclarée. Les ⚙️ déjà versées sont re-débitées au plus juste
+        (plancher zéro, la banque ne descend jamais sous terre) et les
+        manquantes recréditées ; la MAP remise au vainqueur initial
+        reste en sa main — l'arbitrage humain l'ajuste par la console
+        de compensation (le geste manuel du mod existe déjà)."""
+        timestamp = now or game_now()
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=UTC)
+        ffa = await self.current(timestamp)
+        if ffa is None or ffa.result_status != "disputed":
+            raise FFAError("no disputed Expedition awaits a ruling")
+        ranking = [str(item) for item in ranking if str(item).strip()][:10]
+        if not ranking:
+            raise FFAError("the ruled ranking is empty")
+        if ranking == [str(item) for item in ffa.ranking]:
+            ffa.result_status = "confirmed"
+            await self._store.upsert_ffa(ffa.to_mongo())
+            return "confirmed", ffa
+        # le re-crédit au plus juste : la différence des deux formules
+        old_techs = self._ranking_techs([str(x) for x in ffa.ranking])
+        new_techs = self._ranking_techs(ranking)
+        for kingdom_id in set(old_techs) | set(new_techs):
+            delta = int(new_techs.get(kingdom_id, 0)) - int(old_techs.get(kingdom_id, 0))
+            if delta == 0:
+                continue
+            kingdom = next(
+                (k for k in await self._kingdoms.kingdoms() if str(k.id) == str(kingdom_id)),
+                None,
+            )
+            if kingdom is None:
+                continue
+            bank = int(getattr(kingdom, "tech_points_bank", 0) or 0)
+            if delta > 0:
+                kingdom.tech_points_bank = bank + delta
+            else:
+                kingdom.tech_points_bank = max(0, bank + delta)
+            await self._store.upsert_kingdom(kingdom.to_mongo())
+        ffa.ranking = ranking
+        ffa.result_status = "ruled"
+        ffa.resolved_at = timestamp
+        await self._store.upsert_ffa(ffa.to_mongo())
+        logger.info(
+            "kingdom: l'Expédition de %s — le litige est tranché (%d rangé(s))",
+            ffa.date,
+            len(ranking),
+        )
+        return "ruled", ffa
     def max_participants(self) -> int:
         """Return the FFA participant ceiling (the Gaïa free-for-all cap, 7).
 
