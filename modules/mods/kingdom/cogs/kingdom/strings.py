@@ -1173,6 +1173,15 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "ffa_result_confirmed": (
             "✅ **Le classement est confirmé par un second participant :**\n{ranking}\n\nLa vérité est actée — le salon se referme."
         ),
+        "ffa_rule_button": "⚖️ Trancher le litige",
+        "ffa_rule_title": "Le verdict arbitral",
+        "ffa_result_ruled": (
+            "⚖️ **LE VERDICT EST RENDU — la vérité arbitrale remplace la"
+            " déclarée :**\n{ranking}\n\nLes ⚙️ ont été re-débités et"
+            " re-crédités au plus juste ; la map remise reste en sa main —"
+            " la console de compensation l'ajuste au besoin. Le salon se"
+            " referre."
+        ),
         "ffa_result_disputed": (
             "⚖️ **LITIGE — deux classements divergent.**\n{ranking}\n\nLes"
             " Dieux examinent l'affaire : un admin vérifiera et tranchera."
@@ -2353,6 +2362,15 @@ DEFAULTS: dict[str, dict[str, str]] = {
         ),
         "ffa_result_confirmed": (
             "✅ **The ranking is confirmed by a second participant:**\n{ranking}\n\nThe truth stands — the salon closes."
+        ),
+        "ffa_rule_button": "⚖️ Rule the dispute",
+        "ffa_rule_title": "The arbitral verdict",
+        "ffa_result_ruled": (
+            "⚖️ **THE VERDICT IS IN — the arbitral truth replaces the"
+            " declared one:**\n{ranking}\n\nThe ⚙️ were re-debited and"
+            " re-credited to the fairest; the granted map stays in its"
+            " holder's hand — the compensation console adjusts it if"
+            " needed. The salon closes."
         ),
         "ffa_result_disputed": (
             "⚖️ **DISPUTE — two rankings diverge.**\n{ranking}\n\nThe"
