@@ -1341,7 +1341,10 @@ def test_the_candidate_may_withdraw_through_the_register_door() -> None:
     a recognized CANDIDATE reads their seat AND the withdrawal - the
     two stores (the engine's roster, the platform's applications)
     leave together, so a re-registration never meets a ghost seat. A
-    structural guard (the 2ca7c40 precedent).
+    structural guard (the 2ca7c40 precedent). D-PONG-023 amended
+    (2026-12-22): the ENROLLED player rides the same withdrawal while
+    the registration window stands; once the tournament runs the bare
+    arbitration line stays.
     """
     load_mod_package("pong", default_repo_root())
     from botforge.mods.pong import cogs as pong_cog
@@ -1354,7 +1357,9 @@ def test_the_candidate_may_withdraw_through_the_register_door() -> None:
     tree = ast.parse(source.read_text(encoding="utf-8"))
 
     # the door: the recognized candidate reads a TWO-answer view (stay
-    # or withdraw), the enrolled player keeps the bare arbitration line
+    # or withdraw); the enrolled player rides the same view while the
+    # window of registrations stands, and keeps the bare arbitration
+    # line once the tournament runs (D-PONG-023, amended 2026-12-22)
     builder = _cog_function(tree, "_register_handler")
     handler = _cog_function(builder, "handler")
     views = _calls_of_name(handler, "ConfirmationView")
@@ -1364,6 +1369,9 @@ def test_the_candidate_may_withdraw_through_the_register_door() -> None:
     handler_keys = _string_constants(handler)
     for key in ("pong.register.withdraw_ask", "pong.register.withdraw", "pong.register.stay"):
         assert key in handler_keys, f"the withdraw view asks its {key.split('.')[-1]!r} answer"
+    assert _calls_named(handler, "engine_live"), (
+        "the enrolled branch reads the live state before its answer"
+    )
 
     # the withdrawal: the engine's seat departs FIRST, then the
     # platform's application (the pin drops the name, the roles follow)

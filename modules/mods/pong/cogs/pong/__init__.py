@@ -254,17 +254,33 @@ def _register_handler(service: Any) -> Any:
                         exc_info=True,
                     )
             if state == "enrolled":
-                # a participant's departure is the organizer's
-                # arbitration (D-PONG-023), never the player's own click
-                await interaction.response.send_message(
-                    _tr(
-                        "pong.register.known_enrolled",
-                        locale,
-                        name=str(known.get("display_name") or ""),
-                    ),
-                    ephemeral=True,
-                )
-                return
+                # D-PONG-023, amended 2026-12-22 (the owner's relay of
+                # the live report): while the window of registrations
+                # stands the ENROLLED player may leave on their own
+                # click - the door rides the same withdrawal flow the
+                # candidates ride below; once the tournament runs the
+                # departure is the organizer's arbitration again and
+                # the door answers with the arbitration line
+                enrolling = False
+                try:
+                    live = await service.engine_live(guild_id)
+                    enrolling = bool(live) and str(live.get("state") or "") == "enrolling"
+                except Exception:  # noqa: BLE001 - the window check degrades to the arbitration line
+                    logger.warning(
+                        "PONG REGISTER: the live lookup failed on guild %s",
+                        guild_id,
+                        exc_info=True,
+                    )
+                if not enrolling:
+                    await interaction.response.send_message(
+                        _tr(
+                            "pong.register.known_enrolled",
+                            locale,
+                            name=str(known.get("display_name") or ""),
+                        ),
+                        ephemeral=True,
+                    )
+                    return
             # the owner's 2026-12-21 direction: a CANDIDATE may leave on
             # their own - the door offers the withdrawal beside the
             # recognition, and the departed seat re-opens on the next
@@ -284,9 +300,14 @@ def _register_handler(service: Any) -> Any:
                 )
 
             async def on_stay(click: discord.Interaction) -> None:
+                stay_key = (
+                    "pong.register.known_enrolled"
+                    if str(known.get("state") or "") == "enrolled"
+                    else "pong.register.known_candidate"
+                )
                 await click.response.edit_message(
                     content=_tr(
-                        "pong.register.known_candidate",
+                        stay_key,
                         locale,
                         name=str(known.get("display_name") or ""),
                     ),

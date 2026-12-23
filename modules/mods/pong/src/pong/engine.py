@@ -329,11 +329,13 @@ class PongSeasonEngine:
         their own - the register door offers the withdrawal beside the
         bare recognition, and a departed seat re-opens in place on the
         next registration (the registry's own re-apply rule, the same
-        seam the bulk import rides). A player already ENROLLED answers
-        "enrolled" (a mid-tournament departure is the organizer's
-        arbitration, never the player's own click); no live tournament
-        answers "no_tournament", an unknown player "unknown" (nothing
-        persists in either case).
+        seam the bulk import rides). A player already ENROLLED may
+        leave while the live tournament still enrolls (D-PONG-023,
+        amended 2026-12-22: the registration window's own click); once
+        it runs they answer "enrolled" (a mid-tournament departure is
+        the organizer's arbitration, never the player's own click); no
+        live tournament answers "no_tournament", an unknown player
+        "unknown" (nothing persists in either case).
         """
         document = await self.live_tournament()
         if document is None:
@@ -342,7 +344,13 @@ class PongSeasonEngine:
         if known is None:
             return {"withdrawn": False, "reason": "unknown"}
         if str(known.get("state") or "") == ROSTER_STATE_ENROLLED:
-            return {"withdrawn": False, "reason": "enrolled"}
+            # D-PONG-023, amended 2026-12-22: while the window of
+            # registrations stands the enrolled player leaves on
+            # their own click - the seat departs exactly like a
+            # candidate's; once the tournament runs the departure is
+            # the organizer's arbitration again
+            if str(document.get("state") or "") != "enrolling":
+                return {"withdrawn": False, "reason": "enrolled"}
         await self._registry.depart(str(document["_id"]), discord_id, now)
         return {"withdrawn": True, "state": ROSTER_STATE_DEPARTED}
 

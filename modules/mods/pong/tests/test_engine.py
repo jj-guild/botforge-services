@@ -1734,3 +1734,33 @@ async def test_the_format_pin_refuses_the_bad_shapes() -> None:
     settings = await engine.effective_settings()
     assert int(settings.get("bo_format") or 0) in (0, 5), "no format pin landed"
     assert str(settings.get("timezone") or "") != "Mars/Olympus", "no timezone pin landed"
+
+
+async def test_the_enrolled_seat_leaves_while_the_window_stands() -> None:
+    """D-PONG-023 amended (2026-12-22): while the live tournament still
+    enrolls, an ENROLLED player leaves on their own click - the seat
+    departs exactly like a candidate's; once the tournament runs, the
+    departure is the organizer's arbitration again and the door refuses
+    with "enrolled"."""
+    engine = PongSeasonEngine(guild_id="guild-r18", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000)
+    tid = str(tournament["_id"])
+    players = [dict(item) for item in import_players()[:2]]
+    await engine.import_roster(tid, players=players, now=1001)
+    await engine.validate_candidates(tid, now=1002)
+    first_id = str(players[0]["discord_id"])
+    second_id = str(players[1]["discord_id"])
+    first = await engine.roster_lookup(first_id)
+    assert str((first or {}).get("state") or "") == "enrolled", "the seat enrolled"
+
+    left = await engine.withdraw_candidate(first_id, now=1003)
+    assert left["withdrawn"] is True, "the window releases an enrolled seat"
+    assert await engine.roster_lookup(first_id) is None, "the seat departed"
+
+    await engine.start(tid, now=1004)
+    refused = await engine.withdraw_candidate(second_id, now=1005)
+    assert refused["withdrawn"] is False and refused["reason"] == "enrolled", (
+        "a running tournament keeps the departure the organizer's arbitration"
+    )
+    staying = await engine.roster_lookup(second_id)
+    assert str((staying or {}).get("state") or "") == "enrolled", "the seat never left"
