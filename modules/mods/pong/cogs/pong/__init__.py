@@ -2261,6 +2261,11 @@ def _table_intro(
                 button=f"**{_tr('pong.table.btn_schedule', locale)}**",
             ),
             _tr(
+                "pong.table.intro_schedule_confirm",
+                locale,
+                button=f"**{_tr('pong.table.btn_schedule', locale)}**",
+            ),
+            _tr(
                 "pong.table.intro_cancel_help",
                 locale,
                 button=f"**{_tr('pong.table.btn_schedule_cancel', locale)}**",
@@ -2636,18 +2641,23 @@ async def _declared_setting(bot: Any, guild_id: str, service: Any, key: str, fal
 
 
 def _planning_body(round_document: dict[str, Any], locale: str) -> str:
-    """The planning board's body: the scheduled matches, soonest first.
+    """The planning board's body: the CONFIRMED matches, soonest first.
 
-    One line per SCHEDULED table whose result is not validated yet
-    (a played match leaves the board, the owner's 2026-12-15
-    direction); the sort rides the stored epochs so the board reads
+    One line per table whose appointment BOTH players signed (the
+    owner's 2026-12-23 direction: the proposer pins the epoch, the
+    other player confirms it, a bare proposal stays OFF the board
+    until the pair stands) whose result is not validated yet (a
+    played match leaves the board, the owner's 2026-12-15 direction);
+    the sort rides the stored epochs so the board reads
     chronologically whatever the players plan.
     """
     scheduled: list[tuple[int, str, str, str]] = []
     for table in round_document.get("tables") or ():
         schedule = dict(table.get("schedule") or {})
         result = dict(table.get("result") or {})
-        if not schedule or str(result.get("status") or "") == "validated":
+        if not schedule or not schedule.get("confirmed_by"):
+            continue
+        if str(result.get("status") or "") == "validated":
             continue
         at = int(schedule.get("at") or 0)
         channel_ref = str(table.get("channel_id") or "")
@@ -4375,9 +4385,11 @@ class _ScheduleModal(discord.ui.Modal):
 
     The two players agree off-band (hammertime builds the Discord
     timestamp), either player pins it here, the engine stores the
-    stable epoch on the round document and the 📅 planning board
-    follows. A bare epoch or a plain ``YYYY-MM-DD HH:MM`` (the
-    declared timezone) rides along as the fallbacks.
+    stable epoch on the round document as a PROPOSAL (the owner's
+    2026-12-23 direction: the plan boards only once the OTHER player
+    signs it - the reply says so, the 📅 planning board follows the
+    pair). A bare epoch or a plain ``YYYY-MM-DD HH:MM`` (the declared
+    timezone) rides along as the fallbacks.
     """
 
     def __init__(self, bot: Any, service: Any, locale: str, timezone: str) -> None:
@@ -4436,19 +4448,28 @@ class _ScheduleModal(discord.ui.Modal):
             player_id,
         )
         await interaction.followup.send(
-            _tr("pong.table.schedule_set", locale, time=f"<t:{at}:F>"), ephemeral=True
+            _tr(
+                "pong.table.schedule_set",
+                locale,
+                time=f"<t:{at}:F>",
+                button=f"**{_tr('pong.table.btn_schedule', locale)}**",
+            ),
+            ephemeral=True,
         )
         await _refresh_planning(self._bot, guild_id, self._service)
 
 
 def _table_schedule_handler(bot: Any, service: Any) -> Any:
-    """Build the schedule action: the appointment's two doors (either player).
+    """Build the schedule action: the appointment's doors (either player).
 
-    The ephemeral view carries the two doors (a custom view, not a
+    The ephemeral view carries the doors (a custom view, not a
     ConfirmationView: the SET side opens a modal and a modal needs
-    the raw response): setting the date and cancelling the plan.
-    Both doors stay gated on the table's two players; the planning
-    board follows either way.
+    the raw response): setting the date and cancelling the plan -
+    plus the OTHER player's SIGNATURE when a proposal waits (the
+    owner's 2026-12-23 direction: a plan boards only once BOTH
+    players sign it, and the Discord timestamp renders in each
+    reader's own clock). Every door stays gated on the table's two
+    players; the planning board follows either way.
     """
 
     async def handler(interaction: discord.Interaction) -> None:
@@ -4478,6 +4499,10 @@ def _table_schedule_handler(bot: Any, service: Any) -> Any:
             )
             return
         timezone = await _declared_setting(bot, guild_id, service, "timezone", "Europe/Paris")
+        schedule = dict(context.get("schedule") or {})
+        at = int(schedule.get("at") or 0)
+        proposer = str(schedule.get("by") or "")
+        confirmed_by = str(schedule.get("confirmed_by") or "")
 
         async def _set(click: discord.Interaction) -> None:
             await click.response.send_modal(_ScheduleModal(bot, service, _locale(click), timezone))
@@ -4517,7 +4542,70 @@ def _table_schedule_handler(bot: Any, service: Any) -> Any:
             )
             await _refresh_planning(bot, cancel_guild, service)
 
+        async def _confirm(click: discord.Interaction) -> None:
+            """The other player's signature (the plan boards once both signed)."""
+            click_locale = _locale(click)
+            confirm_guild = str(click.guild_id or "")
+            confirm_channel = str(click.channel_id or "")
+            await click.response.defer(ephemeral=True)
+            try:
+                payload = await service.engine_confirm_schedule(
+                    confirm_guild, confirm_channel, str(click.user.id), int(time.time())
+                )
+            except PongError as exc:
+                await click.followup.send(_tr(exc.user_key, click_locale), ephemeral=True)
+                return
+            except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+                reason = str(exc).split("\n")[0][:180]
+                logger.warning(
+                    "PONG TABLE confirm-schedule failed on guild %s: %s",
+                    confirm_guild,
+                    reason,
+                    exc_info=True,
+                )
+                await click.followup.send(
+                    _tr("pong.table.error", click_locale, reason=reason), ephemeral=True
+                )
+                return
+            logger.info(
+                "PONG TABLE schedule confirmed guild=%s channel=%s by=%s",
+                confirm_guild,
+                confirm_channel,
+                str(click.user.id),
+            )
+            await click.followup.send(
+                _tr(
+                    "pong.table.schedule_confirmed",
+                    click_locale,
+                    time=f"<t:{int(payload.get('scheduled_at') or 0)}:F>",
+                ),
+                ephemeral=True,
+            )
+            await _refresh_planning(bot, confirm_guild, service)
+
         view = discord.ui.View(timeout=None)
+        if schedule and not confirmed_by and proposer and proposer != str(interaction.user.id):
+            # the OTHER player reads the proposal - the Discord
+            # timestamp renders in their own clock, the signature
+            # boards the plan (a bare proposal stays off)
+            confirm_button = discord.ui.Button(
+                style=discord.ButtonStyle.success,
+                label=_tr("pong.table.btn_schedule_confirm", locale),
+            )
+            confirm_button.callback = _confirm
+            view.add_item(confirm_button)
+            content = _tr(
+                "pong.table.schedule_proposed",
+                locale,
+                player=f"<@{proposer}>",
+                time=f"<t:{at}:F>",
+            )
+        elif schedule and not confirmed_by:
+            content = _tr("pong.table.schedule_pending", locale, time=f"<t:{at}:F>")
+        elif schedule:
+            content = _tr("pong.table.schedule_confirmed_state", locale, time=f"<t:{at}:F>")
+        else:
+            content = _tr("pong.table.schedule_choose", locale)
         set_button = discord.ui.Button(
             style=discord.ButtonStyle.primary,
             label=_tr("pong.table.btn_schedule_set", locale),
@@ -4531,7 +4619,7 @@ def _table_schedule_handler(bot: Any, service: Any) -> Any:
         view.add_item(set_button)
         view.add_item(cancel_button)
         await interaction.response.send_message(
-            content=_tr("pong.table.schedule_choose", locale), view=view, ephemeral=True
+            content=content, view=view, ephemeral=True
         )
 
     return handler

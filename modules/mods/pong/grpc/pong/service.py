@@ -223,6 +223,14 @@ class PongServiceImpl(PongContract):
             channel_id=channel_id, player_id=player_id, at=at, now=now
         )
 
+    async def engine_confirm_schedule(
+        self, guild_id: str, channel_id: str, player_id: str, now: int
+    ) -> dict[str, Any]:
+        """Sign the table's proposal (the other player's validation)."""
+        return await self._engine(guild_id).confirm_table_schedule(
+            channel_id=channel_id, player_id=player_id, now=now
+        )
+
     async def engine_cancel_schedule(
         self, guild_id: str, channel_id: str, player_id: str, now: int
     ) -> dict[str, Any]:

@@ -951,22 +951,28 @@ class PongSeasonEngine:
         The salon IS the table's address (record_channels): the cog
         peeks the two players' names before the score modal opens,
         so the declaration reads left-to-right (X = the first named
-        player, D-PONG-032).
+        player, D-PONG-032); the schedule door reads the standing
+        appointment here too (the proposal, its author, its
+        confirmation).
         """
         document, table = await self._table_by_channel(channel_id)
-        return _result_payload(document, table)
+        return _result_payload(document, table, schedule=dict(table.get("schedule") or {}))
 
     async def set_table_schedule(
         self, *, channel_id: str, player_id: str, at: int, now: int
     ) -> dict[str, Any]:
-        """Pin the table's planned meeting (the schedule button's door).
+        """Pin the table's proposed meeting (the schedule button's door).
 
         Either player may set or REPLACE the plan (the two players
         agree off-band - hammertime hands them the Discord timestamp,
-        the cog parses it, the engine stores the stable epoch);
-        the plan rides the round document so the planning board and
-        the settings panel read it straight. A closed round refuses
-        (the tables play no more), a stranger refuses too.
+        the cog parses it, the engine stores the stable epoch); the
+        proposal rides UNCONFIRMED (the owner's 2026-12-23 direction:
+        a plan boards only once BOTH players sign it) - a fresh
+        proposal resets any standing confirmation, the OTHER player
+        signs it through the confirm door; the plan rides the round
+        document so the planning board and the settings panel read it
+        straight. A closed round refuses (the tables play no more),
+        a stranger refuses too.
         """
         document, table = await self._table_by_channel(channel_id)
         if document.get("closed_at"):
@@ -974,19 +980,59 @@ class PongSeasonEngine:
         ids = {str(player.get("discord_id") or "") for player in table.get("players") or ()}
         if str(player_id) not in ids:
             raise NotTablePlayer(f"{player_id!r} is not one of the table's players")
-        table["schedule"] = {"at": int(at), "by": str(player_id), "set_at": now}
+        table["schedule"] = {
+            "at": int(at),
+            "by": str(player_id),
+            "set_at": now,
+            "confirmed_by": None,
+            "confirmed_at": None,
+        }
         await self._save_round(document)
         return _result_payload(document, table, scheduled_at=int(at))
+
+    async def confirm_table_schedule(
+        self, *, channel_id: str, player_id: str, now: int
+    ) -> dict[str, Any]:
+        """Sign the table's proposal (the OTHER player's validation).
+
+        The owner's 2026-12-23 direction: a proposed plan boards ONLY
+        once BOTH players sign it - the proposer pins the epoch, the
+        OTHER player confirms it (each reads the Discord timestamp in
+        their own clock), and the planning board follows the pair. The
+        proposer cannot sign their own proposal (the typed door), a
+        second signature refuses (the pair already stands), a plan
+        that left refuses (nothing waits), and a closed round settles
+        at the admin's door as everywhere.
+        """
+        document, table = await self._table_by_channel(channel_id)
+        if document.get("closed_at"):
+            raise RoundClosed("the round is closed - the admin settles it")
+        ids = {str(player.get("discord_id") or "") for player in table.get("players") or ()}
+        if str(player_id) not in ids:
+            raise NotTablePlayer(f"{player_id!r} is not one of the table's players")
+        schedule = dict(table.get("schedule") or {})
+        if not schedule:
+            raise NoSchedule("the table declares no schedule")
+        if str(schedule.get("by") or "") == str(player_id):
+            raise ScheduleSelfConfirm("the proposer does not sign their own proposal")
+        if schedule.get("confirmed_by"):
+            raise ScheduleAlreadyConfirmed("the appointment already carries both signatures")
+        schedule["confirmed_by"] = str(player_id)
+        schedule["confirmed_at"] = now
+        table["schedule"] = schedule
+        await self._save_round(document)
+        return _result_payload(document, table, scheduled_at=int(schedule.get("at") or 0))
 
     async def cancel_table_schedule(
         self, *, channel_id: str, player_id: str, now: int
     ) -> dict[str, Any]:
-        """Drop the table's plan (either player; the board follows).
+        """Drop the table's plan - signed or not (either player; the board follows).
 
-        A table without a plan refuses (there is nothing to drop);
-        the planning board reads the round document, so the line
-        disappears on the next refresh - the answer carries the
-        former epoch so the cog confirms honestly.
+        A table without a plan refuses (there is nothing to drop); a
+        SIGNED appointment drops the same way (either player may walk
+        the plan back); the planning board reads the round document,
+        so the line disappears on the next refresh - the answer
+        carries the former epoch so the cog confirms honestly.
         """
         document, table = await self._table_by_channel(channel_id)
         if document.get("closed_at"):

@@ -1387,6 +1387,92 @@ def test_the_freeze_bridges_the_roster_onto_the_season_panel() -> None:
     )
 
 
+def test_the_appointment_boards_once_both_players_sign_it() -> None:
+    """The appointment carries the OTHER player's signature (2026-12-23):
+    the proposer pins the epoch, the other player signs it through the
+    same door (the Discord timestamp renders in each reader's own
+    clock), and the planning board reads ONLY the signed pairs. A
+    structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the signature guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the door reads the standing appointment and carries the other
+    # player's signature (the confirm engine call rides the door)
+    door = _cog_function(tree, "_table_schedule_handler")
+    assert _calls_named(door, "engine_confirm_schedule"), (
+        "the schedule door carries the other player's signature"
+    )
+    door_constants = _string_constants(door)
+    assert "confirmed_by" in door_constants, "the door reads the appointment's confirmation"
+    assert "pong.table.btn_schedule_confirm" in door_constants, (
+        "the door offers the confirmation button"
+    )
+    # the board filters on the pair: a bare proposal stays OFF
+    board = _cog_function(tree, "_planning_body")
+    assert "confirmed_by" in _string_constants(board), (
+        "the planning board reads only the signed appointments"
+    )
+    # the intro tells the two validations (the owner's direction)
+    intro = _cog_function(tree, "_table_intro")
+    assert "pong.table.intro_schedule_confirm" in _string_constants(intro), (
+        "the table intro says the appointment boards once both players sign it"
+    )
+
+
+def test_the_planning_board_reads_only_the_signed_appointments() -> None:
+    """The board's own filter (2026-12-23): a bare proposal stays OFF
+    the planning board, a signed pair boards, a table without a plan
+    never boards, and a played match leaves.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    def _table(name: str, channel: str, schedule: dict[str, Any] | None) -> dict[str, Any]:
+        return {
+            "name": name,
+            "channel_id": channel,
+            "players": [
+                {"discord_id": "11", "display_name": "Alice"},
+                {"discord_id": "22", "display_name": "Bob"},
+            ],
+            "schedule": schedule,
+        }
+
+    round_document = {
+        "round": 1,
+        "tables": [
+            _table(
+                "R1-T1",
+                "101",
+                {"at": 2000, "by": "11", "set_at": 90, "confirmed_by": None, "confirmed_at": None},
+            ),
+            _table(
+                "R1-T2",
+                "102",
+                {"at": 2500, "by": "22", "set_at": 91, "confirmed_by": "11", "confirmed_at": 99},
+            ),
+            _table("R1-T3", "103", None),
+        ],
+    }
+    body = pong_cog._planning_body(round_document, "en")
+    assert "<#102>" in body, "the signed appointment boards"
+    assert "<#101>" not in body, "the bare proposal stays off the board"
+    assert "<#103>" not in body, "a table without a plan never boards"
+
+    # a played match leaves the board even signed
+    round_document["tables"][1]["result"] = {"status": "validated"}
+    body = pong_cog._planning_body(round_document, "en")
+    assert "<#102>" not in body, "a played match leaves the board"
+
+
 def test_the_candidate_may_withdraw_through_the_register_door() -> None:
     """The register door offers the candidate's own exit (2026-12-21):
     a recognized CANDIDATE reads their seat AND the withdrawal - the

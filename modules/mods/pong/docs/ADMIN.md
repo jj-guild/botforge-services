@@ -218,6 +218,9 @@ Each `R{round}-T{n}` salon carries a five-button panel:
   - *Set the date*: paste a Discord timestamp (build one at
     [hammertime](https://hammertime.cyou/en)) or a plain
     `2026-12-17 20:30` (read in the declared timezone).
+  - *Confirm the appointment*: the OTHER player signs the proposal —
+    the plan appears in the planning only once BOTH players signed it
+    (each reads the timestamp in their own clock).
   - *Cancel the appointment*: either player drops the plan.
 - **Edit the result (admin)** — the forced final score: whatever sits
   on the table (pending, contested, validated, nothing — the forfeit
@@ -243,8 +246,9 @@ angle-bracket form, no embed preview card.
 
 ONE pinned message for every round (the earlier per-round pins no
 longer stack: a fresh board sweeps the bot's stale pins first),
-refreshed at every schedule or result move: the scheduled matches,
-sorted chronologically; a match leaves the board as soon as its
+refreshed at every schedule or result move: the CONFIRMED matches
+(a bare proposal stays off the board until the other player signs
+it), sorted chronologically; a match leaves the board as soon as its
 result is validated (it was played). The board renders in the
 tournament's language. The reset's cleanup deletes the board, unpins
 the bot's leftovers in the salon and clears the stored key — the
@@ -287,7 +291,7 @@ server until that button runs.
 | 🔒 admin | hidden from @everyone (a Discord Administrator bypasses the deny) |
 | 📣 annonces-pong | RO for everyone, RW admins |
 | 🤖 bot-commands | RO for players + casters, RW admins |
-| 📅 planification | RO for players + casters, RW admins |
+| 📅 planification | RO for everyone, RW admins |
 | 🎞️ records | RW for players + casters + admins (hidden from the others) |
 | 🏁 recaps | RO for everyone, RW admins |
 | 🎙️ casting | RO for players, RW casters + admins |

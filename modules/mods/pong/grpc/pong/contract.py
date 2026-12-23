@@ -150,6 +150,12 @@ class PongContract(Protocol):
         """Pin the table's planned meeting (the schedule button)."""
         ...
 
+    async def engine_confirm_schedule(
+        self, guild_id: str, channel_id: str, player_id: str, now: int
+    ) -> dict[str, Any]:
+        """Sign the table's proposal (the other player's validation)."""
+        ...
+
     async def engine_cancel_schedule(
         self, guild_id: str, channel_id: str, player_id: str, now: int
     ) -> dict[str, Any]:

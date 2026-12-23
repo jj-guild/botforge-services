@@ -188,8 +188,11 @@ channels:
     display_name: 📅 planification
     description: One topic per match — date/time fixes and admin notices
     group: ladder
+    # the owner's 2026-12-23 direction: the appointments board reads
+    # RO for EVERYONE (the two signatures made a match public), the
+    # write stays admin-only
     access:
-      everyone_view: false
+      everyone_view: true
       view: [member, pong_caster, admin]
       post: [admin]
   - key: records

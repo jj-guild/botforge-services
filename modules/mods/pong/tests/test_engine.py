@@ -30,6 +30,8 @@ from botforge.mods.pong.errors import (
     RoundAlreadyOpened,
     RoundClosed,
     RoundIncomplete,
+    ScheduleAlreadyConfirmed,
+    ScheduleSelfConfirm,
     SelfContest,
     SelfValidation,
     StartEmpty,
@@ -1479,8 +1481,15 @@ async def test_the_opening_honors_the_organizers_custom_deadline() -> None:
     assert int(round_document["deadline"]) == custom, "the custom epoch rides untouched"
 
 
-async def test_the_table_schedule_pins_and_cancels_the_plan() -> None:
-    """The schedule doors: either player pins, either cancels (the board's data)."""
+async def test_the_table_schedule_pins_confirms_and_cancels_the_plan() -> None:
+    """The schedule doors: the proposal, the OTHER player's signature, the drop.
+
+    The owner's 2026-12-23 direction: a plan boards only once BOTH
+    players sign it - either player may propose (a fresh proposal
+    resets any standing signature), the OTHER player signs it, the
+    proposer cannot sign their own proposal, a second signature
+    refuses, and either player may still drop the plan.
+    """
     engine, players = await _table_with_channel("guild-s1", "561")
     first_id = str(players[0]["discord_id"])
     second_id = str(players[1]["discord_id"])
@@ -1493,21 +1502,47 @@ async def test_the_table_schedule_pins_and_cancels_the_plan() -> None:
         channel_id="561", player_id=first_id, at=2000, now=1005
     )
     assert payload["scheduled_at"] == 2000
-    # either player may REPLACE the plan (the two players agree off-band)
+    proposal = (await engine.peek_table(channel_id="561"))["schedule"]
+    assert proposal["by"] == first_id
+    assert proposal["confirmed_by"] is None
+    # the proposer cannot sign their own proposal (the typed door)
+    with pytest.raises(ScheduleSelfConfirm):
+        await engine.confirm_table_schedule(channel_id="561", player_id=first_id, now=1005)
+    confirmed = await engine.confirm_table_schedule(
+        channel_id="561", player_id=second_id, now=1006
+    )
+    assert confirmed["scheduled_at"] == 2000
+    signed = (await engine.peek_table(channel_id="561"))["schedule"]
+    assert signed["confirmed_by"] == second_id
+    assert signed["confirmed_at"] == 1006
+    # a second signature refuses (the pair already stands)
+    with pytest.raises(ScheduleAlreadyConfirmed):
+        await engine.confirm_table_schedule(channel_id="561", player_id=first_id, now=1006)
+    # either player may REPLACE the plan - the fresh proposal resets the signature
     payload = await engine.set_table_schedule(
         channel_id="561", player_id=second_id, at=2500, now=1006
     )
     assert payload["scheduled_at"] == 2500
+    fresh = (await engine.peek_table(channel_id="561"))["schedule"]
+    assert fresh["by"] == second_id
+    assert fresh["confirmed_by"] is None
+    # the other side signs the fresh proposal the same way
+    confirmed = await engine.confirm_table_schedule(
+        channel_id="561", player_id=first_id, now=1007
+    )
+    assert confirmed["scheduled_at"] == 2500
 
     with pytest.raises(TableNotFound):
         await engine.cancel_table_schedule(channel_id="999", player_id=first_id, now=1006)
     cancelled = await engine.cancel_table_schedule(
-        channel_id="561", player_id=second_id, now=1006
+        channel_id="561", player_id=second_id, now=1008
     )
     assert cancelled["cancelled_at"] == 2500
-    # a table without a plan refuses the cancel
+    # a table without a plan refuses the cancel - and the signature
     with pytest.raises(NoSchedule):
         await engine.cancel_table_schedule(channel_id="561", player_id=first_id, now=1007)
+    with pytest.raises(NoSchedule):
+        await engine.confirm_table_schedule(channel_id="561", player_id=first_id, now=1007)
 
 
 async def test_a_closed_round_refuses_the_player_doors_but_not_the_admin() -> None:
@@ -1537,6 +1572,8 @@ async def test_a_closed_round_refuses_the_player_doors_but_not_the_admin() -> No
         await engine.contest_table_result(channel_id="562", contestant_id=second_id, now=1006)
     with pytest.raises(RoundClosed):
         await engine.set_table_schedule(channel_id="562", player_id=first_id, at=2000, now=1006)
+    with pytest.raises(RoundClosed):
+        await engine.confirm_table_schedule(channel_id="562", player_id=second_id, now=1006)
     with pytest.raises(RoundClosed):
         await engine.cancel_table_schedule(channel_id="562", player_id=first_id, now=1006)
 

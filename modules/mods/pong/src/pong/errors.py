@@ -173,6 +173,20 @@ class NoSchedule(PongError):
     user_key = "pong.table.no_schedule"
 
 
+class ScheduleSelfConfirm(PongError):
+    """The proposer's own proposal is the other player's to sign."""
+
+    code = "SCHEDULE_SELF_CONFIRM"
+    user_key = "pong.table.schedule_self_confirm"
+
+
+class ScheduleAlreadyConfirmed(PongError):
+    """The appointment already carries both players' signatures."""
+
+    code = "SCHEDULE_ALREADY_CONFIRMED"
+    user_key = "pong.table.schedule_already_confirmed"
+
+
 class TooManyCasts(PongError):
     """The caster already holds two live casts (the panel's cap)."""
 
