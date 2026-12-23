@@ -884,12 +884,14 @@ class FFAExplorationModel(BaseModel):
     id: str = Field(alias="_id")
     season_id: str
     date: str
-    """The Saturday this FFA belongs to (ISO date, Paris timezone)."""
+    """The FRIDAY of this FFA's weekend (ISO date, Paris timezone) —
+    one document per weekend (ffa-exploration-v2)."""
     start_at: datetime
     """The drawn start time (UTC, tz-aware)."""
     announce_at: datetime
-    """Start minus the announce lead (2h by default) — when the
-    Géopolitique announcement opens the enrollments."""
+    """Start minus the announce lead (30 min, ffa-exploration-v2) —
+    when the Géopolitique CARD lands. No enrollments ride it anymore:
+    the salon pops at the start, on the spot, anonymous."""
     one_lord_per_kingdom: bool = True
     """The admin parameter: ``1 seigneur par royaume`` (default) or
     ``libre`` — snapshotted from the config at the draw."""
