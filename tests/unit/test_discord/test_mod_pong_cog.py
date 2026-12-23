@@ -1,3 +1,4 @@
+
 """The pong cog's Discord wiring: the platform-side seam.
 
 R6 (tests/architecture/test_layering.py) keeps every discord import out
@@ -998,8 +999,10 @@ def test_the_tutorial_pins_the_root_helper_channel() -> None:
     tutorial_calls = _calls_of_name(tree, "_refresh_tutorial")
     # 2026-12-20 reconfigure: the handbook door retired (the field
     # rides the wizard now) and its helper refresh went with it -
-    # the pinned pair shrank from eight sites to seven
-    assert len(helper_calls) == 7, (
+    # the pinned pair shrank from eight sites to seven; the 2026-12-23
+    # reopen door (the stranded-seats incident) grew the pair back to
+    # eight sites, its own helper refresh landing the tutorial too
+    assert len(helper_calls) == 8, (
         "every helper refresh lands the tutorial with it (the pinned pair)"
     )
     assert len(tutorial_calls) == len(helper_calls) + 1, (
