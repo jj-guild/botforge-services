@@ -1004,6 +1004,20 @@ DEFAULTS: dict[str, dict[str, str]] = {
             "🍷 *L'ivrogne marmonne dans sa barbe... rien de compréhensible"
             " cette fois.*"
         ),
+        "tavern_alcool_intro": (
+            "🥃 *Le monde se met à tourner doucement... et pourtant, une"
+            " certitude vous traverse : une terre vous appelle. Laquelle ?*"
+        ),
+        "tavern_alcool_prompt": "La map qui montera sur votre pile",
+        "tavern_alcool_note": (
+            "🥃 **{map}** monte sur la pile de votre royaume — {count}"
+            " carte(s) en attente. Le dessus sortira en premier à la"
+            " prochaine révélation de map (l'Exploration, le faucon)."
+        ),
+        "tavern_alcool_empty": (
+            "🥃 *La Vision ne montre rien — aucune terre libre à appeler."
+            " L'écu fut honnêtement bu.*"
+        ),
         "tavern_effect_generic": "les langues se délient",
         "tavern_purse_line": "💰 Ta bourse contient **{0}** écu(s).",
         "tavern_exit_button": "🚪 Sortir de la Taverne",
@@ -2160,6 +2174,20 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "tavern_rumor_vin_empty": (
             "🍷 *The drunk mumbles into his beard... nothing worth"
             " hearing this time.*"
+        ),
+        "tavern_alcool_intro": (
+            "🥃 *The world starts to spin gently... and yet a certainty"
+            " crosses you: a land is calling you. Which one?*"
+        ),
+        "tavern_alcool_prompt": "The map that will climb your pile",
+        "tavern_alcool_note": (
+            "🥃 **{map}** climbs onto your kingdom's pile — {count}"
+            " card(s) waiting. The top leaves first at your kingdom's"
+            " next map reveal (the Exploration, the falcon)."
+        ),
+        "tavern_alcool_empty": (
+            "🥃 *The Vision shows nothing — no free land to call."
+            " The écu was honestly drunk.*"
         ),
         "tavern_effect_generic": "tongues loosen",
         "tavern_purse_line": "💰 Your purse holds **{0}** écu(s).",
