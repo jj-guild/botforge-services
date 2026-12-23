@@ -1,4 +1,5 @@
 
+
 """The pong season engine v0: the tournament machinery over the registry.
 
 The platform's season panels own the player-facing lifecycle (P3);
@@ -51,6 +52,7 @@ from botforge.mods.pong.errors import (
     RoundIncomplete,
     SelfContest,
     SelfValidation,
+    StartEmpty,
     TableNotFound,
     TooManyCasts,
 )
@@ -363,7 +365,21 @@ class PongSeasonEngine:
         return {"enrolled": len(candidates), "participants": len(participants)}
 
     async def start(self, tournament_id: str, *, now: int) -> dict[str, Any]:
-        """Start the tournament: the registry freezes and seeds the roster."""
+        """Start the tournament: the registrations close, the roster freezes.
+
+        The owner's 2026-12-23 incident report: the prod panel holds no
+        validate door, so the register button's candidate seats stayed
+        candidates and the freeze answered ZERO players (the round door
+        then refused every opening). The start IS the enrollment's
+        close now: every CANDIDATE seat enrolls at the freeze (the
+        waitlisted and the departed stay out), a roster that would
+        freeze empty refuses (the typed door - the enrollment stands)
+        and the registry then refreshes and seeds the frozen seats.
+        """
+        for entry in await self._registry.roster(tournament_id, state=ROSTER_STATE_CANDIDATE):
+            await self._registry.enroll(tournament_id, str(entry["discord_id"]), now)
+        if not await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED):
+            raise StartEmpty(f"tournament {tournament_id!r} holds no seat to freeze")
         document = await self._registry.transition(tournament_id, "start", now)
         roster = await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED)
         return {"tournament": document, "roster": roster}

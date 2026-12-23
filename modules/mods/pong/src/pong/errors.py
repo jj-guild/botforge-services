@@ -1,3 +1,4 @@
+
 """The pong mod's exception taxonomy: typed, i18n-ready errors.
 
 `code` is the machine-stable identifier for logs/audits; `user_key`
@@ -115,6 +116,20 @@ class PreviewEmpty(PongError):
 
     code = "PREVIEW_EMPTY"
     user_key = "pong.engine.preview_empty"
+
+
+class StartEmpty(PongError):
+    """The freeze found no seat to seed (the registrations hold nobody).
+
+    The owner's 2026-12-23 incident: the freeze birthed a running
+    tournament with zero players (the round door then refused every
+    opening). The start enrolls the candidates first and refuses
+    BEFORE the machine moves - the enrollment stands, the organizer
+    waits for the players.
+    """
+
+    code = "START_EMPTY"
+    user_key = "pong.engine.start_empty"
 
 
 class NotTestTournament(PongError):

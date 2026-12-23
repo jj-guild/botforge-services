@@ -1,4 +1,5 @@
 
+
 # en strings for the pong mod (i18n-first: no raw UI strings, ever).
 # The register keys document the registration front door (SC-PONG-001/002,
 # consent gate RG-REG-1); the engine keys carry the v0 season engine's
@@ -62,6 +63,7 @@ en:
       bind_failed: "aoe2 account binding failure: {reason}"
       validate_unbound: "Seats whose linked account was deleted: {count} ({names}) - validation re-adopts those accounts; ask for the withdrawal when that is not intended."
       start_done: "Tournament running - roster frozen and seeded (players): {count}"
+      start_empty: "No player holds a seat - the tournament cannot start with nobody; let the players register, then start again."
       round_opened: "Round opened: {round}"
       round_tables: "Tables: {count}"
       round_waitlist: "Waitlisted: {count}"

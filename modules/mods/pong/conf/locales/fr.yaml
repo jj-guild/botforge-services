@@ -1,4 +1,5 @@
 
+
 # Strings FR du mod pong (i18n-first : aucune string UI en dur, jamais).
 # Les clés register documentent la front door d'inscription
 # (SC-PONG-001/002, porte de consentement RG-REG-1) ; les clés engine
@@ -63,6 +64,7 @@ fr:
       bind_failed: "Échec de liaison d'un compte aoe2 : {reason}"
       validate_unbound: "Sièges dont le compte lié a été supprimé : {count} ({names}) - la validation ré-adopte ces comptes ; demandez le retrait si ce n'est pas voulu."
       start_done: "Tournoi en cours - roster figé et seedé (joueurs) : {count}"
+      start_empty: "Aucun joueur ne tient un siège - le tournoi ne peut pas démarrer sans inscrit ; laissez les joueurs s'inscrire puis relancez-le."
       round_opened: "Ronde ouverte : {round}"
       round_tables: "Tables : {count}"
       round_waitlist: "En liste d'attente : {count}"

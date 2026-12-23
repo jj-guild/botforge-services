@@ -1,3 +1,4 @@
+
 """The v0 season engine's tests: the pairing, the names, the A-to-Z flow.
 
 FakeMongo (below) narrows to the few collection operations the stack
@@ -29,6 +30,7 @@ from botforge.mods.pong.errors import (
     RoundIncomplete,
     SelfContest,
     SelfValidation,
+    StartEmpty,
     TableNotFound,
     TooManyCasts,
 )
@@ -1764,3 +1766,29 @@ async def test_the_enrolled_seat_leaves_while_the_window_stands() -> None:
     )
     staying = await engine.roster_lookup(second_id)
     assert str((staying or {}).get("state") or "") == "enrolled", "the seat never left"
+
+
+async def test_the_start_enrolls_the_candidates_at_the_freeze() -> None:
+    """The owner's 2026-12-23 incident: the prod panel holds no validate
+    door, so the registrations' candidates stayed candidates and the
+    freeze answered zero players. The start IS the enrollment's close
+    now - every candidate seat enrolls at the freeze."""
+    engine = PongSeasonEngine(guild_id="guild-r48a", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Prod", locale="en", now=1000)
+    tid = str(tournament["_id"])
+    await engine.import_roster(tid, players=[dict(item) for item in import_players()], now=1001)
+    started = await engine.start(tid, now=1002)
+    assert started["tournament"]["state"] == "running"
+    assert len(started["roster"]) == 10, "the freeze enrolls every candidate seat"
+    assert len(await engine.live_roster()) == 10, "the running roster reads the frozen seats"
+
+
+async def test_the_start_refuses_an_empty_roster() -> None:
+    """A freeze that would seed nobody refuses (the typed door): the
+    tournament never births into a state no round can open."""
+    engine = PongSeasonEngine(guild_id="guild-r48b", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Prod", locale="en", now=1000)
+    with pytest.raises(StartEmpty):
+        await engine.start(str(tournament["_id"]), now=1001)
+    live = await engine.live_tournament()
+    assert str((live or {}).get("state") or "") == "enrolling", "the enrollment stands"
