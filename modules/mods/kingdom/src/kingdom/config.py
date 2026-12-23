@@ -308,6 +308,23 @@ class EventSettings(BaseModel):
     """ffa-exploration-v2: sans ID de l'hôte après ce délai, la saisie
     s'ouvre à TOUS les participants (le backup de Drasah — jamais un
     salon bloqué par un hôte absent)."""
+    expedition_base_seconds: int = 600
+    """Le trajet de l'Exploration (BÊTA : 10 minutes). CLASSIQUE :
+    172800 (48 heures) — la bascule vit dans season.yaml (events:),
+    jamais dans le code (la règle de Drasah : tout paramètre est une
+    donnée)."""
+    expedition_per_lord_seconds: int = 50
+    """Chaque matelot embarqué raccourcit le trajet (BÊTA : 50 s ;
+    CLASSIQUE : 14400, −4 heures par matelot)."""
+    expedition_min_seconds: int = 300
+    """Le plancher du trajet (BÊTA : 5 minutes ; CLASSIQUE : 86400,
+    24 heures)."""
+    expedition_boarding_seconds: int = 300
+    """La fenêtre d'embarquement avant l'auto-largage (BÊTA : 5 min)."""
+    expedition_beta_unlimited: bool = True
+    """BÊTA : le jeton 🧭 Explorateur n'est JAMAIS consommé (Drasah
+    boucle les tests à volonté). CLASSIQUE : False — le jeton se
+    consomme au « Lâcher les amarres », se rembourse à l'annulation"""
     ffa_result_grace_minutes: int = Field(default=15, ge=0)
     """ffa-exploration-v2: la première déclaration du classement est la
     vérité et coule immédiatement — ce délai est la fenêtre où une
