@@ -164,6 +164,12 @@ class KingdomModel(BaseModel):
     arranged_marriage_stock: int = Field(default=0, ge=0)
     """Jeton(s) de mariage arrangé bought at the Marché (3 🔬 each, D60),
     consumed at the Paroisse button — never from the marriage points."""
+    map_deck: list[str] = Field(default_factory=list)
+    """La PILE de maps (taverne-alcool-v1, Drasah 23/12) : l'alcool de la
+    Taverne y empile la map choisie — le DESSUS (dernier élément) sort
+    en PREMIER, une pile LIFO. Chaque révélation de map du royaume
+    (l'Exploration, le faucon) pioche le dessus avant tout tirage au
+    hasard ; une carte périmée (sortie entre-temps) est écartée."""
     traquenard_until: int | None = None
     """Fin (timestamp Unix) de la fenêtre Traquenard ACTIVE contre ce
     royaume (Drasah 2026-10-14, recâblage v2 ; traquenard-fiche-v1,
