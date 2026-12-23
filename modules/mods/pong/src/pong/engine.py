@@ -1,5 +1,6 @@
 
 
+
 """The pong season engine v0: the tournament machinery over the registry.
 
 The platform's season panels own the player-facing lifecycle (P3);
@@ -48,6 +49,7 @@ from botforge.mods.pong.errors import (
     NotTestTournament,
     PreviewEmpty,
     ResultContested,
+    RoundAlreadyOpened,
     RoundClosed,
     RoundIncomplete,
     SelfContest,
@@ -383,6 +385,26 @@ class PongSeasonEngine:
         document = await self._registry.transition(tournament_id, "start", now)
         roster = await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED)
         return {"tournament": document, "roster": roster}
+
+    async def reopen_enrollment(self, tournament_id: str, *, now: int) -> dict[str, Any]:
+        """Reopen the registrations of a started tournament (no round yet).
+
+        The owner's 2026-12-23 direction: a tournament that started by
+        mistake - or froze a roster the organizer wants back - walks
+        home to the enrollment as long as NO round ever opened (a
+        round document is the point of no return). The seats keep
+        their states (the enrolled stay enrolled, the candidates
+        candidates), the registry stamps the move and every
+        enrollment door reads the enrollment again: the register
+        button, the withdraw window, the validate arm, the imports.
+        """
+        document = await self._registry.get_tournament(tournament_id)
+        if document is None:
+            raise ValueError(f"unknown tournament {tournament_id!r}")
+        if await self._load_rounds(tournament_id):
+            raise RoundAlreadyOpened(f"tournament {tournament_id!r} already opened a round")
+        document = await self._registry.transition(tournament_id, "reopen_enrollment", now)
+        return {"tournament": document}
 
     async def open_round(
         self,

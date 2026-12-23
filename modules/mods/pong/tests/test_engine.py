@@ -1,4 +1,5 @@
 
+
 """The v0 season engine's tests: the pairing, the names, the A-to-Z flow.
 
 FakeMongo (below) narrows to the few collection operations the stack
@@ -26,6 +27,7 @@ from botforge.mods.pong.errors import (
     NotTestTournament,
     PreviewEmpty,
     ResultContested,
+    RoundAlreadyOpened,
     RoundClosed,
     RoundIncomplete,
     SelfContest,
@@ -1792,3 +1794,41 @@ async def test_the_start_refuses_an_empty_roster() -> None:
         await engine.start(str(tournament["_id"]), now=1001)
     live = await engine.live_tournament()
     assert str((live or {}).get("state") or "") == "enrolling", "the enrollment stands"
+
+
+async def test_the_started_tournament_reopens_while_no_round_stands() -> None:
+    """The owner's 2026-12-23 direction: a started tournament whose first
+    round never opened walks home - the seats keep their states, the
+    withdraw window reads the enrollment again and a fresh start
+    refreezes the roster whole."""
+    engine = PongSeasonEngine(guild_id="guild-r48c", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Prod", locale="en", now=1000)
+    tid = str(tournament["_id"])
+    players = [dict(item) for item in import_players()]
+    await engine.import_roster(tid, players=players, now=1001)
+    await engine.start(tid, now=1002)
+    reopened = await engine.reopen_enrollment(tid, now=1003)
+    assert reopened["tournament"]["state"] == "enrolling"
+    left = await engine.withdraw_candidate(str(players[0]["discord_id"]), now=1004)
+    assert left["withdrawn"] is True, "the reopened window releases an enrolled seat"
+    await engine.register_candidate(
+        "newcomer-1", "Newcomer", now=1005, profile={"current_elo": 1200, "max_elo": 1300}
+    )
+    restarted = await engine.start(tid, now=1006)
+    assert restarted["tournament"]["state"] == "running"
+    assert len(restarted["roster"]) == 10, "the refreeze counts the nine seats and the newcomer"
+
+
+async def test_the_reopen_refuses_once_a_round_stands() -> None:
+    """A round document is the point of no return: the reopen door
+    answers the typed refusal and the tournament keeps running."""
+    engine = PongSeasonEngine(guild_id="guild-r48d", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Prod", locale="en", now=1000)
+    tid = str(tournament["_id"])
+    await engine.import_roster(tid, players=[dict(item) for item in import_players()], now=1001)
+    await engine.start(tid, now=1002)
+    await engine.open_round(tid, now=1003)
+    with pytest.raises(RoundAlreadyOpened):
+        await engine.reopen_enrollment(tid, now=1004)
+    live = await engine.live_tournament()
+    assert str((live or {}).get("state") or "") == "running", "the tournament keeps running"

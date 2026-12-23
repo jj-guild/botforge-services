@@ -1,4 +1,5 @@
 
+
 """The pong mod's exception taxonomy: typed, i18n-ready errors.
 
 `code` is the machine-stable identifier for logs/audits; `user_key`
@@ -130,6 +131,19 @@ class StartEmpty(PongError):
 
     code = "START_EMPTY"
     user_key = "pong.engine.start_empty"
+
+
+class RoundAlreadyOpened(PongError):
+    """The reopen door met a tournament whose round already stands.
+
+    A round document is the point of no return (the owner's
+    2026-12-23 direction): the registrations reopen only while NO
+    round ever opened - once one stands the seats, the seeds and the
+    salons hold, the organizer arbitrates instead.
+    """
+
+    code = "ROUND_ALREADY_OPENED"
+    user_key = "pong.engine.reopen_has_rounds"
 
 
 class NotTestTournament(PongError):
