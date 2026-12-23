@@ -1476,12 +1476,28 @@ async def _step_validate(bot: Any, service: Any, interaction: discord.Interactio
 
 
 async def _step_start(bot: Any, service: Any, interaction: discord.Interaction, locale: str) -> str:
-    """The start step: the registry freezes and seeds the roster."""
+    """The start step: the registry freezes, seeds and mirrors the roster."""
     guild_id = str(interaction.guild_id or "")
     live = await service.engine_live(guild_id)
     if live is None:
         return _tr("pong.engine.setup_first", locale)
     result = await service.engine_start(guild_id, str(live["_id"]), now=int(time.time()))
+    # the freeze is the enrollment's close (2026-12-23): the roster it
+    # just enrolled walks onto the season panel too - the participants
+    # pin reads the enrollment service, never the registry, so the
+    # validate door's bridge rides the PROD start as well (the tester
+    # panel holds the only other door and it refuses a prod-born
+    # tournament; the register door's own bridge lands pending only)
+    roster = await service.engine_live_roster(guild_id)
+    bridged, bridge_reason = await _bridge_applications(bot, guild_id, roster, accept=True)
+    bound, bind_reason = await _bridge_bindings(bot, guild_id, roster)
+    logger.info(
+        "PONG ENGINE start guild=%s roster=%s bridged=%s bound=%s",
+        guild_id,
+        len(result["roster"]),
+        bridged,
+        bound,
+    )
     # the boards pick the running tournament up (best-effort)
     await _refresh_settings_panel(bot, guild_id, service)
     await _refresh_tester_panel(bot, guild_id, service)
@@ -1489,7 +1505,16 @@ async def _step_start(bot: Any, service: Any, interaction: discord.Interaction, 
     await _refresh_tutorial(bot, guild_id)
     # the saisons view mirrors the running tournament (best-effort)
     await _sync_season_with_tournament(bot, guild_id, service)
-    return _tr("pong.engine.start_done", locale, count=len(result["roster"]))
+    lines = [
+        _tr("pong.engine.start_done", locale, count=len(result["roster"])),
+        _tr("pong.engine.validate_bridged", locale, count=bridged),
+        _tr("pong.engine.validate_bound", locale, count=bound),
+    ]
+    if bridge_reason:
+        lines.append(_tr("pong.engine.bridge_failed", locale, reason=bridge_reason))
+    if bind_reason:
+        lines.append(_tr("pong.engine.bind_failed", locale, reason=bind_reason))
+    return "\n".join(lines)
 
 
 async def _step_reopen(

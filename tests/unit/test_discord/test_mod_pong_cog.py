@@ -1339,6 +1339,54 @@ def test_the_tournament_lands_on_the_seasons_view() -> None:
     )
 
 
+def test_the_freeze_bridges_the_roster_onto_the_season_panel() -> None:
+    """The prod freeze IS the enrollment's close (2026-12-23): the
+    roster the start freezes walks onto the platform's season panel -
+    the participants pin reads the enrollment service, never the
+    registry, so the bridge the validate door runs rides the PROD
+    start too (the tester panel refuses a prod-born tournament, the
+    register door lands pending applications only). The live report:
+    a prod tournament started and opened its round with the ten
+    players while the saisons view read ZERO participants. A
+    structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the freeze bridge guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    step = _cog_function(tree, "_step_start")
+    # the frozen roster is the bridge's own data
+    assert _calls_named(step, "engine_live_roster"), (
+        "the freeze reads the roster it just enrolled for the bridge"
+    )
+    # the two stores stay ONE truth: the applications ACCEPT here (the
+    # participants pin), and the aoe2 bindings ride the same door
+    bridge_calls = _calls_of_name(step, "_bridge_applications")
+    assert bridge_calls, "the freeze bridges the roster onto the season panel"
+    accepted = [
+        keyword
+        for call in bridge_calls
+        for keyword in call.keywords
+        if keyword.arg == "accept"
+    ]
+    assert accepted and isinstance(accepted[0].value, ast.Constant) and accepted[0].value.value, (
+        "the freeze's bridge ACCEPTS - the participants pin, not the pending candidacy"
+    )
+    assert _calls_of_name(step, "_bridge_bindings"), (
+        "the freeze binds the roster's aoe2 accounts (the validate door's pair)"
+    )
+    # the mirror still lands after the bridge (the pins read the fresh state)
+    assert _calls_of_name(step, "_sync_season_with_tournament"), (
+        "the freeze still lands the tournament on the saisons view"
+    )
+
+
 def test_the_candidate_may_withdraw_through_the_register_door() -> None:
     """The register door offers the candidate's own exit (2026-12-21):
     a recognized CANDIDATE reads their seat AND the withdrawal - the
