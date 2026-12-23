@@ -3516,7 +3516,14 @@ def _exc_reason(exc: BaseException, limit: int = 240) -> str:
 
 
 class _CastModal(discord.ui.Modal):
-    """The cast's inputs: when, where, how long (the event's door)."""
+    """The cast's inputs: when, where, how long (the event's door).
+
+    The when field carries the match's own appointment as its DEFAULT
+    (the owner's 2026-12-24 direction): the cast rides a scheduled
+    match, its plan is the natural start - the caster may still move
+    the date (the event is theirs), the default only removes the
+    copy-paste.
+    """
 
     def __init__(
         self,
@@ -3526,6 +3533,7 @@ class _CastModal(discord.ui.Modal):
         timezone: str,
         round_id: str,
         table: dict[str, Any],
+        default_at: int = 0,
     ) -> None:
         super().__init__(title=_tr("pong.cast.modal_title", locale))
         self._bot = bot
@@ -3537,6 +3545,7 @@ class _CastModal(discord.ui.Modal):
         self.when = discord.ui.TextInput(
             label=_tr("pong.cast.when_label", locale),
             placeholder="<t:1766000000:F> | 2026-12-17 20:30",
+            default=f"<t:{default_at}:F>" if default_at > 0 else None,
             min_length=4,
             max_length=64,
             required=True,
@@ -3663,7 +3672,15 @@ class _CastModal(discord.ui.Modal):
 
 
 def _cast_create_handler(bot: Any, service: Any) -> Any:
-    """Build the cast scheduling action: pick a table, open the modal."""
+    """Build the cast scheduling action: pick a table, open the modal.
+
+    The door lists only the SCHEDULED matches (the owner's 2026-12-24
+    direction): a cast rides a table whose appointment carries BOTH
+    signatures - a bare proposal resets anytime, the confirmed plan
+    is the match a caster may cover - and the picked appointment
+    pre-fills the modal's date (the match's own plan is the natural
+    default).
+    """
 
     async def handler(interaction: discord.Interaction) -> None:
         """List the round's tables, the pick opens the cast's modal."""
@@ -3695,6 +3712,13 @@ def _cast_create_handler(bot: Any, service: Any) -> Any:
             name = str(table.get("name") or "")
             if not name:
                 continue
+            # a cast rides a SCHEDULED match only (the owner's
+            # 2026-12-24 direction): the door lists the tables whose
+            # appointment carries BOTH signatures - a bare proposal
+            # stays off, the confirmed plan is the match a caster
+            # may cover (the engine re-reads the truth at the record)
+            if not dict(table.get("schedule") or {}).get("confirmed_by"):
+                continue
             players = list(table.get("players") or ())
             options.append(
                 discord.SelectOption(
@@ -3709,7 +3733,7 @@ def _cast_create_handler(bot: Any, service: Any) -> Any:
             )
         if not options:
             await interaction.response.send_message(
-                _tr("pong.cast.no_round", locale), ephemeral=True
+                _tr("pong.cast.needs_appointment", locale), ephemeral=True
             )
             return
         timezone = await _declared_setting(bot, guild_id, service, "timezone", "Europe/Paris")
@@ -3719,7 +3743,7 @@ def _cast_create_handler(bot: Any, service: Any) -> Any:
         )
 
         async def _picked(click: discord.Interaction) -> None:
-            """The picked table opens the cast's modal."""
+            """The picked table opens the cast's modal (its appointment rides)."""
             name = str(select.values[0] if select.values else "")
             table = next((item for item in tables if str(item.get("name") or "") == name), None)
             if table is None:
@@ -3727,6 +3751,10 @@ def _cast_create_handler(bot: Any, service: Any) -> Any:
                     _tr("pong.cast.not_found", _locale(click)), ephemeral=True
                 )
                 return
+            # the appointment's epoch pre-fills the modal's date (the
+            # owner's 2026-12-24 direction): the cast rides the
+            # scheduled match, its own plan is the natural default
+            schedule = dict(table.get("schedule") or {})
             await click.response.send_modal(
                 _CastModal(
                     bot,
@@ -3735,6 +3763,7 @@ def _cast_create_handler(bot: Any, service: Any) -> Any:
                     timezone,
                     str(round_document.get("_id") or ""),
                     table,
+                    default_at=int(schedule.get("at") or 0),
                 )
             )
 
@@ -3910,7 +3939,7 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                 )
 
             async def _change_match(step: discord.Interaction) -> None:
-                """The change-match door lists the round's tables."""
+                """The change-match door lists the round's SCHEDULED tables."""
                 step_locale = _locale(step)
                 step_guild_id = str(step.guild_id or "")
                 try:
@@ -3925,11 +3954,18 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                 options = []
                 for table in round_document.get("tables") or ():
                     name = str(table.get("name") or "")
-                    if name:
-                        options.append(discord.SelectOption(label=name[:100], value=name[:100]))
+                    if not name:
+                        continue
+                    # the change-match door holds the create door's rule
+                    # (the owner's 2026-12-24 direction): a cast always
+                    # rides a SCHEDULED match - a move to a bare-proposal
+                    # or plan-free table refuses here
+                    if not dict(table.get("schedule") or {}).get("confirmed_by"):
+                        continue
+                    options.append(discord.SelectOption(label=name[:100], value=name[:100]))
                 if not options:
                     await step.response.send_message(
-                        _tr("pong.cast.no_round", step_locale), ephemeral=True
+                        _tr("pong.cast.needs_appointment", step_locale), ephemeral=True
                     )
                     return
                 tables_view = discord.ui.View(timeout=None)

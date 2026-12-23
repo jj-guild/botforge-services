@@ -41,6 +41,7 @@ from botforge.core.services.tournament_registry import (
 from botforge.mods.pong.errors import (
     AlreadyValidated,
     BadScoreFormat,
+    CastNeedsAppointment,
     CastNotFound,
     NoLiveTournament,
     NoPendingResult,
@@ -773,12 +774,26 @@ class PongSeasonEngine:
         A caster holds at most TWO live casts (the owner's 2026-12-15
         direction): the guard counts the guild's active records before
         the write. The document keys on the Discord event id so the
-        panel's edits and cancels address the exact event.
+        panel's edits and cancels address the exact event. The cast
+        must ride a SCHEDULED match (the owner's 2026-12-24
+        direction): the record refuses a table whose appointment
+        carries no BOTH-players signature - a bare proposal resets
+        anytime, the confirmed plan is the match a cast may cover.
         """
         caster_id = str(cast.get("caster_id") or "")
         event_id = str(cast.get("event_id") or "")
         if not caster_id or not event_id:
             raise ValueError("cast without caster_id or event_id")
+        # the appointment gate reads the LIVE round document (the
+        # salon IS the table's address): the cog's filtered pick read
+        # the same truth one interaction earlier, this catches the
+        # plan that left between the pick and the submit
+        _, cast_table = await self._table_by_channel(str(cast.get("channel_id") or ""))
+        schedule = dict(cast_table.get("schedule") or {})
+        if not schedule.get("confirmed_by"):
+            raise CastNeedsAppointment(
+                f"the table {cast.get('table_name')!r} carries no confirmed appointment"
+            )
         live = 0
         for item in await self.list_casts():
             if str(item.get("status") or "") == "active" and str(

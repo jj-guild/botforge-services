@@ -19,6 +19,7 @@ from botforge.mods.pong.engine import PongSeasonEngine, _round_deadline
 from botforge.mods.pong.errors import (
     AlreadyValidated,
     BadScoreFormat,
+    CastNeedsAppointment,
     CastNotFound,
     NoLiveTournament,
     NoPendingResult,
@@ -855,9 +856,14 @@ async def test_the_cast_records_hold_two_live_casts_max() -> None:
     """record/list/update/cancel: the caster panel's storage and guards.
 
     The owner's 2026-12-15 direction: a caster holds at most TWO live
-    casts; a cancelled cast frees the slot.
+    casts; a cancelled cast frees the slot. The owner's 2026-12-24
+    direction rides first: a cast records ONLY on a table whose
+    appointment carries BOTH signatures - no plan, then a bare
+    proposal, both refuse; the confirmed plan opens the door.
     """
-    engine = PongSeasonEngine(guild_id="guild-c1", database=FakeDatabase())
+    engine, players = await _table_with_channel("guild-c1", "555")
+    first_id = str(players[0]["discord_id"])
+    second_id = str(players[1]["discord_id"])
 
     def _cast(event_id: str) -> dict[str, Any]:
         return {
@@ -870,6 +876,14 @@ async def test_the_cast_records_hold_two_live_casts_max() -> None:
             "location": "https://twitch.tv/example",
             "event_id": event_id,
         }
+
+    # the appointment gate: no plan, then a bare proposal, both refuse
+    with pytest.raises(CastNeedsAppointment):
+        await engine.record_cast(_cast("event-0"), now=999)
+    await engine.set_table_schedule(channel_id="555", player_id=first_id, at=2000, now=999)
+    with pytest.raises(CastNeedsAppointment):
+        await engine.record_cast(_cast("event-0"), now=999)
+    await engine.confirm_table_schedule(channel_id="555", player_id=second_id, now=999)
 
     one = await engine.record_cast(_cast("event-1"), now=1000)
     assert one["status"] == "active" and one["_id"] == "guild-c1:event-1"
@@ -888,11 +902,22 @@ async def test_the_cast_records_hold_two_live_casts_max() -> None:
         await engine.update_cast("event-none", {}, now=1006)
     with pytest.raises(ValueError):
         await engine.record_cast({"caster_id": "", "event_id": ""}, now=1007)
+    # the plan that left closes the door again (the live re-read)
+    cancelled_plan = await engine.cancel_table_schedule(
+        channel_id="555", player_id=first_id, now=1008
+    )
+    assert cancelled_plan["cancelled_at"] == 2000
+    with pytest.raises(CastNeedsAppointment):
+        await engine.record_cast(_cast("event-4"), now=1009)
 
 
 async def test_reset_wipes_the_cast_records() -> None:
     """The reset's cleanup drops the guild's cast records with the rounds."""
-    engine = PongSeasonEngine(guild_id="guild-c2", database=FakeDatabase())
+    engine, players = await _table_with_channel("guild-c2", "555")
+    first_id = str(players[0]["discord_id"])
+    second_id = str(players[1]["discord_id"])
+    await engine.set_table_schedule(channel_id="555", player_id=first_id, at=2000, now=1004)
+    await engine.confirm_table_schedule(channel_id="555", player_id=second_id, now=1004)
     await engine.record_cast(
         {
             "caster_id": "caster-1",
@@ -904,9 +929,9 @@ async def test_reset_wipes_the_cast_records() -> None:
             "location": "https://twitch.tv/example",
             "event_id": "event-1",
         },
-        now=1000,
+        now=1005,
     )
-    summary = await engine.reset(now=1001)
+    summary = await engine.reset(now=1006)
     assert summary["casts"] == 1
     assert await engine.list_casts() == []
 

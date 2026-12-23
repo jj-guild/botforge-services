@@ -199,3 +199,10 @@ class CastNotFound(PongError):
 
     code = "CAST_NOT_FOUND"
     user_key = "pong.cast.not_found"
+
+
+class CastNeedsAppointment(PongError):
+    """The cast door refuses a match without a confirmed appointment."""
+
+    code = "CAST_NEEDS_APPOINTMENT"
+    user_key = "pong.cast.needs_appointment"

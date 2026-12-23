@@ -1548,6 +1548,62 @@ def test_the_opponent_mention_reads_the_other_side() -> None:
     assert pong_cog._other_player_mention({"players": ()}, "11") == ""
 
 
+def test_the_cast_door_rides_the_scheduled_matches() -> None:
+    """The cast door rides the scheduled matches (2026-12-24): the
+    create door lists ONLY the tables whose appointment carries BOTH
+    signatures (a bare proposal never boards), the picked appointment
+    pre-fills the modal's date, and the change-match door holds the
+    same rule. A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the cast guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the create door filters its options on the confirmation
+    create = _cog_function(tree, "_cast_create_handler")
+    assert "confirmed_by" in _string_constants(create), (
+        "the cast door lists only the scheduled matches"
+    )
+    assert "pong.cast.needs_appointment" in _string_constants(create), (
+        "the door answers when no match is scheduled yet"
+    )
+    # the picked appointment pre-fills the modal's date
+    picked = _cog_function(create, "_picked")
+    defaults = [
+        keyword.arg
+        for node in ast.walk(picked)
+        if isinstance(node, ast.Call)
+        for keyword in node.keywords
+    ]
+    assert "default_at" in defaults, "the picked appointment pre-fills the modal"
+    modal = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef) and node.name == "_CastModal"
+    )
+    init = _cog_function(modal, "__init__")
+    assert "default_at" in {arg.arg for arg in init.args.args}, (
+        "the modal carries the appointment epoch"
+    )
+    assert "default" in {
+        keyword.arg
+        for node in ast.walk(init)
+        if isinstance(node, ast.Call)
+        for keyword in node.keywords
+    }, "the when input carries the appointment's default"
+    # the change-match door holds the same rule
+    change = _cog_function(tree, "_change_match")
+    assert "confirmed_by" in _string_constants(change), (
+        "the change-match door lists only the scheduled matches"
+    )
+
+
 def test_the_candidate_may_withdraw_through_the_register_door() -> None:
     """The register door offers the candidate's own exit (2026-12-21):
     a recognized CANDIDATE reads their seat AND the withdrawal - the
