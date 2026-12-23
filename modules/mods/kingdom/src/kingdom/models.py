@@ -905,6 +905,26 @@ class FFAExplorationModel(BaseModel):
     no_shows: list[str] = Field(default_factory=list)
     """The registered participants absent from the game (72h lock)."""
     resolved_at: datetime | None = None
+    # ----------------------------------------------------------------
+    # ffa-exploration-v2 tranche B (Drasah 23/12) : l'hôte, l'ID de la
+    # partie et le litige du résultat — la confiance d'abord, la
+    # contestation si divergence, l'admin tranche.
+    host_lord_id: str = ""
+    """Le 1er déclaré — lui seul héberge la partie et renseigne l'ID
+    (à +5 min sans ID, la saisie s'ouvre à tous)."""
+    game_id: str = ""
+    """L'ID de la partie (le lobby AoE2) — visible dans le salon."""
+    id_opens_at: datetime | None = None
+    """L'heure où la saisie de l'ID s'ouvre à tous (J + la grâce)."""
+    result_ranking: list[str] = Field(default_factory=list)
+    """Le classement déclaré (lord ids, meilleur en premier) — la
+    PREMIÈRE déclaration est la vérité, les lots coulent dessus."""
+    result_declared_by: str = ""
+    result_declared_at: datetime | None = None
+    result_status: str = ""
+    """''' | 'declared' | 'confirmed' | 'disputed' — une déclaration
+    DIFFÉRENTE bascule en litige (gel, l'admin tranche)."""
+    disputed_by: str = ""
     salon_id: str | None = None
     """The ephemeral FFA salon (restructuration-serveur-v1 c, Drasah 19/10).
 
