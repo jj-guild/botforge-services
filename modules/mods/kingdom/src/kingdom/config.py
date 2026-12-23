@@ -304,6 +304,15 @@ class EventSettings(BaseModel):
     a [start, end) Paris hour range. NEVER announced to the players:
     the windows are a silent rule, the mystery is the game."""
     ffa_announce_lead_minutes: int = Field(default=30, ge=0)
+    ffa_host_id_grace_minutes: int = Field(default=5, ge=0)
+    """ffa-exploration-v2: sans ID de l'hôte après ce délai, la saisie
+    s'ouvre à TOUS les participants (le backup de Drasah — jamais un
+    salon bloqué par un hôte absent)."""
+    ffa_result_grace_minutes: int = Field(default=15, ge=0)
+    """ffa-exploration-v2: la première déclaration du classement est la
+    vérité et coule immédiatement — ce délai est la fenêtre où une
+    déclaration DIFFÉRENTE ouvre le litige (l'admin tranche). Passée la
+    grâce sans contestation, le salon se referme."""
     """ffa-exploration-v2: the Géopolitique card lands this many minutes
     before the start — short and punchy, NO enrollments yet (the salon
     pops at the drawn hour, on the spot, anonymous)."""
