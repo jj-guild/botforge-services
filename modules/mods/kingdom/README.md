@@ -12,3 +12,5 @@ Scaffolded by `botforge mod init` — see the guide:
 
 Canonical rules and environment documentation live in the `botforge`
 repo: `docs/MODS/kingdom/` (README, RULES, ENVIRONMENT) — never here.
+
+<!-- exploration-v1 probe -->
