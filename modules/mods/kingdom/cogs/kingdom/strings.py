@@ -992,8 +992,45 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "tavern_info_header": "**Ce que chaque boisson fait réellement :**",
         "tavern_info_line": "• {0} — {1} · verrou {2} min",
         "tavern_effect_verre": "ouvre une fenêtre d'écoute des rumeurs les plus proches",
-        "tavern_effect_vin": "révèle l'horaire des FFA",
+        "tavern_effect_vin": "fait jaser les ivrognes — on y entend parfois des choses sur la prochaine Expédition",
         "tavern_effect_alcool": "force la prochaine map",
+        "tavern_menu_soon": "bientôt tiré",
+        "tavern_rumor_vin": (
+            "🍷 *Un ivrogne se penche vers sa table et marmonne...*\n"
+            "« L'Expédition... elle lèverait l'ancre **{0} vers {1}h**... c'est ce"
+            " qu'on dit, hein... »\n*Qui croit un ivrogne ?*"
+        ),
+        "tavern_rumor_vin_empty": (
+            "🍷 *L'ivrogne marmonne dans sa barbe... rien de compréhensible"
+            " cette fois.*"
+        ),
+        "tavern_rumor_verre": (
+            "🍺 *Un habitué se penche vers vous...*\n{lines}\n\n"
+            "« C'est ce qu'on raconte, hein... {count} compte(s) dans"
+            " l'air. *Qui sait si c'est vrai ?* »"
+        ),
+        "tavern_rumor_verre_line": (
+            "« On murmure que le royaume de **{kingdom}** complote... le"
+            " territoire de **{maps}** serait visé, sous peu... »"
+        ),
+        "tavern_rumor_verre_empty": (
+            "🍺 *Le comptoir reste silencieux cette fois — aucune rumeur"
+            " ne court contre votre royaume. Savourez votre verre.*"
+        ),
+        "tavern_alcool_intro": (
+            "🥃 *Le monde se met à tourner doucement... et pourtant, une"
+            " certitude vous traverse : une terre vous appelle. Laquelle ?*"
+        ),
+        "tavern_alcool_prompt": "La map qui montera sur votre pile",
+        "tavern_alcool_note": (
+            "🥃 **{map}** monte sur la pile de votre royaume — {count}"
+            " carte(s) en attente. Le dessus sortira en premier à la"
+            " prochaine révélation de map (l'Exploration, le faucon)."
+        ),
+        "tavern_alcool_empty": (
+            "🥃 *La Vision ne montre rien — aucune terre libre à appeler."
+            " L'écu fut honnêtement bu.*"
+        ),
         "tavern_effect_generic": "les langues se délient",
         "tavern_purse_line": "💰 Ta bourse contient **{0}** écu(s).",
         "tavern_exit_button": "🚪 Sortir de la Taverne",
@@ -1090,9 +1127,10 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "scriptorium_unknown": "inconnu",
         "ffa_join_button": "🗺️ Partir en expédition",
         "ffa_join_note": (
-            "✅ **{0}** tient un créneau de l'Expédition — {1}/{2} participant(s)."
+            "✅ Place tenue — {0}/{1} participant(s). Les équipages restent"
+            " anonymes jusqu'au départ."
         ),
-        "ffa_left_note": "🚪 **{0}** a libéré son créneau — {1}/{2} participant(s).",
+        "ffa_left_note": "🚪 Créneau libéré — {0}/{1} participant(s).",
         "ffa_not_open": "❌ Aucune expédition n'est ouverte aux inscriptions pour le moment.",
         "ffa_full": "❌ L'expédition est complète.",
         "ffa_kingdom_full": (
@@ -1102,12 +1140,58 @@ DEFAULTS: dict[str, dict[str, str]] = {
             "❌ Tu es verrouillé (verrou Explorateur 48h en cours ou FFA manqué)"
             " — inscription impossible."
         ),
+        "ffa_announce_title": "🧭 Une Expédition se prépare",
         "ffa_announce": (
-            "🧭 **Expédition — samedi <t:{0}:F>**\n"
-            "Une partie GRATUITE de {1} minutes contre l'IA Gaïa et les autres"
-            " participants — {2} places, mode : {3}. Clique sur"
-            " **« Partir en expédition »** pour réserver ton créneau (1er arrivé,"
-            " 1er servi ; re-clique pour le libérer)."
+            "🧭 **Une Expédition s'organise aux confins du monde.**\n"
+            "Départ <t:{0}:R> — le salon ouvrira à l'heure dite. Soyez prêts,"
+            " aventuriers."
+        ),
+        "ffa_host_note": (
+            "👑 **C'est TOI l'hôte** — {0}/{1} place(s) tenue(s). Crée la"
+            " partie et renseigne son ID avec **🔑** : sans ID de ta part"
+            " dans 5 minutes, la saisie s'ouvrira à tous."
+        ),
+        "ffa_id_button": "🔑 Renseigner l'ID",
+        "ffa_id_title": "L'ID de la partie",
+        "ffa_id_label": "ID du lobby AoE2",
+        "ffa_id_line": "🔑 **ID de la partie :** ||{value}|| — entrez tous !",
+        "ffa_declare_button": "🏁 Déclarer le résultat",
+        "ffa_declare_title": "Le classement de l'Expédition",
+        "ffa_declare_label": "Un nom par ligne, le meilleur en premier",
+        "ffa_declare_unmatched": (
+            "❌ Un nom de ta liste ne correspond à aucun participant —"
+            " recopie les noms tels qu'ils apparaissent dans la partie,"
+            " un par ligne."
+        ),
+        "ffa_result_minutes": "15",
+        "ffa_result_declared": (
+            "🏁 **Le classement est déclaré :**\n{ranking}\n\nLes lots"
+            " coulent dessus. Un résultat DIFFÉRENT déclaré dans les"
+            " {minutes} prochaines minutes ouvrira le litige — passé ce"
+            " délai, la vérité est actée et le salon se referme."
+        ),
+        "ffa_result_confirmed": (
+            "✅ **Le classement est confirmé par un second participant :**\n{ranking}\n\nLa vérité est actée — le salon se referme."
+        ),
+        "ffa_rule_button": "⚖️ Trancher le litige",
+        "ffa_rule_title": "Le verdict arbitral",
+        "ffa_result_ruled": (
+            "⚖️ **LE VERDICT EST RENDU — la vérité arbitrale remplace la"
+            " déclarée :**\n{ranking}\n\nLes ⚙️ ont été re-débités et"
+            " re-crédités au plus juste ; la map remise reste en sa main —"
+            " la console de compensation l'ajuste au besoin. Le salon se"
+            " referre."
+        ),
+        "ffa_result_disputed": (
+            "⚖️ **LITIGE — deux classements divergent.**\n{ranking}\n\nLes"
+            " Dieux examinent l'affaire : un admin vérifiera et tranchera."
+            " Les lots déjà versés pourront être récupérés."
+        ),
+        "ffa_salon_panel": (
+            "🧭 **Le salon de l'Expédition est ouvert !**\n"
+            "Adhère avec le bouton — {0}/{1} place(s) tenue(s), les équipages"
+            " restent anonymes. La partie est GRATUITE, l'IA Gaïa joue"
+            " toujours."
         ),
         "ffa_start": (
             "🧭 **L'expédition commence maintenant** — {0} participant(s),"
@@ -2101,8 +2185,46 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "tavern_info_header": "**What each drink really does:**",
         "tavern_info_line": "• {0} — {1} · lock {2} min",
         "tavern_effect_verre": "opens a listening window on the closest rumors",
-        "tavern_effect_vin": "reveals the FFA schedule",
+        "tavern_effect_vin": "loosens the drunks' tongues — you sometimes hear things about the next Expedition",
         "tavern_effect_alcool": "forces the next map",
+        "tavern_menu_soon": "coming soon",
+        "tavern_rumor_vin": (
+            "🍷 *A drunk leans over his table and mumbles...*\n"
+            "« The Expedition... she'd weigh anchor **{0} around {1}:00**... so"
+            " they say, eh... »\n*Who believes a drunk?*"
+        ),
+        "tavern_rumor_vin_empty": (
+            "🍷 *The drunk mumbles into his beard... nothing worth"
+            " hearing this time.*"
+        ),
+        "tavern_rumor_verre": (
+            "🍺 *A regular leans towards you...*\n{lines}\n\n"
+            "« So they say, eh... {count} plot(s) in the air. *Who"
+            " knows if it's true?* »"
+        ),
+        "tavern_rumor_verre_line": (
+            "« They whisper the kingdom of **{kingdom}** is scheming..."
+            " the territory of **{maps}** would be in their sights,"
+            " soon enough... »"
+        ),
+        "tavern_rumor_verre_empty": (
+            "🍺 *The counter stays quiet this time — no rumor runs"
+            " against your kingdom. Enjoy your drink.*"
+        ),
+        "tavern_alcool_intro": (
+            "🥃 *The world starts to spin gently... and yet a certainty"
+            " crosses you: a land is calling you. Which one?*"
+        ),
+        "tavern_alcool_prompt": "The map that will climb your pile",
+        "tavern_alcool_note": (
+            "🥃 **{map}** climbs onto your kingdom's pile — {count}"
+            " card(s) waiting. The top leaves first at your kingdom's"
+            " next map reveal (the Exploration, the falcon)."
+        ),
+        "tavern_alcool_empty": (
+            "🥃 *The Vision shows nothing — no free land to call."
+            " The écu was honestly drunk.*"
+        ),
         "tavern_effect_generic": "tongues loosen",
         "tavern_purse_line": "💰 Your purse holds **{0}** écu(s).",
         "tavern_exit_button": "🚪 Leave the Taverne",
@@ -2196,9 +2318,10 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "scriptorium_unknown": "unknown",
         "ffa_join_button": "🗺️ Join the Expedition",
         "ffa_join_note": (
-            "✅ **{0}** holds an Expedition slot — {1}/{2} participant(s)."
+            "✅ Slot held — {0}/{1} participant(s). The crews stay anonymous"
+            " until the departure."
         ),
-        "ffa_left_note": "🚪 **{0}** released their slot — {1}/{2} participant(s).",
+        "ffa_left_note": "🚪 Slot released — {0}/{1} participant(s).",
         "ffa_not_open": "❌ No Expedition is open for enrollment right now.",
         "ffa_full": "❌ The Expedition is full.",
         "ffa_kingdom_full": (
@@ -2208,12 +2331,56 @@ DEFAULTS: dict[str, dict[str, str]] = {
             "❌ You are locked (a fresh Explorateur 48h lock or a missed FFA)"
             " — you cannot enroll."
         ),
+        "ffa_announce_title": "🧭 An Expedition is brewing",
         "ffa_announce": (
-            "🧭 **Expedition — Saturday <t:{0}:F>**\n"
-            "One FREE {1}-minute game against the Gaïa AI and the other"
-            " participants — {2} slots, mode: {3}. Click"
-            " **« Join the Expedition »** to reserve yours (first come, first"
-            " served; click again to release it)."
+            "🧭 **An Expedition is being organized at the edges of the world.**\n"
+            "Departure <t:{0}:R> — the salon opens at the stated hour. Be"
+            " ready, adventurers."
+        ),
+        "ffa_host_note": (
+            "👑 **YOU are the host** — {0}/{1} slot(s) held. Create the"
+            " game and enter its ID with **🔑**: without your ID within"
+            " 5 minutes, the entry opens to everyone."
+        ),
+        "ffa_id_button": "🔑 Enter the game ID",
+        "ffa_id_title": "The game's ID",
+        "ffa_id_label": "AoE2 lobby ID",
+        "ffa_id_line": "🔑 **Game ID:** ||{value}|| — everyone in!",
+        "ffa_declare_button": "🏁 Declare the result",
+        "ffa_declare_title": "The Expedition's ranking",
+        "ffa_declare_label": "One name per line, best first",
+        "ffa_declare_unmatched": (
+            "❌ A name on your list matches no participant — copy the"
+            " names as they appear in the game, one per line."
+        ),
+        "ffa_result_minutes": "15",
+        "ffa_result_declared": (
+            "🏁 **The ranking is declared:**\n{ranking}\n\nThe lots pour"
+            " on it. A DIFFERENT result declared within the next"
+            " {minutes} minutes opens the dispute — past that delay, the"
+            " truth stands and the salon closes."
+        ),
+        "ffa_result_confirmed": (
+            "✅ **The ranking is confirmed by a second participant:**\n{ranking}\n\nThe truth stands — the salon closes."
+        ),
+        "ffa_rule_button": "⚖️ Rule the dispute",
+        "ffa_rule_title": "The arbitral verdict",
+        "ffa_result_ruled": (
+            "⚖️ **THE VERDICT IS IN — the arbitral truth replaces the"
+            " declared one:**\n{ranking}\n\nThe ⚙️ were re-debited and"
+            " re-credited to the fairest; the granted map stays in its"
+            " holder's hand — the compensation console adjusts it if"
+            " needed. The salon closes."
+        ),
+        "ffa_result_disputed": (
+            "⚖️ **DISPUTE — two rankings diverge.**\n{ranking}\n\nThe"
+            " Gods examine the case: an admin will verify and rule."
+            " Already-poured lots may be clawed back."
+        ),
+        "ffa_salon_panel": (
+            "🧭 **The Expedition salon is open!**\n"
+            "Join with the button — {0}/{1} slot(s) held, the crews stay"
+            " anonymous. The game is FREE, the Gaïa AI always plays."
         ),
         "ffa_start": (
             "🧭 **The Expedition starts now** — {0} participant(s),"

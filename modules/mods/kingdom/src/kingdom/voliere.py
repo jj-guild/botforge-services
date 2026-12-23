@@ -493,7 +493,19 @@ class VoliereService:
         pool = [entry.key for entry in self._config.maps if entry.key not in drawn_keys]
         if not pool:
             raise VolierePoolEmptyError("no map is drawable")
-        map_key = self._rng.choice(pool)
+        # taverne-alcool-v1 : la PILE du royaume d'abord — le faucon
+        # rapporte le dessus de la pile avant tout hasard (Drasah 23/12).
+        deck = [str(k) for k in (getattr(kingdom, "map_deck", None) or [])]
+        map_key = ""
+        while deck:
+            top = deck.pop()
+            if top in pool:
+                map_key = top
+                break
+        if not map_key:
+            map_key = self._rng.choice(pool)
+        kingdom.map_deck = deck
+        await self._save(kingdom)
         await self._territories.draw_map_for(kingdom_id, map_key)
         logger.info("kingdom volière: %s drew the territory %s", kingdom_id, map_key)
         return map_key

@@ -711,26 +711,12 @@ async def _use_wizard(
     """One use-wizard per card — every path ends on a note, never a crash."""
     kingdom_id = str(kingdom.id)
     if card == "explorateur":
-        lords = [
-            item
-            for item in await stack.kingdoms.lords()
-            if not item.left and str(item.kingdom_id or "") == kingdom_id
-        ]
-        options = [
-            discord.SelectOption(
-                label=str(getattr(l, "display_name", l.id))[:100], value=str(l.id)[:100]
-            )
-            for l in lords
-        ][:25]
+        # exploration-refonte-v1 (Drasah 22/12 port): the card no longer
+        # sends ONE lord on a solo 48h lock — it OPENS the kingdom's boat.
+        # The token is consumed at « Lâcher les amarres » (never in beta).
+        from .exploration import open_expedition_from_market
 
-        async def _use_lord(target: discord.Interaction) -> None:
-            values = getattr(target, "data", None) or {}
-            chosen = [str(v) for v in values.get("values", [])]
-            if not chosen:
-                return
-            await _fire(target, stack, strings, lambda: stack.economy.use_explorateur(kingdom_id, chosen[0]))
-
-        await _wizard_edit(interaction, strings["chamber_select_lord"], options, _use_lord)
+        await open_expedition_from_market(interaction, stack, kingdom)
         return
     if card == "corruption":
         territories = [

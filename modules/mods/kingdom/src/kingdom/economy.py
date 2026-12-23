@@ -461,7 +461,9 @@ class EconomyService:
         state = await self._attacks.technology_state(kingdom_id)
         if (
             int(state.purchases.get(EXPLORATEUR_STOCK, 0) or 0) <= 0
-            and not EXPEDITION_BETA_UNLIMITED
+            and not getattr(
+                self._config.events, "expedition_beta_unlimited", EXPEDITION_BETA_UNLIMITED
+            )
         ):
             raise EconomyError("no explorateur token in stock — buy one at the market first")
         doc = {
@@ -645,18 +647,28 @@ class EconomyService:
         if int(chef.defense_used) >= int(self._config.attacks.defenses_per_week):
             raise EconomyError("the chef needs one AVAILABLE defence point")
         state = await self._attacks.technology_state(kingdom_id)
+        beta_unlimited = getattr(
+            self._config.events, "expedition_beta_unlimited", EXPEDITION_BETA_UNLIMITED
+        )
         stock = int(state.purchases.get(EXPLORATEUR_STOCK, 0) or 0)
-        if stock <= 0 and not EXPEDITION_BETA_UNLIMITED:
+        if stock <= 0 and not beta_unlimited:
             raise EconomyError("no explorateur token in stock — buy one at the market first")
-        if not EXPEDITION_BETA_UNLIMITED:
+        if not beta_unlimited:
             state.purchases[EXPLORATEUR_STOCK] = stock - 1
             await self._store.upsert_technology(state.to_mongo())
         crew = [str(item) for item in doc.get("crew", [])]
-        # exploration-beta-duree: 10 minutes (BETA), each mate cuts 50 s,
-        # plancher 5 minutes.
+        # exploration-profils-v1: le profil vient de la CONFIG (bêta par
+        # défaut, classique via season.yaml) — chaque matelot coupe,
+        # le plancher tient.
         seconds = max(
-            EXPEDITION_MIN_SECONDS,
-            EXPEDITION_BASE_SECONDS - EXPEDITION_PER_LORD_SECONDS * len(crew),
+            getattr(self._config.events, "expedition_min_seconds", EXPEDITION_MIN_SECONDS),
+            getattr(self._config.events, "expedition_base_seconds", EXPEDITION_BASE_SECONDS)
+            - getattr(
+                self._config.events,
+                "expedition_per_lord_seconds",
+                EXPEDITION_PER_LORD_SECONDS,
+            )
+            * len(crew),
         )
         ends_at = ts + int(seconds)
         locked = [str(doc.get("chef_lord_id", "")), *crew]
@@ -717,7 +729,9 @@ class EconomyService:
                     await self._store.upsert_lord(item.to_mongo())
             # exploration-beta-illimite: under the beta flag nothing was
             # consumed at the cast-off — refunding would mint a token.
-            if not EXPEDITION_BETA_UNLIMITED:
+            if not getattr(
+                self._config.events, "expedition_beta_unlimited", EXPEDITION_BETA_UNLIMITED
+            ):
                 tech = await self._attacks.technology_state(kingdom_id)
                 tech.purchases[EXPLORATEUR_STOCK] = (
                     int(tech.purchases.get(EXPLORATEUR_STOCK, 0) or 0) + 1
@@ -803,7 +817,15 @@ class EconomyService:
             opened_at = int(doc.get("opened_at", 0) or 0)
             if opened_at <= 0:
                 continue  # a legacy boarding without a window stamp waits
-            if opened_at + EXPEDITION_BOARDING_SECONDS > now_ts:
+            if (
+                opened_at
+                + getattr(
+                    self._config.events,
+                    "expedition_boarding_seconds",
+                    EXPEDITION_BOARDING_SECONDS,
+                )
+                > now_ts
+            ):
                 continue
             salon_id = int(doc.get("salon_id", 0) or 0)
             try:
@@ -860,10 +882,24 @@ class EconomyService:
                 entry.key for entry in self._config.maps if entry.key not in drawn
             ]
             if pool:
-                map_key = random.choice(pool)  # noqa: S311 - game draw, not crypto
+                # taverne-alcool-v1 : la PILE d'abord — le dessus sort avant
+                # tout hasard ; une carte périmée est écartée sans un mot.
+                deck = [str(k) for k in (getattr(kingdom, "map_deck", None) or [])]
+                map_key = ""
+                while deck:
+                    top = deck.pop()
+                    if top in pool:
+                        map_key = top
+                        break
+                if not map_key:
+                    map_key = random.choice(pool)  # noqa: S311 - game draw, not crypto
                 await self._territories.draw_map_for(kingdom.id, map_key)
                 drawn.add(map_key)
                 kind, value = "map", map_key
+                kingdom.map_deck = deck
+                await self._store.upsert_kingdom(kingdom.to_mongo())
+                if map_key != value:
+                    pass  # (kept simple: the deck's pop already saved above)
                 logger.info(
                     "kingdoms: the expedition of %s revealed the map %s",
                     kingdom.id,
@@ -902,6 +938,45 @@ class EconomyService:
             await self._store.upsert_kingdom(kingdom.to_mongo())
             resolved.append((kingdom, kind, value, salon_id))
         return resolved
+
+    async def push_map_deck(self, kingdom_id: str, lord_id: str, map_key: str) -> list[str]:
+        """taverne-alcool-v1 (Drasah 23/12) : l'alcool de la Taverne empile
+        la map choisie sur la PILE du royaume — le dessus (le dernier empilé)
+        sortira EN PREMIER à la prochaine révélation de map, avant tout
+        tirage au hasard. Une map déjà sortie ou hors catalogue est
+        refusée ; les cartes périmées de la pile sont écartées au passage."""
+        kingdom = await self._kingdom_by_id(kingdom_id)
+        lords = {item.id: item for item in await self._kingdoms.lords()}
+        lord = lords.get(str(lord_id))
+        if (
+            lord is None
+            or lord.left
+            or str(lord.kingdom_id or "") != str(kingdom_id)
+        ):
+            raise ValueError("le seigneur n'appartient pas à ce royaume")
+        key = str(map_key).strip()
+        catalog = {entry.key for entry in self._config.maps}
+        if key not in catalog:
+            raise ValueError("cette map n'est pas au catalogue de la saison")
+        already_drawn = await self._territories.drawn_map_keys()
+        if key in already_drawn:
+            raise ValueError("cette map est déjà sortie")
+        deck = [
+            k
+            for k in (getattr(kingdom, "map_deck", None) or [])
+            if k in catalog and k not in already_drawn
+        ]
+        deck.append(key)
+        kingdom.map_deck = deck
+        kingdom.map_deck_last_push = int(timestamp.timestamp())
+        await self._store.upsert_kingdom(kingdom.to_mongo())
+        logger.info(
+            "kingdoms: %s empile %s sur sa pile de maps (%d carte(s))",
+            kingdom_id,
+            key,
+            len(deck),
+        )
+        return deck
 
     # ------------------------------------------------------------------
     # Corruption (D15/D37)

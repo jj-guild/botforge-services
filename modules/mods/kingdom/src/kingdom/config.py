@@ -295,9 +295,75 @@ class EventSettings(BaseModel):
     ffa_start_hours: tuple[int, ...] = (10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)
     """The full Paris hours the Saturday start is drawn among."""
     ffa_announce_lead_hours: int = Field(default=2, ge=0)
-    """The announcement lands this many hours before the start, and
-    the enrollments open with it (Drasah's revision: no more midnight
-    announcement — 2h before the start)."""
+    """Legacy v1 lead (unused by v2 — kept for config compatibility)."""
+    ffa_weekday_windows: dict[str, tuple[int, int]] = Field(
+        default_factory=lambda: {"fri": (18, 22), "sat": (8, 22), "sun": (8, 22)}
+    )
+    """ffa-exploration-v2 (Drasah 23/12): the HIDDEN weekend windows the
+    draw picks its day and hour from — day keys (fri/sat/sun) mapped to
+    a [start, end) Paris hour range. NEVER announced to the players:
+    the windows are a silent rule, the mystery is the game."""
+    ffa_announce_lead_minutes: int = Field(default=30, ge=0)
+    ffa_host_id_grace_minutes: int = Field(default=5, ge=0)
+    """ffa-exploration-v2: sans ID de l'hôte après ce délai, la saisie
+    s'ouvre à TOUS les participants (le backup de Drasah — jamais un
+    salon bloqué par un hôte absent)."""
+    expedition_base_seconds: int = 600
+    """Le trajet de l'Exploration (BÊTA : 10 minutes). CLASSIQUE :
+    172800 (48 heures) — la bascule vit dans season.yaml (events:),
+    jamais dans le code (la règle de Drasah : tout paramètre est une
+    donnée)."""
+    expedition_per_lord_seconds: int = 50
+    """Chaque matelot embarqué raccourcit le trajet (BÊTA : 50 s ;
+    CLASSIQUE : 14400, −4 heures par matelot)."""
+    expedition_min_seconds: int = 300
+    """Le plancher du trajet (BÊTA : 5 minutes ; CLASSIQUE : 86400,
+    24 heures)."""
+    expedition_boarding_seconds: int = 300
+    """La fenêtre d'embarquement avant l'auto-largage (BÊTA : 5 min)."""
+    expedition_beta_unlimited: bool = True
+    """BÊTA : le jeton 🧭 Explorateur n'est JAMAIS consommé (Drasah
+    boucle les tests à volonté). CLASSIQUE : False — le jeton se
+    consomme au « Lâcher les amarres », se rembourse à l'annulation"""
+    ffa_rewards_small: dict[str, tuple[int, int]] = Field(
+        default_factory=lambda: {
+            "first": (2, 2),
+            "second": (1, 2),
+            "third": (0, 0),
+            "other": (0, 0),
+        }
+    )
+    """Le lot de l'Expédition par palier (Drasah 23/12) — (⚙️ royaume,
+    🪙 seigneur) par rang. PETIT (1-2 joueurs) : la map au 1er + 2 ⚙️
+    + 2 🪙 ; le 2e 1 ⚙️ + 2 🪙 — petit voyage, petit lot."""
+    ffa_rewards_medium: dict[str, tuple[int, int]] = Field(
+        default_factory=lambda: {
+            "first": (3, 4),
+            "second": (2, 4),
+            "third": (1, 2),
+            "other": (0, 2),
+        }
+    )
+    """MOYEN (3-4 joueurs) : le 3e entre au lot, l'écu de présence
+    pour tous — l'aubaine de la taverne."""
+    ffa_rewards_large: dict[str, tuple[int, int]] = Field(
+        default_factory=lambda: {
+            "first": (4, 6),
+            "second": (3, 6),
+            "third": (2, 4),
+            "other": (1, 2),
+        }
+    )
+    """GRAND (5-7 joueurs) : l'Expédition riche — plus de monde,
+    plus d'or ; chaque rang monte d'un cran."""
+    ffa_result_grace_minutes: int = Field(default=15, ge=0)
+    """ffa-exploration-v2: la première déclaration du classement est la
+    vérité et coule immédiatement — ce délai est la fenêtre où une
+    déclaration DIFFÉRENTE ouvre le litige (l'admin tranche). Passée la
+    grâce sans contestation, le salon se referme."""
+    """ffa-exploration-v2: the Géopolitique card lands this many minutes
+    before the start — short and punchy, NO enrollments yet (the salon
+    pops at the drawn hour, on the spot, anonymous)."""
     ffa_game_minutes: int = Field(default=75, ge=1)
     """The single FFA game duration (1h15)."""
     ffa_no_show_lock_hours: int = Field(default=72, ge=0)

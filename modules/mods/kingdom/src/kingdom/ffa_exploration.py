@@ -97,10 +97,13 @@ def _aware(value: datetime) -> datetime:
     return value
 
 
-def _saturday(now: datetime, tz: ZoneInfo) -> date:
-    """Return the local date of the (most recent) Saturday of ``now``."""
+_WEEKDAY_KEYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
+
+
+def _weekend_friday(now: datetime, tz: ZoneInfo) -> date:
+    """The date of the week's FRIDAY — one doc per weekend (ffa-v2)."""
     local = now.astimezone(tz)
-    back = (local.weekday() - 5) % 7  # Saturday = 5
+    back = (local.weekday() - 4) % 7  # Friday = 4
     return (local - timedelta(days=back)).date()
 
 
@@ -132,12 +135,12 @@ class FFAExplorationService:
         return None
 
     async def current(self, now: datetime) -> FFAExplorationModel | None:
-        """Return this Saturday's FFA document, None outside a Saturday draw."""
+        """Return the weekend's FFA document, None outside a weekend draw."""
         season = await self._kingdoms.current_season()
         if season is None or season.finished:
             return None
         tz = _schedule_timezone(self._config)
-        date = _saturday(now, tz)
+        date = _weekend_friday(now, tz)
         return await self._find_doc(self._doc_id(season.id, date))
 
     async def draw_or_get(
@@ -162,31 +165,57 @@ class FFAExplorationService:
         if now.tzinfo is None:
             now = now.replace(tzinfo=UTC)
         tz = _schedule_timezone(self._config)
-        date = _saturday(now, tz)
-        doc_id = self._doc_id(season.id, date)
+        # ffa-exploration-v2 (Drasah 23/12): the draw covers the WHOLE
+        # weekend — a day AND an hour inside the HIDDEN windows (fri
+        # 18h-22h, sat 8h-22h, sun 8h-22h Paris by default). One doc per
+        # weekend, keyed by its Friday — restart-safe like the v1 draw.
+        friday = _weekend_friday(now, tz)
+        doc_id = self._doc_id(season.id, friday.isoformat())
         existing = await self._find_doc(doc_id)
         if existing is not None:
             return existing
-        hours = tuple(settings.ffa_start_hours) or (14,)
+        windows = dict(getattr(settings, "ffa_weekday_windows", None) or {}) or {
+            "fri": (18, 22),
+            "sat": (8, 22),
+            "sun": (8, 22),
+        }
+        candidates: list[datetime] = []
+        for day_key, window in windows.items():
+            weekday = _WEEKDAY_KEYS.get(str(day_key).lower())
+            if weekday is None:
+                continue
+            try:
+                start_h, end_h = int(window[0]), int(window[1])
+            except (TypeError, ValueError):
+                continue
+            day = friday + timedelta(days=(weekday - 4))
+            for hour in range(start_h, end_h):
+                slot = datetime.combine(day, time(hour), tzinfo=tz).astimezone(UTC)
+                if slot > now:
+                    candidates.append(slot)
+        if not candidates:
+            return None  # the weekend is over — next week rolls a new doc
         generator = random.Random(seed) if seed is not None else random  # noqa: S311 - game draw, not crypto
-        start_local = datetime.combine(date, time(generator.choice(hours)), tzinfo=tz)
+        start_at = generator.choice(sorted(candidates))
         ffa = FFAExplorationModel(
             _id=doc_id,
             season_id=season.id,
-            date=date.isoformat(),
-            start_at=start_local.astimezone(UTC),
-            announce_at=start_local.astimezone(UTC)
-            - timedelta(hours=settings.ffa_announce_lead_hours),
+            date=friday.isoformat(),
+            start_at=start_at,
+            announce_at=start_at
+            - timedelta(minutes=int(settings.ffa_announce_lead_minutes)),
             one_lord_per_kingdom=bool(settings.ffa_one_lord_per_kingdom),
         )
         await self._store.upsert_ffa(ffa.to_mongo())
         logger.info(
-            "kingdom: FFA Exploration of %s drawn at %02dh (Paris)", date, start_local.hour
+            "kingdom: the weekend Expédition drawn — %s at %02dh (Paris, the windows stay secret)",
+            start_at.astimezone(tz).strftime("%a %d"),
+            start_at.astimezone(tz).hour,
         )
         return ffa
 
     def due_announce(self, ffa: FFAExplorationModel, now: datetime) -> bool:
-        """Whether the Géopolitique announcement is due (2h before)."""
+        """Whether the Géopolitique card is due (the lead before the start)."""
         if ffa.announced:
             return False
         if now.tzinfo is None:
@@ -238,12 +267,13 @@ class FFAExplorationService:
         if timestamp.tzinfo is None:
             timestamp = timestamp.replace(tzinfo=UTC)
         ffa = await self.current(timestamp)
+        # ffa-exploration-v2 (Drasah 23/12): the enrollments open WITH
+        # the salon at the drawn hour — on the spot, in the urgency —
+        # and a latecomer may still embark until the result settles.
         if (
             ffa is None
-            or not ffa.announced
-            or ffa.started
+            or not ffa.started
             or ffa.finished
-            or timestamp >= _aware(ffa.start_at)
         ):
             raise FFANotOpenError("no FFA Exploration accepts enrollments right now")
         lords = {item.id: item for item in await self._kingdoms.lords()}
@@ -274,6 +304,10 @@ class FFAExplorationService:
             timestamp.timestamp()
         ):
             raise LordLockedError("the lord is locked by a missed FFA (ffa-exploration-v1)")
+        # ffa-v2 tranche B : le 1er declared est l'HÔTE — lui seul
+        # héberge la partie et renseigne l'ID.
+        if not ffa.host_lord_id:
+            ffa.host_lord_id = player_id
         if len(ffa.participants) >= self._max_participants():
             raise FFAFullError("the FFA Exploration is full")
         self._refuse_second_kingdom_slot(lord, ffa, lords)
@@ -308,6 +342,209 @@ class FFAExplorationService:
     def _max_participants(self) -> int:
         return int(self._config.attacks.gaia_max_participants)
 
+
+    # ----------------------------------------------------------------
+    # ffa-exploration-v2 tranche B (Drasah 23/12) : l'ID de la partie et
+    # le litige du résultat — la confiance d'abord.
+    # ----------------------------------------------------------------
+
+    async def record_game_id(
+        self,
+        player_id: str,
+        value: str,
+        *,
+        now: datetime | None = None,
+    ) -> FFAExplorationModel:
+        """Renseigner l'ID de la partie — l'hôte d'abord, puis
+        quiconque après la grâce de 5 minutes (le backup de
+        Drasah : jamais un salon bloqué par un hôte absent)."""
+        timestamp = now or game_now()
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=UTC)
+        ffa = await self.current(timestamp)
+        if (
+            ffa is None
+            or not ffa.started
+            or ffa.finished
+            or player_id not in ffa.participants
+        ):
+            raise FFAError("only a participant of the live Expedition may set the game ID")
+        opens = _aware(ffa.id_opens_at) if ffa.id_opens_at else None
+        if str(ffa.host_lord_id) != player_id and (opens is None or timestamp < opens):
+            raise FFAError("the host alone may set the game ID until the grace opens")
+        value = str(value).strip()[:100]
+        if not value:
+            raise FFAError("the game ID is empty")
+        ffa.game_id = value
+        await self._store.upsert_ffa(ffa.to_mongo())
+        return ffa
+
+    def id_open_to_all(self, ffa: FFAExplorationModel, now: datetime) -> bool:
+        """La saisie de l'ID est-elle ouverte à tous (la grâce passée) ?"""
+        if not ffa.id_opens_at:
+            return False
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=UTC)
+        return now >= _aware(ffa.id_opens_at)
+
+    async def declare_result(
+        self,
+        player_id: str,
+        ranking: list[str],
+        *,
+        now: datetime | None = None,
+    ) -> tuple[str, FFAExplorationModel]:
+        """Déclarer le classement — la PREMIÈRE déclaration est la
+        vérité (les lots coulent dessus, la confiance de Drasah) ;
+        une déclaration IDENTIQUE la confirme, une déclaration
+        DIFFÉRENTE ouvre le litige (gel, l'admin tranche)."""
+        timestamp = now or game_now()
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=UTC)
+        ffa = await self.current(timestamp)
+        if (
+            ffa is None
+            or not ffa.started
+            or player_id not in ffa.participants
+            or (ffa.finished and ffa.result_status != "declared")
+        ):
+            raise FFAError("only a participant may declare the Expedition's result")
+        ranking = [str(item) for item in ranking if str(item).strip()][:10]
+        if not ranking:
+            raise FFAError("the declared ranking is empty")
+        if not ffa.result_status:
+            ffa.result_ranking = ranking
+            ffa.result_declared_by = player_id
+            ffa.result_declared_at = timestamp
+            ffa.result_status = "declared"
+            await self._store.upsert_ffa(ffa.to_mongo())
+            # la vérité coule : le pipeline historique distribue les lots
+            await self.ingest_result(ranking, now=timestamp)
+            return "declared", ffa
+        if [str(item) for item in ffa.result_ranking] == ranking:
+            ffa.result_status = "confirmed"
+            await self._store.upsert_ffa(ffa.to_mongo())
+            return "confirmed", ffa
+        ffa.result_status = "disputed"
+        ffa.disputed_by = player_id
+        await self._store.upsert_ffa(ffa.to_mongo())
+        return "disputed", ffa
+
+    def due_close(self, ffa: FFAExplorationModel, now: datetime) -> bool:
+        """Le salon peut-il se refermer ? La grâce de 15 minutes sans
+        contestation, ou une confirmation expresse ; un litige attend
+        l'admin (la vérité coule dès la première déclaration, la
+        contestation reste possible jusqu'au verdict)."""
+        if ffa.result_status == "disputed":
+            return False  # le litige attend l'admin
+        if ffa.result_status in ("confirmed", "ruled"):
+            return True
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=UTC)
+        declared = ffa.result_declared_at
+        if ffa.result_status == "declared" and declared is not None:
+            grace = int(getattr(self._config.events, "ffa_result_grace_minutes", 15))
+            return now >= _aware(declared) + timedelta(minutes=grace)
+        if ffa.result_status or not ffa.finished:
+            return False
+        # aucune déclaration (le game contract a tranché) : le salon meurt
+        # comme en v1 — les résultats admin-tranchés ferment sec.
+        return True
+
+    def _ranking_techs(self, ranking: list[str]) -> dict[str, int]:
+        """Les ⚙️ d'un classement — le palier du lot (ffa-lots-v1)."""
+        from botforge.mods.kingdom.events import ffa_reward_tier
+
+        tier = ffa_reward_tier(self._config.events, len(ranking))
+        rewards = {k: int(tier["other"][0]) for k in ranking}
+        for index, key in enumerate(("first", "second", "third")):
+            if len(ranking) > index:
+                rewards[ranking[index]] = int(tier[key][0])
+        return rewards
+
+    async def rule_dispute(
+        self,
+        ranking: list[str],
+        *,
+        now: datetime | None = None,
+    ) -> tuple[str, FFAExplorationModel]:
+        """⚖️ Trancher le litige (l'admin) — la vérité arbitrale remplace
+        la déclarée. Les ⚙️ déjà versées sont re-débitées au plus juste
+        (plancher zéro, la banque ne descend jamais sous terre) et les
+        manquantes recréditées ; la MAP remise au vainqueur initial
+        reste en sa main — l'arbitrage humain l'ajuste par la console
+        de compensation (le geste manuel du mod existe déjà)."""
+        timestamp = now or game_now()
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=UTC)
+        ffa = await self.current(timestamp)
+        if ffa is None or ffa.result_status != "disputed":
+            raise FFAError("no disputed Expedition awaits a ruling")
+        ranking = [str(item) for item in ranking if str(item).strip()][:10]
+        if not ranking:
+            raise FFAError("the ruled ranking is empty")
+        if ranking == [str(item) for item in ffa.ranking]:
+            ffa.result_status = "confirmed"
+            await self._store.upsert_ffa(ffa.to_mongo())
+            return "confirmed", ffa
+        # le re-crédit au plus juste : la différence des deux formules
+        old_techs = self._ranking_techs([str(x) for x in ffa.ranking])
+        new_techs = self._ranking_techs(ranking)
+        for kingdom_id in set(old_techs) | set(new_techs):
+            delta = int(new_techs.get(kingdom_id, 0)) - int(old_techs.get(kingdom_id, 0))
+            if delta == 0:
+                continue
+            kingdom = next(
+                (k for k in await self._kingdoms.kingdoms() if str(k.id) == str(kingdom_id)),
+                None,
+            )
+            if kingdom is None:
+                continue
+            bank = int(getattr(kingdom, "tech_points_bank", 0) or 0)
+            if delta > 0:
+                kingdom.tech_points_bank = bank + delta
+            else:
+                kingdom.tech_points_bank = max(0, bank + delta)
+            await self._store.upsert_kingdom(kingdom.to_mongo())
+        # les 🪙 au plus juste aussi : la position de chaque seigneur
+        # dans l'ancien et le nouveau classement décide de son dû.
+        from botforge.mods.kingdom.events import ffa_reward_tier
+
+        old_positions = {str(pid): i for i, pid in enumerate(ffa.ranking)}
+
+        def _key_at(index: int) -> str:
+            return (
+                "first" if index == 0
+                else "second" if index == 1
+                else "third" if index == 2
+                else "other"
+            )
+
+        new_tier = ffa_reward_tier(self._config.events, len(ranking))
+        lords_by_id = {str(item.id): item for item in await self._kingdoms.lords()}
+        for index, lord_id in enumerate(ranking):
+            old_index = old_positions.get(str(lord_id))
+            if old_index is None:
+                continue  # pas dans l'ancien classement — l'admin arbitre à la main
+            delta = int(new_tier[_key_at(index)][1]) - int(new_tier[_key_at(old_index)][1])
+            if delta == 0:
+                continue
+            lord = lords_by_id.get(str(lord_id))
+            if lord is None:
+                continue
+            purse = int(getattr(lord, "purse", 0) or 0)
+            lord.purse = max(0, purse + delta)
+            await self._store.upsert_lord(lord.to_mongo())
+        ffa.ranking = ranking
+        ffa.result_status = "ruled"
+        ffa.resolved_at = timestamp
+        await self._store.upsert_ffa(ffa.to_mongo())
+        logger.info(
+            "kingdom: l'Expédition de %s — le litige est tranché (%d rangé(s))",
+            ffa.date,
+            len(ranking),
+        )
+        return "ruled", ffa
     def max_participants(self) -> int:
         """Return the FFA participant ceiling (the Gaïa free-for-all cap, 7).
 
@@ -328,6 +565,8 @@ class FFAExplorationService:
         if ffa is None or not self.due_start(ffa, timestamp):
             return None
         ffa.started = True
+        # ffa-v2 tranche B : la grâce de l'ID (5 min sans hôte → saisie ouverte à tous)
+        ffa.id_opens_at = (now or game_now()) + timedelta(minutes=int(self._config.events.ffa_host_id_grace_minutes))
         await self._store.upsert_ffa(ffa.to_mongo())
         logger.info("kingdom: FFA Exploration of %s starts (%d participant(s))", ffa.date, len(ffa.participants))
         return ffa
@@ -370,6 +609,26 @@ class FFAExplorationService:
                 continue
             kingdom_ranking.append(lord.kingdom_id)
         report = await self._events.run_exploration(kingdom_ranking)
+        # ffa-lots-v1 (Drasah 23/12) : les 🪙 coulent dans les BOURSES
+        # des seigneurs classés — le lot personnel, selon le palier.
+        from botforge.mods.kingdom.events import ffa_reward_tier
+
+        tier = ffa_reward_tier(self._config.events, len(ffa.ranking))
+        for index, lord_id in enumerate(ffa.ranking):
+            key = (
+                "first" if index == 0
+                else "second" if index == 1
+                else "third" if index == 2
+                else "other"
+            )
+            coins = int(tier[key][1])
+            if coins <= 0:
+                continue
+            lord = lords.get(str(lord_id))
+            if lord is None:
+                continue
+            lord.purse = int(getattr(lord, "purse", 0) or 0) + coins
+            await self._store.upsert_lord(lord.to_mongo())
         logger.info(
             "kingdom: FFA Exploration of %s resolved — rewards %s, no-shows %s",
             ffa.date,

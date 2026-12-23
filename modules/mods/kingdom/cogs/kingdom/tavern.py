@@ -78,14 +78,157 @@ def _drinks_options(stack: Any, strings: dict[str, str]) -> list[discord.SelectO
     ][:25]
 
 
+async def _vin_whisper_safe(stack: Any, strings: dict[str, str]) -> str:
+    """The 🍷 vin's effect — the SECRET truth of the taverne.
+
+    taverne-vin-expedition-v1 (Drasah 23/12): the drawn Expédition hour
+    is PROGRAMMED but secret — and the vin CONSULTS it. The drunk
+    whispers the TRUE day and hour, in a rumor's voice: the players
+    think a drunk is a drunk, the design keeps its secret. Best effort
+    — no draw reachable, the mumble says nothing (the écu was still
+    honestly spent: the effect texts never promise a schedule)."""
+    try:
+        from botforge.mods.kingdom.game_clock import game_now
+
+        ffa = await stack.ffa.draw_or_get(game_now())
+        if ffa is None:
+            return str(strings["tavern_rumor_vin_empty"])
+        tz = "Europe/Paris"
+        try:
+            from zoneinfo import ZoneInfo
+
+            start = ffa.start_at.astimezone(ZoneInfo(tz))
+        except Exception:  # noqa: BLE001 — the whisper never breaks the pour
+            start = ffa.start_at
+        days = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+        day = days[start.weekday()]
+        return str(strings["tavern_rumor_vin"]).format(day, start.hour)
+    except Exception:  # noqa: BLE001
+        return str(strings["tavern_rumor_vin_empty"])
+
+
+
+async def _verre_rumor_safe(
+    stack: Any, lord: Any, strings: dict[str, str]
+) -> str:
+    """Le 🍺 verre's effect — la fenêtre d'écoute des rumeurs.
+
+    taverne-verre-v1 (Drasah 23/12) : les attaques PROGRAMMÉES (la
+    planification 24h de « Déclarer une attaque ») sont lues — le
+    verre souffle QUI complote contre ton royaume et QUELS territoires
+    sont visés, dans une voix de comptoir (évasive, jamais certaine
+    — la rumeur reste une rumeur, mais elle dit vrai)."""
+    try:
+        kingdom_id = str(lord.kingdom_id or "")
+        if not kingdom_id:
+            return str(strings["tavern_rumor_verre_empty"])
+        own_maps = {
+            str(territory.map_key)
+            for territory in await stack.territories.territories()
+            if str(territory.owner_kingdom_id) == kingdom_id
+        }
+        kingdoms = {str(k.id): k for k in await stack.kingdoms.kingdoms()}
+        map_names = {
+            str(entry.key): str(getattr(entry, "display_name", entry.key))
+            for entry in (getattr(stack.config, "maps", ()) or ())
+        }
+        rumors: list[str] = []
+        for plan in await stack.attacks.plans():
+            if str(getattr(plan, "state", "")) != "planned":
+                continue
+            if str(plan.kingdom_id or "") == kingdom_id:
+                continue
+            targets = [
+                map_names.get(str(choice), str(choice))
+                for choice in (plan.choices or [])
+                if str(choice) in own_maps
+            ]
+            if not targets:
+                continue
+            attacker = kingdoms.get(str(plan.kingdom_id))
+            attacker_name = str(getattr(attacker, "name", plan.kingdom_id)) if attacker else str(plan.kingdom_id)
+            rumors.append(
+                str(strings["tavern_rumor_verre_line"]).format(
+                    kingdom=attacker_name, maps=", ".join(targets)
+                )
+            )
+        if not rumors:
+            return str(strings["tavern_rumor_verre_empty"])
+        return str(strings["tavern_rumor_verre"]).format(
+            lines="\n".join(rumors), count=len(rumors)
+        )
+    except Exception:  # noqa: BLE001 — la rumeur ne casse jamais le versement
+        return str(strings["tavern_rumor_verre_empty"])
+
+async def _alcool_deck_pick_safe(
+    stack: Any, target: discord.Interaction, lord: Any, strings: dict[str, str]
+) -> None:
+    """taverne-alcool-v1 (Drasah 23/12) : l'alcool propose les maps non
+    sorties — la choisie monte sur la PILE du royaume (le dessus
+    sortira en premier à la prochaine révélation : l'Exploration, le
+    faucon)."""
+    drawn = await stack.territories.drawn_map_keys()
+    pool = [
+        entry
+        for entry in (getattr(stack.config, "maps", ()) or ())
+        if str(entry.key) not in drawn
+    ][:25]
+    if not pool:
+        await target.followup.send(str(strings["tavern_alcool_empty"]), ephemeral=True)
+        return
+    select: discord.ui.Select[Any] = discord.ui.Select(
+        custom_id="kingdom:tavern:alcoolpick",
+        placeholder=str(strings["tavern_alcool_prompt"])[:100],
+        options=[
+            discord.SelectOption(
+                label=str(getattr(entry, "display_name", entry.key))[:100],
+                value=str(entry.key)[:100],
+            )
+            for entry in pool
+        ],
+    )
+
+    async def on_pick(pick: discord.Interaction) -> None:
+        values = getattr(pick, "data", None) or {}
+        chosen = [str(v) for v in values.get("values", [])]
+        if not chosen:
+            return
+        try:
+            deck = await stack.economy.push_map_deck(
+                str(lord.kingdom_id), str(lord.id), chosen[0]
+            )
+        except Exception as exc:  # noqa: BLE001
+            await pick.response.send_message(
+                str(strings["tavern_error"]).format(str(exc)[:150]), ephemeral=True
+            )
+            return
+        entry = next(
+            (e for e in pool if str(e.key) == chosen[0]),
+            None,
+        )
+        label = str(getattr(entry, "display_name", chosen[0])) if entry else chosen[0]
+        note = str(strings["tavern_alcool_note"]).format(map=label, count=len(deck))
+        await pick.response.send_message(note, ephemeral=True)
+
+    select.callback = on_pick  # type: ignore[method-assign, assignment]
+    from .common import surface
+
+    await target.followup.send(
+        str(strings["tavern_alcool_intro"]),
+        view=surface(
+            "panel:mod:kingdom:tavern",
+            discord.ui.ActionRow(select),
+        ),
+        ephemeral=True,
+    )
 def _tavern_view(stack: Any, lord: Any, strings: dict[str, str]) -> discord.ui.LayoutView:
     """The Taverne window — the purse and the honest comptoir.
 
-    comptoir-honnete-v1 (Drasah 22/12, option B): the drinks are LISTED
-    (their price, their lock, their promised effect) but NOT sold — the
-    tranche-2 effects are not wired yet, and a payable drink with no
-    effect is a trap. The tenancier says it himself: the next keg is
-    coming. The pour returns when the effects land.
+    comptoir-honnete-v2 (Drasah 23/12): the 🍷 vin's effect is WIRED —
+    the pour returns for the wired drinks ONLY (the vin today); the
+    verre and the alcool stay listed with the tenancier's word (their
+    tranches will come). A payable drink with no effect stays a trap
+    — the rule survives the first pour.
     """
     from botforge.mods.kingdom.game_clock import game_now
 
@@ -98,19 +241,119 @@ def _tavern_view(stack: Any, lord: Any, strings: dict[str, str]) -> discord.ui.L
     locked = getattr(lord, "tavern_locked_until", None)
     if locked is not None and int(locked) > now_ts:
         lines.append(str(strings["tavern_locked"]).format(int(locked)))
+    wired = ("verre", "vin", "alcool")  # comptoir-honnete-v2 (le verre : les rumeurs ; l'alcool : la pile)
+    pourable: list[Any] = []
     for drink in (getattr(getattr(stack.config, "tavern", None), "drinks", ()) or ()):
         effect = strings.get(f"tavern_effect_{drink.key}", strings["tavern_effect_generic"])
-        lines.append(
-            str(strings["tavern_drink_line"]).format(drink.label, drink.price)
-            + f" · verrou {drink.lock_minutes} min — {effect}"
-        )
+        line = str(strings["tavern_drink_line"]).format(drink.label, drink.price)
+        if str(drink.key) in wired:
+            pourable.append(drink)
+        else:
+            line += f" · {strings['tavern_menu_soon']}"
+        lines.append(line + f" · verrou {drink.lock_minutes} min — {effect}")
     lines.append("")
-    lines.append(str(strings["tavern_menu_closed"]))
+    if not pourable:
+        lines.append(str(strings["tavern_menu_closed"]))
+        from .common import surface
+
+        return surface(
+            "panel:mod:kingdom:tavern",
+            discord.ui.TextDisplay("\n".join(lines)),
+        )
+    select: discord.ui.Select[Any] = discord.ui.Select(
+        custom_id="kingdom:attack:tavernpick",
+        placeholder=str(strings["tavern_select"])[:100],
+        options=[
+            discord.SelectOption(
+                label=str(strings["tavern_drink_line"]).format(d.label, d.price)[:100],
+                value=str(d.key)[:100],
+                description=str(strings["tavern_lock_line"]).format(int(d.lock_minutes))[:100],
+            )
+            for d in pourable
+        ][:25],
+    )
+
+    async def on_pick(target: discord.Interaction) -> None:
+        values = getattr(target, "data", None) or {}
+        chosen = [str(v) for v in values.get("values", [])]
+        if not chosen:
+            return
+        drink = next(
+            (
+                d
+                for d in pourable
+                if str(d.key) == chosen[0]
+            ),
+            None,
+        )
+        if drink is None:
+            return
+        body = (
+            f"## {strings['tavern_confirm_title']}\n"
+            f"**{drink.label}**\n"
+            f"{str(strings['tavern_confirm_sub']).format(drink.price, drink.lock_minutes)}"
+        )
+        yes: discord.ui.Button[Any] = discord.ui.Button(
+            label=str(strings["tavern_yes"])[:80],
+            custom_id="kingdom:attack:taveryes",
+            style=discord.ButtonStyle.success,
+        )
+
+        async def on_yes(target: discord.Interaction) -> None:
+            await target.response.defer()
+            try:
+                lord_after, drink_after = await stack.tavern.buy_drink(
+                    str(target.user.id), chosen[0]
+                )
+            except Exception as exc:  # noqa: BLE001 — every refusal is a note
+                await target.followup.send(_error_note(exc, strings), ephemeral=True)
+                return
+            note = str(strings["tavern_drunk"]).format(
+                drink_after.label, int(lord_after.purse)
+            )
+            if str(drink_after.key) == "vin":
+                note += "\n\n" + await _vin_whisper_safe(stack, strings)
+            if str(drink_after.key) == "verre":
+                note += "\n\n" + await _verre_rumor_safe(stack, lord_after, strings)
+            try:
+                await target.edit_original_response(content=note, view=None)
+            except Exception:
+                await target.followup.send(note, ephemeral=True)
+            if str(drink_after.key) == "alcool":
+                # taverne-alcool-v1 : la map choisie monte sur la PILE du
+                # royaume — le dessus sortira en premier (LIFO, Drasah).
+                try:
+                    await _alcool_deck_pick_safe(stack, target, lord_after, strings)
+                except Exception:  # noqa: BLE001 — never break the pour
+                    logger.warning("kingdom: the alcool deck pick failed", exc_info=True)
+
+        yes.callback = on_yes  # type: ignore[method-assign, assignment]
+        no: discord.ui.Button[Any] = discord.ui.Button(
+            label=str(strings["tavern_no"])[:80],
+            custom_id="kingdom:attack:tavernno",
+            style=discord.ButtonStyle.secondary,
+        )
+        no.callback = lambda target: target.response.defer()  # type: ignore[method-assign, assignment]
+        row = discord.ui.ActionRow(select)
+        from .common import surface
+
+        await target.response.edit_message(
+            content=body,
+            view=surface(
+                "panel:mod:kingdom:tavern",
+                discord.ui.TextDisplay(body),
+                row,
+                discord.ui.ActionRow(yes, no),
+            ),
+        )
+
+    select.callback = on_pick  # type: ignore[method-assign, assignment]
     from .common import surface
 
     return surface(
         "panel:mod:kingdom:tavern",
         discord.ui.TextDisplay("\n".join(lines)),
+        discord.ui.ActionRow(select),
     )
 
 

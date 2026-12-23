@@ -164,6 +164,17 @@ class KingdomModel(BaseModel):
     arranged_marriage_stock: int = Field(default=0, ge=0)
     """Jeton(s) de mariage arrangé bought at the Marché (3 🔬 each, D60),
     consumed at the Paroisse button — never from the marriage points."""
+    map_deck: list[str] = Field(default_factory=list)
+    """La PILE de maps (taverne-alcool-v1, Drasah 23/12) : l'alcool de la
+    Taverne y empile la map choisie — le DESSUS (dernier élément) sort
+    en PREMIER, une pile LIFO. Chaque révélation de map du royaume
+    (l'Exploration, le faucon) pioche le dessus avant tout tirage au
+    hasard ; une carte périmée (sortie entre-temps) est écartée."""
+    map_deck_last_push: int = 0
+    """L'horodatage (unix) du DERNIER empilement de la pile — sert la
+    règle de l'Expédition (Drasah 23/12) : à son tirage, LA DERNIÈRE
+    carte bue GLOBALEMENT remplace le hasard ; une fois la map révélée
+    en Géopolitique, elle est GRAVÉE, plus rien ne la change."""
     traquenard_until: int | None = None
     """Fin (timestamp Unix) de la fenêtre Traquenard ACTIVE contre ce
     royaume (Drasah 2026-10-14, recâblage v2 ; traquenard-fiche-v1,
@@ -884,12 +895,14 @@ class FFAExplorationModel(BaseModel):
     id: str = Field(alias="_id")
     season_id: str
     date: str
-    """The Saturday this FFA belongs to (ISO date, Paris timezone)."""
+    """The FRIDAY of this FFA's weekend (ISO date, Paris timezone) —
+    one document per weekend (ffa-exploration-v2)."""
     start_at: datetime
     """The drawn start time (UTC, tz-aware)."""
     announce_at: datetime
-    """Start minus the announce lead (2h by default) — when the
-    Géopolitique announcement opens the enrollments."""
+    """Start minus the announce lead (30 min, ffa-exploration-v2) —
+    when the Géopolitique CARD lands. No enrollments ride it anymore:
+    the salon pops at the start, on the spot, anonymous."""
     one_lord_per_kingdom: bool = True
     """The admin parameter: ``1 seigneur par royaume`` (default) or
     ``libre`` — snapshotted from the config at the draw."""
@@ -903,6 +916,26 @@ class FFAExplorationModel(BaseModel):
     no_shows: list[str] = Field(default_factory=list)
     """The registered participants absent from the game (72h lock)."""
     resolved_at: datetime | None = None
+    # ----------------------------------------------------------------
+    # ffa-exploration-v2 tranche B (Drasah 23/12) : l'hôte, l'ID de la
+    # partie et le litige du résultat — la confiance d'abord, la
+    # contestation si divergence, l'admin tranche.
+    host_lord_id: str = ""
+    """Le 1er déclaré — lui seul héberge la partie et renseigne l'ID
+    (à +5 min sans ID, la saisie s'ouvre à tous)."""
+    game_id: str = ""
+    """L'ID de la partie (le lobby AoE2) — visible dans le salon."""
+    id_opens_at: datetime | None = None
+    """L'heure où la saisie de l'ID s'ouvre à tous (J + la grâce)."""
+    result_ranking: list[str] = Field(default_factory=list)
+    """Le classement déclaré (lord ids, meilleur en premier) — la
+    PREMIÈRE déclaration est la vérité, les lots coulent dessus."""
+    result_declared_by: str = ""
+    result_declared_at: datetime | None = None
+    result_status: str = ""
+    """''' | 'declared' | 'confirmed' | 'disputed' — une déclaration
+    DIFFÉRENTE bascule en litige (gel, l'admin tranche)."""
+    disputed_by: str = ""
     salon_id: str | None = None
     """The ephemeral FFA salon (restructuration-serveur-v1 c, Drasah 19/10).
 
