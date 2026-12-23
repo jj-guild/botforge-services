@@ -423,6 +423,7 @@ def setup_hook(bot: Any) -> None:
     from .common import KingdomWindowCloseButton
     from .console import KingdomClockButton, KingdomRelaunchButton, KingdomResetButton
     from .decisions import decisions_dynamic_items
+    from .exploration import exploration_dynamic_items
     from .delta import delta_dynamic_items
     from .distributor import distributor_dynamic_items
     from .ffa import FFAJoinButton
@@ -545,6 +546,7 @@ def setup_hook(bot: Any) -> None:
         KingdomRoyaumesPageButton,
         KingdomWindowCloseButton,
         *decisions_dynamic_items(),
+        *exploration_dynamic_items(),
         *machine_dynamic_items(),
         *distributor_dynamic_items(),
         *camp_dynamic_items(),
