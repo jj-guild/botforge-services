@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -33,6 +34,12 @@ Machine&nbsp;(one&nbsp;tournament)::<br>
 &nbsp;&nbsp;ranking&nbsp;snapshot&nbsp;for&nbsp;all&nbsp;the&nbsp;players),&nbsp;the&nbsp;hidden&nbsp;tournament&nbsp;ratings<br>
 &nbsp;&nbsp;ratchet&nbsp;(D-PONG-051),&nbsp;and&nbsp;each&nbsp;entry&nbsp;lands&nbsp;its&nbsp;seed&nbsp;(never<br>
 &nbsp;&nbsp;player-facing,&nbsp;D-PONG-027).<br>
+-&nbsp;``reopen_enrollment``&nbsp;(running&nbsp;-&gt;&nbsp;enrolling):&nbsp;the&nbsp;registrations&nbsp;ride<br>
+&nbsp;&nbsp;again&nbsp;-&nbsp;the&nbsp;owner's&nbsp;2026-12-23&nbsp;direction&nbsp;(a&nbsp;freeze&nbsp;that&nbsp;stranded&nbsp;the<br>
+&nbsp;&nbsp;seats&nbsp;walks&nbsp;home).&nbsp;The&nbsp;deliberate&nbsp;walk-home&nbsp;exception&nbsp;to&nbsp;the&nbsp;one-way<br>
+&nbsp;&nbsp;rule:&nbsp;the&nbsp;guard&nbsp;lives&nbsp;ABOVE&nbsp;the&nbsp;registry&nbsp;(a&nbsp;round&nbsp;document&nbsp;is&nbsp;the<br>
+&nbsp;&nbsp;point&nbsp;of&nbsp;no&nbsp;return,&nbsp;the&nbsp;caller&nbsp;checks),&nbsp;the&nbsp;seats&nbsp;keep&nbsp;their&nbsp;states<br>
+&nbsp;&nbsp;and&nbsp;every&nbsp;enrollment&nbsp;door&nbsp;reads&nbsp;the&nbsp;enrollment&nbsp;again.<br>
 -&nbsp;``close``&nbsp;(running&nbsp;-&gt;&nbsp;closing):&nbsp;the&nbsp;results&nbsp;are&nbsp;in;&nbsp;part&nbsp;F&nbsp;mints&nbsp;the<br>
 &nbsp;&nbsp;hall-of-fame&nbsp;summary&nbsp;on&nbsp;this&nbsp;transition.<br>
 -&nbsp;``finalize``&nbsp;(closing&nbsp;-&gt;&nbsp;closed):&nbsp;the&nbsp;retention&nbsp;countdown&nbsp;starts<br>
@@ -780,7 +787,7 @@ elo's&nbsp;own&nbsp;peak.&nbsp;Seeding&nbsp;stays&nbsp;admin-only&nbsp;—&nbsp;
 <strong>ROSTER_STATE_ENROLLED</strong> = 'enrolled'<br>
 <strong>ROSTER_STATE_REPLACING</strong> = 'replacing'<br>
 <strong>ROSTER_STATE_WAITLIST</strong> = 'waitlist'<br>
-<strong>TRANSITIONS</strong> = {'close': ('running', 'closing'), 'finalize': ('closing', 'closed'), 'open_enrollment': ('open', 'enrolling'), 'publish': ('draft', 'open'), 'purge': ('closed', 'purged'), 'start': ('enrolling', 'running')}<br>
+<strong>TRANSITIONS</strong> = {'close': ('running', 'closing'), 'finalize': ('closing', 'closed'), 'open_enrollment': ('open', 'enrolling'), 'publish': ('draft', 'open'), 'purge': ('closed', 'purged'), 'reopen_enrollment': ('running', 'enrolling'), 'start': ('enrolling', 'running')}<br>
 <strong>__all__</strong> = ['ROSTER_STATE_CANDIDATE', 'ROSTER_STATE_DEPARTED', 'ROSTER_STATE_ENROLLED', 'ROSTER_STATE_REPLACING', 'ROSTER_STATE_WAITLIST', 'TRANSITIONS', 'MongoTournamentDatabase', 'ProfileRefresh', 'RosterEntryExistsError', 'TournamentAudit', 'TournamentDatabase', 'TournamentEvents', 'TournamentNotFoundError', 'TournamentRatings', 'TournamentRegistry', 'TournamentStateError', 'build_tournament_registry', 'tournament_seed']<br>
 <strong>__annotations__</strong> = {'TRANSITIONS': 'dict[str, tuple[str, str]]', '_ROSTER_MOVES': 'dict[str, tuple[str, ...]]', '_TRANSITION_AT': 'dict[str, str]'}</td></tr></table>
 </body></html>
