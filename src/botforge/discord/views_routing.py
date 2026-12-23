@@ -242,6 +242,26 @@ class LanguageModal(discord.ui.Modal):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         """Persist the choice, refresh, confirm."""
+        # the 2026-12-22 report: the guild write is an operator
+        # setting - the panel's persistent button outlived its
+        # guarded menu on old messages, so the submit guards its
+        # own write too (the click-time guard is the first door,
+        # this is the write's door); the DM scope stays the user's
+        # own choice and rides unguarded
+        if self.guild_scoped and interaction.guild_id:
+            from botforge.discord.guards import localized_denied, require_admin
+
+            client = interaction.client
+            admins = tuple(
+                getattr(getattr(client, "status_service", None), "bot_admins", ()) or ()
+            )
+            if not await require_admin(
+                interaction,
+                admins,
+                getattr(client, "roles_service", None),
+                denied_message=await localized_denied(interaction),
+            ):
+                return
         from botforge.discord.commands_i18n import reply
 
         value = ""
