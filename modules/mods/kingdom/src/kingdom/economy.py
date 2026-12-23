@@ -946,6 +946,7 @@ class EconomyService:
         ]
         deck.append(key)
         kingdom.map_deck = deck
+        kingdom.map_deck_last_push = int(timestamp.timestamp())
         await self._store.upsert_kingdom(kingdom.to_mongo())
         logger.info(
             "kingdoms: %s empile %s sur sa pile de maps (%d carte(s))",
