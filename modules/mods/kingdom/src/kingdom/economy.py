@@ -860,10 +860,24 @@ class EconomyService:
                 entry.key for entry in self._config.maps if entry.key not in drawn
             ]
             if pool:
-                map_key = random.choice(pool)  # noqa: S311 - game draw, not crypto
+                # taverne-alcool-v1 : la PILE d'abord — le dessus sort avant
+                # tout hasard ; une carte périmée est écartée sans un mot.
+                deck = [str(k) for k in (getattr(kingdom, "map_deck", None) or [])]
+                map_key = ""
+                while deck:
+                    top = deck.pop()
+                    if top in pool:
+                        map_key = top
+                        break
+                if not map_key:
+                    map_key = random.choice(pool)  # noqa: S311 - game draw, not crypto
                 await self._territories.draw_map_for(kingdom.id, map_key)
                 drawn.add(map_key)
                 kind, value = "map", map_key
+                kingdom.map_deck = deck
+                await self._store.upsert_kingdom(kingdom.to_mongo())
+                if map_key != value:
+                    pass  # (kept simple: the deck's pop already saved above)
                 logger.info(
                     "kingdoms: the expedition of %s revealed the map %s",
                     kingdom.id,
@@ -902,6 +916,44 @@ class EconomyService:
             await self._store.upsert_kingdom(kingdom.to_mongo())
             resolved.append((kingdom, kind, value, salon_id))
         return resolved
+
+    async def push_map_deck(self, kingdom_id: str, lord_id: str, map_key: str) -> list[str]:
+        """taverne-alcool-v1 (Drasah 23/12) : l'alcool de la Taverne empile
+        la map choisie sur la PILE du royaume — le dessus (le dernier empilé)
+        sortira EN PREMIER à la prochaine révélation de map, avant tout
+        tirage au hasard. Une map déjà sortie ou hors catalogue est
+        refusée ; les cartes périmées de la pile sont écartées au passage."""
+        kingdom = await self._kingdom_by_id(kingdom_id)
+        lords = {item.id: item for item in await self._kingdoms.lords()}
+        lord = lords.get(str(lord_id))
+        if (
+            lord is None
+            or lord.left
+            or str(lord.kingdom_id or "") != str(kingdom_id)
+        ):
+            raise ValueError("le seigneur n'appartient pas à ce royaume")
+        key = str(map_key).strip()
+        catalog = {entry.key for entry in self._config.maps}
+        if key not in catalog:
+            raise ValueError("cette map n'est pas au catalogue de la saison")
+        already_drawn = await self._territories.drawn_map_keys()
+        if key in already_drawn:
+            raise ValueError("cette map est déjà sortie")
+        deck = [
+            k
+            for k in (getattr(kingdom, "map_deck", None) or [])
+            if k in catalog and k not in already_drawn
+        ]
+        deck.append(key)
+        kingdom.map_deck = deck
+        await self._store.upsert_kingdom(kingdom.to_mongo())
+        logger.info(
+            "kingdoms: %s empile %s sur sa pile de maps (%d carte(s))",
+            kingdom_id,
+            key,
+            len(deck),
+        )
+        return deck
 
     # ------------------------------------------------------------------
     # Corruption (D15/D37)
