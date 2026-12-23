@@ -144,19 +144,26 @@ def _strings(locale: str) -> dict[str, str]:
     return _STRINGS["fr" if str(locale).lower().startswith("fr") else "en"]
 
 
-def _expedition_seconds(doc: dict[str, Any]) -> int:
-    """The travel time at departure (BETA: 10 min − 50 s per mate, floor 5 min)."""
+def _expedition_seconds(doc: dict[str, Any], stack: Any | None = None) -> int:
+    """The travel time at departure — from the season's CONFIG profile
+    (bêta by default, classique via season.yaml), the engine's
+    constants as the fallback wheels."""
     from botforge.mods.kingdom.economy import (
         EXPEDITION_BASE_SECONDS,
         EXPEDITION_MIN_SECONDS,
         EXPEDITION_PER_LORD_SECONDS,
     )
 
+    events = None
+    try:
+        events = getattr(getattr(stack, "config", None), "events", None)
+    except Exception:  # noqa: BLE001 — the panel never crashes on config
+        events = None
+    base = getattr(events, "expedition_base_seconds", EXPEDITION_BASE_SECONDS)
+    per_lord = getattr(events, "expedition_per_lord_seconds", EXPEDITION_PER_LORD_SECONDS)
+    minimum = getattr(events, "expedition_min_seconds", EXPEDITION_MIN_SECONDS)
     crew = len([item for item in doc.get("crew", []) if item])
-    return max(
-        EXPEDITION_MIN_SECONDS,
-        EXPEDITION_BASE_SECONDS - EXPEDITION_PER_LORD_SECONDS * crew,
-    )
+    return max(minimum, base - per_lord * crew)
 
 
 def _rail(strings: dict[str, str], state: str) -> str:
@@ -169,7 +176,11 @@ def _rail(strings: dict[str, str], state: str) -> str:
 
 
 def _panel_text(
-    strings: dict[str, str], kingdom: Any, doc: dict[str, Any], lord_names: dict[str, str]
+    strings: dict[str, str],
+    kingdom: Any,
+    doc: dict[str, Any],
+    lord_names: dict[str, str],
+    stack: Any | None = None,
 ) -> str:
     """The boat salon's pinned panel body (dock, sea or return)."""
     title = str(strings["panel_title"]).format(kingdom=getattr(kingdom, "name", ""))
@@ -207,7 +218,7 @@ def _panel_text(
         return "\n".join(lines)
     lines += [
         str(strings["eta_line"]).format(
-            minutes=max(1, round(_expedition_seconds(doc) / 60))
+            minutes=max(1, round(_expedition_seconds(doc, stack) / 60))
         ),
         str(strings["gain_line"]),
         "",
@@ -277,7 +288,7 @@ async def refresh_expedition_panel_safe(guild: Any, stack: Any, kingdom_id: str)
             locale = "fr"
         strings = _strings(locale)
         names = await _lord_names(stack, kingdom_id)
-        content = _panel_text(strings, kingdom, doc, names)
+        content = _panel_text(strings, kingdom, doc, names, stack)
         view = _panel_view(strings, doc)
         message = None
         panel_id = doc.get("panel_message_id")
@@ -586,7 +597,7 @@ async def open_expedition_salon_safe(guild: Any, stack: Any, kingdom: Any) -> An
     names = await _lord_names(stack, kingdom_id)
     try:
         message = await channel.send(
-            _panel_text(strings, kingdom, doc, names), view=_panel_view(strings, doc)
+            _panel_text(strings, kingdom, doc, names, stack), view=_panel_view(strings, doc)
         )
         await economy.record_expedition_salon(
             kingdom_id, int(channel.id), int(message.id)
