@@ -1343,25 +1343,23 @@ async def run_mercenary_tick_safe(bot: Any) -> None:
 
 
 async def run_ffa_tick_safe(bot: Any) -> None:
-    """Run the Saturday FFA Exploration tick (ffa-exploration-v1).
+    """Run the weekend Expédition tick (ffa-exploration-v2, Drasah 23/12).
 
-    Draw (or read back) this Saturday's random start hour; announce in
-    Géopolitique 2h before — the announcement carries the persistent
-    « Aller explorer » button and opens the enrollments; at the drawn
-    hour the game starts. Every step replays safely through the
-    persisted document (announced/started flags).
-
-    #367 conformance: the announcement ALSO opens the FFA's ephemeral
-    salon (restructuration-serveur-v1 c) right under « Déclarer une
-    attaque » — visible to everyone, @everyone denied send — carrying
-    the same persistent join button; the start line lands there too,
-    and a finished FFA takes its salon with it (idempotent purge).
+    Draw (or read back) the weekend's HIDDEN slot — a day and an hour
+    inside the secret windows (fri 18h-22h, sat/sun 8h-22h Paris). A
+    sober CARD lands in Géopolitique 30 minutes before — no button, no
+    names, the tension is the game. At the drawn hour the ephemeral
+    salon POPS under « Déclarer une attaque »: the enrollments open
+    there, on the spot, anonymous (the panel carries the count, never
+    the names). Every step replays safely through the persisted
+    document (announced/started flags), and a finished FFA takes its
+    salon with it (idempotent purge).
     """
     from zoneinfo import ZoneInfo
 
     from .battle import _geopolitics_channel
     from .common import strings_by_locale, wiring
-    from .ffa import FFAJoinButton
+    from .ffa import _ffa_join_view
 
     stack = wiring()
     if stack is None:
@@ -1387,13 +1385,14 @@ async def run_ffa_tick_safe(bot: Any) -> None:
     events_settings = getattr(stack.config, "events", None)
     tz = ZoneInfo(str(getattr(events_settings, "schedule_timezone", "UTC") or "UTC"))
     if ffa_service.due_announce(ffa, now):
+        # ffa-exploration-v2: the H-30 card — sober, no button, no
+        # names; the salon and its enrollments only pop at the drawn
+        # hour (the secret windows are never revealed).
         try:
             await ffa_service.mark_announced(ffa)
         except Exception:  # noqa: BLE001
             logger.warning("kingdom: FFA announce flag failed — best-effort", exc_info=True)
         time_label = int(ffa.start_at.timestamp())
-        maximum = int(ffa_service.max_participants())
-        mode_key = "ffa_mode_one" if ffa.one_lord_per_kingdom else "ffa_mode_free"
         for guild in list(getattr(bot, "guilds", []) or []):
             locale = await _guild_locale(bot, str(guild.id))
             strings = strings_by_locale(locale)
@@ -1401,26 +1400,15 @@ async def run_ffa_tick_safe(bot: Any) -> None:
                 channel = _geopolitics_channel(guild)
                 if channel is None:
                     continue
-                text = str(strings["ffa_announce"]).format(
-                    time_label,
-                    int(getattr(events_settings, "ffa_game_minutes", 75)),
-                    maximum,
-                    str(strings[mode_key]),
+                body = str(strings["ffa_announce"]).format(time_label)
+                await channel.send(
+                    view=_event_card_view(
+                        "ffa", str(strings["ffa_announce_title"]), body
+                    )
                 )
-                from .common import surface as _surface
-
-                view = _surface(
-                    "panel:mod:kingdom:ffa:salon",
-                    discord.ui.ActionRow(FFAJoinButton(strings["ffa_join_button"])),
-                )
-                await channel.send(text, view=view)
             except Exception:  # noqa: BLE001
                 logger.warning("kingdom: FFA announcement failed — best-effort", exc_info=True)
                 continue
-            try:
-                await _open_ffa_salon_safe(bot, ffa_service, ffa, guild, strings, text, view)
-            except Exception:  # noqa: BLE001
-                logger.warning("kingdom: FFA salon open failed — best-effort", exc_info=True)
         return
     if ffa_service.due_start(ffa, now):
         started = None
@@ -1453,6 +1441,27 @@ async def run_ffa_tick_safe(bot: Any) -> None:
             except Exception:  # noqa: BLE001
                 logger.warning("kingdom: FFA start announcement failed", exc_info=True)
             salon = _ffa_salon(guild, started)
+            if salon is None:
+                # ffa-exploration-v2: the salon pops AT the drawn hour —
+                # the enrollments live here, on the spot, anonymous (the
+                # panel carries the count, never the names).
+                try:
+                    await _open_ffa_salon_safe(
+                        bot,
+                        ffa_service,
+                        started,
+                        guild,
+                        strings,
+                        str(strings["ffa_salon_panel"]).format(
+                            len(getattr(started, "participants", []) or []),
+                            int(ffa_service.max_participants()),
+                        ),
+                        _ffa_join_view(strings),
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.warning("kingdom: FFA salon open failed — best-effort", exc_info=True)
+                    continue
+                salon = _ffa_salon(guild, started)
             if salon is not None:
                 try:
                     await salon.send(
