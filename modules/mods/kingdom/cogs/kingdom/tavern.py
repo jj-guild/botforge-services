@@ -108,6 +108,58 @@ async def _vin_whisper_safe(stack: Any, strings: dict[str, str]) -> str:
 
 
 
+async def _verre_rumor_safe(
+    stack: Any, lord: Any, strings: dict[str, str]
+) -> str:
+    """Le 🍺 verre's effect — la fenêtre d'écoute des rumeurs.
+
+    taverne-verre-v1 (Drasah 23/12) : les attaques PROGRAMMÉES (la
+    planification 24h de « Déclarer une attaque ») sont lues — le
+    verre souffle QUI complote contre ton royaume et QUELS territoires
+    sont visés, dans une voix de comptoir (évasive, jamais certaine
+    — la rumeur reste une rumeur, mais elle dit vrai)."""
+    try:
+        kingdom_id = str(lord.kingdom_id or "")
+        if not kingdom_id:
+            return str(strings["tavern_rumor_verre_empty"])
+        own_maps = {
+            str(territory.map_key)
+            for territory in await stack.territories.territories()
+            if str(territory.owner_kingdom_id) == kingdom_id
+        }
+        kingdoms = {str(k.id): k for k in await stack.kingdoms.kingdoms()}
+        map_names = {
+            str(entry.key): str(getattr(entry, "display_name", entry.key))
+            for entry in (getattr(stack.config, "maps", ()) or ())
+        }
+        rumors: list[str] = []
+        for plan in await stack.attacks.plans():
+            if str(getattr(plan, "state", "")) != "planned":
+                continue
+            if str(plan.kingdom_id or "") == kingdom_id:
+                continue
+            targets = [
+                map_names.get(str(choice), str(choice))
+                for choice in (plan.choices or [])
+                if str(choice) in own_maps
+            ]
+            if not targets:
+                continue
+            attacker = kingdoms.get(str(plan.kingdom_id))
+            attacker_name = str(getattr(attacker, "name", plan.kingdom_id)) if attacker else str(plan.kingdom_id)
+            rumors.append(
+                str(strings["tavern_rumor_verre_line"]).format(
+                    kingdom=attacker_name, maps=", ".join(targets)
+                )
+            )
+        if not rumors:
+            return str(strings["tavern_rumor_verre_empty"])
+        return str(strings["tavern_rumor_verre"]).format(
+            lines="\n".join(rumors), count=len(rumors)
+        )
+    except Exception:  # noqa: BLE001 — la rumeur ne casse jamais le versement
+        return str(strings["tavern_rumor_verre_empty"])
+
 async def _alcool_deck_pick_safe(
     stack: Any, target: discord.Interaction, lord: Any, strings: dict[str, str]
 ) -> None:
@@ -189,7 +241,7 @@ def _tavern_view(stack: Any, lord: Any, strings: dict[str, str]) -> discord.ui.L
     locked = getattr(lord, "tavern_locked_until", None)
     if locked is not None and int(locked) > now_ts:
         lines.append(str(strings["tavern_locked"]).format(int(locked)))
-    wired = ("vin", "alcool")  # comptoir-honnete-v2 (l'alcool : la pile, Drasah 23/12)
+    wired = ("verre", "vin", "alcool")  # comptoir-honnete-v2 (le verre : les rumeurs ; l'alcool : la pile)
     pourable: list[Any] = []
     for drink in (getattr(getattr(stack.config, "tavern", None), "drinks", ()) or ()):
         effect = strings.get(f"tavern_effect_{drink.key}", strings["tavern_effect_generic"])
@@ -261,6 +313,8 @@ def _tavern_view(stack: Any, lord: Any, strings: dict[str, str]) -> discord.ui.L
             )
             if str(drink_after.key) == "vin":
                 note += "\n\n" + await _vin_whisper_safe(stack, strings)
+            if str(drink_after.key) == "verre":
+                note += "\n\n" + await _verre_rumor_safe(stack, lord_after, strings)
             try:
                 await target.edit_original_response(content=note, view=None)
             except Exception:
