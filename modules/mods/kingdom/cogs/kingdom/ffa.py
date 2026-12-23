@@ -311,6 +311,109 @@ class FFADeclareButton(
             logger.warning("kingdom: FFA result card failed", exc_info=True)
 
 
+
+
+class FFARuleModal(discord.ui.Modal):
+    """La saisie du verdict arbitral (un nom par ligne, meilleur en premier)."""
+
+    def __init__(self, strings: dict[str, str]) -> None:
+        super().__init__(title=str(strings["ffa_rule_title"])[:45], timeout=600)
+        self.strings = strings
+        self.ranking_input = discord.ui.TextInput(
+            label=str(strings["ffa_declare_label"])[:45],
+            style=discord.TextStyle.paragraph,
+            required=True,
+            max_length=400,
+        )
+        self.add_item(self.ranking_input)
+
+
+class FFARuleButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]],
+    template=r"kingdom:ffa:rule$",
+):
+    """⚖️ Le tranchage du litige — l'admin seul, la vérité arbitrale."""
+
+    def __init__(self, label: str) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=label[:80],
+                custom_id="kingdom:ffa:rule",
+                style=discord.ButtonStyle.danger,
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(
+        cls,
+        interaction: discord.Interaction,
+        item: discord.ui.Item[Any],
+        match: re.Match[str],
+        /,
+    ) -> FFARuleButton:
+        return cls(strings_for(interaction)["ffa_rule_button"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        strings = strings_for(interaction)
+        # l'admin seul tranche — la garde du mod
+        try:
+            from .settings_panel import _panel_guard
+
+            if not await _panel_guard(interaction):
+                return
+        except Exception:  # noqa: BLE001 — une garde muette n'ouvre jamais
+            await interaction.response.send_message(
+                strings["tavern_error"].format("reserved aux admins"), ephemeral=True
+            )
+            return
+        modal = FFARuleModal(strings)
+        await interaction.response.send_modal(modal)
+        await modal.wait()
+        raw = str(getattr(modal.ranking_input, "value", "") or "").strip()
+        if not raw:
+            return
+        lookup = await _resolve_participant_names(str(interaction.user.id))
+        ranking: list[str] = []
+        for line in [x.strip() for x in raw.splitlines() if x.strip()]:
+            pid = lookup.get(line.lower())
+            if pid is None or pid not in ranking:
+                ranking.append(pid if pid is not None else "")
+        ranking = [pid for pid in ranking if pid]
+        if not ranking:
+            await interaction.followup.send(
+                str(strings["ffa_declare_unmatched"]), ephemeral=True
+            )
+            return
+        stack = wiring()
+        ffa_service = getattr(stack, "ffa", None) if stack is not None else None
+        if ffa_service is None:
+            return
+        try:
+            state, ffa = await ffa_service.rule_dispute(ranking)
+        except Exception as exc:  # noqa: BLE001
+            try:
+                await interaction.followup.send(
+                    str(strings["tavern_error"]).format(str(exc)[:150]),
+                    ephemeral=True,
+                )
+            except Exception:  # noqa: BLE001
+                pass
+            return
+        lords = {item.id: item for item in await stack.kingdoms.lords()}
+        names = [
+            str(getattr(lords.get(pid), "display_name", pid)) for pid in ffa.ranking
+        ]
+        body = "\n".join(f"**{i + 1}.** {name}" for i, name in enumerate(names))
+        card = (
+            str(strings["ffa_result_ruled"]).format(ranking=body)
+            if state == "ruled"
+            else str(strings["ffa_result_confirmed"]).format(ranking=body)
+        )
+        try:
+            await interaction.followup.send(card)
+        except Exception:  # noqa: BLE001
+            logger.warning("kingdom: the ruling card failed", exc_info=True)
+
 def ffa_dynamic_items() -> tuple:
     """The Expédition's persistent buttons."""
-    return (FFAJoinButton, FFAIdButton, FFADeclareButton)
+    return (FFAJoinButton, FFAIdButton, FFADeclareButton, FFARuleButton)
