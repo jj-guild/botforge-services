@@ -771,14 +771,13 @@ class BotforgeBot(discord.Client):
 
         async def _set_language(interaction: discord.Interaction) -> None:
             """Open the guild language picker (the stored choice wins)."""
-            from botforge.discord.views_routing import LanguageModal
-
             # the 2026-12-22 report: the panel's language button is a
             # persistent action that outlives its guarded menu on old
             # messages, and any clicker opened the picker - the guild's
             # language is an operator setting, guarded at click time
             # like the panel's own opening
             from botforge.discord.guards import localized_denied, require_admin
+            from botforge.discord.views_routing import LanguageModal
 
             if not await require_admin(
                 interaction,

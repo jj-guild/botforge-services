@@ -172,7 +172,7 @@ def test_the_language_doors_guard_their_own_writes() -> None:
 
     from botforge.core.services.mod_layout import default_repo_root
 
-    def calls_named(node: "ast.AST", name: str) -> list[int]:
+    def calls_named(node: ast.AST, name: str) -> list[int]:
         found: list[int] = []
         for sub in ast.walk(node):
             if isinstance(sub, ast.Call):
