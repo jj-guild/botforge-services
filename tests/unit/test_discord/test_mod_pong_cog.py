@@ -1716,10 +1716,10 @@ def test_the_test_doors_refuse_a_prod_tournament() -> None:
             item.value
             for item in ast.walk(node)
             if isinstance(item, ast.Constant) and isinstance(item.value, str)
-            and item.value.startswith("pong.setup.")
+            and item.value.startswith("pong.settings.")
         )
     }
-    assert keys == {"pong.setup.prod_refuses_test", "pong.setup.test_refuses_prod"}, (
+    assert keys == {"pong.settings.prod_refuses_test", "pong.settings.test_refuses_prod"}, (
         "each crossing carries its own refusal key"
     )
 
