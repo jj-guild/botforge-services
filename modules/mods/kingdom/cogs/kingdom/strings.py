@@ -1004,6 +1004,19 @@ DEFAULTS: dict[str, dict[str, str]] = {
             "🍷 *L'ivrogne marmonne dans sa barbe... rien de compréhensible"
             " cette fois.*"
         ),
+        "tavern_rumor_verre": (
+            "🍺 *Un habitué se penche vers vous...*\n{lines}\n\n"
+            "« C'est ce qu'on raconte, hein... {count} compte(s) dans"
+            " l'air. *Qui sait si c'est vrai ?* »"
+        ),
+        "tavern_rumor_verre_line": (
+            "« On murmure que le royaume de **{kingdom}** complote... le"
+            " territoire de **{maps}** serait visé, sous peu... »"
+        ),
+        "tavern_rumor_verre_empty": (
+            "🍺 *Le comptoir reste silencieux cette fois — aucune rumeur"
+            " ne court contre votre royaume. Savourez votre verre.*"
+        ),
         "tavern_alcool_intro": (
             "🥃 *Le monde se met à tourner doucement... et pourtant, une"
             " certitude vous traverse : une terre vous appelle. Laquelle ?*"
@@ -2174,6 +2187,20 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "tavern_rumor_vin_empty": (
             "🍷 *The drunk mumbles into his beard... nothing worth"
             " hearing this time.*"
+        ),
+        "tavern_rumor_verre": (
+            "🍺 *A regular leans towards you...*\n{lines}\n\n"
+            "« So they say, eh... {count} plot(s) in the air. *Who"
+            " knows if it's true?* »"
+        ),
+        "tavern_rumor_verre_line": (
+            "« They whisper the kingdom of **{kingdom}** is scheming..."
+            " the territory of **{maps}** would be in their sights,"
+            " soon enough... »"
+        ),
+        "tavern_rumor_verre_empty": (
+            "🍺 *The counter stays quiet this time — no rumor runs"
+            " against your kingdom. Enjoy your drink.*"
         ),
         "tavern_alcool_intro": (
             "🥃 *The world starts to spin gently... and yet a certainty"
