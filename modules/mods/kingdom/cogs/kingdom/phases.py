@@ -1379,7 +1379,14 @@ async def run_ffa_tick_safe(bot: Any) -> None:
         return
     if ffa is None:
         return
-    if getattr(ffa, "finished", False) and getattr(ffa, "salon_id", None):
+    # ffa-v2 tranche B : le salon déclaré SURVIT à sa vérité — la grâce
+    # de 15 minutes laisse une contestation arriver (une déclaration
+    # différente = litige, le salon gèle jusqu'au verdict admin).
+    try:
+        may_close = ffa_service.due_close(ffa, now)
+    except Exception:  # noqa: BLE001 — le moteur parle, la purge suit
+        may_close = getattr(ffa, "finished", False)
+    if may_close and getattr(ffa, "salon_id", None):
         for guild in list(getattr(bot, "guilds", []) or []):
             await _ffa_salon_purge_safe(guild, ffa)
     events_settings = getattr(stack.config, "events", None)
