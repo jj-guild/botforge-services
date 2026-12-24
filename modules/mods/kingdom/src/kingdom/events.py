@@ -266,6 +266,25 @@ class BetaSeasonStartedError(ValueError):
     """
 
 
+def ffa_reward_tier(settings: Any, count: int) -> dict[str, tuple[int, int]]:
+    """Le palier du lot selon le nombre de joueurs (ffa-lots-v1,
+    Drasah 23/12) — petit (1-2), moyen (3-4), grand (5-7)."""
+    if count <= 2:
+        tier = getattr(settings, "ffa_rewards_small", None)
+    elif count <= 4:
+        tier = getattr(settings, "ffa_rewards_medium", None)
+    else:
+        tier = getattr(settings, "ffa_rewards_large", None)
+    if not tier:
+        tier = {"first": (2, 2), "second": (1, 2), "third": (0, 0), "other": (0, 0)}
+    return {
+        "first": tuple(tier.get("first", (2, 2))),
+        "second": tuple(tier.get("second", (1, 2))),
+        "third": tuple(tier.get("third", (0, 0))),
+        "other": tuple(tier.get("other", (0, 0))),
+    }
+
+
 class EventService:
     """The weekly event orchestrator (reference §15-§17)."""
 
@@ -859,25 +878,6 @@ class EventService:
     # ------------------------------------------------------------------
     # Internals
     # ------------------------------------------------------------------
-def ffa_reward_tier(settings: Any, count: int) -> dict[str, tuple[int, int]]:
-    """Le palier du lot selon le nombre de joueurs (ffa-lots-v1,
-    Drasah 23/12) — petit (1-2), moyen (3-4), grand (5-7)."""
-    if count <= 2:
-        tier = getattr(settings, "ffa_rewards_small", None)
-    elif count <= 4:
-        tier = getattr(settings, "ffa_rewards_medium", None)
-    else:
-        tier = getattr(settings, "ffa_rewards_large", None)
-    if not tier:
-        tier = {"first": (2, 2), "second": (1, 2), "third": (0, 0), "other": (0, 0)}
-    return {
-        "first": tuple(tier.get("first", (2, 2))),
-        "second": tuple(tier.get("second", (1, 2))),
-        "third": tuple(tier.get("third", (0, 0))),
-        "other": tuple(tier.get("other", (0, 0))),
-    }
-
-
     async def _draw_free_map(self, *, seed: int | None = None) -> str:
         """Draw one allowed map that is not out yet (§17).
 
