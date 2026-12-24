@@ -93,7 +93,7 @@ import re
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Awaitable, Callable
 from zoneinfo import ZoneInfo
 
 import discord
@@ -3803,8 +3803,225 @@ class _CastModal(discord.ui.Modal):
         await _refresh_caster_panel(self._bot, guild_id, self._service)
 
 
+def _cast_round_options(
+    entries: list[dict[str, Any]], locale: str
+) -> list[discord.SelectOption]:
+    """The round options (the owner's 2026-12-24 evening follow-up).
+
+    The latest round reads first, the count tells the caster what
+    waits behind each door; Discord caps a select at twenty-five
+    options, the engine's order reads the latest rounds first, the
+    overflow stays off the door.
+    """
+    options: list[discord.SelectOption] = []
+    for entry in entries:
+        options.append(
+            discord.SelectOption(
+                label=_tr(
+                    "pong.cast.round_option", locale, round=int(entry.get("round") or 0)
+                )[:100],
+                value=str(entry.get("round_id") or "")[:100],
+                description=_tr(
+                    "pong.cast.round_option_desc",
+                    locale,
+                    tables=int(entry.get("castable") or 0),
+                )[:100],
+            )
+        )
+    return options[:25]
+
+
+def _cast_table_options(
+    tables: list[dict[str, Any]], locale: str
+) -> list[discord.SelectOption]:
+    """The table options: the players ride the description."""
+    options: list[discord.SelectOption] = []
+    for table in tables:
+        name = str(table.get("name") or "")
+        if not name:
+            continue
+        players = list(table.get("players") or ())
+        options.append(
+            discord.SelectOption(
+                label=name[:100],
+                value=name[:100],
+                description=_tr(
+                    "pong.cast.option_players",
+                    locale,
+                    players=f"{_side_name(players, 0)} vs {_side_name(players, 1)}",
+                )[:100],
+            )
+        )
+    return options
+
+
+def _cast_range_options(
+    tables: list[dict[str, Any]], locale: str
+) -> list[discord.SelectOption]:
+    """The range options page Discord's twenty-five-option cap.
+
+    The owner's 2026-12-24 evening follow-up: a wide round reads as
+    'tables 1-25', then '26-50' - every table stays reachable behind
+    the intermediate picks.
+    """
+    options: list[discord.SelectOption] = []
+    for page in range(0, len(tables), 25):
+        page_tables = tables[page : page + 25]
+        options.append(
+            discord.SelectOption(
+                label=_tr(
+                    "pong.cast.range_option",
+                    locale,
+                    first=page + 1,
+                    last=page + len(page_tables),
+                )[:100],
+                value=str(page // 25),
+            )
+        )
+    return options
+
+
+async def _send_table_select(
+    step: discord.Interaction,
+    tables: list[dict[str, Any]],
+    *,
+    choose_key: str,
+    on_table: Callable[[discord.Interaction, dict[str, Any]], Awaitable[None]],
+) -> None:
+    """The table door: the picked table hands itself to the caller."""
+    locale = _locale(step)
+    view = discord.ui.View(timeout=None)
+    select = discord.ui.Select(
+        placeholder=_tr(choose_key, locale),
+        options=_cast_table_options(tables, locale),
+    )
+
+    async def _picked_table(pick: discord.Interaction) -> None:
+        """The picked table rides the door's callback."""
+        name = str(select.values[0] if select.values else "")
+        table = next(
+            (item for item in tables if str(item.get("name") or "") == name), None
+        )
+        if table is None:
+            await pick.response.send_message(
+                _tr("pong.cast.not_found", _locale(pick)), ephemeral=True
+            )
+            return
+        await on_table(pick, table)
+
+    select.callback = _picked_table
+    view.add_item(select)
+    await step.response.send_message(
+        content=_tr(choose_key, locale), view=view, ephemeral=True
+    )
+
+
+async def _send_table_range_pick(
+    step: discord.Interaction,
+    tables: list[dict[str, Any]],
+    *,
+    choose_key: str,
+    on_table: Callable[[discord.Interaction, dict[str, Any]], Awaitable[None]],
+) -> None:
+    """The tables door pages Discord's twenty-five-option cap.
+
+    A round of twenty-five castable tables or fewer reads as one
+    select; a wider one opens the range pick - 'tables 1-25', then
+    '26-50' - and the picked range reads its own page (the owner's
+    2026-12-24 evening follow-up).
+    """
+    locale = _locale(step)
+    if len(_cast_table_options(tables, locale)) <= 25:
+        await _send_table_select(step, tables, choose_key=choose_key, on_table=on_table)
+        return
+    view = discord.ui.View(timeout=None)
+    select = discord.ui.Select(
+        placeholder=_tr("pong.cast.range_choose", locale),
+        options=_cast_range_options(tables, locale),
+    )
+
+    async def _picked_range(pick: discord.Interaction) -> None:
+        """The picked range opens its own page of tables."""
+        page = int(str(pick.values[0] if pick.values else "0") or 0)
+        await _send_table_select(
+            pick,
+            tables[page * 25 : page * 25 + 25],
+            choose_key=choose_key,
+            on_table=on_table,
+        )
+
+    select.callback = _picked_range
+    view.add_item(select)
+    await step.response.send_message(
+        content=_tr("pong.cast.range_choose", locale), view=view, ephemeral=True
+    )
+
+
+async def _send_cast_table_pick(
+    click: discord.Interaction,
+    service: Any,
+    *,
+    content_key: str,
+    choose_table_key: str,
+    on_table: Callable[[discord.Interaction, dict[str, Any]], Awaitable[None]],
+) -> None:
+    """The cast table door rides the intermediate picks.
+
+    The owner's 2026-12-24 evening follow-up: the ROUND first - every
+    round of the live tournament that carries a castable table reads,
+    the latest first - then the round's tables, the twenty-five-option
+    overflow paged by ranges. The engine owns the door's truth (the
+    appointment's signatures stay the only gate), every table of
+    every round stays reachable.
+    """
+    locale = _locale(click)
+    guild_id = str(click.guild_id or "")
+    try:
+        rounds = [dict(entry) for entry in await service.engine_castable_rounds(guild_id)]
+    except Exception:  # noqa: BLE001 - the read degrades to the honest empty door
+        rounds = []
+    if not rounds:
+        await click.response.send_message(
+            _tr("pong.cast.needs_appointment", locale), ephemeral=True
+        )
+        return
+    view = discord.ui.View(timeout=None)
+    select = discord.ui.Select(
+        placeholder=_tr("pong.cast.round_choose", locale),
+        options=_cast_round_options(rounds, locale),
+    )
+
+    async def _picked_round(step: discord.Interaction) -> None:
+        """The picked round narrows the tables' door to its own tables."""
+        step_locale = _locale(step)
+        step_guild_id = str(step.guild_id or "")
+        round_id = str(select.values[0] if select.values else "")
+        try:
+            tables = [
+                dict(table)
+                for table in await service.engine_castable_tables(step_guild_id, round_id)
+            ]
+        except Exception:  # noqa: BLE001 - the read degrades to none
+            tables = []
+        if not tables:
+            await step.response.send_message(
+                _tr("pong.cast.needs_appointment", step_locale), ephemeral=True
+            )
+            return
+        await _send_table_range_pick(
+            step, tables, choose_key=choose_table_key, on_table=on_table
+        )
+
+    select.callback = _picked_round
+    view.add_item(select)
+    await click.response.send_message(
+        content=_tr(content_key, locale), view=view, ephemeral=True
+    )
+
+
 def _cast_create_handler(bot: Any, service: Any) -> Any:
-    """Build the cast scheduling action: pick a table, open the modal.
+    """Build the cast scheduling action: pick the round, pick the
+    table, open the modal.
 
     The engine owns the door's truth (the owner's 2026-12-24 evening
     directions): every round of the live tournament rides the list -
@@ -3812,11 +4029,14 @@ def _cast_create_handler(bot: Any, service: Any) -> Any:
     covers a played match too), a cast rides any table whose
     appointment carries BOTH signatures - and the picked appointment
     pre-fills the modal's date (the match's own plan is the natural
-    default).
+    default). The owner's 2026-12-24 evening follow-up rides the
+    picks: Discord caps a select at twenty-five options, the round
+    pick and the range pick page a WIDE tournament so every table
+    stays reachable.
     """
 
     async def handler(interaction: discord.Interaction) -> None:
-        """List the castable tables, the pick opens the cast's modal."""
+        """List the castable rounds, the pick opens the tables' door."""
         locale = _locale(interaction)
         guild = interaction.guild
         guild_id = str(interaction.guild_id or "")
@@ -3839,65 +4059,10 @@ def _cast_create_handler(bot: Any, service: Any) -> Any:
                 _tr("pong.cast.no_round", locale), ephemeral=True
             )
             return
-        try:
-            # the engine owns the door's truth (the owner's 2026-12-24
-            # evening directions): every round of the live tournament
-            # rides the list - the current one first, the PREVIOUS
-            # ones behind it (the retro-cast covers a played match
-            # too, a cast rides any SCHEDULED table whatever its
-            # round's state), the appointment's signatures stay the
-            # only gate
-            tables = [
-                dict(table) for table in await service.engine_castable_tables(guild_id)
-            ]
-        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
-            reason = _exc_reason(exc)
-            logger.warning("PONG CAST: the castable read failed: %s", reason, exc_info=True)
-            await interaction.response.send_message(
-                _tr("pong.cast.event_failed", locale, reason=reason), ephemeral=True
-            )
-            return
-        options: list[discord.SelectOption] = []
-        for table in tables:
-            name = str(table.get("name") or "")
-            if not name:
-                continue
-            players = list(table.get("players") or ())
-            options.append(
-                discord.SelectOption(
-                    label=name[:100],
-                    value=name[:100],
-                    description=_tr(
-                        "pong.cast.option_players",
-                        locale,
-                        players=f"{_side_name(players, 0)} vs {_side_name(players, 1)}",
-                    )[:100],
-                )
-            )
-        # Discord caps a select at twenty-five options: the engine's
-        # order reads the latest round first, the overflow stays off
-        # the door
-        options = options[:25]
-        if not options:
-            await interaction.response.send_message(
-                _tr("pong.cast.needs_appointment", locale), ephemeral=True
-            )
-            return
         timezone = await _declared_setting(bot, guild_id, service, "timezone", "Europe/Paris")
-        view = discord.ui.View(timeout=None)
-        select = discord.ui.Select(
-            placeholder=_tr("pong.cast.choose", locale), options=options
-        )
 
-        async def _picked(click: discord.Interaction) -> None:
+        async def _open_modal(click: discord.Interaction, table: dict[str, Any]) -> None:
             """The picked table opens the cast's modal (its appointment rides)."""
-            name = str(select.values[0] if select.values else "")
-            table = next((item for item in tables if str(item.get("name") or "") == name), None)
-            if table is None:
-                await click.response.send_message(
-                    _tr("pong.cast.not_found", _locale(click)), ephemeral=True
-                )
-                return
             # the appointment's epoch pre-fills the modal's date (the
             # owner's 2026-12-24 direction): the cast rides the
             # scheduled match, its own plan is the natural default -
@@ -3916,10 +4081,12 @@ def _cast_create_handler(bot: Any, service: Any) -> Any:
                 )
             )
 
-        select.callback = _picked
-        view.add_item(select)
-        await interaction.response.send_message(
-            content=_tr("pong.cast.create_hint", locale), view=view, ephemeral=True
+        await _send_cast_table_pick(
+            interaction,
+            service,
+            content_key="pong.cast.create_hint",
+            choose_table_key="pong.cast.choose",
+            on_table=_open_modal,
         )
 
     return handler
@@ -4106,58 +4273,15 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                 )
 
             async def _change_match(step: discord.Interaction) -> None:
-                """The change-match door lists every SCHEDULED table."""
-                step_locale = _locale(step)
-                step_guild_id = str(step.guild_id or "")
-                try:
-                    step_tables = [
-                        dict(table)
-                        for table in await service.engine_castable_tables(step_guild_id)
-                    ]
-                except Exception:  # noqa: BLE001 - the read degrades to none
-                    step_tables = []
-                # the change-match door holds the create door's rule
-                # (the owner's 2026-12-24 evening directions): a move
-                # rides the engine's castable truth - every round, the
-                # played matches included, the signatures stay the
-                # only gate
-                options = []
-                for table in step_tables:
-                    name = str(table.get("name") or "")
-                    if not name:
-                        continue
-                    options.append(discord.SelectOption(label=name[:100], value=name[:100]))
-                # Discord caps a select at twenty-five options: the
-                # engine's order reads the latest round first
-                options = options[:25]
-                if not options:
-                    await step.response.send_message(
-                        _tr("pong.cast.needs_appointment", step_locale), ephemeral=True
-                    )
-                    return
-                tables_view = discord.ui.View(timeout=None)
-                tables_select = discord.ui.Select(
-                    placeholder=_tr("pong.cast.change_choose", step_locale), options=options
-                )
+                """The change-match door rides the create door's picks."""
 
-                async def _retable(pick: discord.Interaction) -> None:
+                async def _retable(
+                    pick: discord.Interaction, table: dict[str, Any]
+                ) -> None:
                     """The new table edits the event and patches the record."""
                     pick_locale = _locale(pick)
                     pick_guild_id = str(pick.guild_id or "")
-                    name = str(tables_select.values[0] if tables_select.values else "")
-                    table = next(
-                        (
-                            item
-                            for item in step_tables
-                            if str(item.get("name") or "") == name
-                        ),
-                        None,
-                    )
-                    if table is None:
-                        await pick.response.send_message(
-                            _tr("pong.cast.not_found", pick_locale), ephemeral=True
-                        )
-                        return
+                    name = str(table.get("name") or "")
                     players = list(table.get("players") or ())
                     event = (
                         await _find_scheduled_event(pick.guild, event_id)
@@ -4218,12 +4342,18 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                         )
                     await _refresh_caster_panel(bot, pick_guild_id, service)
 
-                tables_select.callback = _retable
-                tables_view.add_item(tables_select)
-                await step.response.send_message(
-                    content=_tr("pong.cast.change_choose", step_locale),
-                    view=tables_view,
-                    ephemeral=True,
+                # the change-match door holds the create door's rule
+                # (the owner's 2026-12-24 evening directions): a move
+                # rides the engine's castable truth - every round, the
+                # played matches included, the signatures stay the
+                # only gate - and the same intermediate picks page a
+                # WIDE tournament (the 2026-12-24 evening follow-up)
+                await _send_cast_table_pick(
+                    step,
+                    service,
+                    content_key="pong.cast.change_choose",
+                    choose_table_key="pong.cast.change_choose",
+                    on_table=_retable,
                 )
 
             async def _cancel(step: discord.Interaction) -> None:
