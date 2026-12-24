@@ -310,24 +310,37 @@ server until that button runs.
 The casters' own surface (the declared access keeps the salon to the
 casters and the admins; the handlers re-check the role anyway):
 
-- **Schedule a cast** — pick one of the round's tables: only the
+- **Schedule a cast** — pick one of the round's matches: only the
   SCHEDULED matches are listed (a cast rides a table whose
   appointment carries BOTH players' signatures — a bare proposal
-  never boards; the engine re-reads the truth at the record). A modal
-  then asks when (pre-filled with the match's own appointment — a
-  Discord timestamp or `YYYY-MM-DD HH:MM` in the declared timezone),
-  where (the stream URL) and the length in hours (1-12, default 2):
-  the bot creates the linked Discord scheduled event and records the
-  cast. A caster holds at most TWO live casts.
+  never boards) and a SETTLED match never boards either (a validated
+  or forced result is a match already played — the cast covers a
+  match still to be played; the engine re-reads both truths at the
+  record). A modal then asks when (pre-filled with the match's own
+  appointment — a Discord timestamp or `YYYY-MM-DD HH:MM` in the
+  declared timezone), where (the stream URL) and the length in hours
+  (1-12, default 2): the bot creates the linked Discord scheduled
+  event (named after the table AND the caster) and records the cast.
+  SEVERAL casters may cover the SAME match — each record is the
+  caster's own (its own event, its own stream link); a caster's
+  repeat on the same match refuses. A caster holds at most TWO live
+  casts.
 - **My casts** — pick one of your live casts (the admins see every
-  cast): reschedule it (a new start/length edits the event), change
-  the match (another SCHEDULED table — the same rule as the create
+  cast, each addressed by its event AND its caster): reschedule it
+  (a new start/length edits the event), change the match (another
+  SCHEDULED, still-to-play table — the same rule as the create
   door — edits the event's title and description), or cancel it
   (confirmed: the event deletes, the slot frees).
 
-The pinned board lists the guild's live casts and refreshes at every
-lifecycle move and every cast action. The panel renders in the
-tournament's language.
+A cast never outlives its match (2026-12-24): the validation, the
+admin's forced score and the round's close all retire the table's
+casts — the records leave the live board and their Discord events
+are deleted best-effort. The doors ride the CURRENT round only: a
+new round opens only when the previous is complete (every match
+played or settled), so no previous-round match is ever left to
+cast. The pinned board lists the guild's live casts and refreshes
+at every lifecycle move and every cast action. The panel renders in
+the tournament's language.
 
 ## The register door (🚪 accueil)
 

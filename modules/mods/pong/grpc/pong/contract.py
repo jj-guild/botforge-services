@@ -273,13 +273,13 @@ class PongContract(Protocol):
         ...
 
     async def engine_update_cast(
-        self, guild_id: str, event_id: str, patch: dict[str, Any], now: int
+        self, guild_id: str, event_id: str, caster_id: str, patch: dict[str, Any], now: int
     ) -> dict[str, Any]:
-        """Merge one patch into the addressed cast record (the edits)."""
+        """Merge one patch into the caster's own cast record (the edits)."""
         ...
 
     async def engine_cancel_cast(
-        self, guild_id: str, event_id: str, now: int
+        self, guild_id: str, event_id: str, caster_id: str, now: int
     ) -> dict[str, Any]:
-        """Mark the addressed cast cancelled (the Discord event left first)."""
+        """Mark the caster's own cast cancelled (the Discord event left first)."""
         ...

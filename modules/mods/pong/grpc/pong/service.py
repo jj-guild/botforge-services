@@ -342,13 +342,13 @@ class PongServiceImpl(PongContract):
         return await self._engine(guild_id).record_cast(cast, now=now)
 
     async def engine_update_cast(
-        self, guild_id: str, event_id: str, patch: dict[str, Any], now: int
+        self, guild_id: str, event_id: str, caster_id: str, patch: dict[str, Any], now: int
     ) -> dict[str, Any]:
-        """Merge one patch into the addressed cast record (the edits)."""
-        return await self._engine(guild_id).update_cast(event_id, patch, now=now)
+        """Merge one patch into the caster's own cast record (the edits)."""
+        return await self._engine(guild_id).update_cast(event_id, caster_id, patch, now=now)
 
     async def engine_cancel_cast(
-        self, guild_id: str, event_id: str, now: int
+        self, guild_id: str, event_id: str, caster_id: str, now: int
     ) -> dict[str, Any]:
-        """Mark the addressed cast cancelled (the Discord event left first)."""
-        return await self._engine(guild_id).cancel_cast(event_id, now=now)
+        """Mark the caster's own cast cancelled (the Discord event left first)."""
+        return await self._engine(guild_id).cancel_cast(event_id, caster_id, now=now)

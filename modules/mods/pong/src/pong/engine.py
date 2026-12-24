@@ -41,6 +41,8 @@ from botforge.core.services.tournament_registry import (
 from botforge.mods.pong.errors import (
     AlreadyValidated,
     BadScoreFormat,
+    CastAlreadyCasted,
+    CastMatchSettled,
     CastNeedsAppointment,
     CastNotFound,
     NoLiveTournament,
@@ -630,6 +632,10 @@ class PongSeasonEngine:
             "validator": str(validator_id),
         }
         await self._save_round(document)
+        # the settled match retires its casts (the owner's 2026-12-24
+        # direction): the records leave the live board, the cog
+        # deletes their Discord events best-effort
+        await self._retire_casts(channel_id=channel_id, now=now)
         return _result_payload(document, table)
 
     async def contest_table_result(
@@ -773,12 +779,16 @@ class PongSeasonEngine:
 
         A caster holds at most TWO live casts (the owner's 2026-12-15
         direction): the guard counts the guild's active records before
-        the write. The document keys on the Discord event id so the
-        panel's edits and cancels address the exact event. The cast
-        must ride a SCHEDULED match (the owner's 2026-12-24
-        direction): the record refuses a table whose appointment
-        carries no BOTH-players signature - a bare proposal resets
-        anytime, the confirmed plan is the match a cast may cover.
+        the write. The cast must ride a SCHEDULED match (the owner's
+        2026-12-24 direction): the record refuses a table whose
+        appointment carries no BOTH-players signature - a bare proposal
+        resets anytime, the confirmed plan is the match a cast may
+        cover. SEVERAL casters may cover the SAME match (the owner's
+        2026-12-24 direction): the record keys on the Discord event
+        AND the caster, the panel's edits and cancels address the
+        caster's own record - the caster's own repeat on the event is
+        the typed CastAlreadyCasted, a settled match is the typed
+        CastMatchSettled (a cast covers a match still to be played).
         """
         caster_id = str(cast.get("caster_id") or "")
         event_id = str(cast.get("event_id") or "")
@@ -794,17 +804,27 @@ class PongSeasonEngine:
             raise CastNeedsAppointment(
                 f"the table {cast.get('table_name')!r} carries no confirmed appointment"
             )
+        # a settled match never boards either: the same LIVE re-read
+        # catches the result that landed between the pick and the
+        # submit
+        if str(dict(cast_table.get("result") or {}).get("status") or "") == "validated":
+            raise CastMatchSettled(f"the table {cast.get('table_name')!r} is already settled")
         live = 0
         for item in await self.list_casts():
-            if str(item.get("status") or "") == "active" and str(
-                item.get("caster_id") or ""
-            ) == caster_id:
-                live += 1
+            if str(item.get("status") or "") != "active":
+                continue
+            if str(item.get("caster_id") or "") != caster_id:
+                continue
+            if str(item.get("event_id") or "") == event_id:
+                raise CastAlreadyCasted(
+                    f"the caster {caster_id!r} already covers the event {event_id!r}"
+                )
+            live += 1
         if live >= 2:
             raise TooManyCasts(f"caster {caster_id!r} already holds two live casts")
         document = {
             **cast,
-            "_id": f"{self._guild_id}:{event_id}",
+            "_id": f"{self._guild_id}:{event_id}:{caster_id}",
             "guild_id": self._guild_id,
             "caster_id": caster_id,
             "event_id": event_id,
@@ -820,24 +840,50 @@ class PongSeasonEngine:
         return [dict(item) async for item in cursor]
 
     async def update_cast(
-        self, event_id: str, patch: dict[str, Any], *, now: int
+        self, event_id: str, caster_id: str, patch: dict[str, Any], *, now: int
     ) -> dict[str, Any]:
-        """Merge one patch into the addressed cast record (the edits)."""
-        cast_id = f"{self._guild_id}:{str(event_id)}"
-        document = await self._casts().find_one({"_id": cast_id})
+        """Merge one patch into the addressed cast record (the edits).
+
+        The record's address is the event AND the caster (the owner's
+        2026-12-24 direction): several casters may cover one match,
+        the panel's edits address the caster's own record. The lookup
+        rides the query fields, so the pre-multi-caster records (keyed
+        on the event alone) stay addressable too.
+        """
+        document = await self._casts().find_one(
+            {
+                "guild_id": self._guild_id,
+                "event_id": str(event_id),
+                "caster_id": str(caster_id),
+            }
+        )
         if document is None:
-            raise CastNotFound(f"no cast rides the event {event_id!r}")
+            raise CastNotFound(f"no cast of {caster_id!r} rides the event {event_id!r}")
         merged = {
             **document,
             **{key: value for key, value in patch.items() if key != "_id"},
             "updated_at": int(now),
         }
-        await self._casts().replace_one({"_id": cast_id}, merged, upsert=True)
+        await self._casts().replace_one({"_id": document["_id"]}, merged)
         return merged
 
-    async def cancel_cast(self, event_id: str, *, now: int) -> dict[str, Any]:
+    async def cancel_cast(self, event_id: str, caster_id: str, *, now: int) -> dict[str, Any]:
         """Mark the addressed cast cancelled (the Discord event left first)."""
-        return await self.update_cast(event_id, {"status": "cancelled"}, now=now)
+        return await self.update_cast(event_id, caster_id, {"status": "cancelled"}, now=now)
+
+    async def _retire_casts(self, *, channel_id: str, now: int) -> None:
+        """Mark the channel's active casts done (the settled match's flow).
+
+        The owner's 2026-12-24 direction: a cast never outlives the
+        match it covers - the validation, the admin's forced score and
+        the round's close all retire the casts riding the table. The
+        panel reads the active records only, the done ones leave the
+        live board; the cog deletes their Discord events best-effort.
+        """
+        await self._casts().update_many(
+            {"guild_id": self._guild_id, "channel_id": str(channel_id), "status": "active"},
+            {"$set": {"status": "done", "done_at": int(now)}},
+        )
 
     async def pairing_preview(self, *, move_policy: str | None = None) -> dict[str, Any]:
         """Project the next round's draw WITHOUT persisting it (D-PONG-013).
@@ -1096,6 +1142,9 @@ class PongSeasonEngine:
             "forced_at": now,
         }
         await self._save_round(document)
+        # the settled match retires its casts (2026-12-24): the forced
+        # score settles the table whatever sat on it
+        await self._retire_casts(channel_id=channel_id, now=now)
         return _result_payload(document, table, forced=True)
 
     # --- the salon lifecycle: archived at validation, swept on retention --
@@ -1200,6 +1249,13 @@ class PongSeasonEngine:
             round_document["closed_at"] = now
             round_document["closed_by"] = str(admin_id)
             await self._save_round(round_document)
+            # the closed round retires its casts too (2026-12-24): a
+            # stalled table's cast never outlives the round - the
+            # salons archive, the casts leave the live board
+            for table in round_document.get("tables") or ():
+                channel_id = str(table.get("channel_id") or "")
+                if channel_id:
+                    await self._retire_casts(channel_id=channel_id, now=now)
         return round_document
 
     def declared_settings(self) -> dict[str, Any]:
