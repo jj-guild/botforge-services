@@ -1004,7 +1004,7 @@ async def build_comptoir_panel(guild_id: str) -> discord.ui.LayoutView:
 
     taverne-immersion-v1 (Drasah 20/12) : le comptoir est l'intérieur
     PHYSIQUE — l'art du tenancier, l'intro RP, les règles, et les
-    boutons de la salle (boire, mercenaire, renseignement, bourse) plus
+    boutons de la salle (boire, renseignement, bourse) plus
     la porte de SORTIE en dernier. Le pin ne vit que pour les porteurs
     du rôle tavern_inside (la bande déclarée de la catégorie taverne).
     """
@@ -1028,7 +1028,6 @@ async def build_comptoir_panel(guild_id: str) -> discord.ui.LayoutView:
             discord.ui.Separator(),
             discord.ui.ActionRow(
                 TavernMenuButton(strings_map["tavern_menu_button"]),
-                MercenaryButton(strings_map["mercenary_button"]),
             ),
             discord.ui.ActionRow(
                 TavernInfoButton(strings_map["tavern_info_button"]),
