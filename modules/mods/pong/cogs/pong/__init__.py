@@ -2023,7 +2023,9 @@ async def _provision_table_salons(
     the provisioning is best-effort per table, one failure never
     blocks the round. The intro renders in the tournament's locale
     (the round document carries it) with the declared settings (the
-    handbook link) and the admin role's mention.
+    handbook link) and the admin role's mention, and the intro PINS
+    (the owner's 2026-12-24 evening direction): the salon's
+    discussion grows long, the pinned contract stays one tap away.
     """
     from botforge.discord.channels_platform import DiscordChannelsPlatform
 
@@ -2059,7 +2061,7 @@ async def _provision_table_salons(
             try:
                 await _apply_table_overwrites(bot, guild, channel, table)
                 civdraft = await _table_civdraft(round_document, table)
-                await channel.send(
+                intro = await channel.send(
                     _table_intro(
                         round_document,
                         table,
@@ -2071,6 +2073,16 @@ async def _provision_table_salons(
                     view=_table_panel_view(locale),
                 )
                 sent = True
+                # the intro carries the table's contract (the owner's
+                # 2026-12-24 evening direction): the salon's
+                # discussion grows long, the PIN keeps the contract
+                # one tap away whatever the scroll
+                try:
+                    await intro.pin(reason="pong: the table's contract stays in reach")
+                except Exception:  # noqa: BLE001 - the salon stands, the pin degrades
+                    logger.warning(
+                        "PONG ROUND: table %s intro pin failed", name, exc_info=True
+                    )
             except Exception as exc:  # noqa: BLE001 - the salon stands, the intro is logged
                 reason = str(exc).split("\n")[0][:160]
                 logger.warning("PONG ROUND: table %s intro failed: %s", name, reason, exc_info=True)
@@ -2588,6 +2600,24 @@ async def _archive_table_salon(
             logger.warning(
                 "PONG TABLE: the salon lock failed for %s", discord_id, exc_info=True
             )
+    # the casters keep the read access too (the owner's 2026-12-24
+    # evening direction): the EVENT retires its cast, not the match -
+    # a cast may outlive the salon's archival (the retro-cast rides a
+    # played match), so every caster holding the table follows it
+    # into the archive, read-only like the players
+    try:
+        casts = list(
+            await service.engine_list_casts(str(guild.id), int(time.time()))
+        )
+    except Exception:  # noqa: BLE001 - the access degrades, the archival stands
+        logger.warning("PONG TABLE: the casters read failed on the archival", exc_info=True)
+        casts = []
+    for cast in casts:
+        if str(cast.get("status") or "") != "active":
+            continue
+        if str(cast.get("channel_id") or "") != str(channel.id):
+            continue
+        await _grant_caster_archive_access(guild, str(channel.id), str(cast.get("caster_id") or ""))
     summary = await service.engine_archive_salon(str(guild.id), str(channel.id), now)
     days = int(summary.get("retention_days") or 0)
     await _move_salon_to_archives(bot, guild, channel)
@@ -3468,7 +3498,10 @@ async def _refresh_caster_panel(bot: Any, guild_id: str, service: Any) -> None:
     try:
         casts: list[dict[str, Any]] = []
         try:
-            casts = list(await service.engine_list_casts(guild_id))
+            # a positive now sweeps the ended events first (the
+            # owner's 2026-12-24 evening direction): the panel never
+            # lists a cast whose stream is over
+            casts = list(await service.engine_list_casts(guild_id, int(time.time())))
         except Exception:  # noqa: BLE001 - the reads degrade to the empty board
             casts = []
         locale = "en"
@@ -3526,38 +3559,80 @@ def _caster_display_name(guild: discord.Guild | None, caster_id: str) -> str:
     return str(member.display_name) if member is not None else caster_id
 
 
-async def _retire_table_casts(
-    service: Any, guild: discord.Guild, channel_id: str
+async def _grant_caster_archive_access(
+    guild: discord.Guild | None, channel_id: str, caster_id: str
 ) -> None:
-    """Delete the settled match's cast events (best-effort cleanup).
+    """Grant the caster read access to the archived salon (best-effort).
 
-    The engine marked the records done in the result's own flow (the
-    owner's 2026-12-24 direction: a cast never outlives the match it
-    covers); this side removes the Discord events that outlived
-    theirs - a gone event is the goal, the delete degrades.
+    The owner's 2026-12-24 evening direction: a caster may cover a
+    PREVIOUS round's match - the retro-cast rides an archived table,
+    so the caster reads the salon they cover, read-only like the
+    players (the writes stay locked, the archive stays an archive).
     """
-    guild_id = str(guild.id)
-    try:
-        casts = list(await service.engine_list_casts(guild_id))
-    except Exception as exc:  # noqa: BLE001 - the cleanup degrades
-        logger.warning(
-            "PONG CAST: the retirement read failed on guild %s: %s",
-            guild_id,
-            str(exc)[:180],
-        )
+    if guild is None or not channel_id.isdigit() or not caster_id.isdigit():
         return
-    for cast in casts:
-        if str(cast.get("status") or "") != "done":
-            continue
-        if str(cast.get("channel_id") or "") != str(channel_id):
-            continue
-        event = await _find_scheduled_event(guild, str(cast.get("event_id") or ""))
-        if event is None:
+    member = guild.get_member(int(caster_id))
+    channel = guild.get_channel(int(channel_id))
+    if member is None or not isinstance(channel, discord.TextChannel):
+        return
+    try:
+        await channel.set_permissions(
+            member,
+            view_channel=True,
+            send_messages=False,
+            read_message_history=True,
+            reason="pong: the caster follows the archived table they cover",
+        )
+    except Exception:  # noqa: BLE001 - the access degrades, the cast stands
+        logger.warning(
+            "PONG CAST: the archive access failed for %s", caster_id, exc_info=True
+        )
+
+
+async def _notify_schedule_change_casters(
+    guild: discord.Guild | None,
+    cancelled_casts: list[dict[str, Any]],
+    *,
+    moved_at: int,
+    locale: str,
+) -> None:
+    """The moved appointment hands its casts back (the owner's 2026-12-24
+    evening direction).
+
+    The plan moved (or left) under the casts' feet: the engine
+    already cancelled the records, this side deletes each Discord
+    event (the stream rode the old slot) and warns each caster - a
+    DM, best-effort (a closed DM degrades to the log, the cast
+    record stands cancelled either way). ``moved_at`` carries the new
+    epoch when the plan moved, zero when it left.
+    """
+    for cast in cancelled_casts:
+        caster_id = str(cast.get("caster_id") or "")
+        event_id = str(cast.get("event_id") or "")
+        table_name = str(cast.get("table_name") or "")
+        if event_id and guild is not None:
+            event = await _find_scheduled_event(guild, event_id)
+            if event is not None:
+                try:
+                    await event.delete()
+                except Exception:  # noqa: BLE001 - a gone event is the goal
+                    logger.warning(
+                        "PONG CAST: the moved-plan event delete degraded", exc_info=True
+                    )
+        member = guild.get_member(int(caster_id)) if guild is not None and caster_id.isdigit() else None
+        if member is None:
             continue
         try:
-            await event.delete()
-        except Exception:  # noqa: BLE001,S110 - a gone event is the goal
-            logger.warning("PONG CAST: the retired event delete degraded", exc_info=True)
+            if moved_at > 0:
+                await member.send(
+                    _tr("pong.cast.schedule_moved", locale, table=table_name, time=f"<t:{moved_at}:F>")
+                )
+            else:
+                await member.send(_tr("pong.cast.schedule_dropped", locale, table=table_name))
+        except Exception:  # noqa: BLE001 - the DM degrades to the log
+            logger.warning(
+                "PONG CAST: the moved-plan warning failed for %s", caster_id, exc_info=True
+            )
 
 
 class _CastModal(discord.ui.Modal):
@@ -3718,22 +3793,30 @@ class _CastModal(discord.ui.Modal):
         await interaction.followup.send(
             _tr("pong.cast.created", locale, link=link), ephemeral=True
         )
+        # a retro-cast rides an archived salon (the owner's
+        # 2026-12-24 evening direction): the caster reads the table
+        # they cover, read-only like the players
+        if self._table.get("salon_archived_at"):
+            await _grant_caster_archive_access(
+                guild, str(self._table.get("channel_id") or ""), str(interaction.user.id)
+            )
         await _refresh_caster_panel(self._bot, guild_id, self._service)
 
 
 def _cast_create_handler(bot: Any, service: Any) -> Any:
     """Build the cast scheduling action: pick a table, open the modal.
 
-    The door lists only the SCHEDULED matches (the owner's 2026-12-24
-    direction): a cast rides a table whose appointment carries BOTH
-    signatures - a bare proposal resets anytime, the confirmed plan
-    is the match a caster may cover - and the picked appointment
+    The engine owns the door's truth (the owner's 2026-12-24 evening
+    directions): every round of the live tournament rides the list -
+    the current one first, the PREVIOUS ones behind it (a retro-cast
+    covers a played match too), a cast rides any table whose
+    appointment carries BOTH signatures - and the picked appointment
     pre-fills the modal's date (the match's own plan is the natural
     default).
     """
 
     async def handler(interaction: discord.Interaction) -> None:
-        """List the round's tables, the pick opens the cast's modal."""
+        """List the castable tables, the pick opens the cast's modal."""
         locale = _locale(interaction)
         guild = interaction.guild
         guild_id = str(interaction.guild_id or "")
@@ -3751,29 +3834,33 @@ def _cast_create_handler(bot: Any, service: Any) -> Any:
                 _tr("pong.cast.event_failed", locale, reason=reason), ephemeral=True
             )
             return
-        if round_document is None or round_document.get("closed_at"):
+        if round_document is None:
             await interaction.response.send_message(
                 _tr("pong.cast.no_round", locale), ephemeral=True
             )
             return
-        tables = [dict(table) for table in round_document.get("tables") or ()]
+        try:
+            # the engine owns the door's truth (the owner's 2026-12-24
+            # evening directions): every round of the live tournament
+            # rides the list - the current one first, the PREVIOUS
+            # ones behind it (the retro-cast covers a played match
+            # too, a cast rides any SCHEDULED table whatever its
+            # round's state), the appointment's signatures stay the
+            # only gate
+            tables = [
+                dict(table) for table in await service.engine_castable_tables(guild_id)
+            ]
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = _exc_reason(exc)
+            logger.warning("PONG CAST: the castable read failed: %s", reason, exc_info=True)
+            await interaction.response.send_message(
+                _tr("pong.cast.event_failed", locale, reason=reason), ephemeral=True
+            )
+            return
         options: list[discord.SelectOption] = []
         for table in tables:
             name = str(table.get("name") or "")
             if not name:
-                continue
-            # a cast rides a SCHEDULED match only (the owner's
-            # 2026-12-24 direction): the door lists the tables whose
-            # appointment carries BOTH signatures - a bare proposal
-            # stays off, the confirmed plan is the match a caster
-            # may cover (the engine re-reads the truth at the record)
-            if not dict(table.get("schedule") or {}).get("confirmed_by"):
-                continue
-            # a settled match never boards either (the owner's
-            # 2026-12-24 direction): the cast covers a match still
-            # to be played - the engine re-reads the same truth at
-            # the record
-            if str(dict(table.get("result") or {}).get("status") or "") == "validated":
                 continue
             players = list(table.get("players") or ())
             options.append(
@@ -3787,6 +3874,10 @@ def _cast_create_handler(bot: Any, service: Any) -> Any:
                     )[:100],
                 )
             )
+        # Discord caps a select at twenty-five options: the engine's
+        # order reads the latest round first, the overflow stays off
+        # the door
+        options = options[:25]
         if not options:
             await interaction.response.send_message(
                 _tr("pong.cast.needs_appointment", locale), ephemeral=True
@@ -3809,7 +3900,9 @@ def _cast_create_handler(bot: Any, service: Any) -> Any:
                 return
             # the appointment's epoch pre-fills the modal's date (the
             # owner's 2026-12-24 direction): the cast rides the
-            # scheduled match, its own plan is the natural default
+            # scheduled match, its own plan is the natural default -
+            # the table carries its round (the retro-cast may ride a
+            # previous one)
             schedule = dict(table.get("schedule") or {})
             await click.response.send_modal(
                 _CastModal(
@@ -3817,7 +3910,7 @@ def _cast_create_handler(bot: Any, service: Any) -> Any:
                     service,
                     _locale(click),
                     timezone,
-                    str(round_document.get("_id") or ""),
+                    str(table.get("round_id") or ""),
                     table,
                     default_at=int(schedule.get("at") or 0),
                 )
@@ -3937,7 +4030,9 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
             )
             return
         try:
-            casts = list(await service.engine_list_casts(guild_id))
+            # a positive now sweeps the ended events first: the door
+            # never offers a cast whose stream is over
+            casts = list(await service.engine_list_casts(guild_id, int(time.time())))
         except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
             reason = _exc_reason(exc)
             logger.warning("PONG CAST: the list failed: %s", reason, exc_info=True)
@@ -4011,34 +4106,30 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                 )
 
             async def _change_match(step: discord.Interaction) -> None:
-                """The change-match door lists the round's SCHEDULED tables."""
+                """The change-match door lists every SCHEDULED table."""
                 step_locale = _locale(step)
                 step_guild_id = str(step.guild_id or "")
                 try:
-                    round_document = await service.engine_latest_round(step_guild_id)
+                    step_tables = [
+                        dict(table)
+                        for table in await service.engine_castable_tables(step_guild_id)
+                    ]
                 except Exception:  # noqa: BLE001 - the read degrades to none
-                    round_document = None
-                if round_document is None or round_document.get("closed_at"):
-                    await step.response.send_message(
-                        _tr("pong.cast.no_round", step_locale), ephemeral=True
-                    )
-                    return
+                    step_tables = []
+                # the change-match door holds the create door's rule
+                # (the owner's 2026-12-24 evening directions): a move
+                # rides the engine's castable truth - every round, the
+                # played matches included, the signatures stay the
+                # only gate
                 options = []
-                for table in round_document.get("tables") or ():
+                for table in step_tables:
                     name = str(table.get("name") or "")
                     if not name:
                         continue
-                    # the change-match door holds the create door's rule
-                    # (the owner's 2026-12-24 direction): a cast always
-                    # rides a SCHEDULED match - a move to a bare-proposal
-                    # or plan-free table refuses here
-                    if not dict(table.get("schedule") or {}).get("confirmed_by"):
-                        continue
-                    # a settled match never boards a move either: the
-                    # cast covers a match still to be played
-                    if str(dict(table.get("result") or {}).get("status") or "") == "validated":
-                        continue
                     options.append(discord.SelectOption(label=name[:100], value=name[:100]))
+                # Discord caps a select at twenty-five options: the
+                # engine's order reads the latest round first
+                options = options[:25]
                 if not options:
                     await step.response.send_message(
                         _tr("pong.cast.needs_appointment", step_locale), ephemeral=True
@@ -4057,7 +4148,7 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                     table = next(
                         (
                             item
-                            for item in round_document.get("tables") or ()
+                            for item in step_tables
                             if str(item.get("name") or "") == name
                         ),
                         None,
@@ -4108,7 +4199,7 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                             {
                                 "table_name": name,
                                 "channel_id": str(table.get("channel_id") or ""),
-                                "round_id": str(round_document.get("_id") or ""),
+                                "round_id": str(table.get("round_id") or ""),
                             },
                             int(time.time()),
                         )
@@ -4117,6 +4208,14 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                     await pick.response.send_message(
                         _tr("pong.cast.changed", pick_locale, table=name), ephemeral=True
                     )
+                    # the move may ride an archived salon (the
+                    # retro-cast): the caster reads the new table too
+                    if table.get("salon_archived_at"):
+                        await _grant_caster_archive_access(
+                            pick.guild,
+                            str(table.get("channel_id") or ""),
+                            caster_id,
+                        )
                     await _refresh_caster_panel(bot, pick_guild_id, service)
 
                 tables_select.callback = _retable
@@ -4416,11 +4515,10 @@ def _table_validate_handler(bot: Any, service: Any) -> Any:
                 guild_locale,
                 int(time.time()),
             )
-            # the settled match retires its casts (the owner's
-            # 2026-12-24 direction): the records left the live board
-            # in the engine's flow, their Discord events follow
-            # (best-effort), the caster panel reads the survivors
-            await _retire_table_casts(service, interaction.guild, channel_id)
+            # the EVENT retires its cast, not the match (the owner's
+            # 2026-12-24 evening direction): a played match stays
+            # castable, the records ride their own events' clocks -
+            # the caster panel reads the sweep on its refresh
             await _refresh_caster_panel(bot, guild_id, service)
             # the played match leaves the planning board, the panel's
             # progress follows (best-effort)
@@ -4570,7 +4668,7 @@ class _ScheduleModal(discord.ui.Modal):
         self.add_item(self.when)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        """Pin the plan; the salon publishes it; the planning board follows."""
+        """Pin the plan; the salon publishes it; the moved casts hand back."""
         locale = self._locale
         guild_id = str(interaction.guild_id or "")
         channel_id = str(interaction.channel_id or "")
@@ -4623,8 +4721,8 @@ class _ScheduleModal(discord.ui.Modal):
         # reads the plan and how to sign it; the publication rides the
         # tournament's own language like every salon message (D-PONG-040)
         channel = interaction.channel
+        guild_locale = await stored_guild_locale(self._bot, guild_id)
         if isinstance(channel, discord.TextChannel):
-            guild_locale = await stored_guild_locale(self._bot, guild_id)
             opponent = _other_player_mention(payload, player_id)
             if opponent:
                 await channel.send(
@@ -4648,6 +4746,17 @@ class _ScheduleModal(discord.ui.Modal):
                     )
                 )
         await _refresh_planning(self._bot, guild_id, self._service)
+        # the MOVED plan hands its casts back (the owner's 2026-12-24
+        # evening direction): each cancelled record's Discord event
+        # leaves and each caster reads the DM - the slots free for a
+        # fresh cast once the new plan carries both signatures
+        await _notify_schedule_change_casters(
+            interaction.guild,
+            list(payload.get("cancelled_casts") or ()),
+            moved_at=int(at),
+            locale=guild_locale,
+        )
+        await _refresh_caster_panel(self._bot, guild_id, self._service)
 
 
 def _table_schedule_handler(bot: Any, service: Any) -> Any:
@@ -4739,17 +4848,27 @@ def _table_schedule_handler(bot: Any, service: Any) -> Any:
             # death - the former slot rides the announcement so the
             # players' calendars read the same page
             channel = click.channel
+            cancel_locale = await stored_guild_locale(bot, cancel_guild)
             if isinstance(channel, discord.TextChannel):
-                guild_locale = await stored_guild_locale(bot, cancel_guild)
                 await channel.send(
                     _tr(
                         "pong.table.schedule_cancel_announced",
-                        guild_locale,
+                        cancel_locale,
                         player=f"<@{str(click.user.id)}>",
                         time=f"<t:{int(payload.get('cancelled_at') or 0)}:F>",
                     )
                 )
             await _refresh_planning(bot, cancel_guild, service)
+            # the DROPPED plan hands its casts back (the owner's
+            # 2026-12-24 evening direction): each cancelled record's
+            # Discord event leaves and each caster reads the DM
+            await _notify_schedule_change_casters(
+                click.guild,
+                list(payload.get("cancelled_casts") or ()),
+                moved_at=0,
+                locale=cancel_locale,
+            )
+            await _refresh_caster_panel(bot, cancel_guild, service)
 
         async def _confirm(click: discord.Interaction) -> None:
             """The other player's signature (the plan boards once both signed)."""
@@ -4936,10 +5055,10 @@ class _OverrideModal(discord.ui.Modal):
             guild_locale,
             int(time.time()),
         )
-        # the settled match retires its casts (2026-12-24): the forced
-        # score settles the table, the records left the live board in
-        # the engine's flow, their Discord events follow (best-effort)
-        await _retire_table_casts(self._service, interaction.guild, channel_id)
+        # the EVENT retires its cast, not the match (the owner's
+        # 2026-12-24 evening direction): the forced score settles the
+        # table, the records ride their own events' clocks - the
+        # caster panel reads the sweep on its refresh
         await _refresh_caster_panel(self._bot, guild_id, self._service)
         # the played match leaves the planning board, the panel's
         # progress follows (best-effort)
@@ -5914,10 +6033,12 @@ def _close_round_handler(bot: Any, service: Any) -> Any:
                     channel_id = str(table.get("channel_id") or "")
                     if not channel_id:
                         continue
-                    # the closed round retires its casts (2026-12-24):
-                    # the engine marked the records done, their Discord
-                    # events follow (best-effort)
-                    await _retire_table_casts(service, guild, channel_id)
+                    # the EVENT retires its cast, not the match (the
+                    # owner's 2026-12-24 evening direction): the
+                    # closed round's matches stay castable (the
+                    # retro-cast), the records ride their own events'
+                    # clocks - the archival below hands the active
+                    # casters the archive's read
                     if table.get("salon_archived_at"):
                         continue
                     channel = (
