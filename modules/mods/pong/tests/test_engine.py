@@ -1129,6 +1129,72 @@ async def test_the_cast_doors_list_the_previous_rounds() -> None:
         assert str(entry.get("channel_id") or "")
 
 
+async def test_the_round_door_reads_the_castable_rounds() -> None:
+    """The round door reads the castable rounds (the owner's
+    2026-12-24 evening follow-up): a WIDE tournament overflows
+    Discord's twenty-five-option cap, the intermediate picks keep
+    every round reachable - the latest round reads first, the count
+    rides each entry, and the round filter narrows the tables' read
+    to that round alone.
+    """
+    engine, tournament_id, settled = await _completed_round("guild-c7")
+    # round one's first table signs an appointment (the retro-cast
+    # rides a played match's plan)
+    first_table = dict(list(settled["tables"])[0])
+    first_channel = str(first_table["channel_id"])
+    first_players = list(first_table["players"])
+    await engine.set_table_schedule(
+        channel_id=first_channel,
+        player_id=str(first_players[0]["discord_id"]),
+        at=2000,
+        now=1006,
+    )
+    await engine.confirm_table_schedule(
+        channel_id=first_channel,
+        player_id=str(first_players[1]["discord_id"]),
+        now=1006,
+    )
+    # the second round opens and its first TWO tables sign
+    second_round = await engine.open_round(tournament_id, now=1007)
+    second_names = [str(table["name"]) for table in second_round["tables"]]
+    second_updated = await engine.record_channels(
+        str(second_round["_id"]),
+        {second_names[0]: "777", second_names[1]: "778"},
+    )
+    assert second_updated is not None
+    for index, channel in enumerate(("777", "778")):
+        players = list(second_updated["tables"][index]["players"])
+        await engine.set_table_schedule(
+            channel_id=channel,
+            player_id=str(players[0]["discord_id"]),
+            at=2100 + index,
+            now=1008,
+        )
+        await engine.confirm_table_schedule(
+            channel_id=channel,
+            player_id=str(players[1]["discord_id"]),
+            now=1008,
+        )
+
+    rounds = await engine.castable_rounds()
+    # the latest round reads first, the count rides each entry, the
+    # rounds without a SCHEDULED table stay off the door
+    assert [(int(entry["round"]), int(entry["castable"])) for entry in rounds] == [
+        (2, 2),
+        (1, 1),
+    ]
+    # the round filter narrows the read: the picked round's tables alone
+    first = await engine.castable_tables(round_id=str(rounds[-1]["round_id"]))
+    assert [int(item["round"]) for item in first] == [1]
+    second = await engine.castable_tables(round_id=str(rounds[0]["round_id"]))
+    assert [int(item["round"]) for item in second] == [2, 2]
+    assert len(second) == 2
+    # an unknown round reads empty, the unfiltered read keeps every round
+    assert await engine.castable_tables(round_id="missing") == []
+    every = await engine.castable_tables()
+    assert {int(item["round"]) for item in every} == {1, 2}
+
+
 async def test_reset_wipes_the_cast_records() -> None:
     """The reset's cleanup drops the guild's cast records with the rounds."""
     engine, players = await _table_with_channel("guild-c2", "555")

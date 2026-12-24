@@ -1551,10 +1551,14 @@ def test_the_opponent_mention_reads_the_other_side() -> None:
 def test_the_cast_doors_ride_the_engine_castable_truth() -> None:
     """The cast doors ride the engine's castable truth (the owner's
     2026-12-24 evening directions): every round of the live
-    tournament lists - the previous ones and the played matches
-    included (the retro-cast), the appointment's signatures stay the
-    only gate - and the picked appointment still pre-fills the
-    modal's date. A structural guard (the 2ca7c40 precedent).
+    tournament lists behind the intermediate picks - the previous
+    ones and the played matches included (the retro-cast), the
+    appointment's signatures stay the only gate - and the picked
+    appointment still pre-fills the modal's date. The 2026-12-24
+    evening follow-up rides the same picks: Discord caps a select at
+    twenty-five options, the ROUND pick and the RANGE pick page a
+    WIDE tournament so no caster stays locked out. A structural
+    guard (the 2ca7c40 precedent).
     """
     load_mod_package("pong", default_repo_root())
     from botforge.mods.pong import cogs as pong_cog
@@ -1566,42 +1570,64 @@ def test_the_cast_doors_ride_the_engine_castable_truth() -> None:
         source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
     tree = ast.parse(source.read_text(encoding="utf-8"))
 
-    # the create door reads the engine's castable tables (the truth
-    # moved to the engine: every round, the played matches included)
-    create = _cog_function(tree, "_cast_create_handler")
-    assert _calls_named(create, "engine_castable_tables"), (
-        "the create door must read the engine's castable truth"
+    # the intermediate picker owns the door's truth: the round pick
+    # reads the engine's castable rounds, the picked round narrows
+    # the castable read to its own tables (two args - the guild AND
+    # the round)
+    picker = _cog_function(tree, "_send_cast_table_pick")
+    assert _calls_named(picker, "engine_castable_rounds"), (
+        "the round pick reads the engine's castable rounds"
     )
-    assert "confirmed_by" not in _string_constants(create), (
-        "the engine owns the appointment gate - the cog never refilters"
-    )
-    assert "validated" not in _string_constants(create), (
-        "a played match stays castable - the cog never skips the settled tables"
-    )
-    assert "closed_at" not in _string_constants(create), (
-        "a previous round's match stays castable - no closed-round refusal"
-    )
-    assert "pong.cast.needs_appointment" in _string_constants(create), (
+    assert "pong.cast.needs_appointment" in _string_constants(picker), (
         "the door answers when no match is scheduled yet"
+    )
+    picked_round = _cog_function(picker, "_picked_round")
+    reads = _calls_named(picked_round, "engine_castable_tables")
+    assert reads, "the round pick reads the engine's castable truth"
+    assert all(len(call.args) == 2 for call in reads), (
+        "the castable read narrows to the picked round"
+    )
+    # the engine owns the appointment gate - the cog never refilters,
+    # a played or closed-round match never skips the door
+    for name in ("_send_cast_table_pick", "_send_table_range_pick", "_send_table_select"):
+        door = _cog_function(tree, name)
+        constants = _string_constants(door)
+        assert "confirmed_by" not in constants, (
+            "the engine owns the appointment gate - the cog never refilters"
+        )
+        assert "validated" not in constants, (
+            "a played match stays castable - the door never skips the settled tables"
+        )
+        assert "closed_at" not in constants, (
+            "a previous round's match stays castable - no closed-round refusal"
+        )
+
+    # both doors ride the picker: the create door and the
+    # change-match door share the same intermediate picks
+    create = _cog_function(tree, "_cast_create_handler")
+    assert _calls_of_name(create, "_send_cast_table_pick"), (
+        "the create door rides the intermediate picks"
     )
     assert "pong.cast.no_round" in _string_constants(create), (
         "the door answers when no tournament rides the guild"
     )
-    # Discord caps a select at twenty-five options: the latest round
-    # reads first, the overflow stays off the door
-    assert any(
-        isinstance(node, ast.Slice)
-        and isinstance(node.upper, ast.Constant)
-        and node.upper.value == 25
-        for node in ast.walk(create)
-    ), "the picker must cap at Discord's twenty-five options"
+    assert "pong.cast.create_hint" in _string_constants(create), (
+        "the create door teaches its picks"
+    )
+    change = _cog_function(tree, "_change_match")
+    assert _calls_of_name(change, "_send_cast_table_pick"), (
+        "the change-match door rides the same intermediate picks"
+    )
+    assert "pong.cast.change_choose" in _string_constants(change), (
+        "the change-match door keeps its own label"
+    )
 
     # the picked appointment pre-fills the modal's date, the table
     # carries its round (a retro-cast may ride a previous one)
-    picked = _cog_function(create, "_picked")
+    open_modal = _cog_function(create, "_open_modal")
     defaults = [
         keyword.arg
-        for node in ast.walk(picked)
+        for node in ast.walk(open_modal)
         if isinstance(node, ast.Call)
         for keyword in node.keywords
     ]
@@ -1622,18 +1648,38 @@ def test_the_cast_doors_ride_the_engine_castable_truth() -> None:
         for keyword in node.keywords
     }, "the when input carries the appointment's default"
 
-    # the change-match door holds the create door's rule: the same
-    # engine truth, no settled or closed skip
-    change = _cog_function(tree, "_change_match")
-    assert _calls_named(change, "engine_castable_tables"), (
-        "the change-match door must read the engine's castable truth"
+    # Discord caps a select at twenty-five options: the round list
+    # caps, the range pick pages the wide rounds
+    round_options = _cog_function(tree, "_cast_round_options")
+    assert any(
+        isinstance(node, ast.Slice)
+        and isinstance(node.upper, ast.Constant)
+        and node.upper.value == 25
+        for node in ast.walk(round_options)
+    ), "the round picker caps at Discord's twenty-five options"
+    range_pick = _cog_function(tree, "_send_table_range_pick")
+    assert any(
+        isinstance(node, ast.Compare)
+        and any(
+            isinstance(comp, ast.Constant) and comp.value == 25
+            for comp in node.comparators
+        )
+        for node in ast.walk(range_pick)
+    ), "a round of twenty-five tables or fewer skips the range pick"
+    range_options = _cog_function(tree, "_cast_range_options")
+    assert any(
+        isinstance(node, ast.Call)
+        and getattr(node.func, "id", "") == "range"
+        and len(node.args) == 3
+        and isinstance(node.args[2], ast.Constant)
+        and node.args[2].value == 25
+        for node in ast.walk(range_options)
+    ), "the range options page the tables by twenty-five"
+    picked_range = _cog_function(range_pick, "_picked_range")
+    assert [node for node in ast.walk(picked_range) if isinstance(node, ast.Slice)], (
+        "the picked range reads its own page of tables"
     )
-    assert "validated" not in _string_constants(change), (
-        "a move to a played match boards - the cog never skips the settled tables"
-    )
-    assert "closed_at" not in _string_constants(change), (
-        "a move to a previous round's match boards - no closed-round refusal"
-    )
+
 
 
 def test_the_cast_records_address_their_caster_and_retire_with_their_event() -> None:
