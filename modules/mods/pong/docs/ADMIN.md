@@ -318,15 +318,23 @@ server until that button runs.
 The casters' own surface (the declared access keeps the salon to the
 casters and the admins; the handlers re-check the role anyway):
 
-- **Schedule a cast** — pick a match: the engine lists every
-  SCHEDULED table of the live tournament's rounds (a cast rides a
-  table whose appointment carries BOTH players' signatures — a bare
-  proposal never boards), the CURRENT round first, the PREVIOUS
-  rounds behind it (a previous round is always complete by
-  construction, its matches stay castable — the retro-cast) and a
-  SETTLED match boards too (a played match may be casted after the
-  fact). The picker caps at Discord's twenty-five options, latest
-  round first. A modal then asks when (pre-filled with the match's
+- **Schedule a cast** — pick the round, then the table (the
+  2026-12-24 evening follow-up: Discord caps a select at
+  twenty-five options, the intermediate picks keep every table of a
+  WIDE tournament reachable). The round door lists every round of
+  the live tournament that carries a castable table — the CURRENT
+  round first, the PREVIOUS rounds behind it (a previous round is
+  always complete by construction, its matches stay castable — the
+  retro-cast) — each option carries its castable count (more than
+  twenty-five rounds would overflow the round door: the latest
+  twenty-five read, the honest cap). The table door then lists that
+  round's SCHEDULED tables (a cast rides a table whose appointment
+  carries BOTH players' signatures — a bare proposal never boards)
+  and a SETTLED match boards too (a played match may be casted
+  after the fact); a round wider than twenty-five tables opens the
+  range pick — "tables 1-25", then "26-50" — and the picked range
+  reads its own page. A modal then asks when (pre-filled with the
+  match's
   own appointment — a Discord timestamp or `YYYY-MM-DD HH:MM` in
   the declared timezone), where (the stream URL) and the length in
   hours (1-12, default 2): the bot creates the linked Discord
@@ -340,8 +348,9 @@ casters and the admins; the handlers re-check the role anyway):
 - **My casts** — pick one of your live casts (the admins see every
   cast, each addressed by its event AND its caster): reschedule it
   (a new start/length edits the event), change the match (any
-  castable table — the same rule as the create door, archived ones
-  included — edits the event's title and description), or cancel it
+  castable table — the same rule AND the same intermediate picks as
+  the create door, archived ones included — edits the event's title
+  and description), or cancel it
   (confirmed: the event deletes, the slot frees).
 
 The EVENT retires its cast, not the match (2026-12-24 evening): a

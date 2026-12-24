@@ -337,11 +337,20 @@ class PongServiceImpl(PongContract):
         """
         return await self._engine(guild_id).list_casts(now=now)
 
-    async def engine_castable_tables(self, guild_id: str) -> list[dict[str, Any]]:
+    async def engine_castable_tables(
+        self, guild_id: str, round_id: str = ""
+    ) -> list[dict[str, Any]]:
         """Every SCHEDULED table of the live tournament's rounds (the
-        cast doors' read - the previous rounds ride along).
+        cast doors' read - the previous rounds ride along, a non-empty
+        round id narrows the read to that round).
         """
-        return await self._engine(guild_id).castable_tables()
+        return await self._engine(guild_id).castable_tables(round_id=round_id)
+
+    async def engine_castable_rounds(self, guild_id: str) -> list[dict[str, Any]]:
+        """The rounds that carry a castable table (the round door's
+        read - the intermediate pick pages Discord's option cap).
+        """
+        return await self._engine(guild_id).castable_rounds()
 
     async def engine_record_cast(
         self, guild_id: str, cast: dict[str, Any], now: int

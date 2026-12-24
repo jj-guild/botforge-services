@@ -844,7 +844,64 @@ class PongSeasonEngine:
         cursor = self._casts().find({"guild_id": self._guild_id})
         return [dict(item) async for item in cursor]
 
-    async def castable_tables(self) -> list[dict[str, Any]]:
+    def _scheduled_tables(self, round_document: dict[str, Any]) -> list[dict[str, Any]]:
+        """The round's SCHEDULED tables (the cast doors' shared filter).
+
+        The appointment's pair of signatures stays the only gate (the
+        owner's 2026-12-24 evening directions), the provisioned
+        channel stays the table's address; each entry carries its
+        round so a retro-cast reads the round it rides.
+        """
+        tables: list[dict[str, Any]] = []
+        for table in round_document.get("tables") or ():
+            schedule = dict(table.get("schedule") or {})
+            if not schedule.get("confirmed_by"):
+                continue
+            if not str(table.get("channel_id") or ""):
+                continue
+            tables.append(
+                {
+                    **dict(table),
+                    "round_id": str(round_document.get("_id") or ""),
+                    "round": int(round_document.get("round") or 0),
+                }
+            )
+        return tables
+
+    async def castable_rounds(self) -> list[dict[str, Any]]:
+        """The rounds that carry a castable table (the round door's read).
+
+        The owner's 2026-12-24 evening follow-up rides here: a WIDE
+        tournament overflows Discord's twenty-five-option cap, the
+        intermediate round pick keeps every round reachable - the
+        latest round reads first and the count tells the caster what
+        waits behind each door; the rounds without a SCHEDULED table
+        stay off the list, and the cog caps the round list at the
+        same twenty-five options.
+        """
+        document = await self.live_tournament()
+        if document is None:
+            return []
+        rounds = sorted(
+            await self._load_rounds(str(document["_id"])),
+            key=lambda item: int(item.get("round") or 0),
+            reverse=True,
+        )
+        entries: list[dict[str, Any]] = []
+        for round_document in rounds:
+            tables = self._scheduled_tables(round_document)
+            if not tables:
+                continue
+            entries.append(
+                {
+                    "round_id": str(round_document.get("_id") or ""),
+                    "round": int(round_document.get("round") or 0),
+                    "castable": len(tables),
+                }
+            )
+        return entries
+
+    async def castable_tables(self, *, round_id: str = "") -> list[dict[str, Any]]:
         """Every SCHEDULED table of the live tournament's rounds (the doors' read).
 
         The owner's 2026-12-24 evening directions ride here: a cast
@@ -854,8 +911,9 @@ class PongSeasonEngine:
         fact) - the appointment's pair of signatures stays the only
         gate, the provisioned channel stays the table's address. The
         latest round reads first (the natural pick), the older rounds
-        follow; the cog caps the picker at Discord's twenty-five
-        options.
+        follow; a non-empty ``round_id`` narrows the read to that
+        round alone (the intermediate pick hands it over), and the
+        cog pages the picker past Discord's twenty-five options.
         """
         document = await self.live_tournament()
         if document is None:
@@ -867,19 +925,9 @@ class PongSeasonEngine:
         )
         tables: list[dict[str, Any]] = []
         for round_document in rounds:
-            for table in round_document.get("tables") or ():
-                schedule = dict(table.get("schedule") or {})
-                if not schedule.get("confirmed_by"):
-                    continue
-                if not str(table.get("channel_id") or ""):
-                    continue
-                tables.append(
-                    {
-                        **dict(table),
-                        "round_id": str(round_document.get("_id") or ""),
-                        "round": int(round_document.get("round") or 0),
-                    }
-                )
+            if round_id and str(round_document.get("_id") or "") != round_id:
+                continue
+            tables.extend(self._scheduled_tables(round_document))
         return tables
 
     async def update_cast(

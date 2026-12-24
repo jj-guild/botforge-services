@@ -268,9 +268,18 @@ class PongContract(Protocol):
         """
         ...
 
-    async def engine_castable_tables(self, guild_id: str) -> list[dict[str, Any]]:
+    async def engine_castable_tables(
+        self, guild_id: str, round_id: str = ""
+    ) -> list[dict[str, Any]]:
         """Every SCHEDULED table of the live tournament's rounds (the
-        cast doors' read - the previous rounds ride along).
+        cast doors' read - the previous rounds ride along, a non-empty
+        round id narrows the read to that round).
+        """
+        ...
+
+    async def engine_castable_rounds(self, guild_id: str) -> list[dict[str, Any]]:
+        """The rounds that carry a castable table (the round door's
+        read - the intermediate pick pages Discord's option cap).
         """
         ...
 
