@@ -3515,6 +3515,51 @@ def _exc_reason(exc: BaseException, limit: int = 240) -> str:
     return " ".join(str(exc).split())[:limit]
 
 
+def _caster_display_name(guild: discord.Guild | None, caster_id: str) -> str:
+    """The caster's display name (the event title's tail, 2026-12-24).
+
+    Several casters may cover the same match: the event's name
+    carries its caster so the guild's event list tells the streams
+    apart. A departed member degrades to the bare id.
+    """
+    member = guild.get_member(int(caster_id)) if guild is not None and caster_id.isdigit() else None
+    return str(member.display_name) if member is not None else caster_id
+
+
+async def _retire_table_casts(
+    service: Any, guild: discord.Guild, channel_id: str
+) -> None:
+    """Delete the settled match's cast events (best-effort cleanup).
+
+    The engine marked the records done in the result's own flow (the
+    owner's 2026-12-24 direction: a cast never outlives the match it
+    covers); this side removes the Discord events that outlived
+    theirs - a gone event is the goal, the delete degrades.
+    """
+    guild_id = str(guild.id)
+    try:
+        casts = list(await service.engine_list_casts(guild_id))
+    except Exception as exc:  # noqa: BLE001 - the cleanup degrades
+        logger.warning(
+            "PONG CAST: the retirement read failed on guild %s: %s",
+            guild_id,
+            str(exc)[:180],
+        )
+        return
+    for cast in casts:
+        if str(cast.get("status") or "") != "done":
+            continue
+        if str(cast.get("channel_id") or "") != str(channel_id):
+            continue
+        event = await _find_scheduled_event(guild, str(cast.get("event_id") or ""))
+        if event is None:
+            continue
+        try:
+            await event.delete()
+        except Exception:  # noqa: BLE001,S110 - a gone event is the goal
+            logger.warning("PONG CAST: the retired event delete degraded", exc_info=True)
+
+
 class _CastModal(discord.ui.Modal):
     """The cast's inputs: when, where, how long (the event's door).
 
@@ -3599,7 +3644,12 @@ class _CastModal(discord.ui.Modal):
         location = str(self.location.value or "").strip()[:100]
         try:
             event = await guild.create_scheduled_event(
-                name=_tr("pong.cast.event_name", locale, table=table_name)[:100],
+                name=_tr(
+                    "pong.cast.event_name",
+                    locale,
+                    table=table_name,
+                    caster=_caster_display_name(guild, str(interaction.user.id)),
+                )[:100],
                 description=_tr(
                     "pong.cast.event_desc",
                     locale,
@@ -3718,6 +3768,12 @@ def _cast_create_handler(bot: Any, service: Any) -> Any:
             # stays off, the confirmed plan is the match a caster
             # may cover (the engine re-reads the truth at the record)
             if not dict(table.get("schedule") or {}).get("confirmed_by"):
+                continue
+            # a settled match never boards either (the owner's
+            # 2026-12-24 direction): the cast covers a match still
+            # to be played - the engine re-reads the same truth at
+            # the record
+            if str(dict(table.get("result") or {}).get("status") or "") == "validated":
                 continue
             players = list(table.get("players") or ())
             options.append(
@@ -3855,6 +3911,7 @@ class _CastRescheduleModal(discord.ui.Modal):
             await self._service.engine_update_cast(
                 guild_id,
                 str(self._cast.get("event_id") or ""),
+                str(self._cast.get("caster_id") or ""),
                 {"at": int(at), "end": int(at + hours * 3600)},
                 int(time.time()),
             )
@@ -3907,7 +3964,11 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
             options=[
                 discord.SelectOption(
                     label=f"{str(cast.get('table_name') or '')[:80]} - <t:{int(cast.get('at') or 0)}:f>",
-                    value=str(cast.get("event_id") or "")[:100],
+                    # the record's address is the event AND the caster
+                    # (the owner's 2026-12-24 direction): several
+                    # casters may cover one match, the pick addresses
+                    # the caster's own record
+                    value=f"{str(cast.get('event_id') or '')}:{str(cast.get('caster_id') or '')}"[:100],
                     description=_tr(
                         "pong.cast.option_caster",
                         locale,
@@ -3921,9 +3982,20 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
         async def _picked(click: discord.Interaction) -> None:
             """The picked cast rides the three management doors."""
             click_locale = _locale(click)
-            event_id = str(select.values[0] if select.values else "")
+            value = str(select.values[0] if select.values else "")
+            # the composite address (event AND caster) rides the
+            # select's value: several casters may cover one match,
+            # the doors address the caster's own record (the owner's
+            # 2026-12-24 direction)
+            event_id, _, caster_id = value.partition(":")
             cast = next(
-                (item for item in mine if str(item.get("event_id") or "") == event_id), None
+                (
+                    item
+                    for item in mine
+                    if str(item.get("event_id") or "") == event_id
+                    and str(item.get("caster_id") or "") == caster_id
+                ),
+                None,
             )
             if cast is None:
                 await click.response.send_message(
@@ -3961,6 +4033,10 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                     # rides a SCHEDULED match - a move to a bare-proposal
                     # or plan-free table refuses here
                     if not dict(table.get("schedule") or {}).get("confirmed_by"):
+                        continue
+                    # a settled match never boards a move either: the
+                    # cast covers a match still to be played
+                    if str(dict(table.get("result") or {}).get("status") or "") == "validated":
                         continue
                     options.append(discord.SelectOption(label=name[:100], value=name[:100]))
                 if not options:
@@ -4004,7 +4080,12 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                         return
                     try:
                         await event.edit(
-                            name=_tr("pong.cast.event_name", pick_locale, table=name)[:100],
+                            name=_tr(
+                                "pong.cast.event_name",
+                                pick_locale,
+                                table=name,
+                                caster=_caster_display_name(pick.guild, caster_id),
+                            )[:100],
                             description=_tr(
                                 "pong.cast.event_desc",
                                 pick_locale,
@@ -4023,6 +4104,7 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                         await service.engine_update_cast(
                             pick_guild_id,
                             event_id,
+                            caster_id,
                             {
                                 "table_name": name,
                                 "channel_id": str(table.get("channel_id") or ""),
@@ -4062,7 +4144,7 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                                 logger.warning("PONG CAST: the event delete degraded", exc_info=True)
                     try:
                         await service.engine_cancel_cast(
-                            confirm_guild_id, event_id, int(time.time())
+                            confirm_guild_id, event_id, caster_id, int(time.time())
                         )
                     except Exception as exc:  # noqa: BLE001 - the boundary replies
                         reason = _exc_reason(exc)
@@ -4334,6 +4416,12 @@ def _table_validate_handler(bot: Any, service: Any) -> Any:
                 guild_locale,
                 int(time.time()),
             )
+            # the settled match retires its casts (the owner's
+            # 2026-12-24 direction): the records left the live board
+            # in the engine's flow, their Discord events follow
+            # (best-effort), the caster panel reads the survivors
+            await _retire_table_casts(service, interaction.guild, channel_id)
+            await _refresh_caster_panel(bot, guild_id, service)
             # the played match leaves the planning board, the panel's
             # progress follows (best-effort)
             await _refresh_planning(bot, guild_id, service)
@@ -4848,6 +4936,11 @@ class _OverrideModal(discord.ui.Modal):
             guild_locale,
             int(time.time()),
         )
+        # the settled match retires its casts (2026-12-24): the forced
+        # score settles the table, the records left the live board in
+        # the engine's flow, their Discord events follow (best-effort)
+        await _retire_table_casts(self._service, interaction.guild, channel_id)
+        await _refresh_caster_panel(self._bot, guild_id, self._service)
         # the played match leaves the planning board, the panel's
         # progress follows (best-effort)
         await _refresh_planning(self._bot, guild_id, self._service)
@@ -5819,7 +5912,13 @@ def _close_round_handler(bot: Any, service: Any) -> Any:
                 archived = 0
                 for table in closed.get("tables") or ():
                     channel_id = str(table.get("channel_id") or "")
-                    if not channel_id or table.get("salon_archived_at"):
+                    if not channel_id:
+                        continue
+                    # the closed round retires its casts (2026-12-24):
+                    # the engine marked the records done, their Discord
+                    # events follow (best-effort)
+                    await _retire_table_casts(service, guild, channel_id)
+                    if table.get("salon_archived_at"):
                         continue
                     channel = (
                         guild.get_channel(int(channel_id)) if channel_id.isdigit() else None
