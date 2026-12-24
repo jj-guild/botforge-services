@@ -1570,6 +1570,9 @@ def test_the_cast_door_rides_the_scheduled_matches() -> None:
     assert "confirmed_by" in _string_constants(create), (
         "the cast door lists only the scheduled matches"
     )
+    assert "validated" in _string_constants(create), (
+        "the cast door skips the settled matches (a cast covers a match still to be played)"
+    )
     assert "pong.cast.needs_appointment" in _string_constants(create), (
         "the door answers when no match is scheduled yet"
     )
@@ -1601,6 +1604,88 @@ def test_the_cast_door_rides_the_scheduled_matches() -> None:
     change = _cog_function(tree, "_change_match")
     assert "confirmed_by" in _string_constants(change), (
         "the change-match door lists only the scheduled matches"
+    )
+    assert "validated" in _string_constants(change), (
+        "the change-match door skips the settled matches too"
+    )
+
+
+def test_the_cast_records_address_their_caster_and_retire_with_the_match() -> None:
+    """Several casters may cover one match (2026-12-24): the record
+    keys on the event AND the caster - the manage doors address the
+    caster's own record (the engine calls carry both) - and a cast
+    never outlives its match: the result doors and the round's close
+    all hand the table to the retirement cleanup. A structural guard
+    (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the cast guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the manage pick carries the composite address (event AND caster)
+    manage = _cog_function(tree, "_cast_manage_handler")
+    composites = [
+        node
+        for node in ast.walk(manage)
+        if isinstance(node, ast.JoinedStr)
+        and any(isinstance(value, ast.Constant) and value.value == ":" for value in node.values)
+    ]
+    assert composites, "the manage pick carries the event AND the caster in its value"
+
+    # the manage doors address the caster's OWN record: the engine
+    # calls carry the event AND the caster
+    picked = _cog_function(manage, "_picked")
+    updates = _calls_named(picked, "engine_update_cast")
+    assert updates, "the manage doors must patch the engine's record"
+    assert all(len(call.args) == 5 for call in updates), (
+        "the update addresses the event AND the caster"
+    )
+    cancels = _calls_named(picked, "engine_cancel_cast")
+    assert cancels, "the cancel door must address the engine's record"
+    assert all(len(call.args) == 4 for call in cancels), (
+        "the cancel addresses the event AND the caster"
+    )
+    modal = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef) and node.name == "_CastRescheduleModal"
+    )
+    reschedule = _cog_function(modal, "on_submit")
+    assert all(
+        len(call.args) == 5 for call in _calls_named(reschedule, "engine_update_cast")
+    ), "the reschedule addresses the event AND the caster"
+
+    # a cast never outlives its match (2026-12-24): the validate door,
+    # the admin's forced score and the round's close all hand the
+    # table to the retirement cleanup
+    validate = _cog_function(tree, "_table_validate_handler")
+    assert _calls_of_name(validate, "_retire_table_casts"), (
+        "the validation retires the table's casts"
+    )
+    override = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef) and node.name == "_OverrideModal"
+    )
+    assert _calls_of_name(_cog_function(override, "on_submit"), "_retire_table_casts"), (
+        "the admin's forced score retires the table's casts"
+    )
+    close = _cog_function(tree, "_close_round_handler")
+    assert _calls_of_name(close, "_retire_table_casts"), (
+        "the round's close retires the tables' casts"
+    )
+    retirement = _cog_function(tree, "_retire_table_casts")
+    assert _calls_named(retirement, "engine_list_casts"), (
+        "the retirement reads the engine's records"
+    )
+    assert _calls_of_name(retirement, "_find_scheduled_event"), (
+        "the retirement finds each Discord event before its delete"
     )
 
 

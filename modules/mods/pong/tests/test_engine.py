@@ -19,6 +19,8 @@ from botforge.mods.pong.engine import PongSeasonEngine, _round_deadline
 from botforge.mods.pong.errors import (
     AlreadyValidated,
     BadScoreFormat,
+    CastAlreadyCasted,
+    CastMatchSettled,
     CastNeedsAppointment,
     CastNotFound,
     NoLiveTournament,
@@ -857,17 +859,19 @@ async def test_the_cast_records_hold_two_live_casts_max() -> None:
 
     The owner's 2026-12-15 direction: a caster holds at most TWO live
     casts; a cancelled cast frees the slot. The owner's 2026-12-24
-    direction rides first: a cast records ONLY on a table whose
+    directions ride first: a cast records ONLY on a table whose
     appointment carries BOTH signatures - no plan, then a bare
-    proposal, both refuse; the confirmed plan opens the door.
+    proposal, both refuse; the confirmed plan opens the door - and
+    SEVERAL casters may cover the SAME match, the record keys on the
+    event AND the caster (the caster's own repeat refuses).
     """
     engine, players = await _table_with_channel("guild-c1", "555")
     first_id = str(players[0]["discord_id"])
     second_id = str(players[1]["discord_id"])
 
-    def _cast(event_id: str) -> dict[str, Any]:
+    def _cast(event_id: str, caster: str = "caster-1") -> dict[str, Any]:
         return {
-            "caster_id": "caster-1",
+            "caster_id": caster,
             "round_id": "round-1",
             "table_name": "R1-T1",
             "channel_id": "555",
@@ -886,29 +890,100 @@ async def test_the_cast_records_hold_two_live_casts_max() -> None:
     await engine.confirm_table_schedule(channel_id="555", player_id=second_id, now=999)
 
     one = await engine.record_cast(_cast("event-1"), now=1000)
-    assert one["status"] == "active" and one["_id"] == "guild-c1:event-1"
-    two = await engine.record_cast(_cast("event-2"), now=1001)
+    assert one["status"] == "active" and one["_id"] == "guild-c1:event-1:caster-1"
+    # several casters cover the SAME match (2026-12-24): the second
+    # record rides its own key, the first one stands untouched
+    co = await engine.record_cast(_cast("event-1", caster="caster-2"), now=1001)
+    assert co["_id"] == "guild-c1:event-1:caster-2"
+    with pytest.raises(CastAlreadyCasted):
+        await engine.record_cast(_cast("event-1"), now=1002)
+    two = await engine.record_cast(_cast("event-2"), now=1003)
     with pytest.raises(TooManyCasts):
-        await engine.record_cast(_cast("event-3"), now=1002)
+        await engine.record_cast(_cast("event-3"), now=1004)
     listed = await engine.list_casts()
-    assert {str(item["event_id"]) for item in listed} == {"event-1", "event-2"}
-    updated = await engine.update_cast("event-1", {"at": 5000}, now=1003)
-    assert updated["at"] == 5000 and updated["updated_at"] == 1003
-    cancelled = await engine.cancel_cast("event-2", now=1004)
+    assert {(str(item["event_id"]), str(item["caster_id"])) for item in listed} == {
+        ("event-1", "caster-1"),
+        ("event-1", "caster-2"),
+        ("event-2", "caster-1"),
+    }
+    # the edits address the caster's OWN record (the event AND caster)
+    updated = await engine.update_cast("event-1", "caster-2", {"at": 5000}, now=1005)
+    assert updated["at"] == 5000 and updated["updated_at"] == 1005
+    untouched = next(
+        item
+        for item in await engine.list_casts()
+        if str(item["event_id"]) == "event-1" and str(item["caster_id"]) == "caster-1"
+    )
+    assert int(untouched["at"]) == 2000, "the co-caster's edit never touches the other record"
+    cancelled = await engine.cancel_cast("event-2", "caster-1", now=1006)
     assert cancelled["status"] == "cancelled"
-    three = await engine.record_cast(_cast("event-3"), now=1005)
+    three = await engine.record_cast(_cast("event-3"), now=1007)
     assert three["status"] == "active", "a cancelled cast frees the slot"
     with pytest.raises(CastNotFound):
-        await engine.update_cast("event-none", {}, now=1006)
+        await engine.update_cast("event-none", "caster-1", {}, now=1008)
     with pytest.raises(ValueError):
-        await engine.record_cast({"caster_id": "", "event_id": ""}, now=1007)
+        await engine.record_cast({"caster_id": "", "event_id": ""}, now=1009)
     # the plan that left closes the door again (the live re-read)
     cancelled_plan = await engine.cancel_table_schedule(
-        channel_id="555", player_id=first_id, now=1008
+        channel_id="555", player_id=first_id, now=1010
     )
     assert cancelled_plan["cancelled_at"] == 2000
     with pytest.raises(CastNeedsAppointment):
-        await engine.record_cast(_cast("event-4"), now=1009)
+        await engine.record_cast(_cast("event-4"), now=1011)
+
+
+async def test_the_settled_match_retires_its_casts() -> None:
+    """A cast never outlives the match it covers (the owner's
+    2026-12-24 direction): the validation retires the table's casts,
+    a settled match never boards a new one, and the round's close
+    retires what still rides a stalled table.
+    """
+
+    def _cast(event_id: str, caster: str) -> dict[str, Any]:
+        return {
+            "caster_id": caster,
+            "round_id": "round-1",
+            "table_name": "R1-T1",
+            "channel_id": "555",
+            "at": 2000,
+            "end": 7200,
+            "location": "https://twitch.tv/example",
+            "event_id": event_id,
+        }
+
+    engine, players = await _table_with_channel("guild-c3", "555")
+    first_id = str(players[0]["discord_id"])
+    second_id = str(players[1]["discord_id"])
+    await engine.set_table_schedule(channel_id="555", player_id=first_id, at=2000, now=999)
+    await engine.confirm_table_schedule(channel_id="555", player_id=second_id, now=999)
+    await engine.record_cast(_cast("event-1", "caster-1"), now=1000)
+    # the players settle the match: the declaration, then the signature
+    await engine.submit_table_result(channel_id="555", reporter_id=first_id, score="3-0", now=1001)
+    await engine.validate_table_result(channel_id="555", validator_id=second_id, now=1002)
+    listed = await engine.list_casts()
+    assert [str(item["status"]) for item in listed] == ["done"], (
+        "the settled match retires its casts"
+    )
+    assert int(listed[0]["done_at"]) == 1002
+    # a settled match never boards a new cast (the live re-read)
+    with pytest.raises(CastMatchSettled):
+        await engine.record_cast(_cast("event-2", "caster-2"), now=1003)
+
+    # the round's close retires a stalled table's casts too
+    stalled, stalled_players = await _table_with_channel("guild-c4", "555")
+    await stalled.set_table_schedule(
+        channel_id="555", player_id=str(stalled_players[0]["discord_id"]), at=2000, now=999
+    )
+    await stalled.confirm_table_schedule(
+        channel_id="555", player_id=str(stalled_players[1]["discord_id"]), now=999
+    )
+    await stalled.record_cast(_cast("event-1", "caster-1"), now=1000)
+    closed = await stalled.close_round(admin_id="999", now=1004)
+    assert closed.get("closed_at") == 1004
+    retired = await stalled.list_casts()
+    assert [str(item["status"]) for item in retired] == ["done"], (
+        "the closed round retires the stalled table's casts"
+    )
 
 
 async def test_reset_wipes_the_cast_records() -> None:
