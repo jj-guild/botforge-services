@@ -42,7 +42,6 @@ from botforge.mods.pong.errors import (
     AlreadyValidated,
     BadScoreFormat,
     CastAlreadyCasted,
-    CastMatchSettled,
     CastNeedsAppointment,
     CastNotFound,
     NoLiveTournament,
@@ -632,10 +631,9 @@ class PongSeasonEngine:
             "validator": str(validator_id),
         }
         await self._save_round(document)
-        # the settled match retires its casts (the owner's 2026-12-24
-        # direction): the records leave the live board, the cog
-        # deletes their Discord events best-effort
-        await self._retire_casts(channel_id=channel_id, now=now)
+        # the EVENT retires its cast, not the match (the owner's
+        # 2026-12-24 evening direction): a played match may still be
+        # casted after the fact, the validation touches no record
         return _result_payload(document, table)
 
     async def contest_table_result(
@@ -787,8 +785,11 @@ class PongSeasonEngine:
         2026-12-24 direction): the record keys on the Discord event
         AND the caster, the panel's edits and cancels address the
         caster's own record - the caster's own repeat on the event is
-        the typed CastAlreadyCasted, a settled match is the typed
-        CastMatchSettled (a cast covers a match still to be played).
+        the typed CastAlreadyCasted. The EVENT retires its cast, not
+        the match (the owner's 2026-12-24 evening direction): a match
+        may be played and casted after the fact, and the read sweeps
+        the ended events first so the cap counts only the records
+        whose event still lives.
         """
         caster_id = str(cast.get("caster_id") or "")
         event_id = str(cast.get("event_id") or "")
@@ -804,13 +805,8 @@ class PongSeasonEngine:
             raise CastNeedsAppointment(
                 f"the table {cast.get('table_name')!r} carries no confirmed appointment"
             )
-        # a settled match never boards either: the same LIVE re-read
-        # catches the result that landed between the pick and the
-        # submit
-        if str(dict(cast_table.get("result") or {}).get("status") or "") == "validated":
-            raise CastMatchSettled(f"the table {cast.get('table_name')!r} is already settled")
         live = 0
-        for item in await self.list_casts():
+        for item in await self.list_casts(now=now):
             if str(item.get("status") or "") != "active":
                 continue
             if str(item.get("caster_id") or "") != caster_id:
@@ -834,10 +830,57 @@ class PongSeasonEngine:
         await self._casts().replace_one({"_id": document["_id"]}, document, upsert=True)
         return document
 
-    async def list_casts(self) -> list[dict[str, Any]]:
-        """Every cast record of this guild (the panel's and the guards' read)."""
+    async def list_casts(self, *, now: int = 0) -> list[dict[str, Any]]:
+        """Every cast record of this guild (the panel's and the guards' read).
+
+        A positive ``now`` sweeps first (the owner's 2026-12-24
+        evening direction): the EVENT retires its cast, not the match
+        - the records whose event ended leave the live board before
+        the read answers, so the panel and the doors never list a
+        cast whose stream is over.
+        """
+        if now > 0:
+            await self._sweep_casts(now=now)
         cursor = self._casts().find({"guild_id": self._guild_id})
         return [dict(item) async for item in cursor]
+
+    async def castable_tables(self) -> list[dict[str, Any]]:
+        """Every SCHEDULED table of the live tournament's rounds (the doors' read).
+
+        The owner's 2026-12-24 evening directions ride here: a cast
+        may cover a PREVIOUS round's match (the round closed, the
+        appointment stands - the retro-cast), and a SETTLED match
+        boards too (the match may be played and casted after the
+        fact) - the appointment's pair of signatures stays the only
+        gate, the provisioned channel stays the table's address. The
+        latest round reads first (the natural pick), the older rounds
+        follow; the cog caps the picker at Discord's twenty-five
+        options.
+        """
+        document = await self.live_tournament()
+        if document is None:
+            return []
+        rounds = sorted(
+            await self._load_rounds(str(document["_id"])),
+            key=lambda item: int(item.get("round") or 0),
+            reverse=True,
+        )
+        tables: list[dict[str, Any]] = []
+        for round_document in rounds:
+            for table in round_document.get("tables") or ():
+                schedule = dict(table.get("schedule") or {})
+                if not schedule.get("confirmed_by"):
+                    continue
+                if not str(table.get("channel_id") or ""):
+                    continue
+                tables.append(
+                    {
+                        **dict(table),
+                        "round_id": str(round_document.get("_id") or ""),
+                        "round": int(round_document.get("round") or 0),
+                    }
+                )
+        return tables
 
     async def update_cast(
         self, event_id: str, caster_id: str, patch: dict[str, Any], *, now: int
@@ -871,19 +914,56 @@ class PongSeasonEngine:
         """Mark the addressed cast cancelled (the Discord event left first)."""
         return await self.update_cast(event_id, caster_id, {"status": "cancelled"}, now=now)
 
-    async def _retire_casts(self, *, channel_id: str, now: int) -> None:
-        """Mark the channel's active casts done (the settled match's flow).
+    async def _sweep_casts(self, *, now: int) -> list[dict[str, Any]]:
+        """Retire the casts whose event ended (the owner's 2026-12-24
+        evening direction).
 
-        The owner's 2026-12-24 direction: a cast never outlives the
-        match it covers - the validation, the admin's forced score and
-        the round's close all retire the casts riding the table. The
-        panel reads the active records only, the done ones leave the
-        live board; the cog deletes their Discord events best-effort.
+        The EVENT retires its cast, not the match: a match may be
+        played and casted after the fact, so the validation, the
+        forced score and the round's close never touch the records -
+        the event's own end (the stored ``end`` epoch) is the only
+        retirement clock. The sweep reads and writes record by record
+        (the storage seam stays the equality-only queries): the
+        retired records answer for the logs and the tests.
         """
-        await self._casts().update_many(
-            {"guild_id": self._guild_id, "channel_id": str(channel_id), "status": "active"},
-            {"$set": {"status": "done", "done_at": int(now)}},
+        retired: list[dict[str, Any]] = []
+        cursor = self._casts().find({"guild_id": self._guild_id, "status": "active"})
+        for item in [dict(record) async for record in cursor]:
+            if int(item.get("end") or 0) > int(now):
+                continue
+            record = {**item, "status": "done", "done_at": int(now)}
+            await self._casts().replace_one({"_id": record["_id"]}, record)
+            retired.append(record)
+        return retired
+
+    async def _cancel_table_casts(
+        self, *, channel_id: str, now: int
+    ) -> list[dict[str, Any]]:
+        """Cancel the table's active casts (the moved appointment's flow).
+
+        The owner's 2026-12-24 evening direction: the match's
+        appointment moved (or left) under the cast's feet - the cast
+        rides a plan that no longer stands, so the records cancel
+        (the caster's slots free for a fresh plan), and the answer
+        carries them so the cog deletes their Discord events and
+        warns each caster. The ``schedule_moved`` reason tells the
+        cog's reads these cancellations apart from the caster's own
+        manual ones.
+        """
+        cancelled: list[dict[str, Any]] = []
+        cursor = self._casts().find(
+            {"guild_id": self._guild_id, "channel_id": str(channel_id), "status": "active"}
         )
+        for item in [dict(record) async for record in cursor]:
+            record = {
+                **item,
+                "status": "cancelled",
+                "cancelled_at": int(now),
+                "cancelled_reason": "schedule_moved",
+            }
+            await self._casts().replace_one({"_id": record["_id"]}, record)
+            cancelled.append(record)
+        return cancelled
 
     async def pairing_preview(self, *, move_policy: str | None = None) -> dict[str, Any]:
         """Project the next round's draw WITHOUT persisting it (D-PONG-013).
@@ -1032,8 +1112,12 @@ class PongSeasonEngine:
         proposal resets any standing confirmation, the OTHER player
         signs it through the confirm door; the plan rides the round
         document so the planning board and the settings panel read it
-        straight. A closed round refuses (the tables play no more),
-        a stranger refuses too.
+        straight. A MOVED plan cancels the table's casts (the owner's
+        2026-12-24 evening direction): a cast rides the appointment
+        it was planned on - the epoch moved, the records cancel and
+        the answer carries them so the cog deletes their events and
+        warns each caster. A closed round refuses (the tables play no
+        more), a stranger refuses too.
         """
         document, table = await self._table_by_channel(channel_id)
         if document.get("closed_at"):
@@ -1041,6 +1125,7 @@ class PongSeasonEngine:
         ids = {str(player.get("discord_id") or "") for player in table.get("players") or ()}
         if str(player_id) not in ids:
             raise NotTablePlayer(f"{player_id!r} is not one of the table's players")
+        standing = dict(table.get("schedule") or {})
         table["schedule"] = {
             "at": int(at),
             "by": str(player_id),
@@ -1049,7 +1134,17 @@ class PongSeasonEngine:
             "confirmed_at": None,
         }
         await self._save_round(document)
-        return _result_payload(document, table, scheduled_at=int(at))
+        # the plan MOVED under the casts' feet: the epoch differs, the
+        # casts ride a plan that no longer stands - they cancel, the
+        # payload hands them to the cog (the events leave, the
+        # casters read the warning). A re-proposal at the SAME epoch
+        # keeps them: the event still matches the plan
+        cancelled_casts: list[dict[str, Any]] = []
+        if standing and int(standing.get("at") or 0) != int(at):
+            cancelled_casts = await self._cancel_table_casts(channel_id=channel_id, now=now)
+        return _result_payload(
+            document, table, scheduled_at=int(at), cancelled_casts=cancelled_casts
+        )
 
     async def confirm_table_schedule(
         self, *, channel_id: str, player_id: str, now: int
@@ -1093,7 +1188,12 @@ class PongSeasonEngine:
         SIGNED appointment drops the same way (either player may walk
         the plan back); the planning board reads the round document,
         so the line disappears on the next refresh - the answer
-        carries the former epoch so the cog confirms honestly.
+        carries the former epoch so the cog confirms honestly. The
+        dropped plan cancels the table's casts too (the owner's
+        2026-12-24 evening direction): a cast rides the appointment,
+        the appointment left - the records cancel and the answer
+        carries them so the cog deletes their events and warns each
+        caster.
         """
         document, table = await self._table_by_channel(channel_id)
         if document.get("closed_at"):
@@ -1106,7 +1206,10 @@ class PongSeasonEngine:
             raise NoSchedule("the table declares no schedule")
         table["schedule"] = None
         await self._save_round(document)
-        return _result_payload(document, table, cancelled_at=int(schedule.get("at") or 0))
+        cancelled_casts = await self._cancel_table_casts(channel_id=channel_id, now=now)
+        return _result_payload(
+            document, table, cancelled_at=int(schedule.get("at") or 0), cancelled_casts=cancelled_casts
+        )
 
     async def override_table_result(
         self, *, channel_id: str, admin_id: str, score: str, now: int
@@ -1142,9 +1245,9 @@ class PongSeasonEngine:
             "forced_at": now,
         }
         await self._save_round(document)
-        # the settled match retires its casts (2026-12-24): the forced
-        # score settles the table whatever sat on it
-        await self._retire_casts(channel_id=channel_id, now=now)
+        # the EVENT retires its cast, not the match (the owner's
+        # 2026-12-24 evening direction): the forced score settles the
+        # table, the records ride their own events' clocks
         return _result_payload(document, table, forced=True)
 
     # --- the salon lifecycle: archived at validation, swept on retention --
@@ -1249,13 +1352,10 @@ class PongSeasonEngine:
             round_document["closed_at"] = now
             round_document["closed_by"] = str(admin_id)
             await self._save_round(round_document)
-            # the closed round retires its casts too (2026-12-24): a
-            # stalled table's cast never outlives the round - the
-            # salons archive, the casts leave the live board
-            for table in round_document.get("tables") or ():
-                channel_id = str(table.get("channel_id") or "")
-                if channel_id:
-                    await self._retire_casts(channel_id=channel_id, now=now)
+            # the EVENT retires its cast, not the match (the owner's
+            # 2026-12-24 evening direction): a closed round's match
+            # stays castable (the retro-cast), the records ride their
+            # own events' clocks
         return round_document
 
     def declared_settings(self) -> dict[str, Any]:

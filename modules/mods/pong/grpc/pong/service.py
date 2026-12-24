@@ -331,9 +331,17 @@ class PongServiceImpl(PongContract):
             now=now,
         )
 
-    async def engine_list_casts(self, guild_id: str) -> list[dict[str, Any]]:
-        """Every cast record of the guild (the caster panel's read)."""
-        return await self._engine(guild_id).list_casts()
+    async def engine_list_casts(self, guild_id: str, now: int = 0) -> list[dict[str, Any]]:
+        """Every cast record of the guild; a positive ``now`` sweeps the
+        ended events first (the retirement rides the event's clock).
+        """
+        return await self._engine(guild_id).list_casts(now=now)
+
+    async def engine_castable_tables(self, guild_id: str) -> list[dict[str, Any]]:
+        """Every SCHEDULED table of the live tournament's rounds (the
+        cast doors' read - the previous rounds ride along).
+        """
+        return await self._engine(guild_id).castable_tables()
 
     async def engine_record_cast(
         self, guild_id: str, cast: dict[str, Any], now: int

@@ -213,10 +213,3 @@ class CastAlreadyCasted(PongError):
 
     code = "CAST_ALREADY_CASTED"
     user_key = "pong.cast.already"
-
-
-class CastMatchSettled(PongError):
-    """The cast door refuses a match already settled (played/forced)."""
-
-    code = "CAST_MATCH_SETTLED"
-    user_key = "pong.cast.match_settled"

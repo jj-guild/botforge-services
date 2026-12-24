@@ -228,7 +228,13 @@ Each `R{round}-T{n}` salon carries a five-button panel:
   Every move publishes in the salon (the owner's 2026-12-23 evening
   direction): the proposal tags the opponent and tells them how to
   sign, the signature and the cancel announce themselves — the room
-  follows the appointment's life (the receipts stay ephemeral).
+  follows the appointment's life (the receipts stay ephemeral). A
+  MOVED or DROPPED plan hands its casts back (2026-12-24 evening): a
+  cast rides the appointment it was planned on, so each of the
+  table's casts cancels, its Discord event deletes and each caster
+  reads a DM — the slots free for a fresh cast once the new plan
+  carries both signatures (a re-proposal at the SAME epoch keeps the
+  casts: the event still matches the plan).
 - **Edit the result (admin)** — the forced final score: whatever sits
   on the table (pending, contested, validated, nothing — the forfeit
   door) lands validated with the provenance kept.
@@ -238,7 +244,9 @@ players keep read access, the salon moves to 🗄️ ᴀʀᴄʜɪᴠᴇs, and th
 retention sweeper deletes it after the declared window (the settings
 panel's purge button sweeps ahead of it).
 
-The salon's intro carries the round's contract in short airy sections:
+The salon's intro carries the round's contract in short airy sections
+and PINS (2026-12-24 evening): the salon's discussion grows long, the
+pinned contract stays one tap away. The intro lists
 the two players with their [aoe2insights](https://www.aoe2insights.com)
 links (the player's RELIC profile id — the
 `aoe2insights.com/user/<id>` namespace, also the stats API's id; the
@@ -310,37 +318,42 @@ server until that button runs.
 The casters' own surface (the declared access keeps the salon to the
 casters and the admins; the handlers re-check the role anyway):
 
-- **Schedule a cast** — pick one of the round's matches: only the
-  SCHEDULED matches are listed (a cast rides a table whose
-  appointment carries BOTH players' signatures — a bare proposal
-  never boards) and a SETTLED match never boards either (a validated
-  or forced result is a match already played — the cast covers a
-  match still to be played; the engine re-reads both truths at the
-  record). A modal then asks when (pre-filled with the match's own
-  appointment — a Discord timestamp or `YYYY-MM-DD HH:MM` in the
-  declared timezone), where (the stream URL) and the length in hours
-  (1-12, default 2): the bot creates the linked Discord scheduled
-  event (named after the table AND the caster) and records the cast.
-  SEVERAL casters may cover the SAME match — each record is the
-  caster's own (its own event, its own stream link); a caster's
-  repeat on the same match refuses. A caster holds at most TWO live
-  casts.
+- **Schedule a cast** — pick a match: the engine lists every
+  SCHEDULED table of the live tournament's rounds (a cast rides a
+  table whose appointment carries BOTH players' signatures — a bare
+  proposal never boards), the CURRENT round first, the PREVIOUS
+  rounds behind it (a previous round is always complete by
+  construction, its matches stay castable — the retro-cast) and a
+  SETTLED match boards too (a played match may be casted after the
+  fact). The picker caps at Discord's twenty-five options, latest
+  round first. A modal then asks when (pre-filled with the match's
+  own appointment — a Discord timestamp or `YYYY-MM-DD HH:MM` in
+  the declared timezone), where (the stream URL) and the length in
+  hours (1-12, default 2): the bot creates the linked Discord
+  scheduled event (named after the table AND the caster) and
+  records the cast. SEVERAL casters may cover the SAME match — each
+  record is the caster's own (its own event, its own stream link);
+  a caster's repeat on the same match refuses. A caster holds at
+  most TWO live casts. A cast on an ARCHIVED salon grants the
+  caster the archive's read (read-only, like the players) so they
+  follow the table they cover.
 - **My casts** — pick one of your live casts (the admins see every
   cast, each addressed by its event AND its caster): reschedule it
-  (a new start/length edits the event), change the match (another
-  SCHEDULED, still-to-play table — the same rule as the create
-  door — edits the event's title and description), or cancel it
+  (a new start/length edits the event), change the match (any
+  castable table — the same rule as the create door, archived ones
+  included — edits the event's title and description), or cancel it
   (confirmed: the event deletes, the slot frees).
 
-A cast never outlives its match (2026-12-24): the validation, the
-admin's forced score and the round's close all retire the table's
-casts — the records leave the live board and their Discord events
-are deleted best-effort. The doors ride the CURRENT round only: a
-new round opens only when the previous is complete (every match
-played or settled), so no previous-round match is ever left to
-cast. The pinned board lists the guild's live casts and refreshes
-at every lifecycle move and every cast action. The panel renders in
-the tournament's language.
+The EVENT retires its cast, not the match (2026-12-24 evening): a
+match may be played and casted after the fact, so the validation,
+the admin's forced score and the round's close never touch the
+records — each cast lives until its event's end passes (the sweep
+rides every panel read), then leaves the live board (the completed
+Discord event stays as history). The archived salon keeps its
+active casters in read access, so a retro-cast on a closed round
+still reads its table. The pinned board lists the guild's live
+casts and refreshes at every lifecycle move and every cast action.
+The panel renders in the tournament's language.
 
 ## The register door (🚪 accueil)
 

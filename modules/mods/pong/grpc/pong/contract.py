@@ -262,8 +262,16 @@ class PongContract(Protocol):
         """
         ...
 
-    async def engine_list_casts(self, guild_id: str) -> list[dict[str, Any]]:
-        """Every cast record of the guild (the caster panel's read)."""
+    async def engine_list_casts(self, guild_id: str, now: int = 0) -> list[dict[str, Any]]:
+        """Every cast record of the guild; a positive ``now`` sweeps the
+        ended events first (the retirement rides the event's clock).
+        """
+        ...
+
+    async def engine_castable_tables(self, guild_id: str) -> list[dict[str, Any]]:
+        """Every SCHEDULED table of the live tournament's rounds (the
+        cast doors' read - the previous rounds ride along).
+        """
         ...
 
     async def engine_record_cast(
