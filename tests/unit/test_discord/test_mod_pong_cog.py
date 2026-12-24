@@ -1548,12 +1548,13 @@ def test_the_opponent_mention_reads_the_other_side() -> None:
     assert pong_cog._other_player_mention({"players": ()}, "11") == ""
 
 
-def test_the_cast_door_rides_the_scheduled_matches() -> None:
-    """The cast door rides the scheduled matches (2026-12-24): the
-    create door lists ONLY the tables whose appointment carries BOTH
-    signatures (a bare proposal never boards), the picked appointment
-    pre-fills the modal's date, and the change-match door holds the
-    same rule. A structural guard (the 2ca7c40 precedent).
+def test_the_cast_doors_ride_the_engine_castable_truth() -> None:
+    """The cast doors ride the engine's castable truth (the owner's
+    2026-12-24 evening directions): every round of the live
+    tournament lists - the previous ones and the played matches
+    included (the retro-cast), the appointment's signatures stay the
+    only gate - and the picked appointment still pre-fills the
+    modal's date. A structural guard (the 2ca7c40 precedent).
     """
     load_mod_package("pong", default_repo_root())
     from botforge.mods.pong import cogs as pong_cog
@@ -1565,18 +1566,38 @@ def test_the_cast_door_rides_the_scheduled_matches() -> None:
         source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
     tree = ast.parse(source.read_text(encoding="utf-8"))
 
-    # the create door filters its options on the confirmation
+    # the create door reads the engine's castable tables (the truth
+    # moved to the engine: every round, the played matches included)
     create = _cog_function(tree, "_cast_create_handler")
-    assert "confirmed_by" in _string_constants(create), (
-        "the cast door lists only the scheduled matches"
+    assert _calls_named(create, "engine_castable_tables"), (
+        "the create door must read the engine's castable truth"
     )
-    assert "validated" in _string_constants(create), (
-        "the cast door skips the settled matches (a cast covers a match still to be played)"
+    assert "confirmed_by" not in _string_constants(create), (
+        "the engine owns the appointment gate - the cog never refilters"
+    )
+    assert "validated" not in _string_constants(create), (
+        "a played match stays castable - the cog never skips the settled tables"
+    )
+    assert "closed_at" not in _string_constants(create), (
+        "a previous round's match stays castable - no closed-round refusal"
     )
     assert "pong.cast.needs_appointment" in _string_constants(create), (
         "the door answers when no match is scheduled yet"
     )
-    # the picked appointment pre-fills the modal's date
+    assert "pong.cast.no_round" in _string_constants(create), (
+        "the door answers when no tournament rides the guild"
+    )
+    # Discord caps a select at twenty-five options: the latest round
+    # reads first, the overflow stays off the door
+    assert any(
+        isinstance(node, ast.Slice)
+        and isinstance(node.upper, ast.Constant)
+        and node.upper.value == 25
+        for node in ast.walk(create)
+    ), "the picker must cap at Discord's twenty-five options"
+
+    # the picked appointment pre-fills the modal's date, the table
+    # carries its round (a retro-cast may ride a previous one)
     picked = _cog_function(create, "_picked")
     defaults = [
         keyword.arg
@@ -1600,22 +1621,29 @@ def test_the_cast_door_rides_the_scheduled_matches() -> None:
         if isinstance(node, ast.Call)
         for keyword in node.keywords
     }, "the when input carries the appointment's default"
-    # the change-match door holds the same rule
+
+    # the change-match door holds the create door's rule: the same
+    # engine truth, no settled or closed skip
     change = _cog_function(tree, "_change_match")
-    assert "confirmed_by" in _string_constants(change), (
-        "the change-match door lists only the scheduled matches"
+    assert _calls_named(change, "engine_castable_tables"), (
+        "the change-match door must read the engine's castable truth"
     )
-    assert "validated" in _string_constants(change), (
-        "the change-match door skips the settled matches too"
+    assert "validated" not in _string_constants(change), (
+        "a move to a played match boards - the cog never skips the settled tables"
+    )
+    assert "closed_at" not in _string_constants(change), (
+        "a move to a previous round's match boards - no closed-round refusal"
     )
 
 
-def test_the_cast_records_address_their_caster_and_retire_with_the_match() -> None:
+def test_the_cast_records_address_their_caster_and_retire_with_their_event() -> None:
     """Several casters may cover one match (2026-12-24): the record
     keys on the event AND the caster - the manage doors address the
-    caster's own record (the engine calls carry both) - and a cast
-    never outlives its match: the result doors and the round's close
-    all hand the table to the retirement cleanup. A structural guard
+    caster's own record (the engine calls carry both). The EVENT
+    retires its cast, not the match (the owner's 2026-12-24 evening
+    direction): the result doors and the round's close never touch
+    the records - the sweep rides the reads' clock and the archived
+    salon hands its casters the read access. A structural guard
     (the 2ca7c40 precedent).
     """
     load_mod_package("pong", default_repo_root())
@@ -1661,32 +1689,134 @@ def test_the_cast_records_address_their_caster_and_retire_with_the_match() -> No
         len(call.args) == 5 for call in _calls_named(reschedule, "engine_update_cast")
     ), "the reschedule addresses the event AND the caster"
 
-    # a cast never outlives its match (2026-12-24): the validate door,
-    # the admin's forced score and the round's close all hand the
-    # table to the retirement cleanup
-    validate = _cog_function(tree, "_table_validate_handler")
-    assert _calls_of_name(validate, "_retire_table_casts"), (
-        "the validation retires the table's casts"
-    )
-    override = next(
+    # the EVENT retires its cast, not the match (the owner's
+    # 2026-12-24 evening direction): no retirement helper exists and
+    # the result doors never call one
+    assert not [
         node
         for node in ast.walk(tree)
-        if isinstance(node, ast.ClassDef) and node.name == "_OverrideModal"
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name == "_retire_table_casts"
+    ], "the retirement helper is gone - the event's clock owns the retirement"
+    # the sweep rides the reads' clock: every cast list passes now
+    for name in ("_refresh_caster_panel", "_cast_manage_handler"):
+        reader = _cog_function(tree, name)
+        reads = _calls_named(reader, "engine_list_casts")
+        assert reads, f"{name} reads the engine's records"
+        assert all(len(call.args) == 2 for call in reads), (
+            "every cast read passes the clock - the sweep rides it"
+        )
+    # the archived salon hands its active casters the read access
+    archive = _cog_function(tree, "_archive_table_salon")
+    assert _calls_named(archive, "engine_list_casts"), (
+        "the archival reads the table's casts"
     )
-    assert _calls_of_name(_cog_function(override, "on_submit"), "_retire_table_casts"), (
-        "the admin's forced score retires the table's casts"
+    assert _calls_of_name(archive, "_grant_caster_archive_access"), (
+        "the archived salon grants its casters the read access"
     )
-    close = _cog_function(tree, "_close_round_handler")
-    assert _calls_of_name(close, "_retire_table_casts"), (
-        "the round's close retires the tables' casts"
+    # the retro-cast on an archived salon grants the read too
+    cast_modal = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef) and node.name == "_CastModal"
     )
-    retirement = _cog_function(tree, "_retire_table_casts")
-    assert _calls_named(retirement, "engine_list_casts"), (
-        "the retirement reads the engine's records"
+    submit = _cog_function(cast_modal, "on_submit")
+    assert "salon_archived_at" in _string_constants(submit), (
+        "the retro-cast reads the table's archival flag"
     )
-    assert _calls_of_name(retirement, "_find_scheduled_event"), (
-        "the retirement finds each Discord event before its delete"
+    assert _calls_of_name(submit, "_grant_caster_archive_access"), (
+        "a cast on an archived salon grants the caster the read access"
     )
+
+
+def test_the_moved_appointment_hands_its_casts_back() -> None:
+    """The moved or dropped appointment hands its casts back (the
+    owner's 2026-12-24 evening direction): the schedule doors call
+    the warning helper, and the helper deletes each handed-back
+    event and DMs each caster - the engine's cancelled records ride
+    the payload. A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the cast guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the schedule modal (the moved plan) and the cancel door (the
+    # dropped plan) both hand the casts back
+    modal = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef) and node.name == "_ScheduleModal"
+    )
+    set_flow = _cog_function(modal, "on_submit")
+    assert _calls_of_name(set_flow, "_notify_schedule_change_casters"), (
+        "the moved plan hands its casts back"
+    )
+    assert "cancelled_casts" in _string_constants(set_flow), (
+        "the warning rides the engine's cancelled records"
+    )
+    handler = _cog_function(tree, "_table_schedule_handler")
+    cancel_flow = _cog_function(handler, "_cancel")
+    assert _calls_of_name(cancel_flow, "_notify_schedule_change_casters"), (
+        "the dropped plan hands its casts back"
+    )
+    assert "cancelled_casts" in _string_constants(cancel_flow), (
+        "the warning rides the engine's cancelled records"
+    )
+    for flow in (set_flow, cancel_flow):
+        assert _calls_of_name(flow, "_refresh_caster_panel"), (
+            "the caster panel follows the handed-back casts"
+        )
+
+    # the helper deletes each handed-back event and DMs each caster
+    notify = _cog_function(tree, "_notify_schedule_change_casters")
+    assert _calls_of_name(notify, "_find_scheduled_event"), (
+        "the warning finds each Discord event before its delete"
+    )
+    deletes = _calls_named(notify, "delete")
+    assert deletes, "the warning deletes the handed-back events"
+    assert _calls_named(notify, "send"), (
+        "the warning DMs each caster"
+    )
+    keys = {
+        node.value
+        for node in ast.walk(notify)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and node.value.startswith("pong.cast.schedule_")
+    }
+    assert keys == {"pong.cast.schedule_moved", "pong.cast.schedule_dropped"}, (
+        "the moved and the dropped plans carry their own warning keys"
+    )
+
+
+def test_the_table_intro_pins_on_the_salon() -> None:
+    """The table salon's intro PINS (the owner's 2026-12-24 evening
+    direction): the salon's discussion grows long, the pinned
+    contract stays one tap away. A structural guard (the 2ca7c40
+    precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the intro guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    provisioning = _cog_function(tree, "_provision_table_salons")
+    pins = _calls_named(provisioning, "pin")
+    assert pins, "the intro must pin on the table's salon"
+    assert all(
+        any(keyword.arg == "reason" for keyword in call.keywords) for call in pins
+    ), "the pin carries its audit reason"
 
 
 def test_the_candidate_may_withdraw_through_the_register_door() -> None:
