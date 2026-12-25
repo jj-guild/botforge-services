@@ -288,6 +288,22 @@ planning messages are test data, they go with the Nettoyer.
   fallback tags the table's two players in their salon and asks for
   the recs zip whenever the fetch cannot settle a table.
 
+## The admin journal (📜 journal-admin)
+
+Every state move posts a timestamped line: the tournament lifecycle
+(setup, roster validation, start, registrations' reopening, round
+opened/closed, archives sweep, test cleanup, elo refresh, draw
+preview, civ draft preset) and EVERY table move — a result declared,
+contested, validated or overridden, an appointment proposed,
+confirmed or cancelled, a cast created, rescheduled, moved to a new
+table or cancelled (2026-12-25: the table moves joined the lifecycle
+posts — before, only the admin commands left a trace). Each line
+carries the table, the acting player and the UTC stamp (the
+appointment and cast posts add their slot as a Discord timestamp);
+the posts render in the tournament's language. A missing or
+unusable salon logs a warning and degrades quietly — the action
+itself never fails on the journal.
+
 ## The channel access matrix (the declaration is the truth)
 
 `conf/mod.yaml` declares every salon's access (`view` = who sees,

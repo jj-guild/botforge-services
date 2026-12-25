@@ -3801,6 +3801,24 @@ class _CastModal(discord.ui.Modal):
                 guild, str(self._table.get("channel_id") or ""), str(interaction.user.id)
             )
         await _refresh_caster_panel(self._bot, guild_id, self._service)
+        # the journal reads every cast move (the owner's 2026-12-25
+        # direction): the creation posts, the reschedule, the retable
+        # and the cancel follow on the same salon
+        cast_journal_locale = await stored_guild_locale(self._bot, guild_id)
+        await _post_admin_journal(
+            self._bot,
+            guild_id,
+            (
+                _tr(
+                    "pong.journal.cast_created",
+                    cast_journal_locale,
+                    table=table_name,
+                ),
+                _tr("pong.journal.slot", cast_journal_locale, time=f"<t:{at}:F>"),
+                _tr("pong.journal.by", cast_journal_locale, player=f"<@{interaction.user.id}>"),
+                _tr("pong.journal.at", cast_journal_locale, time=_utc_stamp()),
+            ),
+        )
 
 
 def _cast_round_options(
@@ -4181,6 +4199,28 @@ class _CastRescheduleModal(discord.ui.Modal):
             _tr("pong.cast.reschedule_done", locale, time=f"<t:{at}:F>"), ephemeral=True
         )
         await _refresh_caster_panel(self._bot, guild_id, self._service)
+        # the journal reads every cast move (the owner's 2026-12-25
+        # direction): the reschedule posts its new slot beside the
+        # creation
+        reschedule_journal_locale = await stored_guild_locale(self._bot, guild_id)
+        await _post_admin_journal(
+            self._bot,
+            guild_id,
+            (
+                _tr(
+                    "pong.journal.cast_rescheduled",
+                    reschedule_journal_locale,
+                    table=str(self._cast.get("table_name") or ""),
+                ),
+                _tr("pong.journal.slot", reschedule_journal_locale, time=f"<t:{at}:F>"),
+                _tr(
+                    "pong.journal.by",
+                    reschedule_journal_locale,
+                    player=f"<@{interaction.user.id}>",
+                ),
+                _tr("pong.journal.at", reschedule_journal_locale, time=_utc_stamp()),
+            ),
+        )
 
 
 def _cast_manage_handler(bot: Any, service: Any) -> Any:
@@ -4341,6 +4381,27 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                             caster_id,
                         )
                     await _refresh_caster_panel(bot, pick_guild_id, service)
+                    # the journal reads every cast move (the owner's
+                    # 2026-12-25 direction): the retable posts its
+                    # new table beside the creation
+                    retable_journal_locale = await stored_guild_locale(bot, pick_guild_id)
+                    await _post_admin_journal(
+                        bot,
+                        pick_guild_id,
+                        (
+                            _tr(
+                                "pong.journal.cast_retabled",
+                                retable_journal_locale,
+                                table=name,
+                            ),
+                            _tr(
+                                "pong.journal.by",
+                                retable_journal_locale,
+                                player=f"<@{pick.user.id}>",
+                            ),
+                            _tr("pong.journal.at", retable_journal_locale, time=_utc_stamp()),
+                        ),
+                    )
 
                 # the change-match door holds the create door's rule
                 # (the owner's 2026-12-24 evening directions): a move
@@ -4393,6 +4454,27 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                         _tr("pong.cast.cancelled", confirm_locale), ephemeral=True
                     )
                     await _refresh_caster_panel(bot, confirm_guild_id, service)
+                    # the journal reads every cast move (the owner's
+                    # 2026-12-25 direction): the cancel posts beside
+                    # the creation it retracts
+                    cancel_cast_locale = await stored_guild_locale(bot, confirm_guild_id)
+                    await _post_admin_journal(
+                        bot,
+                        confirm_guild_id,
+                        (
+                            _tr(
+                                "pong.journal.cast_cancelled",
+                                cancel_cast_locale,
+                                table=str(cast.get("table_name") or ""),
+                            ),
+                            _tr(
+                                "pong.journal.by",
+                                cancel_cast_locale,
+                                player=f"<@{click.user.id}>",
+                            ),
+                            _tr("pong.journal.at", cancel_cast_locale, time=_utc_stamp()),
+                        ),
+                    )
 
                 async def on_cancel(click: discord.Interaction) -> None:
                     """The confirmation's exit: nothing changed."""
@@ -4523,8 +4605,8 @@ class _ScoreModal(discord.ui.Modal):
             ephemeral=True,
         )
         channel = interaction.channel
+        guild_locale = await stored_guild_locale(self._bot, guild_id)
         if isinstance(channel, discord.TextChannel):
-            guild_locale = await stored_guild_locale(self._bot, guild_id)
             await channel.send(
                 "\n".join(
                     (
@@ -4540,6 +4622,27 @@ class _ScoreModal(discord.ui.Modal):
                     )
                 )
             )
+        # the journal-admin salon reads EVERY table move (the owner's
+        # 2026-12-25 direction): the declaration posts beside its
+        # validation - the admins follow the result's whole life
+        await _post_admin_journal(
+            self._bot,
+            guild_id,
+            (
+                _tr(
+                    "pong.journal.result_declared",
+                    guild_locale,
+                    table=str(payload.get("table") or ""),
+                ),
+                _tr(
+                    "pong.journal.result_score",
+                    guild_locale,
+                    score=_labeled_score(payload, result),
+                ),
+                _tr("pong.journal.by", guild_locale, player=f"<@{reporter_id}>"),
+                _tr("pong.journal.at", guild_locale, time=_utc_stamp()),
+            ),
+        )
 
 
 def _table_result_handler(bot: Any, service: Any) -> Any:
@@ -4724,8 +4827,8 @@ def _table_contest_handler(bot: Any, service: Any) -> Any:
             )
             return
         channel = interaction.channel
+        guild_locale = await stored_guild_locale(bot, guild_id)
         if isinstance(channel, discord.TextChannel):
-            guild_locale = await stored_guild_locale(bot, guild_id)
             # the note tags the declared admin role: the ping carries
             # the arbitration call; an unresolved role degrades to
             # the display name and the prose still reads
@@ -4747,6 +4850,22 @@ def _table_contest_handler(bot: Any, service: Any) -> Any:
         logger.info("PONG TABLE contested guild=%s table=%s", guild_id, payload.get("table"))
         await interaction.followup.send(
             _tr("pong.table.contest_done", locale), ephemeral=True
+        )
+        # the journal follows the result's whole life (the owner's
+        # 2026-12-25 direction): the contest posts beside the
+        # declaration and the validation
+        await _post_admin_journal(
+            bot,
+            guild_id,
+            (
+                _tr(
+                    "pong.journal.result_contested",
+                    guild_locale,
+                    table=str(payload.get("table") or ""),
+                ),
+                _tr("pong.journal.by", guild_locale, player=f"<@{interaction.user.id}>"),
+                _tr("pong.journal.at", guild_locale, time=_utc_stamp()),
+            ),
         )
 
     return handler
@@ -4887,6 +5006,23 @@ class _ScheduleModal(discord.ui.Modal):
             locale=guild_locale,
         )
         await _refresh_caster_panel(self._bot, guild_id, self._service)
+        # the journal reads every appointment move (the owner's
+        # 2026-12-25 direction): the proposal posts, the signature
+        # and the drop follow on the same salon
+        await _post_admin_journal(
+            self._bot,
+            guild_id,
+            (
+                _tr(
+                    "pong.journal.schedule_proposed",
+                    guild_locale,
+                    table=str(payload.get("table") or ""),
+                ),
+                _tr("pong.journal.slot", guild_locale, time=f"<t:{at}:F>"),
+                _tr("pong.journal.by", guild_locale, player=f"<@{player_id}>"),
+                _tr("pong.journal.at", guild_locale, time=_utc_stamp()),
+            ),
+        )
 
 
 def _table_schedule_handler(bot: Any, service: Any) -> Any:
@@ -4999,6 +5135,22 @@ def _table_schedule_handler(bot: Any, service: Any) -> Any:
                 locale=cancel_locale,
             )
             await _refresh_caster_panel(bot, cancel_guild, service)
+            # the journal reads every appointment move (the owner's
+            # 2026-12-25 direction): the drop posts beside the
+            # proposal and the signature
+            await _post_admin_journal(
+                bot,
+                cancel_guild,
+                (
+                    _tr(
+                        "pong.journal.schedule_cancelled",
+                        cancel_locale,
+                        table=str(payload.get("table") or ""),
+                    ),
+                    _tr("pong.journal.by", cancel_locale, player=f"<@{click.user.id}>"),
+                    _tr("pong.journal.at", cancel_locale, time=_utc_stamp()),
+                ),
+            )
 
         async def _confirm(click: discord.Interaction) -> None:
             """The other player's signature (the plan boards once both signed)."""
@@ -5043,17 +5195,38 @@ def _table_schedule_handler(bot: Any, service: Any) -> Any:
             # 2026-12-23 evening direction): the room reads the
             # confirmed appointment, the planning board follows
             channel = click.channel
+            confirm_journal_locale = await stored_guild_locale(bot, confirm_guild)
             if isinstance(channel, discord.TextChannel):
-                guild_locale = await stored_guild_locale(bot, confirm_guild)
                 await channel.send(
                     _tr(
                         "pong.table.schedule_confirmed_announced",
-                        guild_locale,
+                        confirm_journal_locale,
                         player=f"<@{str(click.user.id)}>",
                         time=f"<t:{int(payload.get('scheduled_at') or 0)}:F>",
                     )
                 )
             await _refresh_planning(bot, confirm_guild, service)
+            # the journal reads every appointment move (the owner's
+            # 2026-12-25 direction): the signature posts beside the
+            # proposal it settles
+            await _post_admin_journal(
+                bot,
+                confirm_guild,
+                (
+                    _tr(
+                        "pong.journal.schedule_confirmed",
+                        confirm_journal_locale,
+                        table=str(payload.get("table") or ""),
+                    ),
+                    _tr(
+                        "pong.journal.slot",
+                        confirm_journal_locale,
+                        time=f"<t:{int(payload.get('scheduled_at') or 0)}:F>",
+                    ),
+                    _tr("pong.journal.by", confirm_journal_locale, player=f"<@{click.user.id}>"),
+                    _tr("pong.journal.at", confirm_journal_locale, time=_utc_stamp()),
+                ),
+            )
 
         view = discord.ui.View(timeout=None)
         if schedule and not confirmed_by and proposer and proposer != str(interaction.user.id):
