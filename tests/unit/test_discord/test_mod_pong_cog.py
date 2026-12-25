@@ -1841,6 +1841,150 @@ def test_the_moved_appointment_hands_its_casts_back() -> None:
     )
 
 
+def test_every_table_move_posts_to_the_admin_journal() -> None:
+    """The journal-admin salon reads EVERY table move (the owner's
+    2026-12-25 direction): before, only the admin commands and the
+    settled results left a trace - the declarations, the contests,
+    the appointments and the casts moved in silence. Each mutation's
+    door now posts its line from the SAME function (the move and
+    its trace never drift apart), the post reads the GUILD locale
+    (the tournament's language, D-PONG-040) and carries the actor
+    and the UTC stamp. A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the journal guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the innermost function holding a call: the mutation and its
+    # journal post must share it
+    parents: dict[ast.AST, ast.AST] = {}
+    for node in ast.walk(tree):
+        for child in ast.iter_child_nodes(node):
+            parents[child] = node
+
+    def innermost_function(call: ast.Call) -> ast.AST | None:
+        node: ast.AST | None = call
+        while node is not None:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                return node
+            node = parents.get(node)
+        return None
+
+    # every table mutation posts its journal line: the lifecycle
+    # posts (setup, round, close...) already stood, the table moves
+    # join them - each engine mutation rides a function that posts
+    for name in (
+        "engine_submit_result",
+        "engine_contest_result",
+        "engine_set_schedule",
+        "engine_confirm_schedule",
+        "engine_cancel_schedule",
+        "engine_record_cast",
+        "engine_update_cast",
+        "engine_cancel_cast",
+        "engine_validate_result",
+        "engine_override_result",
+    ):
+        calls = _calls_named(tree, name)
+        assert calls, f"the guard expects the {name} door"
+        for call in calls:
+            holder = innermost_function(call)
+            assert holder is not None, f"{name} rides a function"
+            assert _calls_of_name(holder, "_post_admin_journal"), (
+                f"{name} posts its journal line from the same function"
+            )
+
+    # each new post names its move: the title key rides the door
+    # that owns the mutation, the actor and the stamp follow
+    def functions_carrying(key: str) -> set[str]:
+        return {
+            node.name
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and key in _string_constants(node)
+        }
+
+    def classes_carrying(key: str) -> set[str]:
+        return {
+            node.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ClassDef) and key in _string_constants(node)
+        }
+
+    for key, holder in (
+        ("pong.journal.result_declared", "_ScoreModal"),
+        ("pong.journal.schedule_proposed", "_ScheduleModal"),
+        ("pong.journal.cast_created", "_CastModal"),
+        ("pong.journal.cast_rescheduled", "_CastRescheduleModal"),
+    ):
+        assert holder in classes_carrying(key), f"{key} rides the {holder} modal"
+    for key, holder in (
+        ("pong.journal.result_contested", "_table_contest_handler"),
+        ("pong.journal.schedule_confirmed", "_confirm"),
+        ("pong.journal.schedule_cancelled", "_cancel"),
+        ("pong.journal.cast_retabled", "_retable"),
+        ("pong.journal.cast_cancelled", "on_confirm"),
+    ):
+        assert holder in functions_carrying(key), f"{key} rides the {holder} door"
+
+    # the posts render in the tournament's language: every holder
+    # of a new journal title reads the GUILD locale, never the
+    # clicker's - and the actor + the stamp ride along
+    for key in (
+        "pong.journal.result_declared",
+        "pong.journal.result_contested",
+        "pong.journal.schedule_proposed",
+        "pong.journal.schedule_confirmed",
+        "pong.journal.schedule_cancelled",
+        "pong.journal.cast_created",
+        "pong.journal.cast_rescheduled",
+        "pong.journal.cast_retabled",
+        "pong.journal.cast_cancelled",
+    ):
+        holders = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and key in _string_constants(node)
+        ]
+        # the innermost holder is the posting door: walk the class
+        # methods down (the modal keys ride on_submit)
+        posting = [
+            node
+            for node in holders
+            if not any(
+                isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and key in _string_constants(child)
+                for child in ast.walk(node)
+                if child is not node
+            )
+        ]
+        assert posting, f"{key} rides a posting door"
+        for door in posting:
+            constants = _string_constants(door)
+            assert "pong.journal.by" in constants, f"{key} names its actor"
+            assert "pong.journal.at" in constants, f"{key} stamps the post"
+            assert _calls_of_name(door, "stored_guild_locale"), (
+                f"{key} renders in the tournament's language"
+            )
+    # the slot line rides the appointment and the cast posts
+    for key, holder in (
+        ("pong.journal.slot", "_ScheduleModal"),
+        ("pong.journal.slot", "_CastModal"),
+        ("pong.journal.slot", "_CastRescheduleModal"),
+    ):
+        assert holder in classes_carrying(key), f"{key} rides the {holder} modal"
+    assert "_confirm" in functions_carrying("pong.journal.slot"), (
+        "the confirmed appointment stamps its slot"
+    )
+
+
 def test_the_table_intro_pins_on_the_salon() -> None:
     """The table salon's intro PINS (the owner's 2026-12-24 evening
     direction): the salon's discussion grows long, the pinned
