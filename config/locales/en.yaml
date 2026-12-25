@@ -1,3 +1,4 @@
+
 en:
   profile_dm:
     account_added: "✅ {game} account added:\n{listed}"
@@ -90,6 +91,7 @@ en:
       remove_label: Accounts to remove
       add_label: Your in-game name or your Relic ID
       add_placeholder: e.g. JeanJack or 17190369 (on aoe2insights, click the id under your avatar then copy)
+      candidates_placeholder: "Pick your account..."
       game_label: Account game
       game_placeholder: Account game...
       rename_title: Your nickname
@@ -174,7 +176,7 @@ en:
       live_log_match_end: "🏁 {player} — match over — {id} · ⏱ {duration}"
       live_log_match_won: "\U0001F3C6 {player} won {match} \u2014 {badge}"
       live_log_match_lost: "\U0001F480 {player} lost {match} \u2014 {badge}"
-      matches_empty: 'No stored match yet for your accounts \u2014 the history refreshes a few minutes after binding.'
+      matches_empty: "No stored match yet for your accounts — the history refreshes a few minutes after binding."
       add_button: Add an account
       player_menu_denied: "This menu belongs to the displayed player and the bot operators."
       board_line: "**{winpct}**% win · {matches} matches"
@@ -341,6 +343,7 @@ en:
     visibility_admin_hint: Guild admins and BOT_ADMINS only
     visibility_public_label: Public
     visibility_public_hint: Everyone may read the logs
+    settings_locale_note: "Personal settings: the language follows your Discord client."
     channels: Channels
     channels_placeholder: Manage a channel…
     roles_button: View roles
@@ -439,6 +442,8 @@ en:
     no_players: No linked players yet — add your AoE2 profile from the profile menu (/home → Profile).
     all_offline: Everyone is offline.
     refresh: Refresh
+    picker_title: "Live dashboard — pick a game"
+    picker_placeholder: Game
     unavailable: 'Live dashboard unavailable: CORE_URI not configured.'
     linked: Linked profile `{profile}` to <@{user}> — the dashboard will show it. Add more from the profile
       menu (/home → Profile).
@@ -469,6 +474,12 @@ en:
       button_player: Sync stats
       modal_title: "Player stats sync"
       games_label: "Games to sync"
+
+    beta:
+      action_gone: "This beta action is not registered anymore."
+      action_failed: "The action failed — see the logs."
+      entered: "Beta phase on — the rules bend."
+      exited: "Beta phase off — the rules straighten."
 
     profile:
     tree:
@@ -559,6 +570,8 @@ en:
       channels:
         general: 🛡️ general
         general_description: 'the server''s front door: the menu, every button opens a view'
+        helper: ❓ helper
+        helper_description: the newcomer tutorial - the profile, the tournaments, the registration (read-only)
         discussions: 💬 discussions
         discussions_description: the server's free discussions
         decisions: ⚖️ decisions
@@ -666,6 +679,35 @@ en:
       menu.mod.kingdom.admin:
         title: 👑 Kingdom
         description: "The Kingdom mod's admin — the season panel and the candidates land with the portage"
+      menu.mod.pong:
+        title: 🏓 Pong
+        description: "The AOE Pong home — register for the season (consent required)"
+        register: "Register for the tournament"
+        caster_register: "Register as a caster"
+        repair: "Repair channels & roles"
+      menu.mod.pong.admin:
+        title: 🏓 Pong
+        description: "The AOE Pong admin surface — the sync flip (the test cycle lives in the tester salon, the prod lifecycle in paramètres)"
+      menu.mod.pong.table:
+        result: "Declare the result"
+        validate: "Validate the result"
+        contest: "Contest the result"
+        override: "Edit the result (admin)"
+        schedule: "Schedule the match"
+      menu.mod.pong.settings:
+        round: "Open the next round"
+        start: "Start the tournament"
+        close: "Close the round"
+        sweep: "Purge the archives now"
+        preview: "Preview the draw"
+      menu.mod.pong.tester:
+        setup: "Prepare the test tournament"
+        validate: "Validate the candidates"
+        civ_preset: "Civ draft test preset"
+        reset: "Clean up the test data"
+      menu.mod.pong.caster:
+        create: "Schedule a cast"
+        manage: "My casts"
     mods:
       homes:
         ladder: Ladder

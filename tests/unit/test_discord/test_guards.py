@@ -7,12 +7,13 @@ validated at click time, against the live guild state.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from botforge.core.services.roles import RolesService
-from botforge.discord.guards import is_admin, require_admin
+from botforge.discord.guards import DENIED_MESSAGE, is_admin, localized_denied, require_admin
 from tests.mocks.discord_mock import MockGuild, MockInteraction, MockUser
 
 
@@ -46,8 +47,10 @@ class _Role:
         self.id = role_id
 
 
-def _interaction(user: MockUser, guild: MockGuild | None = None) -> MockInteraction:
-    interaction = MockInteraction(user=user, guild=guild)
+def _interaction(
+    user: MockUser, guild: MockGuild | None = None, client: Any | None = None
+) -> MockInteraction:
+    interaction = MockInteraction(user=user, guild=guild, client=client)
     interaction.guild_id = guild.id if guild is not None else None
     return interaction
 
@@ -108,3 +111,113 @@ async def test_require_admin_passes_silently_for_operators() -> None:
     interaction = _interaction(MockUser(id=42), MockGuild(id=1))
     assert await require_admin(interaction, ("42",), service) is True
     assert interaction.response.sent is False
+
+
+@pytest.mark.asyncio
+async def test_localized_denied_renders_the_catalog_line() -> None:
+    """The refusal line renders guards.denied when the catalog carries it."""
+    interaction = _interaction(
+        MockUser(id=99),
+        MockGuild(id=1),
+        client=SimpleNamespace(
+            messages=SimpleNamespace(render=lambda key, locale: "Refus localise"),
+        ),
+    )
+    assert await localized_denied(interaction) == "Refus localise"
+
+
+@pytest.mark.asyncio
+async def test_localized_denied_falls_back_to_the_builtin_english() -> None:
+    """No catalog (or a missing key) answers the built-in English line."""
+    interaction = _interaction(MockUser(id=99), MockGuild(id=1), client=SimpleNamespace())
+    assert await localized_denied(interaction) == DENIED_MESSAGE
+
+
+@pytest.mark.asyncio
+async def test_language_modal_refuses_a_non_admin_guild_submit() -> None:
+    """The guild's language write refuses a non-admin (the 2026-12-22 report)."""
+    from botforge.discord.views_routing import LanguageModal
+
+    interaction = _interaction(
+        MockUser(id=99),
+        MockGuild(id=1),
+        client=SimpleNamespace(status_service=SimpleNamespace(bot_admins=("42",))),
+    )
+    modal = LanguageModal("Langue / Language", guild_scoped=True, current="fr")
+    await modal.on_submit(interaction)
+    assert interaction.response.sent is True
+    assert "not allowed" in (interaction.response.message or "").content
+
+
+@pytest.mark.asyncio
+async def test_language_modal_lets_the_operator_ride_the_picker() -> None:
+    """An admin's submit passes the write's own door (an empty value defers)."""
+    from botforge.discord.views_routing import LanguageModal
+
+    interaction = _interaction(
+        MockUser(id=42),
+        MockGuild(id=1),
+        client=SimpleNamespace(status_service=SimpleNamespace(bot_admins=("42",))),
+    )
+    modal = LanguageModal("Langue / Language", guild_scoped=True, current="fr")
+    await modal.on_submit(interaction)
+    assert interaction.response.sent is False
+    assert interaction.response.deferred is True
+
+
+def test_the_language_doors_guard_their_own_writes() -> None:
+    """Each language door (the click, the submit) guards before its write."""
+    import ast
+    from pathlib import Path
+
+    from botforge.core.services.mod_layout import default_repo_root
+
+    def calls_named(node: ast.AST, name: str) -> list[int]:
+        found: list[int] = []
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Call):
+                func = sub.func
+                if isinstance(func, ast.Name) and func.id == name:
+                    found.append(sub.lineno)
+                elif isinstance(func, ast.Attribute) and func.attr == name:
+                    found.append(sub.lineno)
+        return found
+
+    root = Path(default_repo_root())
+    factory_tree = ast.parse(
+        (root / "src/botforge/discord/bot/factory.py").read_text(encoding="utf-8")
+    )
+    set_language = next(
+        node
+        for node in ast.walk(factory_tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "_set_language"
+    )
+    assert calls_named(set_language, "require_admin"), "the click must guard itself"
+    assert calls_named(set_language, "send_modal")
+    assert max(calls_named(set_language, "require_admin")) < min(
+        calls_named(set_language, "send_modal")
+    )
+
+    routing_tree = ast.parse(
+        (root / "src/botforge/discord/views_routing.py").read_text(encoding="utf-8")
+    )
+    language_modal = next(
+        node for node in ast.walk(routing_tree) if isinstance(node, ast.ClassDef) and node.name == "LanguageModal"
+    )
+    on_submit = next(
+        node
+        for node in ast.walk(language_modal)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "on_submit"
+    )
+    assert calls_named(on_submit, "_submit_language_guard"), "the submit rides its own guard door"
+    assert calls_named(on_submit, "set_locale")
+    assert max(calls_named(on_submit, "_submit_language_guard")) < min(
+        calls_named(on_submit, "set_locale")
+    )
+    submit_guard = next(
+        node
+        for node in ast.walk(routing_tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name == "_submit_language_guard"
+    )
+    assert calls_named(submit_guard, "require_admin"), "the submit's own door guards with require_admin"

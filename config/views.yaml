@@ -134,6 +134,14 @@ scopes:
       kind: text
       access: readonly
       description: ui.panels.channels.general_description
+    # the newcomer tutorial (owner direction 2026-12-19): one READ-ONLY
+    # channel every player can be pointed at - the pong mod pins the
+    # guided path there (the profile, the tournaments, the registration)
+    - key: helper
+      label: ui.panels.channels.helper
+      kind: text
+      access: readonly
+      description: ui.panels.channels.helper_description
     - key: discussions
       label: ui.panels.channels.discussions
       kind: text

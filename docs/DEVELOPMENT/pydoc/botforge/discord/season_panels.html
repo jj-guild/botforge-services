@@ -9,17 +9,20 @@
 <tr class="heading-text decor">
 <td class="title">&nbsp;<br><strong class="title"><a href="botforge.html" class="white">botforge</a>.<a href="botforge.discord.html" class="white">discord</a>.season_panels</strong></td>
 <td class="extra"><a href=".">index</a><br><a href="file:SOURCE_ROOT/discord/season_panels.py">SOURCE_ROOT/discord/season_panels.py</a></td></tr></table>
-    <p><span class="code">The&nbsp;seasonal&nbsp;mods'&nbsp;pinned&nbsp;panels&nbsp;—&nbsp;saisons,&nbsp;candidats,&nbsp;inscrits&nbsp;(P3).<br>
+    <p><span class="code">The&nbsp;seasonal&nbsp;mods'&nbsp;pinned&nbsp;panels&nbsp;—&nbsp;tournois,&nbsp;candidats,&nbsp;inscrits&nbsp;(P3).<br>
 &nbsp;<br>
 The&nbsp;owner's&nbsp;spec&nbsp;(2026-11-14):&nbsp;every&nbsp;seasonal&nbsp;mod's&nbsp;folder&nbsp;carries<br>
 three&nbsp;pinned&nbsp;surfaces:<br>
 &nbsp;<br>
--&nbsp;**saisons**&nbsp;—&nbsp;the&nbsp;active&nbsp;season's&nbsp;state&nbsp;+&nbsp;the&nbsp;creation&nbsp;button&nbsp;(the<br>
-&nbsp;&nbsp;wizard:&nbsp;the&nbsp;enrollment&nbsp;parameters,&nbsp;the&nbsp;validation&nbsp;mode,&nbsp;the&nbsp;player<br>
-&nbsp;&nbsp;bounds,&nbsp;the&nbsp;dates);&nbsp;a&nbsp;new&nbsp;season&nbsp;only&nbsp;when&nbsp;the&nbsp;active&nbsp;is&nbsp;finished<br>
-&nbsp;&nbsp;(the&nbsp;SeasonService's&nbsp;gate)<br>
--&nbsp;**candidats**&nbsp;—&nbsp;admin-only:&nbsp;the&nbsp;pending&nbsp;queue,&nbsp;one&nbsp;validate/refuse<br>
-&nbsp;&nbsp;pair&nbsp;per&nbsp;candidate;&nbsp;only&nbsp;the&nbsp;admins&nbsp;decide<br>
+-&nbsp;**tournois**&nbsp;—&nbsp;the&nbsp;active&nbsp;season's&nbsp;state,&nbsp;READ-ONLY&nbsp;(the&nbsp;owner's<br>
+&nbsp;&nbsp;2026-12-21&nbsp;rule:&nbsp;the&nbsp;salons&nbsp;that&nbsp;show&nbsp;what&nbsp;happens&nbsp;carry&nbsp;no&nbsp;button<br>
+&nbsp;&nbsp;under&nbsp;the&nbsp;pin&nbsp;—&nbsp;the&nbsp;registration&nbsp;lives&nbsp;in&nbsp;the&nbsp;mod's&nbsp;home&nbsp;menu,&nbsp;the<br>
+&nbsp;&nbsp;candidates&nbsp;and&nbsp;participants&nbsp;in&nbsp;their&nbsp;own&nbsp;salons,&nbsp;the&nbsp;season's<br>
+&nbsp;&nbsp;lifecycle&nbsp;in&nbsp;the&nbsp;tournament's&nbsp;own&nbsp;cycle,&nbsp;the&nbsp;pong&nbsp;mirror);&nbsp;a&nbsp;new<br>
+&nbsp;&nbsp;season&nbsp;only&nbsp;when&nbsp;the&nbsp;active&nbsp;is&nbsp;finished&nbsp;(the&nbsp;SeasonService's&nbsp;gate)<br>
+-&nbsp;**candidats**&nbsp;—&nbsp;the&nbsp;pending&nbsp;queue,&nbsp;read-only&nbsp;on&nbsp;the&nbsp;pin;&nbsp;only&nbsp;the<br>
+&nbsp;&nbsp;admins&nbsp;decide&nbsp;(the&nbsp;announce's&nbsp;validate/refuse&nbsp;pair,&nbsp;the&nbsp;ephemeral<br>
+&nbsp;&nbsp;bar)<br>
 -&nbsp;**inscrits**&nbsp;—&nbsp;the&nbsp;season's&nbsp;participants&nbsp;list<br>
 &nbsp;<br>
 The&nbsp;panels&nbsp;ride&nbsp;the&nbsp;per-mod&nbsp;season&nbsp;stack&nbsp;(SeasonService&nbsp;+<br>
@@ -486,13 +489,14 @@ The&nbsp;roster-style&nbsp;lines&nbsp;(the&nbsp;pseudo&nbsp;—&nbsp;the&nbsp;bo
 account&nbsp;links);&nbsp;the&nbsp;decisions&nbsp;live&nbsp;in&nbsp;the&nbsp;ADMIN&nbsp;announce&nbsp;message<br>
 and&nbsp;the&nbsp;ephemeral&nbsp;admin&nbsp;bar,&nbsp;never&nbsp;on&nbsp;a&nbsp;public&nbsp;view.</span></dd></dl>
  <dl><dt>async <a name="-build_participants_panel"><strong>build_participants_panel</strong></a>(bot: 'Any', guild_id: 'str', mod: 'str', locale: 'str' = 'fr') -&gt; 'discord.ui.LayoutView'</dt><dd><span class="code">Build&nbsp;the&nbsp;PARTICIPANTS&nbsp;panel:&nbsp;the&nbsp;season's&nbsp;participants,&nbsp;roster-style.</span></dd></dl>
- <dl><dt>async <a name="-build_seasons_panel"><strong>build_seasons_panel</strong></a>(bot: 'Any', guild_id: 'str', mod: 'str', locale: 'str' = 'fr') -&gt; 'discord.ui.LayoutView'</dt><dd><span class="code">Build&nbsp;the&nbsp;SAISONS&nbsp;panel&nbsp;(the&nbsp;owner's&nbsp;drastic&nbsp;simplification).<br>
+ <dl><dt>async <a name="-build_seasons_panel"><strong>build_seasons_panel</strong></a>(bot: 'Any', guild_id: 'str', mod: 'str', locale: 'str' = 'fr') -&gt; 'discord.ui.LayoutView'</dt><dd><span class="code">Build&nbsp;the&nbsp;TOURNOIS&nbsp;panel&nbsp;(the&nbsp;owner's&nbsp;read-only&nbsp;direction).<br>
 &nbsp;<br>
 The&nbsp;name,&nbsp;the&nbsp;season&nbsp;id,&nbsp;the&nbsp;phase,&nbsp;the&nbsp;TODO&nbsp;criteria,&nbsp;the<br>
-counts&nbsp;—&nbsp;and&nbsp;the&nbsp;player's&nbsp;buttons:&nbsp;Je&nbsp;veux&nbsp;m'inscrire&nbsp;(when&nbsp;the<br>
-inscriptions&nbsp;are&nbsp;open),&nbsp;the&nbsp;candidates&nbsp;list,&nbsp;the&nbsp;participants<br>
-list,&nbsp;the&nbsp;admin&nbsp;door.&nbsp;The&nbsp;phase&nbsp;transitions&nbsp;live&nbsp;in&nbsp;the&nbsp;admin<br>
-submenu,&nbsp;never&nbsp;here.</span></dd></dl>
+counts&nbsp;—&nbsp;and&nbsp;NO&nbsp;button&nbsp;at&nbsp;all&nbsp;(the&nbsp;owner's&nbsp;2026-12-21&nbsp;rule):<br>
+the&nbsp;salons&nbsp;that&nbsp;show&nbsp;what&nbsp;happens&nbsp;stay&nbsp;clean&nbsp;read&nbsp;posts.&nbsp;The<br>
+registration&nbsp;lives&nbsp;in&nbsp;the&nbsp;mod's&nbsp;home&nbsp;menu,&nbsp;the&nbsp;candidates&nbsp;and<br>
+participants&nbsp;in&nbsp;their&nbsp;own&nbsp;salons,&nbsp;and&nbsp;the&nbsp;season's&nbsp;lifecycle&nbsp;in<br>
+the&nbsp;tournament's&nbsp;own&nbsp;cycle&nbsp;(the&nbsp;pong&nbsp;mirror,&nbsp;2026-12-21).</span></dd></dl>
  <dl><dt><a name="-register_season_items"><strong>register_season_items</strong></a>(client: 'Any') -&gt; 'None'</dt><dd><span class="code">Register&nbsp;the&nbsp;season&nbsp;panels'&nbsp;dynamic&nbsp;items&nbsp;(the&nbsp;bot's&nbsp;wiring).</span></dd></dl>
  <dl><dt><a name="-register_season_pins"><strong>register_season_pins</strong></a>(bot: 'Any', registry: 'Any') -&gt; 'list[Any]'</dt><dd><span class="code">Register&nbsp;the&nbsp;three&nbsp;season&nbsp;panels'&nbsp;pins&nbsp;for&nbsp;every&nbsp;enabled&nbsp;seasonal&nbsp;mod.<br>
 &nbsp;<br>

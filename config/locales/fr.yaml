@@ -1,3 +1,4 @@
+
 fr:
   profile_dm:
     account_added: "✅ Compte {game} ajouté :\n{listed}"
@@ -90,6 +91,7 @@ fr:
       remove_label: Comptes à retirer
       add_label: Ton pseudo en jeu ou ton Relic ID
       add_placeholder: Ex. JeanJack ou 17190369 (sur aoe2insights, clique l'id sous ton avatar puis copie)
+      candidates_placeholder: "Choisis ton compte..."
       game_label: Jeu du compte
       game_placeholder: Jeu du compte...
       rename_title: Ton pseudo
@@ -171,7 +173,7 @@ fr:
       live_log_match_end: "🏁 {player} — fin de match — {id} · ⏱ {duration}"
       live_log_match_won: "\U0001F3C6 {player} a gagn\u00e9 {match} \u2014 {badge}"
       live_log_match_lost: "\U0001F480 {player} a perdu {match} \u2014 {badge}"
-      matches_empty: 'Aucun match stock\u00e9 pour tes comptes \u2014 l\u2019historique se rafra\u00eechit quelques minutes apr\u00e8s la liaison.'
+      matches_empty: "Aucun match stocké pour tes comptes — l’historique se rafraîchit quelques minutes après la liaison."
       add_button: Ajouter un compte
       player_menu_denied: "Ce menu est réservé au joueur affiché et aux opérateurs du bot."
       board_line: "**{winpct}**% win · {matches} matchs"
@@ -338,6 +340,7 @@ fr:
     visibility_admin_hint: Admins du serveur et BOT_ADMINS uniquement
     visibility_public_label: Public
     visibility_public_hint: Tout le monde peut lire les logs
+    settings_locale_note: "Réglages personnels : la langue suit celle de ton client Discord."
     channels: Channels
     channels_placeholder: Gérer un channel…
     mods_placeholder: Section d'un mod…
@@ -436,6 +439,8 @@ fr:
     no_players: Aucun joueur lié — ajoutez votre profil AoE2 depuis le menu profil (/home → Profil).
     all_offline: Tout le monde est hors ligne.
     refresh: Rafraîchir
+    picker_title: "Dashboard en direct — choisis un jeu"
+    picker_placeholder: Jeu
     unavailable: 'Dashboard indisponible : CORE_URI n''est pas configuré.'
     linked: Profil `{profile}` lié à <@{user}> — le dashboard l'affichera. Ajoutez-en d'autres depuis
       le menu profil (/home → Profil).
@@ -466,6 +471,12 @@ fr:
       button_player: Synchroniser les stats
       modal_title: "Synchro des stats joueurs"
       games_label: "Jeux à synchroniser"
+
+    beta:
+      action_gone: "Cette action bêta n'est plus enregistrée."
+      action_failed: "L'action a échoué — voir les logs."
+      entered: "Phase bêta activée — les règles se plient."
+      exited: "Phase bêta quittée — les règles se redressent."
 
     profile:
     tree:
@@ -556,6 +567,8 @@ fr:
       channels:
         general: 🛡️ général
         general_description: 'l''accueil : le menu du serveur, chaque bouton ouvre une vue'
+        helper: ❓ helper
+        helper_description: le tutoriel du nouveau joueur - le profil, les tournois, l'inscription (lecture seule)
         discussions: 💬 discussions
         discussions_description: les discussions libres du serveur
         decisions: ⚖️ décisions
@@ -665,6 +678,35 @@ fr:
       menu.mod.kingdom.admin:
         title: 👑 Kingdom
         description: "L'admin du mod Kingdom — le panneau des saisons et les candidats arrivent avec le portage"
+      menu.mod.pong:
+        title: 🏓 Pong
+        description: "L'accueil AOE Pong — inscription à la saison (consentement requis)"
+        register: "S'inscrire au tournoi"
+        caster_register: "S'inscrire comme casteur"
+        repair: "Réparer salons & rôles"
+      menu.mod.pong.admin:
+        title: 🏓 Pong
+        description: "La surface admin AOE Pong — le flip de synchro (le cycle de test vit dans le salon tester, le cycle prod dans paramètres)"
+      menu.mod.pong.table:
+        result: "Déclarer le résultat"
+        validate: "Valider le résultat"
+        contest: "Contester le résultat"
+        override: "Éditer le résultat (admin)"
+        schedule: "Planifier le match"
+      menu.mod.pong.settings:
+        round: "Ouvrir la ronde"
+        start: "Démarrer le tournoi"
+        close: "Fermer la ronde"
+        sweep: "Purger les archives"
+        preview: "Aperçu du tirage"
+      menu.mod.pong.tester:
+        setup: "Préparer le tournoi de test"
+        validate: "Valider les candidats"
+        civ_preset: "Preset de draft civs de test"
+        reset: "Nettoyer les données de test"
+      menu.mod.pong.caster:
+        create: "Planifier un cast"
+        manage: "Mes casts"
     mods:
       homes:
         ladder: Ladder

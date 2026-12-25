@@ -21,6 +21,7 @@ from botforge.core.services.beta import (
     is_beta,
     registered_beta_actions,
 )
+from botforge.discord.commands_i18n import tr
 
 logger = logging.getLogger("botforge.discord.mod_beta")
 
@@ -29,11 +30,13 @@ _NS = "modbeta"
 
 async def _beta_guard(interaction: discord.Interaction) -> bool:
     """Guard the beta console: bot-admin only, checked at click time."""
-    from botforge.discord.guards import require_admin
+    from botforge.discord.guards import localized_denied, require_admin
 
     bot = interaction.client
     admins = tuple(getattr(getattr(bot, "status_service", None), "bot_admins", ()) or ())
-    return bool(await require_admin(interaction, admins))
+    return bool(
+        await require_admin(interaction, admins, denied_message=await localized_denied(interaction))
+    )
 
 
 class BetaActionButton(
@@ -75,7 +78,8 @@ class BetaActionButton(
         action = beta_action(self.mod, self.key)
         if action is None:
             await interaction.response.send_message(
-                "Cette action b\u00eata n'est plus enregistr\u00e9e.", ephemeral=True
+                await tr(interaction, "ui.beta.action_gone", "This beta action is not registered anymore."),
+                ephemeral=True
             )
             return
         await interaction.response.defer(ephemeral=True)
@@ -83,7 +87,7 @@ class BetaActionButton(
             report = await action.handler(interaction.client, str(interaction.guild_id or ""))
         except Exception:
             logger.warning("BETA: the %s/%s action failed", self.mod, self.key, exc_info=True)
-            report = "L'action a \u00e9chou\u00e9 — voir les logs."
+            report = await tr(interaction, "ui.beta.action_failed", "The action failed — see the logs.")
         await interaction.followup.send(str(report)[:2000], ephemeral=True)
 
 
@@ -121,7 +125,6 @@ class BetaPhaseButton(
     async def callback(self, interaction: discord.Interaction) -> None:
         """Flip the phase (guarded, ephemeral)."""
         from botforge.core.services.mod_storage import ModStateCache
-        from botforge.discord.scope_pins import _tr
 
         if not await _beta_guard(interaction):
             return
@@ -131,10 +134,10 @@ class BetaPhaseButton(
         guild_id = str(interaction.guild_id or "")
         if await is_beta(cache, guild_id, self.mod):
             await exit_beta(cache, guild_id, self.mod)
-            note = _tr(None, "ui.beta.exited", "fr", "Phase b\u00eata quitt\u00e9e — les r\u00e8gles se redressent.")
+            note = await tr(interaction, "ui.beta.exited", "Beta phase off — the rules straighten.")
         else:
             await enter_beta(cache, guild_id, self.mod)
-            note = _tr(None, "ui.beta.entered", "fr", "Phase b\u00eata activ\u00e9e — les r\u00e8gles se plient.")
+            note = await tr(interaction, "ui.beta.entered", "Beta phase on — the rules bend.")
         await interaction.followup.send(note, ephemeral=True)
 
 

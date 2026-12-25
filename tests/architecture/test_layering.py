@@ -40,7 +40,7 @@ _SHARED_UTILS = (
     "botforge.core_process",
 )
 
-_PROVIDER_NAMES = ("liquipedia", "librematch", "aoe2techtree")
+_PROVIDER_NAMES = ("aoe2cm", "liquipedia", "librematch", "aoe2techtree")
 
 
 def _imports_of(path: Path) -> set[str]:
@@ -105,7 +105,9 @@ ALLOWLIST_R4 = (
 def test_r1_ext_imports_only_shared_utils() -> None:
     """R1: no ext package imports game/discord/foreign-provider code."""
     offenders: list[str] = []
-    for path in _python_files("ext_librematch", "ext_liquipedia", "ext_aoe2techtree"):
+    for path in _python_files(
+        "ext_aoe2cm", "ext_librematch", "ext_liquipedia", "ext_aoe2techtree"
+    ):
         own = f"botforge.{path.parent.name}"
         for module in sorted(_imports_of(path)):
             if not module.startswith("botforge"):
