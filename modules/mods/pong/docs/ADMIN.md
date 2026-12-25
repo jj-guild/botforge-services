@@ -321,7 +321,7 @@ server until that button runs.
 | 🏆 tournois / 🧡 candidats / 👥 participants | RO for everyone, RW admins |
 | 🔒 admin | hidden from @everyone (a Discord Administrator bypasses the deny) |
 | 📣 annonces-pong | RO for everyone, RW admins |
-| 🤖 bot-commands | RO for players + casters, RW admins |
+| 🤖 bot-commands | RO for everyone (the front door before any role lands), RW admins |
 | 📅 planification | RO for everyone, RW admins |
 | 🎞️ records | RW for players + casters + admins (hidden from the others) |
 | 🏁 recaps | RO for everyone, RW admins |

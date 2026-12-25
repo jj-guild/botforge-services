@@ -1969,6 +1969,35 @@ def test_the_table_intro_pins_on_the_salon() -> None:
     ), "the pin carries its audit reason"
 
 
+def test_the_bot_commands_salon_reads_for_everyone() -> None:
+    """The helper's salon is everyone's front door (the owner's
+    2026-12-25 direction): bot-commands was visible only to the
+    declared roles - the candidates, the waitlist, the players, the
+    casters and the admins - so a newcomer with no role could not even
+    find the registration. The declaration is the truth: the access
+    matrix pins @everyone to read-only (the write stays admin-only)
+    and the Repair channels & roles button re-applies it. A structural
+    guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.core.services.mod_registry import load_mod_definitions
+
+    root = default_repo_root()
+    assert root is not None, "the access guard needs the repo checkout"
+    defs = load_mod_definitions(root / "config", repo_root=root)
+    pong = defs.get("pong")
+    assert pong is not None, "the access guard needs the pong declaration"
+    access = pong.channel_category("bot_commands").access
+    assert access.everyone_view is True, (
+        "the bot-commands salon is visible to @everyone (the front door"
+        " before any role lands)"
+    )
+    assert access.everyone_post is False, (
+        "the bot-commands salon stays read-only for @everyone"
+    )
+    assert "admin" in access.post, "the write stays admin-only"
+
+
 def test_the_candidate_may_withdraw_through_the_register_door() -> None:
     """The register door offers the candidate's own exit (2026-12-21):
     a recognized CANDIDATE reads their seat AND the withdrawal - the

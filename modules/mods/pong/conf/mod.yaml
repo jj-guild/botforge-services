@@ -175,10 +175,15 @@ channels:
       post: [admin]
   - key: bot_commands
     display_name: 🤖 bot-commands
-    description: The mod's front door — /home > Mods > Pong (the registration flows from the home)
+    description: The mod's front door — /home > Mods > Pong (read-only for everyone; the registration flows from the home)
     group: ladder
+    # the owner's 2026-12-25 direction: the helper's salon reads RO for
+    # EVERYONE - the front door must stay findable before any role
+    # lands (a newcomer with no role still finds the registration), the
+    # write stays admin-only
     access:
-      everyone_view: false
+      everyone_view: true
+      everyone_post: false
       view: [candidate, pong_waitlist, member, pong_caster, admin]
       post: [admin]
   # planning is a forum-style match scheduling salon; the channel kind is
