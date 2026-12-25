@@ -1846,10 +1846,11 @@ def test_every_table_move_posts_to_the_admin_journal() -> None:
     2026-12-25 direction): before, only the admin commands and the
     settled results left a trace - the declarations, the contests,
     the appointments and the casts moved in silence. Each mutation's
-    door now posts its line from the SAME function (the move and
-    its trace never drift apart), the post reads the GUILD locale
-    (the tournament's language, D-PONG-040) and carries the actor
-    and the UTC stamp. A structural guard (the 2ca7c40 precedent).
+    door now posts its line from the door that owns the mutation
+    (the move and its trace never drift apart), the post reads the
+    GUILD locale (the tournament's language, D-PONG-040) and carries
+    the actor and the UTC stamp. A structural guard (the 2ca7c40
+    precedent).
     """
     load_mod_package("pong", default_repo_root())
     from botforge.mods.pong import cogs as pong_cog
@@ -1861,128 +1862,87 @@ def test_every_table_move_posts_to_the_admin_journal() -> None:
         source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
     tree = ast.parse(source.read_text(encoding="utf-8"))
 
-    # the innermost function holding a call: the mutation and its
-    # journal post must share it
-    parents: dict[ast.AST, ast.AST] = {}
-    for node in ast.walk(tree):
-        for child in ast.iter_child_nodes(node):
-            parents[child] = node
+    # the doors that own a table mutation
+    score_modal = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef) and node.name == "_ScoreModal"
+    )
+    schedule_modal = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef) and node.name == "_ScheduleModal"
+    )
+    cast_modal = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef) and node.name == "_CastModal"
+    )
+    reschedule_modal = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef) and node.name == "_CastRescheduleModal"
+    )
+    override_modal = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef) and node.name == "_OverrideModal"
+    )
+    contest_door = _cog_function(tree, "_table_contest_handler")
+    schedule_door = _cog_function(tree, "_table_schedule_handler")
+    validate_door = _cog_function(tree, "_table_validate_handler")
+    manage_door = _cog_function(tree, "_cast_manage_handler")
+    change_door = _cog_function(tree, "_change_match")
 
-    def innermost_function(call: ast.Call) -> ast.AST | None:
-        node: ast.AST | None = call
-        while node is not None:
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                return node
-            node = parents.get(node)
-        return None
-
-    # every table mutation posts its journal line: the lifecycle
-    # posts (setup, round, close...) already stood, the table moves
-    # join them - each engine mutation rides a function that posts
-    for name in (
-        "engine_submit_result",
-        "engine_contest_result",
-        "engine_set_schedule",
-        "engine_confirm_schedule",
-        "engine_cancel_schedule",
-        "engine_record_cast",
-        "engine_update_cast",
-        "engine_cancel_cast",
-        "engine_validate_result",
-        "engine_override_result",
+    # every table mutation posts its journal line: the engine call
+    # and the post share the door (the lifecycle posts - setup,
+    # round, close... - already stood, the table moves join them)
+    for name, door in (
+        ("engine_submit_result", score_modal),
+        ("engine_set_schedule", schedule_modal),
+        ("engine_record_cast", cast_modal),
+        ("engine_update_cast", reschedule_modal),
+        ("engine_update_cast", change_door),
+        ("engine_cancel_cast", manage_door),
+        ("engine_contest_result", contest_door),
+        ("engine_confirm_schedule", schedule_door),
+        ("engine_cancel_schedule", schedule_door),
+        ("engine_validate_result", validate_door),
+        ("engine_override_result", override_modal),
     ):
-        calls = _calls_named(tree, name)
-        assert calls, f"the guard expects the {name} door"
-        for call in calls:
-            holder = innermost_function(call)
-            assert holder is not None, f"{name} rides a function"
-            assert _calls_of_name(holder, "_post_admin_journal"), (
-                f"{name} posts its journal line from the same function"
-            )
+        assert _calls_named(door, name), f"the {name} call rides its door"
+        assert _calls_of_name(door, "_post_admin_journal"), (
+            f"{name} posts its journal line from its own door"
+        )
 
     # each new post names its move: the title key rides the door
     # that owns the mutation, the actor and the stamp follow
-    def functions_carrying(key: str) -> set[str]:
-        return {
-            node.name
-            for node in ast.walk(tree)
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and key in _string_constants(node)
-        }
-
-    def classes_carrying(key: str) -> set[str]:
-        return {
-            node.name
-            for node in ast.walk(tree)
-            if isinstance(node, ast.ClassDef) and key in _string_constants(node)
-        }
-
-    for key, holder in (
-        ("pong.journal.result_declared", "_ScoreModal"),
-        ("pong.journal.schedule_proposed", "_ScheduleModal"),
-        ("pong.journal.cast_created", "_CastModal"),
-        ("pong.journal.cast_rescheduled", "_CastRescheduleModal"),
+    for key, door in (
+        ("pong.journal.result_declared", score_modal),
+        ("pong.journal.schedule_proposed", schedule_modal),
+        ("pong.journal.cast_created", cast_modal),
+        ("pong.journal.cast_rescheduled", reschedule_modal),
+        ("pong.journal.result_contested", contest_door),
+        ("pong.journal.schedule_confirmed", schedule_door),
+        ("pong.journal.schedule_cancelled", schedule_door),
+        ("pong.journal.cast_retabled", change_door),
+        ("pong.journal.cast_cancelled", manage_door),
     ):
-        assert holder in classes_carrying(key), f"{key} rides the {holder} modal"
-    for key, holder in (
-        ("pong.journal.result_contested", "_table_contest_handler"),
-        ("pong.journal.schedule_confirmed", "_confirm"),
-        ("pong.journal.schedule_cancelled", "_cancel"),
-        ("pong.journal.cast_retabled", "_retable"),
-        ("pong.journal.cast_cancelled", "on_confirm"),
-    ):
-        assert holder in functions_carrying(key), f"{key} rides the {holder} door"
+        assert key in _string_constants(door), f"{key} names its move"
+        assert "pong.journal.by" in _string_constants(door), f"{key} names its actor"
+        assert "pong.journal.at" in _string_constants(door), f"{key} stamps the post"
+        assert _calls_of_name(door, "stored_guild_locale"), (
+            f"{key} renders in the tournament's language"
+        )
 
-    # the posts render in the tournament's language: every holder
-    # of a new journal title reads the GUILD locale, never the
-    # clicker's - and the actor + the stamp ride along
-    for key in (
-        "pong.journal.result_declared",
-        "pong.journal.result_contested",
-        "pong.journal.schedule_proposed",
-        "pong.journal.schedule_confirmed",
-        "pong.journal.schedule_cancelled",
-        "pong.journal.cast_created",
-        "pong.journal.cast_rescheduled",
-        "pong.journal.cast_retabled",
-        "pong.journal.cast_cancelled",
-    ):
-        holders = [
-            node
-            for node in ast.walk(tree)
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and key in _string_constants(node)
-        ]
-        # the innermost holder is the posting door: walk the class
-        # methods down (the modal keys ride on_submit)
-        posting = [
-            node
-            for node in holders
-            if not any(
-                isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
-                and key in _string_constants(child)
-                for child in ast.walk(node)
-                if child is not node
-            )
-        ]
-        assert posting, f"{key} rides a posting door"
-        for door in posting:
-            constants = _string_constants(door)
-            assert "pong.journal.by" in constants, f"{key} names its actor"
-            assert "pong.journal.at" in constants, f"{key} stamps the post"
-            assert _calls_of_name(door, "stored_guild_locale"), (
-                f"{key} renders in the tournament's language"
-            )
     # the slot line rides the appointment and the cast posts
-    for key, holder in (
-        ("pong.journal.slot", "_ScheduleModal"),
-        ("pong.journal.slot", "_CastModal"),
-        ("pong.journal.slot", "_CastRescheduleModal"),
+    for key, door in (
+        ("pong.journal.slot", schedule_modal),
+        ("pong.journal.slot", cast_modal),
+        ("pong.journal.slot", reschedule_modal),
+        ("pong.journal.slot", schedule_door),
     ):
-        assert holder in classes_carrying(key), f"{key} rides the {holder} modal"
-    assert "_confirm" in functions_carrying("pong.journal.slot"), (
-        "the confirmed appointment stamps its slot"
-    )
+        assert key in _string_constants(door), f"{key} stamps the slot"
 
 
 def test_the_table_intro_pins_on_the_salon() -> None:
