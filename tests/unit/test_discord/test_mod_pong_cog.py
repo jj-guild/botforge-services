@@ -1775,6 +1775,69 @@ def test_the_cast_records_address_their_caster_and_retire_with_their_event() -> 
     )
 
 
+def test_the_manage_door_hands_the_clicker_their_own_casts_only() -> None:
+    """The manage door's ownership (the owner's 2026-12-25 evening
+    direction): a caster could reach another caster's cast through
+    the door - any guild administrator passed the caster guard and
+    the pick listed EVERY active record. The door now hands the
+    clicker their OWN records only (no admin override), and the
+    reschedule modal re-checks that the submitter is the record's own
+    caster (the defense in depth). A structural guard (the 2ca7c40
+    precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the ownership guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the door: NO admin override rides the pick - a guild
+    # administrator rides the same rule, never the whole board
+    manage = _cog_function(tree, "_cast_manage_handler")
+    handler = _cog_function(manage, "handler")
+    assert not _calls_of_name(handler, "_is_admin"), (
+        "the manage door lists the clicker's OWN records - the admin"
+        " override is gone (a caster never reaches another's cast)"
+    )
+    id_reads = [
+        call
+        for call in ast.walk(handler)
+        if isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Name)
+        and call.func.id == "str"
+        and call.args
+        and isinstance(call.args[0], ast.Attribute)
+        and call.args[0].attr == "id"
+    ]
+    assert id_reads, "the manage list reads the clicker's own id"
+
+    # the modal: the reschedule re-checks the submitter against the
+    # record's own caster before any edit
+    modal = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef) and node.name == "_CastRescheduleModal"
+    )
+    reschedule = _cog_function(modal, "on_submit")
+    assert "pong.cast.forbidden" in _string_constants(reschedule), (
+        "the reschedule modal refuses a submitter who is not the record's caster"
+    )
+    ownership = [
+        compare
+        for compare in ast.walk(reschedule)
+        if isinstance(compare, ast.Compare)
+        and any(
+            isinstance(item, ast.Constant) and item.value == "caster_id"
+            for item in ast.walk(compare)
+        )
+    ]
+    assert ownership, "the modal's gate compares the submitter with the record's caster_id"
+
+
 def test_the_moved_appointment_hands_its_casts_back() -> None:
     """The moved or dropped appointment hands its casts back (the
     owner's 2026-12-24 evening direction): the schedule doors call

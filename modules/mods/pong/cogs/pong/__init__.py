@@ -4144,6 +4144,15 @@ class _CastRescheduleModal(discord.ui.Modal):
         locale = self._locale
         guild = interaction.guild
         guild_id = str(interaction.guild_id or "")
+        # the defense in depth (the owner's 2026-12-25 evening
+        # direction): only the record's own caster edits its date -
+        # the door picked the cast from the clicker's records, the
+        # modal re-checks so the seam never widens
+        if str(interaction.user.id) != str(self._cast.get("caster_id") or ""):
+            await interaction.response.send_message(
+                _tr("pong.cast.forbidden", locale), ephemeral=True
+            )
+            return
         at = _parse_schedule_time(self.when.value, self._timezone)
         await interaction.response.defer(ephemeral=True)
         if at is None:
@@ -4247,12 +4256,16 @@ def _cast_manage_handler(bot: Any, service: Any) -> Any:
                 _tr("pong.cast.event_failed", locale, reason=reason), ephemeral=True
             )
             return
-        admin = _is_admin(interaction)
+        # the owner's 2026-12-25 evening direction: the manage door
+        # hands the clicker their OWN records only - a guild
+        # administrator rides the same rule through this door (their
+        # native Discord rights stay theirs; the mod never hands them
+        # another caster's record)
         mine = [
             dict(cast)
             for cast in casts
             if str(cast.get("status") or "") == "active"
-            and (admin or str(cast.get("caster_id") or "") == str(interaction.user.id))
+            and str(cast.get("caster_id") or "") == str(interaction.user.id)
         ]
         if not mine:
             await interaction.response.send_message(

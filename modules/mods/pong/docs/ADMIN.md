@@ -361,12 +361,15 @@ casters and the admins; the handlers re-check the role anyway):
   most TWO live casts. A cast on an ARCHIVED salon grants the
   caster the archive's read (read-only, like the players) so they
   follow the table they cover.
-- **My casts** — pick one of your live casts (the admins see every
-  cast, each addressed by its event AND its caster): reschedule it
-  (a new start/length edits the event), change the match (any
-  castable table — the same rule AND the same intermediate picks as
-  the create door, archived ones included — edits the event's title
-  and description), or cancel it
+- **My casts** — pick one of YOUR live casts (2026-12-25 evening:
+  the door hands the clicker their OWN records only — a guild
+  administrator rides the same rule through the door, never the
+  whole board; the native Discord event rights stay theirs): the
+  reschedule (a new start/length edits the event — the modal
+  re-checks the submitter is the record's own caster), the match
+  change (any castable table — the same rule AND the same
+  intermediate picks as the create door, archived ones included —
+  edits the event's title and description), or the cancel
   (confirmed: the event deletes, the slot frees).
 
 The EVENT retires its cast, not the match (2026-12-24 evening): a
