@@ -181,7 +181,7 @@ civilizations:
     display_name: "Wu"
     requires_civilization: chinois
   - key: magyars
-    display_name: "Hongrois"
+    display_name: "Magyars"
     requires_kingdom_name_pattern: "(?i).*hen.*"
   - key: birmans
     display_name: "Birmans"
