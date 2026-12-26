@@ -71,6 +71,7 @@ _ORIGIN_EMOJI = {
 _CONTENT_STRINGS: dict[str, dict[str, str]] = {
     "fr": {
         "territory_title": "🗺️ Territoire — {0}",
+    "territory_cycle_note": "🎯 Les bonus du cadastre de tes maps s'appliquent à chaque passage de cycle (Jour du Seigneur).",
         "territory_count": "{0} territoire(s)",
         "territory_empty": "Aucun territoire pour le moment.",
         "territory_guard": "💂 protégée jusqu'à {0}",
@@ -184,6 +185,7 @@ _CONTENT_STRINGS: dict[str, dict[str, str]] = {
     },
     "en": {
         "territory_title": "🗺️ Territory — {0}",
+    "territory_cycle_note": "🎯 Your maps' cadastre bonuses apply at every cycle change (Lord's Day).",
         "territory_count": "{0} territor(y|ies)",
         "territory_empty": "No territory yet.",
         "territory_guard": "💂 shielded until {0}",
@@ -630,6 +632,13 @@ def _territory_body(
     for territory in territories:
         map_key = str(getattr(territory, "map_key", ""))
         line = f"• **{_map_name(stack, map_key)}**"
+        entry = next(
+            (e for e in (getattr(getattr(stack, "config", None), "maps", ()) or []) if str(getattr(e, "key", "")) == map_key),
+            None,
+        )
+        bonus = str((getattr(entry, "cadastre", None) or {}).get("bonus", "") or "") if entry is not None else ""
+        if bonus:
+            line += f"\n-# {bonus}"
         until = getattr(territory, "protected_until", None)
         if until is not None:
             try:
@@ -640,6 +649,7 @@ def _territory_body(
                 line += f" {strings['territory_guard'].format(fmt_paris(until_ts))}"
         lines.append(line)
     lines.append(f"-# {strings['territory_note']}")
+    lines.append(f"-# {strings['territory_cycle_note']}")
     return "\n".join(lines)
 
 
