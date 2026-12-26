@@ -185,9 +185,9 @@ async def test_showmatch_flows_refuse_without_a_match() -> None:
 # ---------------------------------------------------------------------------
 # The podium announcement (design rule 5)
 # ---------------------------------------------------------------------------
-async def test_event_report_text_carries_the_podium() -> None:
+def test_event_report_text_carries_the_podium() -> None:
     """The end announcement shows the verdict AND the territory podium."""
-    from botforge.mods.kingdom.cogs.phases import _event_report_text
+    from botforge.mods.kingdom.cogs.phases import _end_body
     from botforge.mods.kingdom.cogs.strings import strings
 
     for locale in ("fr", "en"):
@@ -198,7 +198,7 @@ async def test_event_report_text_carries_the_podium() -> None:
             "territories": {"Aquitaine": 7, "Bourgogne": 5},
             "showmatch": False,
         }
-        text = await _event_report_text(catalog, report)
+        text = _end_body(catalog, report)
         assert "Aquitaine" in text
         assert "🥇" in text and "🥈" in text
         assert "7" in text and "5" in text
@@ -209,7 +209,7 @@ async def test_event_report_text_carries_the_podium() -> None:
         # A classic tie announces the outside-season ShowMatch, podium too.
         report["winner_name"] = None
         report["showmatch"] = True
-        text = await _event_report_text(catalog, report)
+        text = _end_body(catalog, report)
         assert "ShowMatch" in text
         assert "🥇" in text
 
