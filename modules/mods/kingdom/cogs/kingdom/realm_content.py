@@ -640,7 +640,7 @@ def _territory_entry_lines(
     stack: Any,
     territories: list[Any],
 ) -> list[str]:
-    """Render the shared per-map lines used by the sheet and its detail."""
+    """Render the detailed per-map lines used by Gaïa and the detail window."""
     import time as _time
 
     now_ts = int(_time.time())
@@ -683,6 +683,18 @@ def _territory_body(
     return "\n".join(lines)
 
 
+def _territory_showcase_body(
+    strings: dict[str, str],
+    territories: list[Any],
+) -> str:
+    """Build the player-facing showcase without duplicating the map details."""
+    lines = [strings["territory_count"].format(len(territories))]
+    if not territories:
+        lines.append(strings["territory_empty"])
+    lines.append(f"-# {strings['territory_cycle_note']}")
+    return "\n".join(lines)
+
+
 def _territory_detail_view(
     strings: dict[str, str],
     stack: Any,
@@ -710,7 +722,7 @@ def _territory_view(
 ) -> discord.ui.LayoutView:
     """Build the declared territory sheet, with its action only in season."""
     body = (
-        _territory_body(strings, stack, kingdom, territories)
+        _territory_showcase_body(strings, territories)
         if started
         else strings["territory_pending_body"]
     )
