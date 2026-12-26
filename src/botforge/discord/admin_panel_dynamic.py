@@ -195,7 +195,7 @@ class PinVisibilitySelect(
 
 class PinRouteSelect(
     discord.ui.DynamicItem[discord.ui.ChannelSelect[Any]],
-    template=r"admin:pin:route:(?P<category>[a-z_]+)",
+    template=r"admin:pin:route:(?P<category>[a-z_-]+)",
 ):
     """The pinned channel-routing select; the category rides the payload."""
 

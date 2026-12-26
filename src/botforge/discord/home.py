@@ -929,7 +929,10 @@ class _AccountCandidateSelect(discord.ui.Select[Any]):
         await interaction.response.edit_message(content=note, view=None)
         try:
             binding = await registration.bind_profile(
-                self.target or str(interaction.user.id), self.game, profile_id
+                self.target or str(interaction.user.id),
+                self.game,
+                profile_id,
+                guild_id=str(getattr(interaction.guild_id, "", "") or ""),
             )
         except Exception as exc:
             failure = await _bind_error_note(interaction, exc, self.game, profile_id)
@@ -1019,7 +1022,12 @@ class ProfileAddAccountModal(discord.ui.Modal):
             )
             return
         try:
-            binding = await registration.bind_profile(self.target or str(interaction.user.id), str(chosen), typed)
+            binding = await registration.bind_profile(
+                self.target or str(interaction.user.id),
+                str(chosen),
+                typed,
+                guild_id=str(getattr(interaction.guild_id, "", "") or ""),
+            )
         except Exception as exc:
             note = await _bind_error_note(interaction, exc, chosen, typed)
             await interaction.followup.send(note, ephemeral=True)
@@ -3408,7 +3416,10 @@ class ProfileRemoveAccountModal(discord.ui.Modal):
             game_key, _, profile_id = str(entry).partition("|")
             try:
                 if await registration.unlink_profile(
-                    self.target or str(interaction.user.id), game_key, profile_id
+                    self.target or str(interaction.user.id),
+                    game_key,
+                    profile_id,
+                    guild_id=str(getattr(interaction.guild_id, "", "") or ""),
                 ):
                     removed.append(
                         (

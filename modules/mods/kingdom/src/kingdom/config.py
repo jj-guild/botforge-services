@@ -1,4 +1,4 @@
-"""Kingdoms mod season configuration.
+"""Kingdom mod season configuration.
 
 Season configuration is **data**: every tunable of reference §27 lives in
 ``conf/season.yaml`` (the mod's conf dir) (or the settings section of the mod
@@ -78,6 +78,12 @@ class MapEntry(BaseModel):
     display_name: str
     types: MapTypes = Field(default_factory=MapTypes)
     cadastre: dict[str, Any] = Field(default_factory=dict)
+    # maps-mosaique-v1 (Drasah 12/12) : le nom FOURNISSEUR de la map
+    # (Liquipedia connaît la page par son nom anglais — la clé du
+    # catalogue est française ; vide = la clé elle-même) et l'image
+    # MANUELLE du game designer (vide = l'image du fournisseur).
+    provider_name: str = ""
+    image_url: str = ""
 
 
 class Epoch(BaseModel):
@@ -211,10 +217,23 @@ class VoliereSettings(BaseModel):
 
     model_config = ConfigDict(strict=True)
 
+    # formats-saison-v1 (Drasah 30/11): the format masks — a disabled
+    # volière refuses EVERY bird action; an empty ``available_actions``
+    # keeps the full catalog (the classic behaviour), a non-empty one
+    # whitelists the actions the format allows (Drasah's Rapide:
+    # corbeau_track + faucon_release ONLY, the pigeon unavailable).
+    enabled: bool = True
+    available_actions: tuple[str, ...] = ()
+
     corbeau_civ_cooldown_hours: int = Field(default=72, ge=0)
     corbeau_verify_cooldown_hours: int = Field(default=24, ge=0)
     corbeau_track_cooldown_hours: int = Field(default=48, ge=0)
     corbeau_track_window_hours: int = Field(default=24, ge=1)
+    corbeau_track_itinerary_extra_hours: int = Field(default=4, ge=0)
+    """corbeau-track-v2 (Drasah 29/11): l'effet du suivi est ADDITIF —
+    le délai de déclaration du seigneur suivi gagne +4 h (saison
+    classique) ; sous une bêta armée l'extra se compresse à +5 minutes
+    (voir attacks.py, jamais le remplacement 24 h de voliere-v1)."""
     corbeau_theft_delay_hours: int = Field(default=1, ge=0)
     """Corbeau vol de ⚙️ (corbeau-v3): delay between the send and the
     execution (the Corbeau flies 1h before the first theft lands)."""
@@ -227,6 +246,13 @@ class VoliereSettings(BaseModel):
     faucon_release_cooldown_hours: int = Field(default=168, ge=0)
     faucon_release_window_hours: int = Field(default=24, ge=1)
     pigeon_civ_cooldown_hours: int = Field(default=72, ge=0)
+    pigeon_civ_keep_days: int = Field(default=5, ge=1)
+    """pigeon-civ-v1 (Drasah 29/11): combien de jours (temps de JEU) une
+    civilisation piochée par le Pigeon reste en main — 5 jours en saison
+    classique, 1 jour sous une bêta armée (la compression bêta s'applique
+    seule, comme les cooldowns). À l'échéance, la civ tombe au passage
+    de cycle : une civ sans maintenance = chute (la règle du Jour du
+    Seigneur s'applique AUSSI au Pigeon)."""
     pigeon_question_cooldown_hours: int = Field(default=1, ge=0)
     pigeon_dm_cooldown_hours: int = Field(default=1, ge=0)
 
@@ -269,9 +295,75 @@ class EventSettings(BaseModel):
     ffa_start_hours: tuple[int, ...] = (10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)
     """The full Paris hours the Saturday start is drawn among."""
     ffa_announce_lead_hours: int = Field(default=2, ge=0)
-    """The announcement lands this many hours before the start, and
-    the enrollments open with it (Drasah's revision: no more midnight
-    announcement — 2h before the start)."""
+    """Legacy v1 lead (unused by v2 — kept for config compatibility)."""
+    ffa_weekday_windows: dict[str, tuple[int, int]] = Field(
+        default_factory=lambda: {"fri": (18, 22), "sat": (8, 22), "sun": (8, 22)}
+    )
+    """ffa-exploration-v2 (Drasah 23/12): the HIDDEN weekend windows the
+    draw picks its day and hour from — day keys (fri/sat/sun) mapped to
+    a [start, end) Paris hour range. NEVER announced to the players:
+    the windows are a silent rule, the mystery is the game."""
+    ffa_announce_lead_minutes: int = Field(default=30, ge=0)
+    ffa_host_id_grace_minutes: int = Field(default=5, ge=0)
+    """ffa-exploration-v2: sans ID de l'hôte après ce délai, la saisie
+    s'ouvre à TOUS les participants (le backup de Drasah — jamais un
+    salon bloqué par un hôte absent)."""
+    expedition_base_seconds: int = 600
+    """Le trajet de l'Exploration (BÊTA : 10 minutes). CLASSIQUE :
+    172800 (48 heures) — la bascule vit dans season.yaml (events:),
+    jamais dans le code (la règle de Drasah : tout paramètre est une
+    donnée)."""
+    expedition_per_lord_seconds: int = 50
+    """Chaque matelot embarqué raccourcit le trajet (BÊTA : 50 s ;
+    CLASSIQUE : 14400, −4 heures par matelot)."""
+    expedition_min_seconds: int = 300
+    """Le plancher du trajet (BÊTA : 5 minutes ; CLASSIQUE : 86400,
+    24 heures)."""
+    expedition_boarding_seconds: int = 300
+    """La fenêtre d'embarquement avant l'auto-largage (BÊTA : 5 min)."""
+    expedition_beta_unlimited: bool = True
+    """BÊTA : le jeton 🧭 Explorateur n'est JAMAIS consommé (Drasah
+    boucle les tests à volonté). CLASSIQUE : False — le jeton se
+    consomme au « Lâcher les amarres », se rembourse à l'annulation"""
+    ffa_rewards_small: dict[str, tuple[int, int]] = Field(
+        default_factory=lambda: {
+            "first": (2, 2),
+            "second": (1, 2),
+            "third": (0, 0),
+            "other": (0, 0),
+        }
+    )
+    """Le lot de l'Expédition par palier (Drasah 23/12) — (⚙️ royaume,
+    🪙 seigneur) par rang. PETIT (1-2 joueurs) : la map au 1er + 2 ⚙️
+    + 2 🪙 ; le 2e 1 ⚙️ + 2 🪙 — petit voyage, petit lot."""
+    ffa_rewards_medium: dict[str, tuple[int, int]] = Field(
+        default_factory=lambda: {
+            "first": (3, 4),
+            "second": (2, 4),
+            "third": (1, 2),
+            "other": (0, 2),
+        }
+    )
+    """MOYEN (3-4 joueurs) : le 3e entre au lot, l'écu de présence
+    pour tous — l'aubaine de la taverne."""
+    ffa_rewards_large: dict[str, tuple[int, int]] = Field(
+        default_factory=lambda: {
+            "first": (4, 6),
+            "second": (3, 6),
+            "third": (2, 4),
+            "other": (1, 2),
+        }
+    )
+    """GRAND (5-7 joueurs) : l'Expédition riche — plus de monde,
+    plus d'or ; chaque rang monte d'un cran."""
+    ffa_result_grace_minutes: int = Field(default=15, ge=0)
+    """ffa-exploration-v2: la première déclaration du classement est la
+    vérité et coule immédiatement — ce délai est la fenêtre où une
+    déclaration DIFFÉRENTE ouvre le litige (l'admin tranche). Passée la
+    grâce sans contestation, le salon se referme."""
+    """ffa-exploration-v2: the Géopolitique card lands this many minutes
+    before the start — short and punchy, NO enrollments yet (the salon
+    pops at the drawn hour, on the spot, anonymous)."""
     ffa_game_minutes: int = Field(default=75, ge=1)
     """The single FFA game duration (1h15)."""
     ffa_no_show_lock_hours: int = Field(default=72, ge=0)
@@ -357,6 +449,10 @@ class ParishSettings(BaseModel):
 
     model_config = ConfigDict(strict=True)
 
+    # formats-saison-v1 (Drasah 30/11): OFF in Rapide/Blitz — the
+    # ladder, its bonuses and its upgrades all close.
+    enabled: bool = True
+
     tiers: tuple[ParishTier, ...] = (
         ParishTier(key="chapelle", display_name="Chapelle", cost=0, marriage_lock_hours=24, offering=0),
         ParishTier(key="eglise", display_name="Église", cost=2, marriage_lock_hours=12, offering=1),
@@ -398,18 +494,44 @@ class TavernDrink(BaseModel):
     lock_minutes: int = Field(default=60, ge=0)
 
 
-class TavernSettings(BaseModel):
-    """The Taverne knobs (taverne-v1, Drasah 24/10/2026).
+class CardKitEntry(BaseModel):
+    """One distributed card of the format kit (formats-saison-v1).
 
-    Drasah's frozen values: every lord starts with 10 écus, the drinks
-    cost 2/4/8 écus with a 1h/3h/6h combat lock, and a GLOBAL 24h
-    cooldown separates two drinks (anti-spam).
+    Drasah's frozen ruling: the Blitz sabotage is REUSABLE (×2, the
+    volière-less format's own tool), everything else is CONSUMABLE.
     """
 
     model_config = ConfigDict(strict=True)
 
-    purse_start: int = Field(default=10, ge=0)
-    """The opening purse of every lord (écus)."""
+    key: str
+    """The card's machine key (sabotage, contre_espionnage, embuscade,
+    patrouille)."""
+    label: str
+    count: int = Field(default=1, ge=1)
+    reusable: bool = False
+
+
+class TavernSettings(BaseModel):
+    """The Taverne knobs (taverne-v1, Drasah 24/10/2026; economy
+    dime-journaliere-v1, Drasah 22/12).
+
+    Drasah's frozen values: every lord starts with 5 écus and earns
+    ONE écu per REAL Paris day (the only income — the bets are
+    retired), the drinks cost 2/4/8 écus with a 1h/3h/6h combat
+    lock, and a GLOBAL 24h cooldown separates two drinks.
+    """
+
+    model_config = ConfigDict(strict=True)
+
+    # formats-saison-v1 (Drasah 30/11): OFF in Rapide/Blitz — the
+    # comptoir and the Chef Mercenaire's stand close with it.
+    enabled: bool = True
+
+    purse_start: int = Field(default=5, ge=0)
+    """The opening purse of every lord (écus — dime-journaliere-v1)."""
+    daily_dime: int = Field(default=1, ge=0)
+    """The daily income: every enrolled lord earns this many écus per
+    REAL Paris day (Drasah's rule: one a day, tout simplement)."""
     drink_cooldown_hours: int = Field(default=24, ge=0)
     """The GLOBAL delay between two drinks, whatever the drink."""
     drinks: tuple[TavernDrink, ...] = (
@@ -429,38 +551,38 @@ class TavernSettings(BaseModel):
 
 
 class MercenarySettings(BaseModel):
-    """The Chef Mercenaire knobs (chef-mercenaire-v1, Drasah 24/10/2026).
+    """The Chef Mercenaire knobs (chef-mercenaire-v2, Drasah 22/12).
 
-    Drasah's frozen values: the Chief stands in the Taverne between
-    20h00 and 21h00 REAL Paris time (never the offset game clock),
-    the bids open at 20h15 and the base close sits at 20h30 — an
-    anti-snipe bid inside the last two minutes pushes the close one
-    minute further, the HARD close is 20h45 and the results stay
-    displayed until the Chief leaves at 21h00. Five civilizations are
-    drawn from the catalogue minus the MARRIED ones (duplicates with
-    the kingdoms' hands are allowed), each carrying a random, VISIBLE
-    number of draft uses (1-3), starting bid 1 écu, and a marriage
-    acquiring a held civ strips the mercenary holder of it and
-    refunds him a FIXED 1 écu.
+    The peddler, not the auctioneer (the auction is RETIRED): he
+    carries FIVE civilization contracts at random prices, his table is
+    drawn anew at EVERY appearance — never the same twice — and he
+    NEVER announces himself. Beta seasons: the stand is open at all
+    times and the table redraws every REAL Paris day. Classic
+    seasons: the Chief pops one random day of the week, his arrival
+    anywhere between 20h00 and 03h00 REAL Paris, and stays 1-2 hours.
     """
 
     model_config = ConfigDict(strict=True)
 
     enabled: bool = True
-    window_start_hour: int = Field(default=20, ge=0, le=23)
-    """The Chief arrives at this REAL Paris hour (classic seasons — a
-    beta console button calls him at any moment instead)."""
-    window_end_hour: int = Field(default=21, ge=1, le=23)
-    bids_open_minutes: int = Field(default=15, ge=0)
-    base_close_minutes: int = Field(default=30, ge=0)
-    hard_close_minutes: int = Field(default=45, ge=0)
     pool_size: int = Field(default=5, ge=1)
-    min_uses: int = Field(default=1, ge=1)
-    max_uses: int = Field(default=3, ge=1)
-    starting_bid: int = Field(default=1, ge=1)
-    antisnipe_trigger_minutes: int = Field(default=2, ge=1)
-    antisnipe_extension_minutes: int = Field(default=1, ge=1)
-    marriage_refund_ecus: int = Field(default=1, ge=0)
+    """The table's size — ALWAYS five, whatever the player count."""
+    price_min: int = Field(default=2, ge=0)
+    price_max: int = Field(default=4, ge=0)
+    """The fluctuating prices — random between the bounds, no logic."""
+    uses_min: int = Field(default=1, ge=1)
+    uses_max: int = Field(default=2, ge=1)
+    uses_rare: int = Field(default=3, ge=1)
+    uses_rare_chance: float = Field(default=0.1, ge=0.0, le=1.0)
+    """The ULTRA RARE jackpot: each lot carries uses_rare uses with
+    this probability, else the 1-2 range."""
+    pop_window_start_hour: int = Field(default=20, ge=0, le=24)
+    pop_window_span_hours: int = Field(default=7, ge=1, le=12)
+    """The classic pop window: the arrival lands anywhere in the span
+    (20h00 → 03:00 = 7 hours), on ONE random day of the week."""
+    pop_stay_min_minutes: int = Field(default=60, ge=5)
+    pop_stay_max_minutes: int = Field(default=120, ge=5)
+    """The stay duration — 1 to 2 hours, random too."""
 
 
 class KingdomSeasonConfig(BaseModel):
@@ -472,13 +594,53 @@ class KingdomSeasonConfig(BaseModel):
 
     model_config = ConfigDict(strict=True)
 
-    weeks: int = Field(default=4, ge=1)
+    # machine-temps-v4 (Drasah 20/11): the official season lasts
+    # THREE weeks (the calibrage ruling) — the reference's « 4 » was a
+    # stale design value. Data: the verdict slot math (verdict_slot)
+    # reads this field, never a hardcoded count.
+    weeks: int = Field(default=3, ge=1)
     kingdoms_count: int = Field(default=2, ge=1)
     lords_per_kingdom: int = Field(default=4, ge=1)
     territories_per_kingdom: int = Field(default=5, ge=0)
     gaia_territories: int = Field(default=8, ge=0)
     starting_civilizations: int = Field(default=0, ge=0)
     garrison_enabled: bool = False
+    # ------------------------------------------------------------------
+    # formats-saison-v1 (Drasah 30/11) : les FORMATS DE SAISON — Rapide
+    # (1 semaine) et Blitz (1 week-end) sont des PROFILS DE DONNÉES, la
+    # Classique et la Bêta ne sont JAMAIS affectées (leurs défauts
+    # reproduisent exactement le comportement d'avant ce champ). #369 :
+    # un format = un overlay de données, jamais une branche de code.
+    # ------------------------------------------------------------------
+    format: str = "classic"
+    """The season's format profile — classic (défaut), beta, rapid, blitz.
+    Legacy documents without the field default to classic."""
+    marriage_enabled: bool = True
+    """OFF in Rapide/Blitz: the marriage act itself closes."""
+    market_enabled: bool = True
+    """OFF in Rapide/Blitz: the boutique closes (the distributed card
+    kit replaces it — the cards stay playable and visible)."""
+    map_bonuses_enabled: bool = True
+    """OFF in Rapide/Blitz: a map carries NO bonus (name + tags only)."""
+    map_conditions_enabled: bool = True
+    """OFF in Rapide/Blitz: NO map unlocks or requires anything — the
+    cadastre conditions never even evaluate (Drasah: neutralisé à la
+    source)."""
+    lords_day_enabled: bool = True
+    """OFF in Rapide/Blitz: no Jour du Seigneur — no new maps enter."""
+    ages_enabled: bool = True
+    """OFF in Rapide/Blitz: no age system (no Âge Féodal gate)."""
+    attacks_per_lord: int | None = Field(default=None, ge=0)
+    """The per-lord attack quota for the whole season (None = no quota,
+    the classic behaviour; Rapide/Blitz: 2)."""
+    defenses_per_lord: int | None = Field(default=None, ge=0)
+    """The per-lord defense quota for the whole season (None = none)."""
+    weapons_pool_per_lord: int = Field(default=0, ge=0)
+    """formats-saison-v1: the « jeu d'armes » — one per lord, POOLED at
+    the kingdom (not nominative). 0 = off (the classic Arène path)."""
+    card_kit: tuple["CardKitEntry", ...] = ()
+    """The distributed card kit (Rapide/Blitz): visible in the Chambre
+    des Comptes, usable from the kingdom, no boutique needed."""
     maps: tuple[MapEntry, ...] = ()
     ages: tuple[Epoch, ...] = ()
     civilizations: tuple[CivilizationCondition, ...] = ()
@@ -492,6 +654,91 @@ class KingdomSeasonConfig(BaseModel):
     voliere: VoliereSettings = Field(default_factory=VoliereSettings)
     tavern: TavernSettings = Field(default_factory=TavernSettings)
     mercenary: MercenarySettings = Field(default_factory=MercenarySettings)
+
+
+# maps-mosaique-v1 (Drasah 12/12) : la clé du catalogue est FRANÇAISE,
+# le fournisseur (Liquipedia) connaît la map par son NOM ANGLAIS — la
+# correspondance vit ICI, en donnée admin, jamais dans le moteur.
+# Une map absente de la table garde sa clé : le visuel reste vide,
+# jamais une erreur.
+DEFAULT_MAP_PROVIDER_NAMES: dict[str, str] = {
+    "amazon-tunnel": "Amazon Tunnel",
+    "archipel": "Archipelago",
+    "baltique": "Baltic",
+    "banc-de-sable": "Sandbank",
+    "bancs": "Shoals",
+    "black-forest": "Black Forest",
+    "bois-creux": "Hollow Woodlands",
+    "carrefour": "Crossroads",
+    "chaine-de-montagne": "Mountain Range",
+    "clairiere": "Glade",
+    "clairiere-africaine": "African Clearing",
+    "clairiere-fortifiee": "Fortified Clearing",
+    "colline-aux-loups": "Wolf Hill",
+    "conquete-de-la-montagne": "Seize The Mountain",
+    "cote": "Coastal",
+    "crater-lake": "Crater Lake",
+    "cratere": "Crater",
+    "crete-montagneuse": "Mountain Ridge",
+    "delta-du-nil": "Nile Delta",
+    "douves-d-equipe": "Team Moats",
+    "dune-montagneuse": "Mountain Dunes",
+    "embranchement": "River Divide",
+    "faille-sableuse": "Sandrift",
+    "falaise": "Cliffbound",
+    "flot-dore": "Golden Stream",
+    "foret-cotiere": "Coastal Forest",
+    "forteresse-circulaire": "Ring Fortress",
+    "ghost-lake": "Ghost Lake",
+    "gold-rush": "Gold Rush",
+    "gorges": "Ravines",
+    "gouffre-dore": "Golden Pit",
+    "groenland": "Greenland",
+    "huis-clos": "Enclosed",
+    "ile-du-pacifique": "Pacific Islands",
+    "ile-marecageuse": "Bog Islands",
+    "ile-partenaire": "Team Islands",
+    "ile-volcanique": "Volcanic Island",
+    "iles-du-nord": "Northern Isles",
+    "isthme": "Isthmus",
+    "jungle-de-la-mangrove": "Mangrove Jungle",
+    "kilimandjaro": "Kilimanjaro",
+    "la-cite-des-lacs": "City of Lakes",
+    "lac-alpin": "Alpine Lakes",
+    "lac-glacial": "Frigid Lake",
+    "le-fort-de-la-colline": "Hill Fort",
+    "le-passage": "The Passage",
+    "lombardie": "Lombardia",
+    "marais": "Morass",
+    "marais-d-or": "Golden Swamp",
+    "marche": "Marketplace",
+    "mediterranee": "Mediterranean",
+    "megarandom": "MegaRandom",
+    "montagnes": "Highland",
+    "nomade-marin": "Water Nomad",
+    "nomade-terrestre": "Land Nomad",
+    "passage-montagneux": "Mountain Pass",
+    "pataugeoire": "Wade",
+    "pierre-runiques": "Runestones",
+    "plaine": "Lowland",
+    "quatre-lacs": "Four Lakes",
+    "refuge": "Hideout",
+    "repercussions": "Aftermath",
+    "rivieres": "Rivers",
+    "salt-marsh": "Salt Marsh",
+    "scandinavie": "Scandinavia",
+    "sources-des-dunes": "Dunesprings",
+    "sources-sacrees": "Sacred Springs",
+    "terrain-escarpe": "Acclivity",
+    "terre-de-la-folie": "Land Madness",
+    "terre-verdoyante": "Meadow",
+    "tourbiere": "Bogland",
+    "vallee": "Valley",
+}
+
+# maps-mosaique-v1 : les visuels MANUELS du game designer — une URL par
+# map (hébergée n'importe où) qui PRIME sur l'image du fournisseur.
+DEFAULT_MAP_IMAGES: dict[str, str] = {}
 
 
 def default_map_catalog() -> tuple[MapEntry, ...]:
@@ -511,7 +758,7 @@ def default_map_catalog() -> tuple[MapEntry, ...]:
     """
     rows: tuple[tuple[str, str, str, str | None], ...] = (
         # (key, display_name, Drasah tags, cadastre bonus — verbatim)
-        ("acropolis", "Acropolis", "montagne,ouverte", "Offre un contre-espionnage/semaine"),
+        ("acropolis", "Acropolis", "montagne,ouverte", "Offre un contre-espionnage/Dimanche"),
         ("arabia", "Arabie", "ouverte,desert", None),
         ("archipel", "Archipel", "hybride,eau", "Offre la civilisation des Japonais"),
         ("arena", "Arène", "mur_depart", "Offre une technologie « Jeu d'armes »"),
@@ -519,8 +766,8 @@ def default_map_catalog() -> tuple[MapEntry, ...]:
         ("baltique", "Baltique", "eau", "Réduit d'une heure le délai de l'une de vos agressions classiques"),
         ("banc-de-sable", "Banc de Sable", "eau", None),
         ("bancs", "Bancs", "hybride", None),
-        ("bois-creux", "Bois Creux", "foret", "Offre un sabotage/semaine"),
-        ("budapest", "Budapest", "eau", "Offre un contre-espionnage/semaine"),
+        ("bois-creux", "Bois Creux", "foret", "Offre un sabotage/Dimanche"),
+        ("budapest", "Budapest", "eau", "Offre un contre-espionnage/Dimanche"),
         ("carrefour", "Carrefour", "hybride", None),
         ("cenotes", "Cénotes", "hybride", None),
         ("chaine-de-montagne", "Chaîne de Montagne", "montagne", None),
@@ -536,18 +783,18 @@ def default_map_catalog() -> tuple[MapEntry, ...]:
         ("delta-du-nil", "Delta du Nil", "nomade,eau", "Offre la civilisation des Sarrasins"),
         ("douves-d-equipe", "Douves d'équipe", "hybride", None),
         ("dune-montagneuse", "Dune Montagneuse", "montagne,desert", None),
-        ("embranchement", "Embranchement", "hybride", "Offre un sabotage/semaine"),
-        ("migration", "Emigration", "eau,objectif", "Offre une exploration/semaine"),
+        ("embranchement", "Embranchement", "hybride", "Offre un sabotage/Dimanche"),
+        ("migration", "Emigration", "eau,objectif", "Offre une exploration/Dimanche"),
         ("eruption", "Eruption", "montagne,objectif", None),
         ("faille-sableuse", "Faille sableuse", "desert,ouverte", None),
         ("falaise", "Falaise", "chaotique", "Offre un sabotage/Dimanche"),
-        ("flot-dore", "Flot doré", "objectif,hybride", "Offre un point technologie/Dimanche"),
+        ("flot-dore", "Flot doré", "objectif,hybride", "Offre un point technologique/Dimanche"),
         ("foret-cotiere", "Forêt côtière", "foret,hybride", "Offre une Embuscade/Dimanche"),
         ("black-forest", "Forêt noire", "foret", "Offre la civilisation des Celtes"),
         ("fortress", "Forteresse", "mur_depart", "Offre une technologie « Jeu d'armes »"),
         ("forteresse-circulaire", "Forteresse Circulaire", "mur_depart", None),
         ("gorges", "Gorges", "montagne", "Offre la civilisation des Géorgiens"),
-        ("gouffre-dore", "Gouffre doré", "objectif", "Offre un point de technologie/Dimanche"),
+        ("gouffre-dore", "Gouffre doré", "objectif", "Offre un point technologique/Dimanche"),
         ("groenland", "Groenland", "hybride", "Offre la civilisation des Vikings"),
         ("haboob", "Haboob", "desert,chaotique", None),
         ("hamburger", "Hamburger", "hybride", "Offre la civilisation des Bourguignons"),
@@ -557,7 +804,7 @@ def default_map_catalog() -> tuple[MapEntry, ...]:
         ("iles-du-nord", "Iles du Nord", "eau", "Offre la civilisation des Vikings"),
         ("ile-du-pacifique", "Ile du Pacifique", "eau", "Offre la civilisation des Malais"),
         ("ile-marecageuse", "Ile marécageuse", "eau,marais", "Offre une « Embuscade »/Dimanche"),
-        ("ile-partenaire", "Ile partenaire", "eau", "Offre un mariage/semaine"),
+        ("ile-partenaire", "Ile partenaire", "eau", "Offre un mariage/Dimanche"),
         ("isthme", "Isthme", "hybride", None),
         ("jungle-de-la-mangrove", "Jungle de la mangrove", "marais,foret,hybride", "Offre la civilisation "
          "des Aztèques"),
@@ -571,10 +818,10 @@ def default_map_catalog() -> tuple[MapEntry, ...]:
         ("lac-alpin", "Lac Alpins", "ouverte", None),
         ("le-fort-de-la-colline", "Le fort de la colline", "mur_depart,montagne", "Augmente votre capacité "
          "de patrouille de 1"),
-        ("le-passage", "Le passage", "eau", "Offre une exploration/dimanche"),
+        ("le-passage", "Le passage", "eau", "Offre une exploration/Dimanche"),
         ("lombardie", "Lombardie", "ouverte", "Offre la civilisation des Italiens & des Siciliens"),
         ("marais", "Marais", "marais,ouverte", None),
-        ("marais-d-or", "Marais d'or", "marais,objectif,hybride", "Offre un point de technologie/dimanche"),
+        ("marais-d-or", "Marais d'or", "marais,objectif,hybride", "Offre un point technologique/Dimanche"),
         ("salt-marsh", "Marais salants", "ouverte,marais", None),
         ("marche", "Marché", "ouverte", "Offre la civilisation des Perses"),
         ("mediterranee", "Méditerranée", "hybride", "Réduit le délai minimum de vos agressions classiques d'une heure"),
@@ -589,22 +836,22 @@ def default_map_catalog() -> tuple[MapEntry, ...]:
         ("passage-montagneux", "Passage montagneux", "nomade,montagne", "Augmente le délai d'attaque minimum "
          "de vos adversaires de 1h"),
         ("pataugeoire", "Pataugeoire", "marais,objectif,ouverte", None),
-        ("pierre-runiques", "Pierre runiques", "ouverte", "Offre un mariage/dimanche"),
+        ("pierre-runiques", "Pierre runiques", "ouverte", "Offre un mariage/Dimanche"),
         ("plaine", "Plaine", "", None),
         ("prairie", "Prairie", "", None),
         ("quatre-lacs", "Quatre lacs", "hybride", None),
-        ("refuge", "Refuge", "mur_depart", "Offre la map Emigration OU 2 points de technologie"),
+        ("refuge", "Refuge", "mur_depart", "Offre la map Emigration OU 2 points technologiques"),
         ("repercussions", "Répercussions", "ouverte,objectif", "Offre la civilisation des Huns"),
         ("rivieres", "Rivières", "hybride", None),
-        ("gold-rush", "Ruée vers l'or", "ouverte,objectif", "Offre un point technologie/Dimanche"),
+        ("gold-rush", "Ruée vers l'or", "ouverte,objectif", "Offre un point technologique/Dimanche"),
         ("scandinavie", "Scandinavie", "hybride", "Offre la civilisation des Vikings"),
         ("serengeti", "Serengeti", "ouverte", "Offre la civilisation des Éthiopiens"),
         ("socotra", "Socotra", "chaotique", None),
         ("sources-des-dunes", "Sources des dunes", "desert,hybride", None),
-        ("sources-sacrees", "Sources sacrées", "ouverte", "Offre un mariage arrangé/dimanche · "
+        ("sources-sacrees", "Sources sacrées", "ouverte", "Offre un mariage arrangé/Dimanche · "
          "Offre la civilisation des Khmers"),
         ("steppe", "Steppe", "nomade", None),
-        ("terrain-escarpe", "Terrain escarpé", "montagne,ouverte", "Offre une Embuscade/semaine"),
+        ("terrain-escarpe", "Terrain escarpé", "montagne,ouverte", "Offre une Embuscade/Dimanche"),
         ("terre-de-la-folie", "Terre de la folie", "ouverte", None),
         ("terre-verdoyante", "Terre verdoyante", "ouverte", None),
         ("tourbiere", "Tourbière", "marais,nomade", "Offre la civilisation des Vietnamiens"),
@@ -618,6 +865,8 @@ def default_map_catalog() -> tuple[MapEntry, ...]:
             display_name=name,
             types=MapTypes(**{tag: True for tag in tags.split(",") if tag}),
             cadastre={"bonus": bonus} if bonus else {},
+            provider_name=DEFAULT_MAP_PROVIDER_NAMES.get(key, ""),
+            image_url=DEFAULT_MAP_IMAGES.get(key, ""),
         )
         for key, name, tags, bonus in rows
     )
@@ -681,3 +930,157 @@ def load_season_config(config_dir: Path) -> KingdomSeasonConfig:
         raise ValueError(f"{season_file}: season config must be a mapping")
     merged = _merge(default_season_config().model_dump(), _tuples(data))
     return KingdomSeasonConfig.model_validate(merged)
+
+
+# ---------------------------------------------------------------------------
+# formats-saison-v1 (Drasah 30/11) : les PROFILS DE FORMAT — des DONNÉES.
+# La Classique et la Bêta ne sont JAMAIS affectées : « classic » et « beta »
+# n'ont AUCUN overlay (la bêta garde ses propres presets compressés), et le
+# lancement restaure d'abord les valeurs normales. #369 : la saison 2
+# ajoute un format en ajoutant une entrée ICI, jamais une branche de code.
+# ---------------------------------------------------------------------------
+SEASON_FORMATS: tuple[str, ...] = ("classic", "rapid", "blitz")
+"""The launch lever's formats (the beta rides the parcours lever, not this
+one)."""
+
+_CARD_RAPID: tuple[CardKitEntry, ...] = (
+    CardKitEntry(key="contre_espionnage", label="🔎 Contre-espionnage", count=3),
+    CardKitEntry(key="embuscade", label="🗡️ Embuscade", count=2),
+    CardKitEntry(key="patrouille", label="🛡️ Patrouille", count=2),
+)
+# Drasah's ruling: a patrouille is a tranquillity slot the kingdom
+# defines on a time window; Rapide carries two of them.
+_CARD_BLITZ: tuple[CardKitEntry, ...] = (
+    CardKitEntry(key="sabotage", label="💣 Sabotage", count=2, reusable=True),
+    CardKitEntry(key="contre_espionnage", label="🔎 Contre-espionnage", count=3),
+    CardKitEntry(key="embuscade", label="🗡️ Embuscade", count=1),
+)
+
+SEASON_FORMAT_OVERLAYS: dict[str, dict[str, Any]] = {
+    # « classic » et « beta » : aucun overlay — la bêta plie la config par
+    # ses propres presets, la classique reste la référence intouchable.
+    "rapid": {
+        "top": {
+            "weeks": 1,
+            "gaia_territories": 0,
+            "starting_civilizations": 2,
+            "marriage_enabled": False,
+            "market_enabled": False,
+            "map_bonuses_enabled": False,
+            "map_conditions_enabled": False,
+            "lords_day_enabled": False,
+            "ages_enabled": False,
+            "garrison_enabled": False,
+            "attacks_per_lord": 2,
+            "defenses_per_lord": 2,
+            "weapons_pool_per_lord": 1,
+            "card_kit": _CARD_RAPID,
+        },
+        "voliere": {"enabled": True, "available_actions": ("corbeau_track", "faucon_release")},
+        "events": {"ffa_enabled": False, "lords_day_new_maps": 0},
+        "parish": {"enabled": False},
+        "tavern": {"enabled": False},
+        "mercenary": {"enabled": False},
+    },
+    "blitz": {
+        "top": {
+            "weeks": 1,
+            "gaia_territories": 0,
+            "starting_civilizations": 2,
+            "marriage_enabled": False,
+            "market_enabled": False,
+            "map_bonuses_enabled": False,
+            "map_conditions_enabled": False,
+            "lords_day_enabled": False,
+            "ages_enabled": False,
+            "garrison_enabled": False,
+            "attacks_per_lord": 2,
+            "defenses_per_lord": 2,
+            "weapons_pool_per_lord": 1,
+            "card_kit": _CARD_BLITZ,
+        },
+        "voliere": {"enabled": False, "available_actions": ()},
+        "events": {"ffa_enabled": False, "lords_day_new_maps": 0},
+        "parish": {"enabled": False},
+        "tavern": {"enabled": False},
+        "mercenary": {"enabled": False},
+    },
+}
+
+# The format's own display recap — announcement-ready (#396): one line
+# per system, FR, rendered from the overlay DATA (never hand-written).
+SEASON_FORMAT_RECAPS: dict[str, str] = {
+    "rapid": (
+        "⚡ Format Rapide (1 semaine) — civs par la draft d'ouverture uniquement · "
+        "volière : Corbeau ciblage + Lâcher de faucon (timers classiques) · "
+        "2 attaques / 2 défenses par seigneur pour la saison · "
+        "cartes du royaume : contre-espionnage ×3, embuscade ×2, patrouille ×2 · "
+        "jeu d'armes en commun (1/seigneur) · sans Gaïa · "
+        "hors-jeu : Taverne, Chef Mercenaire, Paroisse, mariage, FFA Exploration, "
+        "Jour du Seigneur, bonus de cartes, âges, garrison, économie d'écus"
+    ),
+    "blitz": (
+        "⚡ Format Blitz (un week-end) — civs par la draft d'ouverture uniquement · "
+        "aucune volière · 2 attaques / 2 défenses par seigneur pour la saison · "
+        "cartes du royaume : sabotage ×2 réutilisable, contre-espionnage ×3, "
+        "embuscade ×1 · jeu d'armes en commun (1/seigneur) · sans Gaïa · "
+        "hors-jeu : Taverne, Chef Mercenaire, Paroisse, mariage, FFA Exploration, "
+        "Jour du Seigneur, bonus de cartes, âges, garrison, économie d'écus"
+    ),
+}
+
+
+def _reset_format_fields(config: "KingdomSeasonConfig") -> None:
+    """Restore EVERY format-owned field to its pristine default.
+
+    The launch must never leak a previous format's values into the next
+    season (the beta's own lesson, saison-mode-lock-v1): the toggle
+    fields the overlays own are reset HERE, explicitly, whatever the
+    config object currently holds.
+    """
+    config.format = "classic"
+    config.marriage_enabled = True
+    config.market_enabled = True
+    config.map_bonuses_enabled = True
+    config.map_conditions_enabled = True
+    config.lords_day_enabled = True
+    config.ages_enabled = True
+    config.attacks_per_lord = None
+    config.defenses_per_lord = None
+    config.weapons_pool_per_lord = 0
+    config.card_kit = ()
+    config.garrison_enabled = False
+    config.voliere.enabled = True
+    config.voliere.available_actions = ()
+    config.parish.enabled = True
+    config.tavern.enabled = True
+    config.mercenary.enabled = True
+    config.events.ffa_enabled = True
+
+
+def apply_season_format(config: "KingdomSeasonConfig", season_format: str) -> None:
+    """Apply a format profile onto the shared config, IN PLACE.
+
+    formats-saison-v1 (Drasah 30/11): every service holds the SAME
+    config object, so the values apply instantly. The classic and beta
+    formats only RESET (the beta keeps its own preset seams) — the
+    reference behaviour is never bent. An unknown format raises: a
+    typo must never silently run a classic.
+    """
+    if season_format not in SEASON_FORMATS and season_format != "beta":
+        raise ValueError(f"format de saison inconnu : {season_format!r}")
+    from botforge.mods.kingdom.beta_weekend import restore_normal_config
+
+    restore_normal_config(config)
+    _reset_format_fields(config)
+    overlay = SEASON_FORMAT_OVERLAYS.get(season_format)
+    if not overlay:
+        return
+    for key, value in overlay["top"].items():
+        setattr(config, key, value)
+    config.voliere = VoliereSettings(**{**config.voliere.model_dump(), **overlay["voliere"]})
+    config.events = EventSettings(**{**config.events.model_dump(), **overlay["events"]})
+    config.parish = ParishSettings(**{**config.parish.model_dump(), **overlay["parish"]})
+    config.tavern = TavernSettings(**{**config.tavern.model_dump(), **overlay["tavern"]})
+    config.mercenary = MercenarySettings(**{**config.mercenary.model_dump(), **overlay["mercenary"]})
+    config.format = season_format

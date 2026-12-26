@@ -140,11 +140,14 @@ class DiscordAdminChannelPlatform:
         return str(channel.id) if channel is not None else None
 
     async def create_channel(self, guild_id: str, name: str, reason: str) -> str:
-        """Create the channel; return its id."""
+        """Create the channel inside the machine room; return its id."""
+        from botforge.discord.machine_room import machine_room_category
+
         guild = await self._guild(guild_id)
         if guild is None:
             raise RuntimeError(f"guild {guild_id} not reachable")
-        channel = await guild.create_text_channel(name, reason=reason)
+        room = await machine_room_category(self._bot, guild)
+        channel = await guild.create_text_channel(name, category=room, reason=reason)
         return str(channel.id)
 
     async def channel_exists(self, guild_id: str, channel_id: str) -> bool:
@@ -197,6 +200,9 @@ class DiscordAdminChannelPlatform:
         channel = guild.get_channel(int(channel_id)) if channel_id.isdigit() else None
         if not isinstance(channel, discord.TextChannel):
             return
+        from botforge.discord.machine_room import fold_into_machine_room
+
+        await fold_into_machine_room(self._bot, guild, channel)
         bot_overwrite = discord.PermissionOverwrite(
             view_channel=True, send_messages=True, read_message_history=True, manage_messages=True
         )
@@ -223,6 +229,16 @@ class DiscordAdminChannelPlatform:
                 await channel.set_permissions(
                     role, overwrite=role_overwrite, reason="botforge: admin channel role access"
                 )
+
+    async def delete_channel(self, guild_id: str, channel_id: str, reason: str) -> None:
+        """Delete the live admin channel (the retirement seam, Drasah 20/12)."""
+        guild = await self._guild(guild_id)
+        if guild is None or not channel_id.isdigit():
+            return
+        channel = guild.get_channel(int(channel_id))
+        if channel is None:
+            return
+        await channel.delete(reason=reason)
 
     async def send_layout(self, guild_id: str, channel_id: str, layout: Any) -> str:
         """Deliver a UI SDK layout to the channel; the message id."""

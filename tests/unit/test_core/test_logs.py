@@ -81,6 +81,7 @@ class FakeLogsPlatform:
         self.next_message_id = 5000
         self.pinned: list[tuple[str, str]] = []
         self.unpinned: list[tuple[str, str]] = []
+        self.folded: list[tuple[str, str]] = []
 
     async def apply_default_policy(self, guild_id: str, channel_id: str) -> None:
         self.default_policy_applied.append(channel_id)
@@ -121,6 +122,9 @@ class FakeLogsPlatform:
     async def channel_exists(self, guild_id: str, channel_id: str) -> bool:
         self.exists_calls += 1
         return channel_id in self.live_channels
+
+    async def fold_into_machine_room(self, guild_id: str, channel_id: str) -> None:
+        self.folded.append((guild_id, channel_id))
 
 
 @pytest.fixture
@@ -383,11 +387,11 @@ async def test_locale_roundtrip_and_fallback(
     service: LogService, database: FakeLogsDatabase, platform: FakeLogsPlatform
 ) -> None:
     await service.resolve_channel(GUILD)
-    assert await service.get_locale(GUILD) == "en", "no resolver: English fallback"
+    assert await service.get_locale(GUILD) == "fr", "no resolver: the French default"
     service.set_locale_resolver(lambda guild_id: "fr")
     assert await service.get_locale(GUILD) == "fr", "the resolver drives the locale"
     service.set_locale_resolver(lambda guild_id: "de")
-    assert await service.get_locale(GUILD) == "en", "unsupported locales fall back to English"
+    assert await service.get_locale(GUILD) == "fr", "unsupported locales fall back to the French default"
 
 
 @pytest.mark.asyncio
@@ -407,7 +411,7 @@ async def test_user_locale_observation(
     service: LogService, database: FakeLogsDatabase, platform: FakeLogsPlatform
 ) -> None:
     """Interaction-free DMs render in the language the user was last seen using."""
-    assert await service.get_user_locale("777") == "en", "never seen: English"
+    assert await service.get_user_locale("777") == "fr", "never seen: the French default"
     await service.observe_user_locale("777", "fr")
     assert await service.get_user_locale("777") == "fr"
     assert database.users["777"]["locale"] == "fr"
@@ -425,7 +429,7 @@ async def test_guild_member_locale_majority(
     setting exists); the bot observes each member's client language at
     interaction time and the guild renders in the majority.
     """
-    assert await service.observed_guild_locale(GUILD) == "en", "no observation: English"
+    assert await service.observed_guild_locale(GUILD) == "fr", "no observation: the French default"
     await service.observe_guild_member_locale(GUILD, "1", "fr")
     await service.observe_guild_member_locale(GUILD, "2", "fr")
     await service.observe_guild_member_locale(GUILD, "3", "en")
@@ -438,8 +442,8 @@ async def test_guild_member_locale_majority(
 async def test_ensure_guild_locale_seeds_the_detected_default(
     service: LogService, database: FakeLogsDatabase, platform: FakeLogsPlatform
 ) -> None:
-    """The detected native locale is stored as the guild's default; en when unknown."""
-    assert await service.get_locale(GUILD) == "en", "nothing stored yet: English"
+    """The detected native locale is stored as the guild's default; fr when unknown."""
+    assert await service.get_locale(GUILD) == "fr", "nothing stored yet: the French default"
     await service.ensure_guild_locale(GUILD, "fr")
     assert await service.get_locale(GUILD) == "fr", "the detected value is stored as the default"
     assert database.settings[GUILD]["seeded_by"] == "detected"
@@ -451,11 +455,11 @@ async def test_ensure_guild_locale_seeds_the_detected_default(
 
 
 @pytest.mark.asyncio
-async def test_ensure_guild_locale_falls_back_to_english(
+async def test_ensure_guild_locale_falls_back_to_french(
     service: LogService, database: FakeLogsDatabase, platform: FakeLogsPlatform
 ) -> None:
     await service.ensure_guild_locale(GUILD, "de")
-    assert await service.get_locale(GUILD) == "en", "unsupported detected value seeds English"
+    assert await service.get_locale(GUILD) == "fr", "unsupported detected value seeds the French default"
 
 
 @pytest.mark.asyncio
@@ -463,11 +467,66 @@ async def test_ensure_user_locale_seeds_the_detected_default(
     service: LogService, database: FakeLogsDatabase, platform: FakeLogsPlatform
 ) -> None:
     """Same rule for users: detected client language stored as the default."""
-    assert await service.get_user_locale("777") == "en"
+    assert await service.get_user_locale("777") == "fr"
     await service.ensure_user_locale("777", "fr")
     assert await service.get_user_locale("777") == "fr"
     assert database.users["777"]["seeded_by"] == "detected"
     await service.ensure_user_locale("777", "de")
     assert await service.get_user_locale("777") == "fr", "seeding never overwrites a stored value"
     await service.ensure_user_locale("888", "ja")
-    assert await service.get_user_locale("888") == "en", "unsupported detected value seeds English"
+    assert await service.get_user_locale("888") == "fr", "unsupported detected value seeds the French default"
+
+
+@pytest.mark.asyncio
+async def test_resolution_folds_the_channel_into_the_machine_room(
+    service: LogService, platform: FakeLogsPlatform
+) -> None:
+    """machine-room-v1 parity: every resolution heals the logs channel home."""
+    platform.live_channels.add("777")
+    await service.set_channel(GUILD, "777", by="test")
+    assert await service.resolve_channel(GUILD) == "777"
+    assert platform.folded == [(GUILD, "777")]
+
+
+@pytest.mark.asyncio
+async def test_a_cached_resolution_folds_too(
+    service: LogService, platform: FakeLogsPlatform
+) -> None:
+    """The cache hit is still a resolution — the fold runs on every read."""
+    platform.live_channels.add("777")
+    await service.set_channel(GUILD, "777", by="test")
+    platform.folded.clear()
+    await service.resolve_channel(GUILD)
+    await service.resolve_channel(GUILD)
+    assert platform.folded == [(GUILD, "777"), (GUILD, "777")]
+
+
+@pytest.mark.asyncio
+async def test_a_platform_without_the_fold_still_resolves(
+    store: InMemoryStateStore, database: FakeLogsDatabase
+) -> None:
+    """The fold is an optional heal: an older platform seam keeps working."""
+
+    class _NoFoldPlatform(FakeLogsPlatform):
+        fold_into_machine_room = None  # type: ignore[assignment]
+
+    platform = _NoFoldPlatform()
+    platform.live_channels.add("777")
+    service = LogService(database=database, platform=platform, state=StateService(store=store))  # type: ignore[arg-type]
+    await service.set_channel(GUILD, "777", by="test")
+    assert await service.resolve_channel(GUILD) == "777"
+
+
+@pytest.mark.asyncio
+async def test_a_failing_fold_never_breaks_the_resolution(
+    service: LogService, platform: FakeLogsPlatform
+) -> None:
+    """Best-effort heal: a folded failure logs, the resolution survives."""
+
+    async def _boom(guild_id: str, channel_id: str) -> None:
+        raise RuntimeError("machine room unreachable")
+
+    platform.fold_into_machine_room = _boom  # type: ignore[assignment]
+    platform.live_channels.add("777")
+    await service.set_channel(GUILD, "777", by="test")
+    assert await service.resolve_channel(GUILD) == "777"

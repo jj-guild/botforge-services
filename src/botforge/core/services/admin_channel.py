@@ -27,7 +27,13 @@ from botforge.core.services.roles import RolesService
 
 logger = logging.getLogger("botforge.core.admin_channel")
 
-ADMIN_CHANNEL_CATEGORY = "bot_admins"
+# the separator is the HYPHEN everywhere (owner 2026-12-04): the
+# platform's band is ``bot-admins`` in every config key, role name and
+# stored slug. The underscore spelling is the LEGACY key — read (a
+# guild provisioned before the unification keeps its stored channel)
+# but never written again.
+ADMIN_CHANNEL_CATEGORY = "bot-admins"
+ADMIN_CHANNEL_CATEGORY_LEGACY = "bot_admins"
 ADMIN_CHANNEL_NAME = "🛡-bot-admins"
 ADMIN_CHANNELS_COLLECTION = "channels"
 
@@ -147,12 +153,22 @@ class AdminChannelService:
             await self._sync_transparency(guild_id, cached, admin_ids)
             return cached
         stored = await self._db.find_channel(guild_id, ADMIN_CHANNEL_CATEGORY)
+        if stored is None:
+            # the legacy underscore key: a guild provisioned before the
+            # separator unification keeps its channel — the record
+            # re-stores under the hyphen key on the next write
+            legacy = await self._db.find_channel(guild_id, ADMIN_CHANNEL_CATEGORY_LEGACY)
+            if legacy is not None:
+                stored = legacy
+                await self._db.delete_channel(guild_id, ADMIN_CHANNEL_CATEGORY_LEGACY)
         if stored is not None:
             if await self._platform.channel_exists(guild_id, stored.channel_id):
                 await self._cache_set(guild_id, stored.channel_id)
                 await self._sync_transparency(guild_id, stored.channel_id, admin_ids)
                 return stored.channel_id
             await self._db.delete_channel(guild_id, ADMIN_CHANNEL_CATEGORY)
+            if stored.category == ADMIN_CHANNEL_CATEGORY_LEGACY:
+                await self._db.delete_channel(guild_id, ADMIN_CHANNEL_CATEGORY_LEGACY)
         adopted = await self._platform.find_channel_by_name(guild_id, ADMIN_CHANNEL_NAME)
         if adopted is not None:
             await self._db.upsert_channel(

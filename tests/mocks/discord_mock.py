@@ -306,6 +306,18 @@ class MockTextChannel(discord.TextChannel):
     async def edit(self, **kwargs: Any) -> None:
         for key, value in kwargs.items():
             setattr(self, key, value)
+        # the #483 declared-order landing reads the category's OWN
+        # membership: an adopted channel (edit category=...) joins the
+        # folder's channels list, a de-categorization leaves it
+        category = kwargs.get("category")
+        if category is not None:
+            add = getattr(category, "add_channel", None)
+            if callable(add):
+                add(self)
+        elif "category" in kwargs and kwargs.get("category") is None:
+            remove = getattr(self.category, "remove_channel", None) if self.category else None
+            if callable(remove):
+                remove(self)
 
     async def set_permissions(
         self,
@@ -316,6 +328,22 @@ class MockTextChannel(discord.TextChannel):
         **kwargs: Any,
     ) -> None:
         self._permissions[(target.id, isinstance(target, discord.Role))] = overwrite
+
+    async def delete(self, **kwargs: Any) -> None:
+        """Delete the channel: it leaves its guild and its folder (Drasah 20/12).
+
+        machine-room-v2 retires the platform home by DELETING it — the
+        mock mirrors discord.py's channel.delete(**options).
+        """
+        guild = getattr(self, "guild", None)
+        channels = getattr(guild, "_channels", None)
+        if isinstance(channels, dict):
+            channels.pop(self.id, None)
+        folder = self.category
+        remove = getattr(folder, "remove_channel", None)
+        if callable(remove):
+            remove(self)
+        self.deleted = True  # type: ignore[attr-defined]
 
     def permissions_for(self, member: discord.abc.User) -> discord.Permissions:
         """In-memory permissions: union of the member's role permissions.
@@ -473,25 +501,17 @@ class MockCategoryChannel(discord.CategoryChannel):
         for key, value in kwargs.items():
             setattr(self, key, value)
 
+    async def edit(self, **kwargs: Any) -> None:
+        """In-memory attribute edit (the #483 order landing repositions)."""
+        for key, value in kwargs.items():
+            setattr(self, key, value)
+
     def overwrites_for(self, target: Any) -> discord.PermissionOverwrite:
         """The mock's overwrite read (a born-private category answers)."""
         for key, overwrite in self._category_overwrites.items():
             if getattr(key, "id", None) == getattr(target, "id", None):
                 return overwrite
         return discord.PermissionOverwrite()
-
-    async def set_permissions(
-        self,
-        target: Any,
-        overwrite: discord.PermissionOverwrite | None = None,
-        *,
-        reason: str | None = None,
-        **kwargs: Any,
-    ) -> None:
-        if overwrite is None:
-            self._category_overwrites.pop(target, None)
-        else:
-            self._category_overwrites[target] = overwrite
 
     @property
     def type(self) -> discord.ChannelType:
@@ -511,6 +531,24 @@ class MockCategoryChannel(discord.CategoryChannel):
 
     def __repr__(self) -> str:
         return f"<MockCategoryChannel id={self.id} name={self.name!r}>"
+
+    async def set_permissions(
+        self,
+        target: discord.Member | discord.Role,
+        overwrite: discord.PermissionOverwrite | None = None,
+        *,
+        reason: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """In-memory overwrite store (the category gate tests read it)."""
+        if not hasattr(self, "_permissions"):
+            self._permissions: dict[tuple[int, bool], discord.PermissionOverwrite | None] = {}
+        self._permissions[(target.id, isinstance(target, discord.Role))] = overwrite
+
+    def permission_overwrite_for(
+        self, target: discord.Member | discord.Role
+    ) -> discord.PermissionOverwrite | None:
+        return getattr(self, "_permissions", {}).get((target.id, isinstance(target, discord.Role)))
 
 
 class MockDMChannel(discord.DMChannel):

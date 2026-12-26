@@ -35,7 +35,7 @@ from botforge.discord.admin_persistent import (
 from tests.mocks.discord_mock import MockGuild, MockInteraction, MockUser
 
 PIN_SELECT_TEMPLATE = r"admin:pin:select:(?P<select>[a-z-]+)"
-PIN_ROUTE_TEMPLATE = r"admin:pin:route:(?P<category>[a-z_]+)"
+PIN_ROUTE_TEMPLATE = r"admin:pin:route:(?P<category>[a-z_-]+)"
 PIN_BUTTON_TEMPLATE = r"admin:pin:button:(?P<button>[a-z-]+)"
 
 
@@ -130,7 +130,7 @@ class TestNamespace:
             PIN_VISIBILITY_SELECT_ID,
             PIN_BACK_BUTTON_ID,
             pin_route_id("bot_logs"),
-            pin_route_id("bot_admins"),
+            pin_route_id("bot-admins"),
         }
         assert all(cid.startswith("admin:pin:") for cid in pin_ids)
         assert not (live_ids & pin_ids), "no id serves both a live closure and a dynamic handler"
@@ -140,7 +140,7 @@ class TestNamespace:
         assert re.fullmatch(PIN_SELECT_TEMPLATE, PIN_CHANNEL_MENU_ID)
         assert re.fullmatch(PIN_SELECT_TEMPLATE, PIN_VISIBILITY_SELECT_ID)
         assert re.fullmatch(PIN_ROUTE_TEMPLATE, pin_route_id("bot_logs"))
-        assert re.fullmatch(PIN_ROUTE_TEMPLATE, pin_route_id("bot_admins"))
+        assert re.fullmatch(PIN_ROUTE_TEMPLATE, pin_route_id("bot-admins"))
         assert re.fullmatch(PIN_BUTTON_TEMPLATE, PIN_BACK_BUTTON_ID)
 
 class TestFullyDynamicSurface:
@@ -177,9 +177,9 @@ class TestFullyDynamicSurface:
     @pytest.mark.asyncio
     async def test_the_admin_channel_menu_routes_with_its_own_category(self) -> None:
         logs = _FakeLogsService()
-        view = await build_pin_channel_menu(logs, "42", "bot_admins")
+        view = await build_pin_channel_menu(logs, "42", "bot-admins")
         ids = _custom_ids(view)
-        assert pin_route_id("bot_admins") in ids, "the admin channel menu routes through its own payload"
+        assert pin_route_id("bot-admins") in ids, "the admin channel menu routes through its own payload"
         assert PIN_VISIBILITY_SELECT_ID not in ids, "visibility is a logs-channel setting"
 
 
@@ -223,7 +223,7 @@ class TestPostRestartClicks:
         logs = _FakeLogsService()
         admin_channel = _FakeAdminChannelService()
         _wire(logs, admin_channel)
-        item = PinRouteSelect("bot_admins")
+        item = PinRouteSelect("bot-admins")
         interaction = _interaction()
         interaction.data = {"values": ["888"]}
         await item.callback(interaction)

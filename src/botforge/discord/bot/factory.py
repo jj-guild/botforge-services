@@ -345,6 +345,9 @@ class BotforgeBot(discord.Client):
         ensured = await sync_known_guilds(str(guild.id) for guild in self.guilds)
         if ensured:
             logger.info("GUILD ACCESS known-guilds ensured (%d)", ensured)
+        # the install rule re-applied from the live state: guilds with a
+        # mod installed keep the bot's own categories private
+        await _boot_gate_platform_categories(self)
         announce_enabled = self.config.announce_enabled.strip().lower() not in {"0", "false", "no"}
         await announce_startup(
             self,
@@ -494,8 +497,27 @@ class BotforgeBot(discord.Client):
                 await self.admin_channel_service.set_channel(guild_id, admin_id, self.status_service.bot_admins)
             home_id = await stored_channel_id(guild_id, "root", "general")
             home_service = getattr(self, "home_channel_service", None)
-            if home_id and home_service is not None:
-                await home_service.set_channel(guild_id, home_id)
+            if home_service is not None:
+                # machine-room-v2 (Drasah 20/12): under a machine room the
+                # home RETIRES — deleted, never folded (a folded home's
+                # public band pierces the room's gate); without one the root
+                # menu keeps its routing.
+                room = None
+                guild = self.get_guild(int(guild_id)) if guild_id.isdigit() else None
+                if guild is not None:
+                    from botforge.discord.machine_room import machine_room_category
+
+                    room = await machine_room_category(self, guild)
+                if room is not None:
+                    retired = await home_service.retire_channel(guild_id)
+                    if retired:
+                        logger.info(
+                            "BOOT ROUTING: the home channel (%s) retired under the machine room (guild %s)",
+                            retired,
+                            guild_id,
+                        )
+                elif home_id:
+                    await home_service.set_channel(guild_id, home_id)
         except Exception:
             logger.warning(
                 "MANAGED CHANNEL routing failed (guild %s) — best-effort",
@@ -1079,7 +1101,14 @@ def create_bot(config: BotConfig | None = None) -> BotforgeBot:  # noqa: C901
         games=games,
         enabled=live_dashboard_enabled(),
     )
-    registration_engine, registration_service = _build_registration(resolved, state=shared_state)
+    registration_engine, registration_service = _build_registration(resolved, state=shared_state, bot=bot)
+    if registration_service is not None:
+        # the Discord-side event sink (salon-gating subscriptions): the
+        # core emits transport-free intents, the bot fans them out
+        from botforge.discord.registration_events import RegistrationEventSink
+
+        bot.registration_event_sink = RegistrationEventSink(bot)  # type: ignore[attr-defined]
+        registration_service.attach_events(bot.registration_event_sink)  # type: ignore[attr-defined]
     bot.registration_engine = registration_engine
     bot.registration_service = registration_service
     # bind the pokes now the bot lives: the bind/unbind events sweep
@@ -1158,15 +1187,43 @@ def create_bot(config: BotConfig | None = None) -> BotforgeBot:  # noqa: C901
     return bot
 
 
+def _home_channel_enabled() -> bool:
+    """Whether the 🏛-home managed channel is provisioned on this deployment.
+
+    home-removal-v1 (Drasah 19/12): the home SALON is obsolete — the
+    flag lives in config/services.yaml (discord.home_channel), and the
+    home menu stays reachable through the /home command. DATA, never
+    code: re-enabling is a config flip, and BOTFORGE_HOME_CHANNEL is
+    the env escape hatch for out-of-band experiments.
+    """
+    override = os.environ.get("BOTFORGE_HOME_CHANNEL", "")
+    if override:
+        return override.strip().lower() not in ("0", "false", "no", "off")
+    try:
+        import yaml
+
+        path = Path(__file__).resolve().parents[4] / "config" / "services.yaml"
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        value = (data.get("discord") or {}).get("home_channel", True)
+        if isinstance(value, str):
+            return value.strip().lower() not in ("0", "false", "no", "off")
+        return bool(value)
+    except Exception:
+        return True
+
+
 def _build_home_channel_service(
     config: BotConfig,
     bot: BotforgeBot,
 ) -> Any | None:
     """Wire the 🏛-home managed channel (cache-aside like the admin channel).
 
-    Returns None when the stores are not configured: the home degrades
+    Returns None when the surface is disabled (services.yaml,
+    home-removal-v1) or the stores are not configured: the home degrades
     to the /home command only.
     """
+    if not _home_channel_enabled():
+        return None
     if not config.mongo_uri or not config.redis_uri:
         return None
     try:
@@ -1244,6 +1301,7 @@ def _build_permission_service(
 def _build_registration(
     config: BotConfig,
     state: StateService | None = None,
+    bot: Any = None,
 ) -> tuple[WorkflowEngine | None, RegistrationService | None]:
     """Wire the DM enrollment stack (#133): engine + AoE2-validated service.
 
@@ -1551,6 +1609,66 @@ def _log_guild_member_locales(guilds: Iterable[discord.Guild]) -> None:
                 guild.id,
                 member.id,
                 getattr(member, "locale", None),
+            )
+
+
+async def _boot_gate_platform_categories(bot: Any) -> None:
+    """Re-apply the install rule at boot (best-effort, per guild).
+
+    The rule is state-driven, not only event-driven: a guild with a mod
+    installed keeps the platform categories private across restarts,
+    even when the install event fired before the ids were persisted (the
+    name fallback resolves the categories). Without this pass a guild
+    installed before the rule existed stayed public forever.
+    """
+    from botforge.discord.ui.panels_provisioning import set_platform_categories_private
+    from botforge.discord.wiring import build_guild_access_service
+
+    access = build_guild_access_service()
+    if access is None:
+        return
+    for guild in getattr(bot, "guilds", ()) or ():
+        try:
+            mods = await access.enabled_mods(str(guild.id))
+        except Exception:
+            logger.warning(
+                "boot: the enabled-mods read failed (guild %s) — skipped", guild.id, exc_info=True
+            )
+            continue
+        if not mods:
+            continue
+        # the ACTIVE mod's platform-scope overrides apply at boot too —
+        # the placement and the access subjects of the CORE views.yaml
+        # scopes follow the installed mod (owner 2026-12-04). The scopes
+        # must be DECLARED first: this pass runs before the boot routing
+        # registers them, and an override targeting an undeclared scope
+        # is skipped — the mod's reshaping silently died at every boot.
+        from botforge.discord.ui.panels_scopes import register_platform_scopes
+
+        register_platform_scopes()
+        registry = getattr(bot, "registry", None)
+        definitions = registry.enabled() if registry is not None and hasattr(registry, "enabled") else {}
+        from botforge.discord.mods_forum import apply_mod_scope_overrides
+
+        for name, definition in (definitions or {}).items():
+            if name not in set(mods):
+                continue
+            try:
+                await apply_mod_scope_overrides(bot, str(guild.id), definition)
+            except Exception:
+                logger.warning(
+                    "boot: the %s scope overrides failed (guild %s) — best-effort",
+                    name,
+                    guild.id,
+                    exc_info=True,
+                )
+        try:
+            await set_platform_categories_private(guild, True)
+        except Exception:
+            logger.warning(
+                "boot: the platform categories gate failed (guild %s) — best-effort",
+                guild.id,
+                exc_info=True,
             )
 
 

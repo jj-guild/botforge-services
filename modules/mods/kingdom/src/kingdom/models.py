@@ -1,4 +1,4 @@
-"""Kingdoms mod season-state models.
+"""Kingdom mod season-state models.
 
 Season data is **reset wholesale on every new season launch** (reference
 §3.3/§28, decision D38/D52): these models are the per-season state the
@@ -110,11 +110,33 @@ CIV_ACQUISITION_ORIGINS: tuple[str, ...] = (
     "royal",
     "mercenary",
     "exploration",
+    "pigeon",
 )
 """The acquisition origins of a civilization (alliances-lisibilite-v1,
 Drasah 25/10): 🎲 starter draft, 🗺️ cadastre condition, 💍 standard
 marriage, 🐝 royal marriage (Reine), 📜 Chef Mercenaire, 🧭 expedition
 (exploration-expedition-v1, Drasah 30/10)."""
+
+class MercenaryContractModel(BaseModel):
+    """One civilization contract signed at the Chief's stand (v2, 22/12)."""
+
+    model_config = ConfigDict(strict=True)
+
+    civ: str
+    """The contracted civilization's catalogue key."""
+    uses_left: int = Field(ge=0)
+    """The remaining DRAFT uses — the contract's whole lifetime."""
+    price: int = Field(ge=0)
+    """What the signing lord paid (the fluctuating table price)."""
+    signed_by: str
+    """The lord who signed (his personal purse paid)."""
+    signed_at: datetime
+    """The signing moment (REAL Paris wall clock)."""
+
+    def to_mongo(self) -> dict[str, Any]:
+        """Convert to a MongoDB document."""
+        return self.model_dump(by_alias=True)
+
 
 class KingdomModel(BaseModel):
     """A kingdom of the current season (player or Gaïa)."""
@@ -142,6 +164,17 @@ class KingdomModel(BaseModel):
     arranged_marriage_stock: int = Field(default=0, ge=0)
     """Jeton(s) de mariage arrangé bought at the Marché (3 🔬 each, D60),
     consumed at the Paroisse button — never from the marriage points."""
+    map_deck: list[str] = Field(default_factory=list)
+    """La PILE de maps (taverne-alcool-v1, Drasah 23/12) : l'alcool de la
+    Taverne y empile la map choisie — le DESSUS (dernier élément) sort
+    en PREMIER, une pile LIFO. Chaque révélation de map du royaume
+    (l'Exploration, le faucon) pioche le dessus avant tout tirage au
+    hasard ; une carte périmée (sortie entre-temps) est écartée."""
+    map_deck_last_push: int = 0
+    """L'horodatage (unix) du DERNIER empilement de la pile — sert la
+    règle de l'Expédition (Drasah 23/12) : à son tirage, LA DERNIÈRE
+    carte bue GLOBALEMENT remplace le hasard ; une fois la map révélée
+    en Géopolitique, elle est GRAVÉE, plus rien ne la change."""
     traquenard_until: int | None = None
     """Fin (timestamp Unix) de la fenêtre Traquenard ACTIVE contre ce
     royaume (Drasah 2026-10-14, recâblage v2 ; traquenard-fiche-v1,
@@ -212,6 +245,21 @@ class KingdomModel(BaseModel):
     feeds the Alliances panel's 📖 Historique. Origins: see
     ``CIV_ACQUISITION_ORIGINS``. Gaïa records nothing (no draft, no
     marriage)."""
+    voliere_grants: dict[str, int] = Field(default_factory=dict)
+    """Pigeon temporary grants (pigeon-civ-v1, Drasah 29/11): one
+    ``{civ: until_epoch}`` entry per civilization drawn by the
+    Pigeon — the civ stays in hand while the grant lives (5 days
+    classic / 1 day beta, game time), then falls at the next cycle
+    pass. The 🕊️ acquisition rides ``civilization_acquisitions``;
+    expired or dropped grants are pruned by the cycle recalculation."""
+    voliere_pending: dict[str, int] = Field(default_factory=dict)
+    """Pigeon's in-flight draws (pigeon-reveal-v1, Drasah 29/11): one
+    ``{civ: return_epoch}`` entry per civilization the Pigeon carries
+    BACK — the civ is drawn at the click but stays HIDDEN: it joins
+    neither the hand nor the grants until the Pigeon's return (the
+    reveal moment = the bird cooldown's end, swept every 5 minutes).
+    Drasah's locked design: the reveal AND the real gain happen only
+    at the Pigeon's return."""
     expedition: dict[str, Any] = Field(default_factory=dict)
     """Expédition (exploration-expedition-v1, Drasah 30/10): the
     kingdom's at-most-one living expedition — ``{}`` when none exists.
@@ -223,6 +271,12 @@ class KingdomModel(BaseModel):
     ``ends_at`` (unix, sailing only), ``locked`` (lord ids locked at
     launch)."""
     council_objectives: dict[str, Any] = Field(default_factory=dict)
+    mercenary_contracts: list[MercenaryContractModel] = Field(default_factory=list)
+    """chef-mercenaire-v2 (Drasah 22/12): the kingdom's civilization
+    contracts bought from the Chief — one entry per signed contract
+    (civ, uses left, price, signer). A contract is EXCLUSIVE to the
+    kingdom while its uses live; when they run out the contract is
+    pruned and the civ returns to the Chief's pool."""
     """conseil-objectif-v1 (Drasah 01/11): the King's INDICATIVE goals —
     ``{"target_kingdom", "target_territory", "target_alliance",
     "updated_at"}`` set through the 🎯 Objectif button of the Salle du
@@ -316,12 +370,17 @@ class LordModel(BaseModel):
     """AoE II Insight pseudo (Seigneurie V2, Drasah 15/10/2026): the
     external ladder identity displayed on the fiche seigneur — the
     field is entered Merlin-side (treated as if the field exists)."""
-    purse: int = Field(default=10, ge=0)
-    """Personal purse in écus (taverne-v1, Drasah 24/10/2026): every
-    lord starts the season with ``purse_start`` écus (default 10) and
-    spends them in the Taverne — the drinks first (tranche 1), the
-    bets and the Mercenary Chief later. The only income for now: the
-    winning bets (pari mutuel)."""
+    purse: int = Field(default=5, ge=0)
+    """Personal purse in écus (dime-journaliere-v1, Drasah 22/12): every
+    lord starts the season with ``purse_start`` écus (5) and earns ONE
+    écu per REAL Paris day — the economy's ONLY income (the bets are
+    RETIRED, Drasah 22/12) — spent at the comptoir and at the Chief's
+    stand."""
+    tavern_dime_date: str | None = None
+    """dime-journaliere-v1 (Drasah 22/12): the last REAL Paris day the
+    daily écu landed (ISO date) — the marker makes the pass idempotent:
+    a bot downtime never double-pays, and the day's écu lands on the
+    first tick of the day whatever the hour."""
     tavern_locked_until: int | None = None
     """Taverne drink lock (taverne-v1, Drasah 24/10/2026): a drinking
     lord is locked out of combat exactly like the battle lock — no
@@ -673,6 +732,10 @@ class SeasonState(BaseModel):
     default to ``started`` so nothing changes for running seasons.
     """
     out_maps: list[str] = Field(default_factory=list)
+    format: str = "classic"
+    """formats-saison-v1 (Drasah 30/11): the season's format profile —
+    classic / beta / rapid / blitz. Legacy documents without the field
+    default to classic, so every running season keeps its behaviour."""
     finished: bool = False
     frozen: bool = False
     """The game-clock PAUSE (Drasah's time machine, 2026-10-11): when
@@ -723,6 +786,12 @@ class SeasonState(BaseModel):
     the end slot applies the full season-end verdict (results +
     rewards) at that exact moment."""
     mercenary_market: dict[str, Any] | None = None
+    mercenary_pop: dict[str, Any] | None = None
+    """chef-mercenaire-v2 (Drasah 22/12): the classic season's weekly
+    pop schedule — {week, arrival, duration}: one random day a week,
+    the Chief arrives anywhere between 20h00 and 03h00 REAL Paris and
+    stays 1-2 hours. NO ONE is told — the only way to find him is to
+    look at the taverne."""
     """Chef Mercenaire (chef-mercenaire-v1, Drasah 24/10/2026): the ONE
     live auction market of the day — None when none is running. The
     state rides the season document exactly like the Corbeau theft
@@ -826,12 +895,14 @@ class FFAExplorationModel(BaseModel):
     id: str = Field(alias="_id")
     season_id: str
     date: str
-    """The Saturday this FFA belongs to (ISO date, Paris timezone)."""
+    """The FRIDAY of this FFA's weekend (ISO date, Paris timezone) —
+    one document per weekend (ffa-exploration-v2)."""
     start_at: datetime
     """The drawn start time (UTC, tz-aware)."""
     announce_at: datetime
-    """Start minus the announce lead (2h by default) — when the
-    Géopolitique announcement opens the enrollments."""
+    """Start minus the announce lead (30 min, ffa-exploration-v2) —
+    when the Géopolitique CARD lands. No enrollments ride it anymore:
+    the salon pops at the start, on the spot, anonymous."""
     one_lord_per_kingdom: bool = True
     """The admin parameter: ``1 seigneur par royaume`` (default) or
     ``libre`` — snapshotted from the config at the draw."""
@@ -845,6 +916,26 @@ class FFAExplorationModel(BaseModel):
     no_shows: list[str] = Field(default_factory=list)
     """The registered participants absent from the game (72h lock)."""
     resolved_at: datetime | None = None
+    # ----------------------------------------------------------------
+    # ffa-exploration-v2 tranche B (Drasah 23/12) : l'hôte, l'ID de la
+    # partie et le litige du résultat — la confiance d'abord, la
+    # contestation si divergence, l'admin tranche.
+    host_lord_id: str = ""
+    """Le 1er déclaré — lui seul héberge la partie et renseigne l'ID
+    (à +5 min sans ID, la saisie s'ouvre à tous)."""
+    game_id: str = ""
+    """L'ID de la partie (le lobby AoE2) — visible dans le salon."""
+    id_opens_at: datetime | None = None
+    """L'heure où la saisie de l'ID s'ouvre à tous (J + la grâce)."""
+    result_ranking: list[str] = Field(default_factory=list)
+    """Le classement déclaré (lord ids, meilleur en premier) — la
+    PREMIÈRE déclaration est la vérité, les lots coulent dessus."""
+    result_declared_by: str = ""
+    result_declared_at: datetime | None = None
+    result_status: str = ""
+    """''' | 'declared' | 'confirmed' | 'disputed' — une déclaration
+    DIFFÉRENTE bascule en litige (gel, l'admin tranche)."""
+    disputed_by: str = ""
     salon_id: str | None = None
     """The ephemeral FFA salon (restructuration-serveur-v1 c, Drasah 19/10).
 
