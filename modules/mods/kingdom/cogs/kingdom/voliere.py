@@ -59,6 +59,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "state_ready": "{bird} ready",
         "state_flying": "{bird} back <t:{ts}:R>",
         "slot_open": "🕳️ Slot to fill — **choose a bird**.",
+    "obtention_line": "🪶 **How to get birds** — one slot per Age: Feudal opens the 1st, Castle the 2nd, Imperial the 3rd. In an armed, started beta: all three birds from the first hour.",
         "slot_next": "🔒 Next slot at the **{age}** age.",
         "bird_chosen": "🪶 The **{bird}** lands in your volière!",
         "bird_ready": "🪶 **{bird}** — on its perch, ready",
@@ -178,6 +179,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "state_ready": "{bird} prêt",
         "state_flying": "{bird} revient <t:{ts}:R>",
         "slot_open": "🕳️ Emplacement à remplir — **choisis un oiseau**.",
+    "obtention_line": "🪶 **Obtention** — un emplacement par Âge : Féodal ouvre le 1er, Château le 2e, Impérial le 3e. En bêta armée et démarrée : les trois oiseaux dès la première heure.",
         "slot_next": "🔒 Prochain emplacement à l'âge **{age}**.",
         "bird_chosen": "🪶 Le **{bird}** atterrit dans ta volière !",
         "bird_ready": "🪶 **{bird}** — posé sur son perchoir, prêt",
@@ -368,6 +370,7 @@ async def voliere_extra_lines(strings: dict[str, str], state: dict[str, Any] | N
         lines.append(str(strings["slot_next"]).format(age=state["next_age"]))
     if bool(state.get("beta")):
         lines.append(str(strings["beta_line"]))
+    lines.append(str(strings["obtention_line"]))
     return lines
 
 
