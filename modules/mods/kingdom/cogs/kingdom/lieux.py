@@ -1060,9 +1060,11 @@ async def _open_lieu(interaction: discord.Interaction, kind: str) -> None:
         await open_unique_ephemeral(interaction, content=str(_rs(interaction)["realm_error_note"]))
         return
     if ephemeral_source:
-        await interaction.edit_original_message(view=view)
-        if files:
-            await interaction.followup.send(files=files, ephemeral=True)
+        await interaction.edit_original_response(
+            content=None,
+            attachments=files or [],
+            view=view,
+        )
     else:
         await open_unique_ephemeral(interaction, view=view, files=files or None)
 
