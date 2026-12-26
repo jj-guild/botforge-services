@@ -201,7 +201,7 @@ async def test_open_unique_adds_back_then_close_without_leaking_route_kwargs(
     assert ids.index("kingdom:window:back:home:hen") < ids.index("kingdom:window:close")
     opened.assert_awaited_once()
     kwargs = opened.await_args.kwargs
-    assert kwargs["ephemeral"] is True
+    assert kwargs["view"] is view
     assert "back_target" not in kwargs
     assert "back_slug" not in kwargs
     assert "back_label" not in kwargs

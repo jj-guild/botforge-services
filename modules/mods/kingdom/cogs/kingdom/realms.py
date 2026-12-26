@@ -1413,3 +1413,621 @@ async def open_realm_home(interaction: discord.Interaction, slug: str) -> None:
             return
         await open_unique_ephemeral(interaction, view=await home_layout(interaction, realm, strings))
     except Exception:  # noqa: BLE001 — the door NEVER leaves the player unacknowledged
+        logger.warning("kingdom realms: the entry door failed", exc_info=True)
+        await open_unique_ephemeral(interaction, content=strings["realm_error_note"])
+
+
+class RealmHomeButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]], template=rf"{_NS}:home:(?P<slug>[a-z0-9-]+)$"
+):
+    """« 🏰 Entrée » — the chez-soi window's door (both states)."""
+
+    def __init__(self, label: str, style: discord.ButtonStyle, slug: str) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=label[:80], custom_id=f"{_NS}:home:{slug}"[:100], style=style
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match, /):  # type: ignore[no-untyped-def]
+        strings = realm_strings(interaction)
+        return cls(strings["realm_enter_button"], discord.ButtonStyle.primary, match["slug"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        slug = str(getattr(self, "custom_id", "")).rsplit(":", 1)[-1]
+        await open_realm_home(interaction, slug)
+
+
+class RealmNavButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]],
+    template=rf"{_NS}:nav:(?P<view>seigneurie|presentation|season|palmares):(?P<slug>[a-z0-9-]+)$",
+):
+    """ONE nav button for the four sub-windows (the template rule)."""
+
+    def __init__(self, label: str, view_key: str, slug: str) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=label[:80],
+                custom_id=f"{_NS}:nav:{view_key}:{slug}"[:100],
+                style=discord.ButtonStyle.secondary,
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match, /):  # type: ignore[no-untyped-def]
+        strings = realm_strings(interaction)
+        label = {
+            "seigneurie": strings["seigneurie_button"],
+            "presentation": strings["presentation_button"],
+            "season": strings["season_button"],
+            "palmares": strings["palmares_button"],
+        }[match["view"]]
+        return cls(label, match["view"], match["slug"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        # hub-entry-fast-ack (Drasah 20/11): same pattern as the door —
+        # ack first, the sub-window renders through the followup seam
+        strings = realm_strings(interaction)
+        parts = str(getattr(self, "custom_id", "")).split(":")
+        view_key, slug = parts[-2], parts[-1]
+        await interaction.response.defer(ephemeral=True)
+        try:
+            realm = await _realm_of(interaction, slug)
+            if realm is None:
+                await open_unique_ephemeral(interaction, content=strings["realm_gone_note"])
+                return
+            king = str(interaction.user.id) == str(realm.king_id)
+            if view_key == "seigneurie":
+                view = await seigneurie_window(interaction, realm, strings)
+            elif view_key == "presentation":
+                view = presentation_layout(realm, strings, king=king)
+            elif view_key == "season":
+                view = await season_layout(
+                    realm, strings, king=king, guild_id=str(interaction.guild_id or "")
+                )
+            else:
+                view = palmares_layout(realm, strings)
+            await open_unique_ephemeral(
+                interaction,
+                view=view,
+                back_target="home",
+                back_slug=slug,
+                back_label=str(strings["realm_back_button"]),
+            )
+        except Exception:  # noqa: BLE001 — a nav miss never times out silently
+            logger.warning("kingdom realms: the nav window failed (%s)", view_key, exc_info=True)
+            await open_unique_ephemeral(interaction, content=strings["realm_error_note"])
+
+
+class RealmPresentationEditButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]], template=rf"{_NS}:presentation-edit:(?P<slug>[a-z0-9-]+)$"
+):
+    """« ✏️ Modifier » — the Roi edits the realm's presentation (modal)."""
+
+    def __init__(self, label: str, slug: str) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=label[:80],
+                custom_id=f"{_NS}:presentation-edit:{slug}"[:100],
+                style=discord.ButtonStyle.primary,
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match, /):  # type: ignore[no-untyped-def]
+        return cls(realm_strings(interaction)["presentation_edit_button"], match["slug"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        slug = str(getattr(self, "custom_id", "")).rsplit(":", 1)[-1]
+        await interaction.response.send_modal(RealmPresentationModal(slug, realm_strings(interaction)))
+
+
+class RealmPresentationModal(discord.ui.Modal):
+    """The Roi's presentation editor (Roi ONLY, guarded in on_submit)."""
+
+    text_input = discord.ui.TextInput(
+        label="Présentation",
+        style=discord.TextStyle.paragraph,
+        min_length=0,
+        max_length=2000,
+        required=False,
+    )
+
+    def __init__(self, slug: str, strings: dict[str, str]) -> None:
+        super().__init__(title=str(strings["presentation_modal_title"])[:45])
+        self.slug = slug
+        self.strings = strings
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True)
+        stack = wiring()
+        service = _realm_service(stack)
+        realm = await _realm_of(interaction, self.slug) if service else None
+        if realm is None:
+            await interaction.followup.send(self.strings["realm_gone_note"], ephemeral=True)
+            return
+        try:
+            realm = await service.set_presentation(
+                str(realm.id), str(interaction.user.id), str(self.text_input.value or "")
+            )
+        except Exception as exc:  # noqa: BLE001 — reports, never raises
+            logger.warning("kingdom realms: presentation refused", exc_info=True)
+            await interaction.followup.send(self.strings["presentation_error"], ephemeral=True)
+            return
+        await interaction.followup.send(
+            self.strings["presentation_saved"], ephemeral=True
+        )
+
+
+def _join_receipt_view(strings: dict[str, str], realm: Any, *, beta: bool) -> discord.ui.View:
+    """The join request's RECEIPT view (inscription-receipt-v1, Drasah 03/12).
+
+    The ephemeral window carries the red cancel button while the
+    request LIVES — a shared pin can never show a per-player toggle,
+    so the receipt IS the surface. Beta seasons never carry it: the
+    request's life is too short and the reseat's crew picture does
+    not handle a transient withdraw (Drasah's rule).
+    """
+    view = discord.ui.View()
+    if not beta:
+        view.add_item(
+            RealmJoinCancelButton(
+                str(strings["season_join_cancel_button"]), str(realm.slug)
+            ).item
+        )
+    return view
+
+
+async def _after_join_withdraw(interaction: discord.Interaction, realm: Any) -> None:
+    """Refresh the ADMIN mirrors after a self-withdraw (inscription-receipt-v1).
+
+    Drasah 03/12 : l'annulation rafraîchit le côté admin — le
+    compteur sas du pin console bascule NOW (live-pin-v1 : le geste
+    qui flippe un état rafraîchit ses miroirs) et l'état-major
+    l'apprend par la notice paramétrable (jamais un send ad hoc ;
+    la liste d'admission relit la donnée à l'ouverture). Best-effort
+    TOTAL : un miroir raté ne casse jamais le retrait.
+    """
+    try:
+        from .settings_panel import refresh_live_pins_after
+
+        await refresh_live_pins_after(interaction)
+    except Exception:  # noqa: BLE001 — un miroir raté ne casse jamais le retrait
+        logger.warning("kingdom realms: withdraw pin refresh failed", exc_info=True)
+    try:
+        from .notices import announce_season_entry_withdraw
+        from .panel import _guild_locale
+
+        guild_id = str(interaction.guild_id or "")
+        await announce_season_entry_withdraw(
+            interaction.client, guild_id, realm, await _guild_locale(guild_id)
+        )
+    except Exception:  # noqa: BLE001 — la notice est une courtoisie
+        logger.warning("kingdom realms: withdraw notice failed", exc_info=True)
+
+
+class RealmJoinButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]], template=rf"{_NS}:join:(?P<slug>[a-z0-9-]+)$"
+):
+    """« S'inscrire à la saison » — the Roi manifests the realm's entry wish."""
+
+    def __init__(self, label: str, slug: str) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=label[:80],
+                custom_id=f"{_NS}:join:{slug}"[:100],
+                style=discord.ButtonStyle.success,
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match, /):  # type: ignore[no-untyped-def]
+        return cls(realm_strings(interaction)["season_join_button"], match["slug"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        strings = realm_strings(interaction)
+        slug = str(getattr(self, "custom_id", "")).rsplit(":", 1)[-1]
+        await interaction.response.defer(ephemeral=True)
+        stack = wiring()
+        service = _realm_service(stack)
+        realm = await _realm_of(interaction, slug) if service else None
+        if realm is None or stack is None:
+            await interaction.followup.send(strings["realm_gone_note"], ephemeral=True)
+            return
+        # sas-v2 (Drasah 5/12) : le SAS relit son interrupteur AU CLIC
+        # AVANT toute lecture de saison — le sas est la PRÉPARATION,
+        # pas le lancement : OUVERT, il accepte la demande MÊME SANS
+        # saison, la salle d'attente vit sur la coquille et le départ
+        # la consommera (double sécurité : un rendu d'avant la
+        # fermeture ne laisse rien passer).
+        from .regie import regie_open
+
+        sas_open = False
+        try:
+            sas_open = await regie_open(
+                interaction.client, str(interaction.guild_id or ""), "season_entry_open"
+            )
+        except Exception:  # noqa: BLE001 — une régie illisible reste fermée
+            sas_open = False
+        season = None
+        try:
+            season = await stack.kingdoms.current_season()
+        except Exception:  # noqa: BLE001
+            season = None
+        if not sas_open:
+            await interaction.followup.send(strings["season_join_closed"], ephemeral=True)
+            return
+        if season is None:
+            # LA SALLE D'ATTENTE SANS SAISON — le geste du Roi vit
+            # déjà : la demande part avec l'id VIDE, le lancement la
+            # consommera (sas-v2 : « ils attendent que l'admin lance
+            # la saison »)
+            try:
+                await service.request_season_entry(
+                    str(realm.id), str(interaction.user.id), ""
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("kingdom realms: waitlist request refused (%s)", exc)
+                await interaction.followup.send(strings["season_join_error"], ephemeral=True)
+                return
+            # inscription-receipt-v1 (Drasah 03/12) : l'accusé devient un
+            # REÇU — le bouton rouge d'annulation vit DANS le reçu
+            # (jamais sur le pin partagé : un pin ne peut pas afficher
+            # un bouton différent par joueur). Salle d'attente sans
+            # saison : pas de bêta armée, le reçu porte l'annulation.
+            await open_unique_ephemeral(
+                interaction,
+                content=strings["season_join_waitlist"],
+                view=_join_receipt_view(strings, realm, beta=False),
+            )
+            from .notices import announce_season_entry_request
+            from .panel import _guild_locale
+
+            guild_id = str(interaction.guild_id or "")
+            await announce_season_entry_request(
+                interaction.client, guild_id, realm, await _guild_locale(guild_id)
+            )
+            return
+        try:
+            await service.request_season_entry(
+                str(realm.id), str(interaction.user.id), str(getattr(season, "id", ""))
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("kingdom realms: join request refused (%s)", exc)
+            await interaction.followup.send(strings["season_join_error"], ephemeral=True)
+            return
+        # inscription-receipt-v1 (Drasah 03/12) : l'accusé devient un
+        # REÇU avec le bouton rouge « Annuler la demande
+        # d'inscription » tant que la demande VIT. CONTRAINTE
+        # Discord : le toggle vit dans le reçu éphémère, jamais sur le
+        # pin partagé. JAMAIS en bêta (Drasah) : la fenêtre de vie y
+        # est trop courte et la photo d'équipage du bouclage ne gère
+        # pas un retrait transitoire — le reçu bêta reste muet.
+        beta = bool(getattr(season, "beta_name", None))
+        await open_unique_ephemeral(
+            interaction,
+            content=strings["season_join_requested"],
+            view=_join_receipt_view(strings, realm, beta=beta),
+        )
+        # demande-inscription-saison (Drasah 21/11) : le Roi demande, le
+        # staff apprend dans la seconde — un ping 📬 demandes porté par la
+        # notice paramétrable (annonce-ready, jamais un send ad hoc).
+        # Best-effort : la notice ne peut jamais casser la demande du Roi.
+        from .notices import announce_season_entry_request
+        from .panel import _guild_locale
+
+        guild_id = str(interaction.guild_id or "")
+        await announce_season_entry_request(
+            interaction.client, guild_id, realm, await _guild_locale(guild_id)
+        )
+
+
+class RealmJoinWithdrawButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]],
+    template=rf"{_NS}:join-withdraw:(?P<slug>[a-z0-9-]+)$",
+):
+    """« ↩️ Retirer ma demande » — the Roi leaves the sas HIMSELF.
+
+    sas-v2 (Drasah 5/12) : « un bouton Retirer ma demande » — la
+    salle d'attente n'est pas une prison : le Roi sort, sa coquille
+    redevient dormante, SANS saison comme avec (le retrait admin
+    reste l'autre porte, côté Admissions). Restart-proof : le slug
+    voyage dans l'id, le clic relit la coquille et vérifie le Roi
+    (un vieux rendu ne retire jamais la demande d'un autre).
+    """
+
+    def __init__(self, label: str, slug: str) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=label[:80],
+                custom_id=f"{_NS}:join-withdraw:{slug}"[:100],
+                style=discord.ButtonStyle.secondary,
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match, /):  # type: ignore[no-untyped-def]
+        return cls(realm_strings(interaction)["season_join_withdraw_button"], match["slug"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        strings = realm_strings(interaction)
+        slug = str(getattr(self, "custom_id", "")).rsplit(":", 1)[-1]
+        await interaction.response.defer(ephemeral=True)
+        stack = wiring()
+        service = _realm_service(stack)
+        realm = await _realm_of(interaction, slug) if service else None
+        if realm is None or stack is None:
+            await interaction.followup.send(strings["realm_gone_note"], ephemeral=True)
+            return
+        if not getattr(realm, "join_request", None):
+            await interaction.followup.send(strings["realm_gone_note"], ephemeral=True)
+            return
+        if str(getattr(realm, "king_id", "")) != str(interaction.user.id):
+            # un rendu périmé ne retire JAMAIS la demande d'un autre
+            await interaction.followup.send(
+                strings["season_join_withdraw_denied"], ephemeral=True
+            )
+            return
+        try:
+            await service.clear_join_request(str(realm.id))
+        except Exception:  # noqa: BLE001 — reports, never raises
+            logger.warning("kingdom realms: withdraw failed", exc_info=True)
+            await interaction.followup.send(strings["season_join_error"], ephemeral=True)
+            return
+        await open_unique_ephemeral(interaction, content=strings["season_join_withdrawn"])
+        # inscription-receipt-v1 (Drasah 03/12) : le retrait aussi
+        # rafraîchit les miroirs admin (pin sas + notice d'état-major).
+        await _after_join_withdraw(interaction, realm)
+
+
+class RealmJoinCancelButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]],
+    template=rf"{_NS}:join-cancel:(?P<slug>[a-z0-9-]+)$",
+):
+    """« Annuler la demande d'inscription » — the RECEIPT's red button.
+
+    inscription-receipt-v1 (Drasah 03/12) : le reçu de demande porte
+    son propre bouton d'annulation — l'annulation gagne PAR L'ÉTAT,
+    jamais par la montre : (a) demande EN ATTENTE → annulation
+    libre ; (b) VALIDÉE (engagement posé, saison pas partie) → le
+    bouton MEURT (« déjà validée ») ; (c) royaume ENGAGÉ parti →
+    l'auto-service est fermé, la sortie est une ÉJECTION admin.
+    JAMAIS en bêta (le reçu n'y porte pas le bouton ; un vieux
+    rendu cliqué se voit refuser — défense en profondeur).
+    Restart-proof : le slug voyage dans l'id, le clic relit la
+    coquille et vérifie le Roi (un vieux rendu n'annule jamais la
+    demande d'un autre).
+    """
+
+    def __init__(self, label: str, slug: str) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=label[:80],
+                custom_id=f"{_NS}:join-cancel:{slug}"[:100],
+                style=discord.ButtonStyle.danger,
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match, /):  # type: ignore[no-untyped-def]
+        return cls(realm_strings(interaction)["season_join_cancel_button"], match["slug"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        strings = realm_strings(interaction)
+        slug = str(getattr(self, "custom_id", "")).rsplit(":", 1)[-1]
+        await interaction.response.defer(ephemeral=True)
+        stack = wiring()
+        service = _realm_service(stack)
+        realm = await _realm_of(interaction, slug) if service else None
+        if realm is None or stack is None or not getattr(realm, "join_request", None):
+            # le bouton meurt : la demande n'existe plus (annulée, consommée…)
+            await open_unique_ephemeral(interaction, content=strings["realm_gone_note"])
+            return
+        if str(getattr(realm, "king_id", "")) != str(interaction.user.id):
+            # un rendu périmé n'annule JAMAIS la demande d'un autre
+            await open_unique_ephemeral(
+                interaction, content=strings["season_join_withdraw_denied"]
+            )
+            return
+        if getattr(realm, "engagement", None):
+            # (b) la validation est TOMBÉE : le bouton meurt — l'état
+            # gagne, jamais la montre (pas d'annulation rétroactive).
+            await open_unique_ephemeral(
+                interaction, content=strings["season_join_already_validated"]
+            )
+            return
+        season = None
+        try:
+            season = await stack.kingdoms.current_season()
+        except Exception:  # noqa: BLE001 — an unreadable season stays neutral
+            season = None
+        if season is not None and bool(getattr(season, "beta_name", None)):
+            # JAMAIS en bêta : le reçu y est muet, un clic périmé se
+            # voit refuser (défense en profondeur, jamais affiché).
+            await open_unique_ephemeral(
+                interaction, content=strings["season_join_cancel_closed"]
+            )
+            return
+        try:
+            await service.clear_join_request(str(realm.id))
+        except Exception:  # noqa: BLE001 — reports, never raises
+            logger.warning("kingdom realms: receipt cancel failed", exc_info=True)
+            await open_unique_ephemeral(interaction, content=strings["season_join_error"])
+            return
+        await open_unique_ephemeral(interaction, content=strings["season_join_withdrawn"])
+        await _after_join_withdraw(interaction, realm)
+
+
+class RealmQuitButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]], template=rf"{_NS}:quit:(?P<slug>[a-z0-9-]+)$"
+):
+    """« 🚪 Quitter le royaume » — a non-Roi member leaves (between seasons)."""
+
+    def __init__(self, label: str, slug: str, *, disabled: bool = False) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=label[:80],
+                custom_id=f"{_NS}:quit:{slug}"[:100],
+                style=discord.ButtonStyle.danger,
+                disabled=disabled,
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match, /):  # type: ignore[no-untyped-def]
+        return cls(realm_strings(interaction)["quit_button"], match["slug"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        strings = realm_strings(interaction)
+        slug = str(getattr(self, "custom_id", "")).rsplit(":", 1)[-1]
+        await interaction.response.defer(ephemeral=True)
+        stack = wiring()
+        service = _realm_service(stack)
+        realm = await _realm_of(interaction, slug) if service else None
+        if realm is None:
+            await interaction.followup.send(strings["realm_gone_note"], ephemeral=True)
+            return
+        try:
+            await service.leave_realm(str(realm.id), str(interaction.user.id))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("kingdom realms: leave refused (%s)", exc)
+            await interaction.followup.send(strings["quit_error"], ephemeral=True)
+            return
+        await interaction.followup.send(strings["quit_done"], ephemeral=True)
+
+
+async def _user_settings_window(interaction: discord.Interaction) -> discord.ui.LayoutView:
+    """user-settings-v1 (Drasah 10/12) — le joueur lit SES liens, en direct.
+
+    La couronne d'abord (à vie, réveillée ou dormante), puis le fief
+    actif — un seigneur ne porte qu'UN fief à la fois, et c'est D'ICI
+    qu'il le quitte (🚪), avant d'en rejoindre un autre.
+    """
+    strings = realm_strings(interaction)
+    blocks: list[discord.ui.Item[discord.ui.LayoutView]] = [
+        discord.ui.TextDisplay(f"# {strings['user_settings_title']}"),
+        discord.ui.TextDisplay(str(strings["user_settings_hint"])),
+        discord.ui.Separator(),
+    ]
+    stack = wiring()
+    service = _realm_service(stack)
+    my_id = str(interaction.user.id)
+    crown: Any = None
+    fief: Any = None
+    if service is not None:
+        try:
+            for realm in list(await service.realms()):
+                if crown is None and str(getattr(realm, "king_id", "")) == my_id:
+                    crown = realm
+                elif (
+                    fief is None
+                    and not getattr(realm, "archived_at", 0)
+                    and my_id in [str(m) for m in (getattr(realm, "member_ids", []) or [])]
+                ):
+                    fief = realm
+        except Exception:  # noqa: BLE001 — the window reports, never raises
+            logger.warning("kingdom realms: user settings read failed", exc_info=True)
+    lines: list[str] = []
+    if crown is not None:
+        lines.append(str(strings["user_settings_crown_line"]).format(str(crown.name)[:80]))
+    if fief is not None:
+        lines.append(str(strings["user_settings_fief_line"]).format(str(fief.name)[:80]))
+    if not lines:
+        lines.append(str(strings["user_settings_free_line"]))
+    blocks.append(discord.ui.TextDisplay("\n".join(lines)))
+    if fief is not None:
+        row: Any = discord.ui.ActionRow()
+        row.add_item(RealmQuitButton(strings["quit_button"], str(fief.slug)).item)
+        blocks.append(discord.ui.Separator())
+        blocks.append(row)
+    return surface(
+        "panel:mod:kingdom:note",
+        discord.ui.Container(*blocks, accent_colour=_GOLD),
+    )
+
+
+class RealmUserSettingsButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]],
+    template=rf"{_NS}:user-settings:(?P<slug>[a-z0-9-]+)$",
+):
+    """« ⚙️ Paramètres utilisateur » — the player's own ties, read live."""
+
+    def __init__(self, label: str, slug: str) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=label[:80],
+                custom_id=f"{_NS}:user-settings:{slug}"[:100],
+                style=discord.ButtonStyle.secondary,
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match, /):  # type: ignore[no-untyped-def]
+        return cls(realm_strings(interaction)["realm_user_settings_button"], match["slug"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        from .common import open_unique_ephemeral
+
+        slug = str(getattr(self, "custom_id", "")).rsplit(":", 1)[-1]
+        strings = realm_strings(interaction)
+        await open_unique_ephemeral(
+            interaction,
+            view=await _user_settings_window(interaction),
+            back_target="home",
+            back_slug=slug,
+            back_label=str(strings["realm_back_button"]),
+        )
+
+
+class RealmCrownSelect(
+    discord.ui.DynamicItem[discord.ui.Select[Any]], template=rf"{_NS}:crown:(?P<slug>[a-z0-9-]+)$"
+):
+    """The crown transfer's member picker — the Roi picks the next Roi."""
+
+    def __init__(self, placeholder: str, slug: str) -> None:
+        super().__init__(discord.ui.Select(placeholder=placeholder[:100], custom_id=f"{_NS}:crown:{slug}"[:100]))
+        self.slug = slug
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match, /):  # type: ignore[no-untyped-def]
+        return cls(realm_strings(interaction)["seigneurie_crown_placeholder"], match["slug"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        strings = realm_strings(interaction)
+        await interaction.response.defer(ephemeral=True)
+        stack = wiring()
+        service = _realm_service(stack)
+        realm = await _realm_of(interaction, self.slug) if service else None
+        if realm is None:
+            await interaction.followup.send(strings["realm_gone_note"], ephemeral=True)
+            return
+        values = list(getattr(self, "values", []) or [])
+        if not values:
+            return
+        target = str(values[0])
+        try:
+            await service.transfer_crown(str(realm.id), str(interaction.user.id), target)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("kingdom realms: crown transfer refused (%s)", exc)
+            await interaction.followup.send(strings["crown_error"], ephemeral=True)
+            return
+        await interaction.followup.send(strings["crown_done"], ephemeral=True)
+
+
+def realm_dynamic_items() -> tuple:
+    """Every restart-proof DynamicItem of the realm surfaces."""
+    from .report import realm_report_dynamic_items
+
+    return (
+        RealmHomeButton,
+        RealmNavButton,
+        RealmPresentationEditButton,
+        RealmJoinButton,
+        RealmJoinWithdrawButton,
+        RealmJoinCancelButton,
+        RealmQuitButton,
+        RealmUserSettingsButton,
+        RealmCrownSelect,
+        *realm_report_dynamic_items(),
+    )
