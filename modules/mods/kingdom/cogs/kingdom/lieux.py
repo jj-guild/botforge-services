@@ -192,6 +192,7 @@ LIEUX_STRINGS: dict[str, dict[str, str]] = {
         "objectif_board_map": "🗺️ Territoire : {0}",
         "objectif_board_alliance": "🤝 Alliance : {0}",
         "objectif_board_empty": "« à désigner »",
+        "retour_button": "← Retour",
         "conseil_seigneurie_button": "🛡️ Seigneurie",
         "conseil_stats": (
             "**Trésorerie** : {0} ⚙️ · **Territoires** : {1} 🗺️ ·"
@@ -471,6 +472,7 @@ LIEUX_STRINGS: dict[str, dict[str, str]] = {
         "objectif_board_map": "🗺️ Territory: {0}",
         "objectif_board_alliance": "🤝 Alliance: {0}",
         "objectif_board_empty": "“to be designated”",
+        "retour_button": "← Back",
         "conseil_seigneurie_button": "🛡️ Lordship",
         "conseil_stats": (
             "**Treasury** : {0} ⚙️ · **Territories** : {1} 🗺️ ·"
@@ -955,6 +957,7 @@ def lieux_dynamic_items() -> tuple:
         LieuxObjectifSelect,
         LieuxObjectifFlip,
         LieuxObjectifValidateButton,
+        LieuxRetourButton,
         # vague2-actions-v1 (Drasah 21/11)
         LieuxRempartsUseButton,
         # remparts-managers-v1 / classement-vue-v1 (Drasah 26/11, T-C)
@@ -1031,6 +1034,8 @@ async def _shell_of(stack: Any, user_id: str) -> Any:
 
 async def _open_lieu(interaction: discord.Interaction, kind: str) -> None:
     """Open one lieu as the clicker's single ephemeral window."""
+    msg = getattr(interaction, "message", None)
+    ephemeral_source = bool(getattr(getattr(msg, "flags", None), "ephemeral", False))
     await interaction.response.defer(ephemeral=True)
     strings = lieux_strings(_locale_of(interaction))
     lord, kingdom, stack = await _lord_kingdom_of(interaction, strings)
@@ -1054,7 +1059,12 @@ async def _open_lieu(interaction: discord.Interaction, kind: str) -> None:
 
         await open_unique_ephemeral(interaction, content=str(_rs(interaction)["realm_error_note"]))
         return
-    await open_unique_ephemeral(interaction, view=view, files=files or None)
+    if ephemeral_source:
+        await interaction.edit_original_message(view=view)
+        if files:
+            await interaction.followup.send(files=files, ephemeral=True)
+    else:
+        await open_unique_ephemeral(interaction, view=view, files=files or None)
 
 
 # ---------------------------------------------------------------------------
@@ -1375,8 +1385,6 @@ class LieuxObjectifButton(
 
     async def callback(self, interaction: discord.Interaction) -> None:
         from botforge.mods.kingdom.models import LordRole
-
-        await interaction.response.defer(ephemeral=True)
         strings = lieux_strings(_locale_of(interaction))
         lord, kingdom, stack = await _lord_kingdom_of(interaction, strings)
         if lord is None or kingdom is None:
@@ -1391,9 +1399,7 @@ class LieuxObjectifButton(
             if not staged.get(kind) and not staged.get(f"{kind}_label"):
                 staged[kind] = str(goals.get(kind, "") or "")
                 staged[f"{kind}_label"] = str(goals.get(f"{kind}_label", "") or "")
-        await open_unique_ephemeral(
-            interaction, view=await _objectif_picker_view(interaction, strings, kingdom)
-        )
+        await _respond_view(interaction, await _objectif_picker_view(interaction, strings, kingdom))
 
 
 async def _objectif_options(
@@ -1515,9 +1521,7 @@ class LieuxObjectifSelect(
         staged = _staged(str(getattr(interaction.user, "id", "")))
         staged[self.kind] = value
         staged[f"{self.kind}_label"] = label
-        await open_unique_ephemeral(
-            interaction, view=await _objectif_picker_view(interaction, strings, kingdom)
-        )
+        await _respond_view(interaction, await _objectif_picker_view(interaction, strings, kingdom))
 
 
 class LieuxObjectifFlip(
@@ -1551,9 +1555,35 @@ class LieuxObjectifFlip(
         if kingdom is None:
             return
         _OBJECTIF_PAGES[self.kind] = max(0, self.page)
-        await open_unique_ephemeral(
-            interaction, view=await _objectif_picker_view(interaction, strings, kingdom)
+        await _respond_view(interaction, await _objectif_picker_view(interaction, strings, kingdom))
+
+
+async def _respond_view(interaction: discord.Interaction, view: discord.ui.LayoutView) -> None:
+    """Une seule fenêtre : édition sur place si la source est éphémère,
+    nouvelle fenêtre sinon (règle de navigation Drasah 26/12)."""
+    msg = getattr(interaction, "message", None)
+    if msg is not None and bool(getattr(getattr(msg, "flags", None), "ephemeral", False)):
+        await interaction.response.edit_message(view=view)
+    else:
+        await open_unique_ephemeral(interaction, view=view)
+
+
+class LieuxRetourButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]], template=rf"{_NS}:retour"
+):
+    """← Retour — rouvre la vue parente (le pilote : objectifs → conseil)."""
+
+    def __init__(self, label: str) -> None:
+        super().__init__(
+            discord.ui.Button(label=label[:80], custom_id=f"{_NS}:retour", style=discord.ButtonStyle.secondary)
         )
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match, /):  # type: ignore[no-untyped-def]
+        return cls(lieux_strings(_locale_of(interaction))["retour_button"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await _open_lieu(interaction, "conseil")
 
 
 class LieuxObjectifValidateButton(
@@ -1578,8 +1608,7 @@ class LieuxObjectifValidateButton(
         import time as _time
 
         from .realm_content import refresh_objectifs_pin_safe
-
-        await interaction.response.defer(ephemeral=True)
+        from .common import _note_window
         strings = lieux_strings(_locale_of(interaction))
         lord, kingdom, stack = await _lord_kingdom_of(interaction, strings)
         if kingdom is None or stack is None:
@@ -1603,9 +1632,9 @@ class LieuxObjectifValidateButton(
             realm = await _shell_of(stack, str(getattr(interaction.user, "id", "")))
             if realm is not None:
                 await refresh_objectifs_pin_safe(guild, kingdom, _locale_of(interaction), realm)
-        await open_unique_ephemeral(
+        await _respond_view(
             interaction,
-            content=strings["objectif_done_note"] + "\n\n" + _objectif_board(strings, objectives),
+            _note_window(strings["objectif_done_note"] + "\n\n" + _objectif_board(strings, objectives), interaction),
         )
 
 
@@ -1663,7 +1692,12 @@ async def _objectif_picker_view(
                     LieuxObjectifFlip(strings["objectif_flip_next"], kind, page + 1, "next").item
                 )
             rows.append(row)
-    rows.append(discord.ui.ActionRow(LieuxObjectifValidateButton(strings["objectif_validate_button"]).item))
+    rows.append(
+        discord.ui.ActionRow(
+            LieuxRetourButton(strings["retour_button"]).item,
+            LieuxObjectifValidateButton(strings["objectif_validate_button"]).item,
+        )
+    )
     return surface(
         OBJECTIF_SURFACE,
         discord.ui.Container(
