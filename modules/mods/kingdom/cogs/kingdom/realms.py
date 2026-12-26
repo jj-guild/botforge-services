@@ -914,8 +914,10 @@ async def purge_realm_season_messages(
             channel = getter(int(channel_id))
             if channel is None or not hasattr(channel, "purge"):
                 continue
-            check = (lambda m: m.id != keep) if (key == "hub" and keep) else None
-            deleted = await channel.purge(limit=max(1, int(limit)), bulk=True, check=check)
+            if key == "hub" and keep:
+                deleted = await channel.purge(limit=max(1, int(limit)), bulk=True, check=lambda m: m.id != keep)
+            else:
+                deleted = await channel.purge(limit=max(1, int(limit)), bulk=True)
             purged += int(len(deleted or []))
         except Exception:  # noqa: BLE001 — un salon ne casse jamais la fin
             logger.warning(
