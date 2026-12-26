@@ -155,6 +155,7 @@ def _cadastre_lines(strings: dict[str, str], stack: Any) -> list[str]:
     """The Cadastre rubric: the map catalog, tags and textual bonus."""
     maps = list(getattr(stack.config, "maps", ()) or ())
     lines = [f"# {strings['scriptorium_cadastre_title']}", "", strings["scriptorium_cadastre_intro"], ""]
+    lines += [strings["scriptorium_cadastre_legend"], ""]
     if not maps:
         lines.append(strings["scriptorium_cadastre_empty"])
         return lines
