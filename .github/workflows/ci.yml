@@ -5,10 +5,6 @@ on:
     branches: [main]
   pull_request:
 
-permissions:
-  contents: read
-  pull-requests: write
-
 jobs:
   actionlint:
     name: Lint workflows (actionlint)
@@ -67,20 +63,6 @@ jobs:
         run: |
           uv sync
           uv run pytest
-      - name: Report the kingdom realm tests
-        if: always()
-        run: |
-          { uv run pytest modules/mods/kingdom/tests/test_kingdom_realm_content.py -q; } > /tmp/kingdom-realm.out 2>&1 || true
-          {
-            echo '### Kingdom realm content tests'
-            echo '```'
-            cat /tmp/kingdom-realm.out
-            echo '```'
-          } > /tmp/kingdom-realm.md
-          gh pr comment 523 --body-file /tmp/kingdom-realm.md
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
 
   cli-doctor:
     # botforge-services#188: the `botforge` CLI is the front door for
