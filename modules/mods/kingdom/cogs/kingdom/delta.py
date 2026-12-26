@@ -232,6 +232,8 @@ def gallery_entries(locale: str) -> list[dict[str, Any]]:
     """
     dstrings = delta_strings(locale)
     astrings = strings_by_locale(locale)
+    from .strings import territory_count_text
+
     entries: list[dict[str, Any]] = []
 
     def _add(key: str, label: str, blocks: list[str]) -> None:
@@ -304,8 +306,16 @@ def gallery_entries(locale: str) -> list[dict[str, Any]]:
         [
             str(astrings["event_end"]).format(winner=dstrings["gallery_sample_winner"]),
             str(astrings["event_end_podium_title"]),
-            str(astrings["event_end_podium_line"]).format("🥇", dstrings["gallery_sample_winner"], 7),
-            str(astrings["event_end_podium_line"]).format("🥈", dstrings["gallery_sample_loser"], 4),
+            str(astrings["event_end_podium_line"]).format(
+                "🥇",
+                dstrings["gallery_sample_winner"],
+                territory_count_text(7, astrings),
+            ),
+            str(astrings["event_end_podium_line"]).format(
+                "🥈",
+                dstrings["gallery_sample_loser"],
+                territory_count_text(4, astrings),
+            ),
         ],
     )
     _add(

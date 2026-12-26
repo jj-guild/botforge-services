@@ -202,6 +202,10 @@ async def test_event_report_text_carries_the_podium() -> None:
         assert "Aquitaine" in text
         assert "🥇" in text and "🥈" in text
         assert "7" in text and "5" in text
+        expected = "7 territoires" if locale == "fr" else "7 territories"
+        assert expected in text
+        assert "territoire(s)" not in text
+        assert "territory(ies)" not in text
         # A classic tie announces the outside-season ShowMatch, podium too.
         report["winner_name"] = None
         report["showmatch"] = True

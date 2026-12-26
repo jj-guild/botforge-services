@@ -96,7 +96,9 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "declare_step_chosen": "✅ Royaume ciblé : {kingdom}",
         "protected_line": "🛡️ Sous patrouille (impossible d'attaquer) : {kingdoms}",
         "patrol_kingdom": "**{name}** jusqu'à {end}h00",
-        "ai_level_desc": "IA de défense : {level}/5 · {count} territoire(s)",
+        "ai_level_desc": "IA de défense : {level}/5 · {count}",
+        "territory_count_one": "{0} territoire",
+        "territory_count_many": "{0} territoires",
         "choose_territory": "🗺️ **Choisis le territoire de {kingdom} à attaquer :**",
         "mode_choose": "⚔️ **Déclarer une attaque — choisis ton itinéraire :**",
         "mode_classic_button": "⚔️ Attaque classique — {delay} itinéraire",
@@ -808,7 +810,7 @@ DEFAULTS: dict[str, dict[str, str]] = {
             "les royaumes de tête sont à égalité : le ShowMatch tranche !"
         ),
         "event_end_podium_title": "### 🏆 Podium de la saison",
-        "event_end_podium_line": "{0} **{1}** — {2} territoire(s)",
+        "event_end_podium_line": "{0} **{1}** — {2}",
         # geopolitique-cartes-v1 (Drasah 03/12) : les cartes d'annonce
         # Géopolitique — un titre, un corps narratif, des pluriels
         # conjugés (le « (s) » bizarre est mort, un zéro ne s'affiche
@@ -1320,7 +1322,9 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "declare_step_chosen": "✅ Targeted kingdom: {kingdom}",
         "protected_line": "🛡️ Under patrol (impossible to attack): {kingdoms}",
         "patrol_kingdom": "**{name}** until {end}:00",
-        "ai_level_desc": "Defense AI: {level}/5 · {count} territory(ies)",
+        "ai_level_desc": "Defense AI: {level}/5 · {count}",
+        "territory_count_one": "{0} territory",
+        "territory_count_many": "{0} territories",
         "choose_territory": "🗺️ **Pick the territory of {kingdom} to attack:**",
         "mode_choose": "⚔️ **Declare an attack — pick your itinerary:**",
         "mode_classic_button": "⚔️ Classic attack — {delay} itinerary",
@@ -2009,7 +2013,7 @@ DEFAULTS: dict[str, dict[str, str]] = {
             "the top kingdoms are tied: the ShowMatch decides!"
         ),
         "event_end_podium_title": "### 🏆 Season podium",
-        "event_end_podium_line": "{0} **{1}** — {2} territories",
+        "event_end_podium_line": "{0} **{1}** — {2}",
         "event_age_title": "🏺 {0}",
         "event_age_tech_one": "• ⚙️ **{0}** tech point granted to every kingdom",
         "event_age_tech_many": "• ⚙️ **{0}** tech points granted to every kingdom",
@@ -2428,6 +2432,13 @@ DEFAULTS: dict[str, dict[str, str]] = {
 }
 
 
+def territory_count_text(count: int, catalog: dict[str, str]) -> str:
+    """Format a territory count with the catalog's singular/plural labels."""
+    value = int(count)
+    key = "territory_count_one" if value == 1 else "territory_count_many"
+    return str(catalog[key]).format(value)
+
+
 def strings(locale: str) -> dict[str, str]:
     """The attack strings for one locale (defaults + catalog overrides)."""
     base = dict(DEFAULTS["fr"] if str(locale).lower().startswith("fr") else DEFAULTS["en"])
@@ -2441,4 +2452,4 @@ def strings(locale: str) -> dict[str, str]:
     return base
 
 
-__all__ = ["DEFAULTS", "strings"]
+__all__ = ["DEFAULTS", "strings", "territory_count_text"]

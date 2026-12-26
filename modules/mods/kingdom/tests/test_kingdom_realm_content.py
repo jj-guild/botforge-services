@@ -367,14 +367,19 @@ async def test_the_territory_sheet_waits_in_setup_then_shows_the_lands(
     ids = await content.deploy_realm_content(guild, realm, _Kingdom(), "fr")
     assert calls == ["send", "send"], "Territoire then Alliances deploy at the acceptance"
     body = content._text_of(terr.history_msgs[0])
-    assert "La carte reste secrète" in body, "setup = the pending state, not the lands"
-    assert "distribution au lancement" not in body or "lancement" in body
+    assert "Aucune saison en cours" in body, "setup = the off-season state, not the lands"
+    assert "draft au prochain lancement" in body
+    assert "#déclarer-une-attaque" in body
     assert not terr.history_msgs[0].content, "the pending sheet is Components V2"
     pending_ids = {
         str(getattr(item, "custom_id", ""))
         for item in terr.history_msgs[0].view.walk_children()
     }
     assert "kingdom:realm:territory:detail" not in pending_ids
+    assert all(
+        component.get("type") != 12
+        for component in terr.history_msgs[0].view.to_components()
+    ), "the off-season state carries no mosaic"
 
     # FICTION the departure: the season flips to started, one map owned
     calls.clear()
@@ -401,11 +406,15 @@ async def test_the_territory_sheet_waits_in_setup_then_shows_the_lands(
     ids2 = await content.deploy_realm_content(guild, realm, _Kingdom(), "fr")
     assert calls == [], "a marked sheet is EDITED at the departure, never stacked"
     showcase = content._text_of(terr.history_msgs[0])
-    assert "1 territoire(s)" in showcase
+    assert "1 territoire" in showcase
+    assert "1 territoire(s)" not in showcase
     assert "Arabie" not in showcase, "the map name lives in the mosaic, not in a text list"
     assert "Offre une Embuscade/Dimanche" not in showcase
     assert "D58" not in showcase, "the internal note leaves the player showcase"
-    assert "Jour du Seigneur" in showcase, "the cycle note stays for the next step"
+    assert "tes territoires viennent de la draft de départ" in showcase
+    assert "#déclarer-une-attaque" in showcase
+    assert "-# Les bonus du cadastre" in showcase
+    assert "Jour du Seigneur" in showcase
     active_ids = {
         str(getattr(item, "custom_id", ""))
         for item in terr.history_msgs[0].view.walk_children()
@@ -561,17 +570,58 @@ def test_the_showcase_slims_the_player_sheet_without_changing_gaia() -> None:
     strings = content.content_strings("fr")
 
     showcase = content._territory_showcase_body(strings, owned)
-    assert "1 territoire(s)" in showcase
+    assert "1 territoire" in showcase
+    assert "1 territoire(s)" not in showcase
     assert "Arabie" not in showcase
     assert "Offre une Embuscade/Dimanche" not in showcase
     assert "D58" not in showcase
+    assert "tes territoires viennent de la draft de départ" in showcase
     assert "Jour du Seigneur" in showcase
+    assert content.territory_count_text(1, strings) == "1 territoire"
+    assert content.territory_count_text(5, strings) == "5 territoires"
+    english = content.content_strings("en")
+    assert content.territory_count_text(1, english) == "1 territory"
+    assert content.territory_count_text(5, english) == "5 territories"
 
     gaia = content._territory_body(strings, stack, kingdom, owned)
     assert "Arabie" in gaia
     assert "Offre une Embuscade/Dimanche" in gaia
     assert "D58" in gaia
     assert "Jour du Seigneur" in gaia
+
+
+@pytest.mark.asyncio
+async def test_the_attack_mention_uses_the_provisioned_channel(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import botforge.mods.kingdom.cogs.realm_content as content
+    from botforge.discord.ui import panels_provisioning
+
+    async def _stored(guild_id: str, scope: str, key: str) -> str:
+        assert guild_id == "g-1"
+        assert scope == "mod/kingdom"
+        assert key == "attack"
+        return "123456"
+
+    monkeypatch.setattr(panels_provisioning, "stored_channel_id", _stored)
+    guild = SimpleNamespace(id="g-1", channels=[])
+    mention = await content._attack_mention(guild, content.content_strings("fr"))
+    assert mention == "<#123456>"
+
+
+def test_the_map_bonus_wording_is_harmonized() -> None:
+    from botforge.mods.kingdom.config import default_map_catalog
+
+    entries = {entry.key: entry for entry in default_map_catalog()}
+    for entry in entries.values():
+        bonus = str((getattr(entry, "cadastre", None) or {}).get("bonus", "") or "")
+        assert "/semaine" not in bonus
+        assert "/dimanche" not in bonus
+        assert "point technologie" not in bonus
+        assert "point de technologie" not in bonus
+        assert "points de technologie" not in bonus
+    assert entries["flot-dore"].cadastre["bonus"] == "Offre un point technologique/Dimanche"
+    assert entries["refuge"].cadastre["bonus"].endswith("2 points technologiques")
 
 
 # ---------------------------------------------------------------------------
@@ -641,11 +691,11 @@ async def test_the_pending_reset_returns_to_standby_under_a_live_season(
 
     kingdom = _Kingdom()
     await content.deploy_realm_content(guild, realm, kingdom, "fr")
-    assert "La carte reste secrète" not in content._text_of(terr.history_msgs[0])
+    assert "Aucune saison en cours" not in content._text_of(terr.history_msgs[0])
 
     calls.clear()
     ids = await content.deploy_realm_content(guild, realm, kingdom, "fr", pending=True)
-    assert "La carte reste secrète" in content._text_of(terr.history_msgs[0]), (
+    assert "Aucune saison en cours" in content._text_of(terr.history_msgs[0]), (
         "the pending reset brings the standby body back — no dead season left"
     )
     _alli_text = "\n".join(

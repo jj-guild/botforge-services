@@ -35,6 +35,7 @@ from typing import Any, ClassVar
 import discord
 
 from .common import mod_catalog, open_unique_ephemeral, surface, wiring
+from .strings import territory_count_text
 
 logger = logging.getLogger("kingdom.distributor")
 
@@ -371,7 +372,10 @@ async def _territories_window(
         discord.ui.TextDisplay(f"# {strings['window_title']}"),
         *_note_block(strings, note),
         discord.ui.TextDisplay(
-            str(strings["terr_title"]).format(str(getattr(kingdom, "name", kid)), len(territories))
+            str(strings["terr_title"]).format(
+                str(getattr(kingdom, "name", kid)),
+                territory_count_text(len(territories), strings),
+            )
         ),
         discord.ui.Separator(),
     ]

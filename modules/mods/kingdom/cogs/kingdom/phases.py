@@ -939,6 +939,8 @@ def _end_body(strings: dict[str, str], report: dict[str, Any]) -> str:
 
 def _podium_text(strings: dict[str, str], report: dict[str, Any]) -> str:
     """Render the closing podium of the territory counts (Affaire 42)."""
+    from .strings import territory_count_text
+
     counts: dict[str, int] = {
         str(name): int(count or 0)
         for name, count in (report.get("territories") or {}).items()
@@ -949,7 +951,13 @@ def _podium_text(strings: dict[str, str], report: dict[str, Any]) -> str:
     lines: list[str] = []
     for rank, (name, count) in enumerate(sorted(counts.items(), key=lambda kv: -kv[1])):
         medal = medals[rank] if rank < len(medals) else "▫️"
-        lines.append(str(strings["event_end_podium_line"]).format(medal, name, count))
+        lines.append(
+            str(strings["event_end_podium_line"]).format(
+                medal,
+                name,
+                territory_count_text(count, strings),
+            )
+        )
     return str(strings["event_end_podium_title"]) + "\n" + "\n".join(lines)
 
 

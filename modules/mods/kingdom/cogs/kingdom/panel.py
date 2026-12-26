@@ -50,6 +50,7 @@ from .common import (
     wiring,
 )
 from .plan import PlanButton
+from .strings import territory_count_text
 
 logger = logging.getLogger("kingdom.attack.panel")
 
@@ -460,7 +461,10 @@ def _kingdom_option(kingdom: Any, level: int, count: int, strings: dict[str, str
     return discord.SelectOption(
         label=str(kingdom.name)[:100],
         value=str(kingdom.id)[:100],
-        description=strings["ai_level_desc"].format(level=level, count=count)[:100],
+        description=strings["ai_level_desc"].format(
+            level=level,
+            count=territory_count_text(count, strings),
+        )[:100],
     )
 
 
