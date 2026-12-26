@@ -14,25 +14,39 @@ architecture, vague 1 :
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
+import discord
 import pytest
 
 calls: list[str] = []
 
 
 class _Message:
-    def __init__(self, mid: str, content: str) -> None:
+    def __init__(self, mid: str, content: str | None) -> None:
         self.id = mid
-        self.content = content
+        self.content = content or ""
         self.edits = 0
+        self.edit_kwargs: list[dict[str, Any]] = []
         self.deleted = False
         self.pinned = False
+        self.flags = SimpleNamespace(components_v2=False)
+        self.view: Any = None
+        self.attachments: list[Any] = []
+        self.embeds: list[Any] = []
 
     async def edit(self, **kwargs: Any) -> None:
-        self.content = str(kwargs.get("content", self.content) or "")
+        self.edit_kwargs.append(dict(kwargs))
+        if "content" in kwargs:
+            self.content = str(kwargs["content"] or "")
+        if "attachments" in kwargs:
+            self.attachments = list(kwargs["attachments"] or [])
+        if "embed" in kwargs:
+            self.embeds = [kwargs["embed"]] if kwargs["embed"] is not None else []
         if "view" in kwargs:
             self.view = kwargs["view"]  # a V2 panel edits its view, not a content
+            self.flags.components_v2 = isinstance(self.view, discord.ui.LayoutView)
         self.edits += 1
 
     async def delete(self) -> None:
@@ -58,8 +72,9 @@ class _Channel:
         for message in list(self.history_msgs):
             yield message
 
-    async def send(self, content: str = "", view: Any = None, **kwargs: Any) -> _Message:
+    async def send(self, content: str | None = None, view: Any = None, **kwargs: Any) -> _Message:
         message = _Message(f"m-new-{len(self.history_msgs) + 1}", content)
+        message.flags.components_v2 = isinstance(view, discord.ui.LayoutView)
         message.view = view
         message._channel = self
         self.history_msgs.append(message)
@@ -351,9 +366,15 @@ async def test_the_territory_sheet_waits_in_setup_then_shows_the_lands(
 
     ids = await content.deploy_realm_content(guild, realm, _Kingdom(), "fr")
     assert calls == ["send", "send"], "Territoire then Alliances deploy at the acceptance"
-    body = terr.history_msgs[0].content
+    body = content._text_of(terr.history_msgs[0])
     assert "La carte reste secrète" in body, "setup = the pending state, not the lands"
     assert "distribution au lancement" not in body or "lancement" in body
+    assert not terr.history_msgs[0].content, "the pending sheet is Components V2"
+    pending_ids = {
+        str(getattr(item, "custom_id", ""))
+        for item in terr.history_msgs[0].view.walk_children()
+    }
+    assert "kingdom:realm:territory:detail" not in pending_ids
 
     # FICTION the departure: the season flips to started, one map owned
     calls.clear()
@@ -378,8 +399,146 @@ async def test_the_territory_sheet_waits_in_setup_then_shows_the_lands(
 
     ids2 = await content.deploy_realm_content(guild, realm, _Kingdom(), "fr")
     assert calls == [], "a marked sheet is EDITED at the departure, never stacked"
-    assert "Arabie" in terr.history_msgs[0].content, "the real lands show after the start"
+    assert "Arabie" in content._text_of(terr.history_msgs[0]), "the real lands show after the start"
+    active_ids = {
+        str(getattr(item, "custom_id", ""))
+        for item in terr.history_msgs[0].view.walk_children()
+    }
+    assert "kingdom:realm:territory:detail" in active_ids
     assert ids2["territory_message"] == ids["territory_message"]
+
+
+@pytest.mark.asyncio
+async def test_the_legacy_territory_sheet_becomes_v2_without_a_duplicate() -> None:
+    from botforge.mods.kingdom.cogs.realm_content import _marker, _upsert_marked
+
+    marker = _marker("territory")
+    existing = _Message("m-1", f"old sheet\n{marker}")
+    channel = _Channel("🌍 Territoire", [existing])
+    calls.clear()
+
+    first_view = discord.ui.LayoutView(timeout=None)
+    first_view.add_item(discord.ui.TextDisplay(f"new sheet\n{marker}"))
+    mid = await _upsert_marked(channel, "territory", None, view=first_view)
+
+    assert mid == "m-1"
+    assert calls == [], "the conversion edits the pinned message, never reposts it"
+    assert existing.content == ""
+    assert existing.flags.components_v2 is True
+    assert existing.edit_kwargs[0]["content"] is None
+    assert existing.edit_kwargs[0]["embed"] is None
+
+    second_view = discord.ui.LayoutView(timeout=None)
+    second_view.add_item(discord.ui.TextDisplay(f"newer sheet\n{marker}"))
+    await _upsert_marked(channel, "territory", None, view=second_view)
+
+    assert "content" not in existing.edit_kwargs[1], "subsequent V2 edits omit content"
+    assert len(channel.history_msgs) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_territory_detail_button_opens_only_the_clickers_maps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import botforge.mods.kingdom.cogs.realm_content as content
+
+    kingdom = _Kingdom()
+    arabia = SimpleNamespace(
+        key="arabia",
+        display_name="Arabie",
+        cadastre={"bonus": "Offre une Embuscade/Dimanche"},
+    )
+    hamburger = SimpleNamespace(
+        key="hamburger",
+        display_name="Hamburger",
+        cadastre={"bonus": "Offre la civilisation des Bourguignons"},
+    )
+    own = SimpleNamespace(map_key="arabia", owner_kingdom_id="k-1", protected_until=None)
+    other = SimpleNamespace(map_key="hamburger", owner_kingdom_id="k-2", protected_until=None)
+
+    class _Territories:
+        @staticmethod
+        async def territories() -> list[Any]:
+            return [own, other]
+
+    stack = SimpleNamespace(
+        kingdoms=object(),
+        config=SimpleNamespace(maps=(arabia, hamburger), civilizations=()),
+        territories=_Territories(),
+    )
+
+    class _Response:
+        deferred = False
+        ephemeral = False
+
+        async def defer(self, *, ephemeral: bool = False) -> None:
+            self.deferred = True
+            self.ephemeral = ephemeral
+
+    response = _Response()
+    interaction = SimpleNamespace(user=SimpleNamespace(id="7"), response=response)
+    opened: list[dict[str, Any]] = []
+
+    async def _lord_of(*args: Any) -> Any:
+        return SimpleNamespace(kingdom_id="k-1", left=False)
+
+    async def _kingdom_by_id(*args: Any) -> Any:
+        return kingdom
+
+    async def _started(*args: Any) -> bool:
+        return True
+
+    async def _open(_interaction: Any, content: str | None = None, **kwargs: Any) -> None:
+        opened.append({"content": content, **kwargs})
+
+    monkeypatch.setattr(content, "wiring", lambda: stack)
+    monkeypatch.setattr(content, "locale_of", lambda _interaction: "fr")
+    monkeypatch.setattr(content, "lord_of", _lord_of)
+    monkeypatch.setattr(content, "kingdom_by_id", _kingdom_by_id)
+    monkeypatch.setattr(content, "season_started", _started)
+    monkeypatch.setattr(content, "open_unique_ephemeral", _open)
+
+    button = content.RealmTerritoryDetailButton("🗺️ Détail des territoires")
+    await button.callback(interaction)  # type: ignore[arg-type]
+
+    assert response.deferred is True and response.ephemeral is True
+    assert len(opened) == 1
+    view = opened[0]["view"]
+    text = "\n".join(
+        str(getattr(item, "content", "") or "")
+        for item in view.walk_children()
+        if hasattr(item, "content")
+    )
+    assert "Arabie" in text and "Offre une Embuscade/Dimanche" in text
+    assert "Hamburger" not in text, "another realm's map never leaks into the detail"
+    assert content.TERRITORY_DETAIL_SURFACE in text
+    assert button.custom_id == "kingdom:realm:territory:detail"
+    assert content.RealmTerritoryDetailButton in content.realm_content_dynamic_items()
+
+    restored = await content.RealmTerritoryDetailButton.from_custom_id(
+        interaction, None, {}
+    )
+    assert restored.custom_id == button.custom_id
+
+
+def test_the_territory_view_keeps_its_button_and_mosaic_v2_legal() -> None:
+    import botforge.mods.kingdom.cogs.realm_content as content
+
+    stack = SimpleNamespace(config=SimpleNamespace(maps=(), civilizations=()))
+    view = content._territory_view(
+        content.content_strings("fr"),
+        stack,
+        _Kingdom(),
+        [],
+        started=True,
+        mosaic=True,
+    )
+    top = view.to_components()
+    allowed = {1, 9, 10, 12, 13, 14, 17}
+    assert all(component.get("type") in allowed for component in top)
+    assert any(component.get("type") == 1 for component in top)
+    gallery = next(component for component in top if component.get("type") == 12)
+    assert "attachment://territoire.png" in str(gallery)
 
 
 # ---------------------------------------------------------------------------
@@ -449,11 +608,11 @@ async def test_the_pending_reset_returns_to_standby_under_a_live_season(
 
     kingdom = _Kingdom()
     await content.deploy_realm_content(guild, realm, kingdom, "fr")
-    assert "La carte reste secrète" not in terr.history_msgs[0].content
+    assert "La carte reste secrète" not in content._text_of(terr.history_msgs[0])
 
     calls.clear()
     ids = await content.deploy_realm_content(guild, realm, kingdom, "fr", pending=True)
-    assert "La carte reste secrète" in terr.history_msgs[0].content, (
+    assert "La carte reste secrète" in content._text_of(terr.history_msgs[0]), (
         "the pending reset brings the standby body back — no dead season left"
     )
     _alli_text = "\n".join(
@@ -666,6 +825,7 @@ def test_the_views_yaml_declares_the_content_surfaces() -> None:
     yaml_text = (Path(__file__).resolve().parents[1] / "conf" / "views.yaml").read_text()
     for surface_id in (
         "panel:mod:kingdom:realm:territory",
+        "panel:mod:kingdom:realm:territory:detail",
         "panel:mod:kingdom:realm:alliances",
         "panel:mod:kingdom:realm:welcome",
         "panel:mod:kingdom:lieux:objectif",
