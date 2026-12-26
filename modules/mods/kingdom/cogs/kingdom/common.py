@@ -101,6 +101,56 @@ class KingdomWindowCloseButton(
         await close_ephemeral_window(KINGDOM_WINDOW_SCOPE, str(interaction.user.id))
 
 
+def _back_label(interaction: discord.Interaction, target: str) -> str:
+    """Resolve the localized back label from the parent surface's catalog."""
+    if target == "home":
+        from .realms import realm_strings
+
+        return str(realm_strings(interaction)["realm_back_button"])
+    from .lieux import lieux_strings
+
+    return str(lieux_strings(locale_of(interaction))["retour_button"])
+
+
+class KingdomWindowBackButton(
+    discord.ui.DynamicItem[discord.ui.Button],
+    template=r"kingdom:window:back:(?P<target>conseil|home|entree):(?P<slug>[a-z0-9-]*)$",
+):
+    """Restart-proof navigation back to a captured parent surface."""
+
+    def __init__(self, label: str, target: str, slug: str) -> None:
+        self.target = target
+        self.slug = slug
+        super().__init__(
+            discord.ui.Button(
+                label=label[:80],
+                style=discord.ButtonStyle.secondary,
+                custom_id=f"kingdom:window:back:{target}:{slug}"[:100],
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match, /):  # type: ignore[no-untyped-def]
+        target = str(match["target"])
+        return cls(_back_label(interaction, target), target, str(match["slug"]))
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        # Each parent owns its ACK pattern; do not defer a second time here.
+        if self.target == "conseil":
+            from .lieux import _open_lieu
+
+            await _open_lieu(interaction, "conseil")
+            return
+        if self.target == "home":
+            from .realms import open_realm_home
+
+            await open_realm_home(interaction, self.slug)
+            return
+        from .lieux import open_entree
+
+        await open_entree(interaction)
+
+
 def _window_string(interaction: discord.Interaction, key: str) -> str:
     strings = mod_catalog().section("kingdom.settings", locale_of(interaction))
     return str(strings[key])
@@ -140,10 +190,37 @@ def _with_close_row(view: "discord.ui.LayoutView", interaction: discord.Interact
     return view
 
 
-def _note_window(text: str, interaction: discord.Interaction) -> "discord.ui.LayoutView":
+def _with_back_row(
+    view: "discord.ui.LayoutView",
+    interaction: discord.Interaction,
+    target: str,
+    slug: str,
+    label: str | None = None,
+) -> "discord.ui.LayoutView":
+    """Append the parameterized parent navigation before the close row."""
+    button = KingdomWindowBackButton(label or _back_label(interaction, target), target, slug)
+    if isinstance(view, discord.ui.LayoutView):
+        row = discord.ui.ActionRow()
+        row.add_item(button.item)
+        view.add_item(row)
+        return view
+    view.add_item(button.item)
+    return view
+
+
+def _note_window(
+    text: str,
+    interaction: discord.Interaction,
+    *,
+    back_target: str | None = None,
+    back_slug: str = "",
+    back_label: str | None = None,
+) -> "discord.ui.LayoutView":
     """A content-only note turned into a declared closable surface."""
     body = discord.ui.Container(discord.ui.TextDisplay(text))
     view = surface("panel:mod:kingdom:note", body)
+    if back_target is not None:
+        _with_back_row(view, interaction, back_target, back_slug, back_label)
     return _with_close_row(view, interaction)
 
 
@@ -309,22 +386,36 @@ def surface_footer(view_id: str) -> str:
 
 
 async def open_unique_ephemeral(
-    interaction: discord.Interaction, content: str | None = None, **kwargs: Any
+    interaction: discord.Interaction,
+    content: str | None = None,
+    *,
+    back_target: str | None = None,
+    back_slug: str = "",
+    back_label: str | None = None,
+    **kwargs: Any,
 ) -> None:
     """Open THE player's single ephemeral window (the declared mode).
 
     Drasah 21/11: EVERY window the mod opens is explicitly closable —
     a bare text note becomes a declared note surface (with the ✖️
     row), a view gets the ✖️ row appended. One code path, no bespoke
-    surfaces.
+    surfaces. A captured parent optionally adds its Retour row first.
     """
     from botforge.discord.ui.ephemeral_windows import open_ephemeral_window
 
     view = kwargs.get("view")
     if view is not None:
+        if back_target is not None:
+            _with_back_row(view, interaction, back_target, back_slug, back_label)
         _with_close_row(view, interaction)
     elif content is not None:
-        kwargs["view"] = _note_window(content, interaction)
+        kwargs["view"] = _note_window(
+            content,
+            interaction,
+            back_target=back_target,
+            back_slug=back_slug,
+            back_label=back_label,
+        )
         content = None
     await open_ephemeral_window(interaction, KINGDOM_WINDOW_SCOPE, content, **kwargs)
 
@@ -825,6 +916,7 @@ __all__ = [
     "attack_salon",
     "attack_salon_send_safe",
     "KingdomWindowCloseButton",
+    "KingdomWindowBackButton",
     "KINGDOM_WINDOW_SCOPE",
     "close_previous_ephemeral",
     "combat_failure_note",

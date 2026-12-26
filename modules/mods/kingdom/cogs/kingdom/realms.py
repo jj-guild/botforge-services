@@ -1384,6 +1384,39 @@ def palmares_layout(realm: Any, strings: dict[str, str]) -> discord.ui.LayoutVie
 # ---------------------------------------------------------------------------
 
 
+async def open_realm_home(interaction: discord.Interaction, slug: str) -> None:
+    """Rebuild a realm's home from its slug, including after a back navigation."""
+    # hub-entry-fast-ack (Drasah 20/11): the 3-second interaction
+    # clock belongs to the ACK — the hub's door answers « reçu » in
+    # milliseconds (a cold Mongo connect never eats the window),
+    # the window renders after, through the followup seam
+    strings = realm_strings(interaction)
+    await interaction.response.defer(ephemeral=True)
+    try:
+        realm = await _realm_of(interaction, slug)
+        if realm is None:
+            await open_unique_ephemeral(interaction, content=strings["realm_gone_note"])
+            return
+        if str(interaction.user.id) != str(realm.king_id) and str(interaction.user.id) not in [
+            str(m) for m in (getattr(realm, "member_ids", []) or [])
+        ]:
+            await open_unique_ephemeral(interaction, content=strings["home_not_member"])
+            return
+        # lieux-portage-v1 (Drasah 21/11) : un royaume ENGAGÉ vit les
+        # lieux — l'Entrée mène au château « Où souhaitez-vous vous
+        # rendre ? » ; le royaume hors-sas garde son chez-soi (rien
+        # n'est écrasé, la vue sas est une réattribution).
+        if getattr(realm, "engagement", None):
+            from .lieux import open_entree
+
+            await open_entree(interaction)
+            return
+        await open_unique_ephemeral(interaction, view=await home_layout(interaction, realm, strings))
+    except Exception:  # noqa: BLE001 — the door NEVER leaves the player unacknowledged
+        logger.warning("kingdom realms: the entry door failed", exc_info=True)
+        await open_unique_ephemeral(interaction, content=strings["realm_error_note"])
+
+
 class RealmHomeButton(
     discord.ui.DynamicItem[discord.ui.Button[Any]], template=rf"{_NS}:home:(?P<slug>[a-z0-9-]+)$"
 ):
@@ -1402,36 +1435,8 @@ class RealmHomeButton(
         return cls(strings["realm_enter_button"], discord.ButtonStyle.primary, match["slug"])
 
     async def callback(self, interaction: discord.Interaction) -> None:
-        # hub-entry-fast-ack (Drasah 20/11): the 3-second interaction
-        # clock belongs to the ACK — the hub's door answers « reçu » in
-        # milliseconds (a cold Mongo connect never eats the window),
-        # the window renders after, through the followup seam
-        strings = realm_strings(interaction)
         slug = str(getattr(self, "custom_id", "")).rsplit(":", 1)[-1]
-        await interaction.response.defer(ephemeral=True)
-        try:
-            realm = await _realm_of(interaction, slug)
-            if realm is None:
-                await open_unique_ephemeral(interaction, content=strings["realm_gone_note"])
-                return
-            if str(interaction.user.id) != str(realm.king_id) and str(interaction.user.id) not in [
-                str(m) for m in (getattr(realm, "member_ids", []) or [])
-            ]:
-                await open_unique_ephemeral(interaction, content=strings["home_not_member"])
-                return
-            # lieux-portage-v1 (Drasah 21/11) : un royaume ENGAGÉ vit les
-            # lieux — l'Entrée mène au château « Où souhaitez-vous vous
-            # rendre ? » ; le royaume hors-sas garde son chez-soi (rien
-            # n'est écrasé, la vue sas est une réattribution).
-            if getattr(realm, "engagement", None):
-                from .lieux import open_entree
-
-                await open_entree(interaction)
-                return
-            await open_unique_ephemeral(interaction, view=await home_layout(interaction, realm, strings))
-        except Exception:  # noqa: BLE001 — the door NEVER leaves the player unacknowledged
-            logger.warning("kingdom realms: the entry door failed", exc_info=True)
-            await open_unique_ephemeral(interaction, content=strings["realm_error_note"])
+        await open_realm_home(interaction, slug)
 
 
 class RealmNavButton(
@@ -1483,7 +1488,13 @@ class RealmNavButton(
                 )
             else:
                 view = palmares_layout(realm, strings)
-            await open_unique_ephemeral(interaction, view=view)
+            await open_unique_ephemeral(
+                interaction,
+                view=view,
+                back_target="home",
+                back_slug=slug,
+                back_label=str(strings["realm_back_button"]),
+            )
         except Exception:  # noqa: BLE001 — a nav miss never times out silently
             logger.warning("kingdom realms: the nav window failed (%s)", view_key, exc_info=True)
             await open_unique_ephemeral(interaction, content=strings["realm_error_note"])
@@ -1958,8 +1969,14 @@ class RealmUserSettingsButton(
     async def callback(self, interaction: discord.Interaction) -> None:
         from .common import open_unique_ephemeral
 
+        slug = str(getattr(self, "custom_id", "")).rsplit(":", 1)[-1]
+        strings = realm_strings(interaction)
         await open_unique_ephemeral(
-            interaction, view=await _user_settings_window(interaction)
+            interaction,
+            view=await _user_settings_window(interaction),
+            back_target="home",
+            back_slug=slug,
+            back_label=str(strings["realm_back_button"]),
         )
 
 

@@ -30,6 +30,7 @@ from typing import Any
 import discord
 
 from .common import (
+    KingdomWindowBackButton,
     fmt_paris,
     kingdom_name,
     lord_name,
@@ -955,6 +956,7 @@ def lieux_dynamic_items() -> tuple:
         LieuxSeigneurieButton,
         LieuxObjectifButton,
         LieuxObjectifSelect,
+        LieuxObjectifModifyButton,
         LieuxObjectifFlip,
         LieuxObjectifValidateButton,
         LieuxRetourButton,
@@ -1340,7 +1342,11 @@ class LieuxSeigneurieButton(
             await open_unique_ephemeral(interaction, content=strings["realm_gone_note"])
             return
         await open_unique_ephemeral(
-            interaction, view=await seigneurie_window(interaction, realm, strings)
+            interaction,
+            view=await seigneurie_window(interaction, realm, strings),
+            back_target="conseil",
+            back_slug=str(getattr(realm, "slug", "")),
+            back_label=str(strings["realm_back_button"]),
         )
 
 
@@ -1356,12 +1362,28 @@ class LieuxSeigneurieButton(
 # ---------------------------------------------------------------------------
 
 _OBJECTIF_KINDS = ("target_kingdom", "target_territory", "target_alliance")
+_OBJECTIF_SELECT_KEYS = {
+    "target_kingdom": "objectif_select_kingdom",
+    "target_territory": "objectif_select_map",
+    "target_alliance": "objectif_select_alliance",
+}
+_OBJECTIF_BOARD_KEYS = {
+    "target_kingdom": "objectif_board_kingdom",
+    "target_territory": "objectif_board_map",
+    "target_alliance": "objectif_board_alliance",
+}
 _OBJECTIF_STAGING: dict[str, dict[str, str]] = {}
+_OBJECTIF_REVEAL: dict[str, set[str]] = {}
 _OBJECTIF_PAGES: dict[str, int] = {"target_territory": 0, "target_alliance": 0}
 
 
 def _staged(user_id: str) -> dict[str, str]:
     return _OBJECTIF_STAGING.setdefault(str(user_id), {})
+
+
+def _reveal(user_id: str) -> set[str]:
+    """Kinds currently rendered as editors instead of chosen-label buttons."""
+    return _OBJECTIF_REVEAL.setdefault(str(user_id), set())
 
 
 class LieuxObjectifButton(
@@ -1401,11 +1423,17 @@ class LieuxObjectifButton(
             if not staged.get(kind) and not staged.get(f"{kind}_label"):
                 staged[kind] = str(goals.get(kind, "") or "")
                 staged[f"{kind}_label"] = str(goals.get(f"{kind}_label", "") or "")
+        _OBJECTIF_REVEAL.pop(str(getattr(interaction.user, "id", "")), None)
         await _respond_view(interaction, await _objectif_picker_view(interaction, strings, kingdom))
 
 
 async def _objectif_options(
-    strings: dict[str, str], stack: Any, kingdom: Any, kind: str, page: int
+    strings: dict[str, str],
+    stack: Any,
+    kingdom: Any,
+    kind: str,
+    page: int,
+    selected: str = "",
 ) -> list[discord.SelectOption]:
     """One page of options (max 25) + the none option on page one."""
     out: list[discord.SelectOption] = []
@@ -1421,7 +1449,9 @@ async def _objectif_options(
             items = []
         out = [
             discord.SelectOption(
-                label=str(getattr(item, "name", "?"))[:100], value=str(getattr(item, "id", ""))
+                label=str(getattr(item, "name", "?"))[:100],
+                value=str(getattr(item, "id", "")),
+                default=bool(selected) and str(getattr(item, "id", "")) == selected,
             )
             for item in items
         ]
@@ -1431,6 +1461,7 @@ async def _objectif_options(
             discord.SelectOption(
                 label=str(getattr(entry, "display_name", "") or getattr(entry, "key", "?"))[:100],
                 value=str(getattr(entry, "key", "")),
+                default=bool(selected) and str(getattr(entry, "key", "")) == selected,
             )
             for entry in entries[page * 25 : page * 25 + 25]
             if str(getattr(entry, "key", "") or "")
@@ -1441,6 +1472,7 @@ async def _objectif_options(
             discord.SelectOption(
                 label=str(getattr(entry, "display_name", "") or getattr(entry, "key", "?"))[:100],
                 value=str(getattr(entry, "key", "")),
+                default=bool(selected) and str(getattr(entry, "key", "")) == selected,
             )
             for entry in entries[page * 25 : page * 25 + 25]
             if str(getattr(entry, "key", "") or "")
@@ -1451,6 +1483,41 @@ async def _objectif_options(
         # le sentinel "none", le callback le traduit en « pas d'objectif ».
         out.append(discord.SelectOption(label=strings["objectif_none_label"], value="none"))
     return out[:25]
+
+
+class LieuxObjectifModifyButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]],
+    template=rf"{_NS}:objectif:modify:(?P<kind>[a-z_]+)",
+):
+    """A chosen objective displayed as its label; click to edit it again."""
+
+    def __init__(self, kind: str, label: str) -> None:
+        self.kind = kind
+        super().__init__(
+            discord.ui.Button(
+                label=label[:80],
+                custom_id=f"{_NS}:objectif:modify:{kind}",
+                style=discord.ButtonStyle.secondary,
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match, /):  # type: ignore[no-untyped-def]
+        strings = lieux_strings(_locale_of(interaction))
+        kind = str(match["kind"])
+        staged = _staged(str(getattr(interaction.user, "id", "")))
+        label = str(staged.get(f"{kind}_label", "") or "").strip()
+        if not label:
+            label = str(strings["objectif_board_empty"])
+        return cls(kind, f"✏️ {strings[_OBJECTIF_BOARD_KEYS[kind]].format(label)}")
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        strings = lieux_strings(_locale_of(interaction))
+        lord, kingdom, stack = await _lord_kingdom_of(interaction, strings)
+        if kingdom is None:
+            return
+        _reveal(str(getattr(interaction.user, "id", ""))).add(self.kind)
+        await _respond_view(interaction, await _objectif_picker_view(interaction, strings, kingdom))
 
 
 class LieuxObjectifSelect(
@@ -1482,12 +1549,12 @@ class LieuxObjectifSelect(
         kind = str(match["kind"])
         page = int(match["page"])
         options = await _objectif_options(strings, stack, kingdom, kind, page) if kingdom else []
-        keys = {
-            "target_kingdom": "objectif_select_kingdom",
-            "target_territory": "objectif_select_map",
-            "target_alliance": "objectif_select_alliance",
-        }
-        return cls(kind, page, strings[keys.get(kind, "objectif_select_kingdom")], options)
+        return cls(
+            kind,
+            page,
+            strings[_OBJECTIF_SELECT_KEYS.get(kind, "objectif_select_kingdom")],
+            options,
+        )
 
     async def callback(self, interaction: discord.Interaction) -> None:
         strings = lieux_strings(_locale_of(interaction))
@@ -1520,9 +1587,11 @@ class LieuxObjectifSelect(
                         label = str(getattr(entry, "display_name", "") or value)
                         break
                 label = label or value
-        staged = _staged(str(getattr(interaction.user, "id", "")))
+        user_id = str(getattr(interaction.user, "id", ""))
+        staged = _staged(user_id)
         staged[self.kind] = value
         staged[f"{self.kind}_label"] = label
+        _reveal(user_id).discard(self.kind)
         await _respond_view(interaction, await _objectif_picker_view(interaction, strings, kingdom))
 
 
@@ -1629,14 +1698,21 @@ class LieuxObjectifValidateButton(
             logger.warning("kingdom lieux: objectives save failed", exc_info=True)
             await open_unique_ephemeral(interaction, content=strings["objectif_save_failed"])
             return
+        user_id = str(getattr(interaction.user, "id", ""))
+        realm = await _shell_of(stack, user_id)
         guild = getattr(interaction, "guild", None)
-        if guild is not None:
-            realm = await _shell_of(stack, str(getattr(interaction.user, "id", "")))
-            if realm is not None:
-                await refresh_objectifs_pin_safe(guild, kingdom, _locale_of(interaction), realm)
+        if guild is not None and realm is not None:
+            await refresh_objectifs_pin_safe(guild, kingdom, _locale_of(interaction), realm)
+        _OBJECTIF_REVEAL.pop(user_id, None)
         await _respond_view(
             interaction,
-            _note_window(strings["objectif_done_note"] + "\n\n" + _objectif_board(strings, objectives), interaction),
+            _note_window(
+                strings["objectif_done_note"] + "\n\n" + _objectif_board(strings, objectives),
+                interaction,
+                back_target="conseil",
+                back_slug=str(getattr(realm, "slug", "") or getattr(kingdom, "id", "")),
+                back_label=str(strings["retour_button"]),
+            ),
         )
 
 
@@ -1679,7 +1755,17 @@ async def _objectif_picker_view(
         ("target_alliance", "objectif_select_alliance", _OBJECTIF_PAGES["target_alliance"]),
     ]
     for kind, key, page in kinds:
-        options = await _objectif_options(strings, stack, kingdom, kind, page)
+        selected = str(staged.get(kind, "") or "")
+        chosen_label = str(staged.get(f"{kind}_label", "") or "").strip()
+        if chosen_label and kind not in _reveal(str(getattr(interaction.user, "id", ""))):
+            label = f"✏️ {strings[_OBJECTIF_BOARD_KEYS[kind]].format(chosen_label)}"
+            rows.append(
+                discord.ui.ActionRow(LieuxObjectifModifyButton(kind, label).item)
+            )
+            continue
+        options = await _objectif_options(
+            strings, stack, kingdom, kind, page, selected=selected
+        )
         select = LieuxObjectifSelect(kind, page, strings[key], options)
         rows.append(discord.ui.ActionRow(select.item))
         if kind != "target_kingdom":
@@ -1696,7 +1782,11 @@ async def _objectif_picker_view(
             rows.append(row)
     rows.append(
         discord.ui.ActionRow(
-            LieuxRetourButton(strings["retour_button"]).item,
+            KingdomWindowBackButton(
+                str(strings["retour_button"]),
+                "conseil",
+                str(getattr(kingdom, "slug", "") or getattr(kingdom, "id", "")),
+            ).item,
             LieuxObjectifValidateButton(strings["objectif_validate_button"]).item,
         )
     )

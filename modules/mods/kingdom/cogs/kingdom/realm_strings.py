@@ -38,6 +38,7 @@ _REALM_STRINGS: dict[str, _Strings] = {
             "attendant la clôture."
         ),
         "realm_enter_button": "🏰 Entrée",
+        "realm_back_button": "← Retour",
         # kingdom-report-v1 (Drasah 26/11, acté) : le signalement vit à
         # droite de l'Entrée, membres du royaume, Roi inclus — la ligne
         # part dans le journal admin (guichet fusionné, kind « report »).
@@ -164,6 +165,7 @@ _REALM_STRINGS: dict[str, _Strings] = {
             "-# The season is over — the realms sleep until the close."
         ),
         "realm_enter_button": "🏰 Enter",
+        "realm_back_button": "← Back",
         # kingdom-report-v1 (Drasah 26/11) — the report door, right of Enter.
         "report_button": "🚩 Report",
         "report_intro": (
