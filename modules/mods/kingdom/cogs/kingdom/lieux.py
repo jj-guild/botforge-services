@@ -3012,9 +3012,9 @@ class LieuxComptesCardButton(
 
         try:
             view = _with_close_row(view, interaction)
-            await interaction.response.edit_message(
-                view=view, files=files or [], attachments=[]
-            )
+            await interaction.response.edit_message(view=view, attachments=[])
+            if files:
+                await interaction.followup.send(files=files, ephemeral=True)
         except Exception:  # noqa: BLE001
             logger.info("kingdom lieux: comptes card edit fell back", exc_info=True)
             await open_unique_ephemeral(interaction, view=view, files=files or None)
