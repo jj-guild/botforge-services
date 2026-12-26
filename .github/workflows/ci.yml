@@ -370,3 +370,46 @@ jobs:
         run: |
           docker rm -f botforge-mongo botforge-redis || true
           docker network rm botforge-ci || true
+
+  targeted-navigation-pilot-temporary:
+    name: Targeted navigation pilot tests (temporary)
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Run the navigation pilot batteries
+        id: pytest
+        run: |
+          uv sync
+          set +e
+          uv run pytest -q \
+            modules/mods/kingdom/tests/test_kingdom_navigation_pilot.py \
+            modules/mods/kingdom/tests/test_kingdom_lieux_navigation_fix.py \
+            modules/mods/kingdom/tests/test_kingdom_realm_doors.py \
+            modules/mods/kingdom/tests/test_kingdom_lieux_portage.py \
+            modules/mods/kingdom/tests/test_kingdom_realms.py \
+            > /tmp/kingdom-navigation-pilot.txt 2>&1
+          code=$?
+          cat /tmp/kingdom-navigation-pilot.txt
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Report the pilot results on the PR
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const output = fs.readFileSync('/tmp/kingdom-navigation-pilot.txt', 'utf8');
+            const tail = output.split('\n').slice(-180).join('\n');
+            const code = '${{ steps.pytest.outputs.exit_code }}';
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.payload.pull_request.number,
+              body: `### Temporary navigation pilot test report\n\nExit code: **${code}**\n\n\`\`\`text\n${tail}\n\`\`\``
+            });
