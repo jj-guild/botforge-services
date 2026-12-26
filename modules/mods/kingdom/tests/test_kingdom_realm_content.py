@@ -395,11 +395,17 @@ async def test_the_territory_sheet_waits_in_setup_then_shows_the_lands(
     entry = type("Map", (), {})()
     entry.key = "arabia"
     entry.display_name = "Arabie"
+    entry.cadastre = {"bonus": "Offre une Embuscade/Dimanche"}
     _Stack.config.maps = (entry,)
 
     ids2 = await content.deploy_realm_content(guild, realm, _Kingdom(), "fr")
     assert calls == [], "a marked sheet is EDITED at the departure, never stacked"
-    assert "Arabie" in content._text_of(terr.history_msgs[0]), "the real lands show after the start"
+    showcase = content._text_of(terr.history_msgs[0])
+    assert "1 territoire(s)" in showcase
+    assert "Arabie" not in showcase, "the map name lives in the mosaic, not in a text list"
+    assert "Offre une Embuscade/Dimanche" not in showcase
+    assert "D58" not in showcase, "the internal note leaves the player showcase"
+    assert "Jour du Seigneur" in showcase, "the cycle note stays for the next step"
     active_ids = {
         str(getattr(item, "custom_id", ""))
         for item in terr.history_msgs[0].view.walk_children()
@@ -539,6 +545,33 @@ def test_the_territory_view_keeps_its_button_and_mosaic_v2_legal() -> None:
     assert any(component.get("type") == 1 for component in top)
     gallery = next(component for component in top if component.get("type") == 12)
     assert "attachment://territoire.png" in str(gallery)
+
+
+def test_the_showcase_slims_the_player_sheet_without_changing_gaia() -> None:
+    import botforge.mods.kingdom.cogs.realm_content as content
+
+    entry = SimpleNamespace(
+        key="arabia",
+        display_name="Arabie",
+        cadastre={"bonus": "Offre une Embuscade/Dimanche"},
+    )
+    stack = SimpleNamespace(config=SimpleNamespace(maps=(entry,), civilizations=()))
+    kingdom = _Kingdom()
+    owned = [SimpleNamespace(map_key="arabia", protected_until=None)]
+    strings = content.content_strings("fr")
+
+    showcase = content._territory_showcase_body(strings, owned)
+    assert "1 territoire(s)" in showcase
+    assert "Arabie" not in showcase
+    assert "Offre une Embuscade/Dimanche" not in showcase
+    assert "D58" not in showcase
+    assert "Jour du Seigneur" in showcase
+
+    gaia = content._territory_body(strings, stack, kingdom, owned)
+    assert "Arabie" in gaia
+    assert "Offre une Embuscade/Dimanche" in gaia
+    assert "D58" in gaia
+    assert "Jour du Seigneur" in gaia
 
 
 # ---------------------------------------------------------------------------
