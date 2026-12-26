@@ -1074,6 +1074,9 @@ DEFAULTS: dict[str, dict[str, str]] = {
             " bonus de chaque terre (espionnage, contre-espionnage, "
             "ressources…) et prépare tes attaques en connaissance de cause."
         ),
+        "scriptorium_cadastre_legend": (
+            "-# **Légende des symboles** — 💧 Eau (victoire par l'eau) · 🌊 Hybride (gagnable par terre) · 🎯 Objectif précis · 🌾 Nomade · 🌲 Forêt · ⛰️ Montagne · 🏜️ Désert · 🪷 Marais · 🌞 Ouverte · 🌀 Chaotique · 🧱 Mur de départ · 🔒 Fermée"
+        ),
         "scriptorium_cadastre_empty": "Le catalogue de maps est vide.",
         "scriptorium_diplomatie_title": "🤝 Diplomatie — civilisations et leurs conditions",
         "scriptorium_diplomatie_intro": (
@@ -2266,6 +2269,9 @@ DEFAULTS: dict[str, dict[str, str]] = {
             "territories. Pick your first land at enrollment, spot each "
             "land's bonus (spy, counter-spy, resources…) and plan your "
             "attacks knowingly."
+        ),
+        "scriptorium_cadastre_legend": (
+            "-# **Symbol legend** — 💧 Water (water victory) · 🌊 Hybrid (winnable by land) · 🎯 Precise objective · 🌾 Nomad · 🌲 Forest · ⛰️ Mountain · 🏜️ Desert · 🪷 Swamp · 🌞 Open · 🌀 Chaotic · 🧱 Starting wall · 🔒 Closed"
         ),
         "scriptorium_cadastre_empty": "The map catalog is empty.",
         "scriptorium_diplomatie_title": "🤝 Diplomatie — civilizations and their conditions",
