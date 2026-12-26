@@ -187,6 +187,11 @@ LIEUX_STRINGS: dict[str, dict[str, str]] = {
         ),
         "objectif_save_failed": "⚠️ Sauvegarde échouée — réessaie dans un instant.",
         "objectif_done_note": "🎯 Objectifs sauvegardés — l'épinglé de Discussions est à jour.",
+        "objectif_board_title": "**TES CHOIX** — le tableau se met à jour à chaque pick ; pour modifier, re-choisis dans la liste du slot.",
+        "objectif_board_kingdom": "⚔️ Royaume : {0}",
+        "objectif_board_map": "🗺️ Territoire : {0}",
+        "objectif_board_alliance": "🤝 Alliance : {0}",
+        "objectif_board_empty": "« à désigner »",
         "conseil_seigneurie_button": "🛡️ Seigneurie",
         "conseil_stats": (
             "**Trésorerie** : {0} ⚙️ · **Territoires** : {1} 🗺️ ·"
@@ -461,6 +466,11 @@ LIEUX_STRINGS: dict[str, dict[str, str]] = {
         ),
         "objectif_save_failed": "⚠️ Save failed — try again in a moment.",
         "objectif_done_note": "🎯 Objectives saved — the Discussions recap is fresh.",
+        "objectif_board_title": "**YOUR PICKS** — the board updates on every pick; to change one, re-pick in its list.",
+        "objectif_board_kingdom": "⚔️ Kingdom: {0}",
+        "objectif_board_map": "🗺️ Territory: {0}",
+        "objectif_board_alliance": "🤝 Alliance: {0}",
+        "objectif_board_empty": "“to be designated”",
         "conseil_seigneurie_button": "🛡️ Lordship",
         "conseil_stats": (
             "**Treasury** : {0} ⚙️ · **Territories** : {1} 🗺️ ·"
@@ -1577,8 +1587,9 @@ class LieuxObjectifValidateButton(
         staged = _staged(str(getattr(interaction.user, "id", "")))
         objectives = dict(getattr(kingdom, "council_objectives", None) or {})
         for kind in _OBJECTIF_KINDS:
-            objectives[kind] = str(staged.get(kind, "") or "")
-            objectives[f"{kind}_label"] = str(staged.get(f"{kind}_label", "") or "")
+            if kind in staged or f"{kind}_label" in staged:
+                objectives[kind] = str(staged.get(kind, "") or "")
+                objectives[f"{kind}_label"] = str(staged.get(f"{kind}_label", "") or "")
         objectives["updated_at"] = int(_time.time())
         try:
             kingdom.council_objectives = objectives
@@ -1592,7 +1603,10 @@ class LieuxObjectifValidateButton(
             realm = await _shell_of(stack, str(getattr(interaction.user, "id", "")))
             if realm is not None:
                 await refresh_objectifs_pin_safe(guild, kingdom, _locale_of(interaction), realm)
-        await open_unique_ephemeral(interaction, content=strings["objectif_done_note"])
+        await open_unique_ephemeral(
+            interaction,
+            content=strings["objectif_done_note"] + "\n\n" + _objectif_board(strings, objectives),
+        )
 
 
 def _catalog_len(stack: Any, kind: str) -> int:
@@ -1605,6 +1619,20 @@ def _catalog_len(stack: Any, kind: str) -> int:
         return len(list(catalog or ()))
     except Exception:  # noqa: BLE001
         return 0
+
+
+def _objectif_board(strings: dict[str, str], goals: dict[str, str]) -> str:
+    """Le tableau des choix, façon draft : visible, mis à jour à chaque pick."""
+    rows = [
+        ("target_kingdom", "objectif_board_kingdom"),
+        ("target_territory", "objectif_board_map"),
+        ("target_alliance", "objectif_board_alliance"),
+    ]
+    parts = [str(strings["objectif_board_title"])]
+    for kind, key in rows:
+        label = str(goals.get(f"{kind}_label", "") or "").strip() or str(strings["objectif_board_empty"])
+        parts.append(str(strings[key]).format(label))
+    return "\n".join(parts)
 
 
 async def _objectif_picker_view(
@@ -1642,6 +1670,7 @@ async def _objectif_picker_view(
             discord.ui.TextDisplay(
                 f"## {strings['objectif_picker_title'].format(str(getattr(kingdom, 'name', '')))}"
             ),
+            discord.ui.TextDisplay(_objectif_board(strings, staged)),
             discord.ui.Separator(),
             *rows,
             discord.ui.TextDisplay(strings["objectif_edit_hint"]),
