@@ -39,6 +39,7 @@ from .common import (
     wiring,
 )
 from .common import locale_of
+from .strings import territory_count_text
 
 logger = logging.getLogger("kingdom.realms.content")
 
@@ -72,19 +73,22 @@ _ORIGIN_EMOJI = {
 _CONTENT_STRINGS: dict[str, dict[str, str]] = {
     "fr": {
         "territory_title": "🗺️ Territoire — {0}",
-        "territory_cycle_note": "🎯 Les bonus du cadastre de tes maps s'appliquent à chaque passage de cycle (Jour du Seigneur).",
+        "territory_cycle_note": "Les bonus du cadastre de tes maps s'appliquent à chaque passage de cycle (Jour du Seigneur).",
+        "territory_context": "tes territoires viennent de la draft de départ ; pour agrandir, direction {0}.",
+        "territory_attack_channel": "#déclarer-une-attaque",
         "territory_detail_button": "🗺️ Détail des territoires",
         "territory_detail_title": "🗺️ Détail des territoires — {0}",
         "territory_no_data": "❌ Aucune donnée de territoire disponible pour le moment.",
         "territory_not_lord": "Seuls les seigneurs du royaume consultent ses territoires.",
-        "territory_count": "{0} territoire(s)",
+        "territory_count_one": "{0} territoire",
+        "territory_count_many": "{0} territoires",
         "territory_empty": "Aucun territoire pour le moment.",
         "territory_guard": "💂 protégée jusqu'à {0}",
         "territory_note": "La Corruption transfère le territoire de salon (D58).",
         "territory_pending_body": (
-            "La carte reste secrète pour l'instant.\n"
-            "Au démarrage de la saison, chaque royaume recevra ses "
-            "territoires par tirage aléatoire."
+            "Aucune saison en cours.\n"
+            "Les territoires seront distribués par la draft au prochain lancement.\n"
+            "Pour les conquêtes, direction {0}."
         ),
         "territory_sacred": "⛪ SACRÉ — jusqu'à la fin de la saison",
         "territory_chantier": "⏳ Lieu Sacrée — chantier jusqu'au {0}",
@@ -190,19 +194,22 @@ _CONTENT_STRINGS: dict[str, dict[str, str]] = {
     },
     "en": {
         "territory_title": "🗺️ Territory — {0}",
-        "territory_cycle_note": "🎯 Your maps' cadastre bonuses apply at every cycle change (Lord's Day).",
+        "territory_cycle_note": "Your maps' cadastre bonuses apply at every cycle change (Lord's Day).",
+        "territory_context": "your territories come from the starting draft; to expand, head to {0}.",
+        "territory_attack_channel": "#declare-an-attack",
         "territory_detail_button": "🗺️ Territory details",
         "territory_detail_title": "🗺️ Territory details — {0}",
         "territory_no_data": "❌ No territory data available for the moment.",
         "territory_not_lord": "Only the realm's lords read its territories.",
-        "territory_count": "{0} territor(y|ies)",
+        "territory_count_one": "{0} territory",
+        "territory_count_many": "{0} territories",
         "territory_empty": "No territory yet.",
         "territory_guard": "💂 shielded until {0}",
         "territory_note": "Corruption moves the territory across salons (D58).",
         "territory_pending_body": (
-            "The map stays secret for now.\n"
-            "At the season start, each kingdom will receive its "
-            "territories through a random draw."
+            "No season is running.\n"
+            "Territories will be distributed by the draft at the next launch.\n"
+            "For conquests, head to {0}."
         ),
         "territory_sacred": "⛪ SACRED — until the season ends",
         "territory_chantier": "⏳ Sacred Site — build site until {0}",
@@ -673,7 +680,7 @@ def _territory_body(
     kingdom: Any,
     territories: list[Any],
 ) -> str:
-    lines = [strings["territory_count"].format(len(territories))]
+    lines = [territory_count_text(len(territories), strings)]
     if not territories:
         lines.append(strings["territory_empty"])
     else:
@@ -686,11 +693,13 @@ def _territory_body(
 def _territory_showcase_body(
     strings: dict[str, str],
     territories: list[Any],
+    attack_mention: str = "#déclarer-une-attaque",
 ) -> str:
     """Build the player-facing showcase without duplicating the map details."""
-    lines = [strings["territory_count"].format(len(territories))]
+    lines = [territory_count_text(len(territories), strings)]
     if not territories:
         lines.append(strings["territory_empty"])
+    lines.append(strings["territory_context"].format(attack_mention))
     lines.append(f"-# {strings['territory_cycle_note']}")
     return "\n".join(lines)
 
@@ -719,12 +728,13 @@ def _territory_view(
     *,
     started: bool,
     mosaic: bool,
+    attack_mention: str = "#déclarer-une-attaque",
 ) -> discord.ui.LayoutView:
     """Build the declared territory sheet, with its action only in season."""
     body = (
-        _territory_showcase_body(strings, territories)
+        _territory_showcase_body(strings, territories, attack_mention)
         if started
-        else strings["territory_pending_body"]
+        else strings["territory_pending_body"].format(attack_mention)
     )
     head = (
         f"## {strings['territory_title'].format(str(getattr(kingdom, 'name', '')))}"
@@ -835,6 +845,27 @@ async def _scriptorium_mention(guild: Any) -> str:
         if _slug(getattr(channel, "name", "")) == "scriptorium":
             return f"<#{getattr(channel, 'id', '')}>"
     return ""
+
+
+async def _attack_mention(guild: Any, strings: dict[str, str]) -> str:
+    """Resolve the declared attack salon, with a readable fallback."""
+    from botforge.discord.ui.panels_provisioning import stored_channel_id
+
+    try:
+        channel_id = await stored_channel_id(
+            str(getattr(guild, "id", "")), "mod/kingdom", "attack"
+        )
+    except Exception:  # noqa: BLE001
+        channel_id = None
+    if channel_id:
+        return f"<#{channel_id}>"
+    for channel in getattr(guild, "channels", []) or []:
+        if _slug(getattr(channel, "name", "")) in {
+            "declarer-une-attaque",
+            "declare-an-attack",
+        }:
+            return f"<#{getattr(channel, 'id', '')}>"
+    return strings["territory_attack_channel"]
 
 
 async def _alliances_view(
@@ -1088,7 +1119,11 @@ class RealmTerritoryDetailButton(
             await open_unique_ephemeral(interaction, content=strings["territory_no_data"])
             return
         if not await season_started(stack):
-            await open_unique_ephemeral(interaction, content=strings["territory_pending_body"])
+            mention = await _attack_mention(getattr(interaction, "guild", None), strings)
+            await open_unique_ephemeral(
+                interaction,
+                content=strings["territory_pending_body"].format(mention),
+            )
             return
         owned = await _owned_territories(stack, kingdom)
         view = _territory_detail_view(strings, stack, kingdom, owned)
@@ -1628,6 +1663,7 @@ async def deploy_realm_content(
             owned,
             started=started,
             mosaic=mosaic_files is not None,
+            attack_mention=await _attack_mention(guild, strings),
         )
         mid = await _upsert_sheet(
             guild,

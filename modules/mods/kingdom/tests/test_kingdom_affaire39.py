@@ -102,7 +102,7 @@ def test_cadastre_renders_tags_and_bonus() -> None:
         key="acropolis",
         display_name="Acropolis",
         types=SimpleNamespace(montagne=True, ouverte=True),
-        cadastre={"bonus": "Offre un contre-espionnage/semaine"},
+        cadastre={"bonus": "Offre un contre-espionnage/Dimanche"},
     )
     lines = scriptorium._cadastre_lines(strings("fr"), _fake_stack(maps=(entry,)))
     joined = "\n".join(lines)

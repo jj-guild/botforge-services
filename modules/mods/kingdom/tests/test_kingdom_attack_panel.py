@@ -8,6 +8,8 @@ defaults without a catalog or a database.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 
@@ -209,3 +211,21 @@ async def test_panel_stays_clean_reference_four_buttons() -> None:
         "kingdom:attack:plan",
         "kingdom:attack:info",
     ]
+
+
+def test_kingdom_option_formats_territory_plurals() -> None:
+    from botforge.mods.kingdom.cogs.panel import _kingdom_option
+    from botforge.mods.kingdom.cogs.strings import strings
+
+    kingdom = SimpleNamespace(id="k-1", name="Aquitaine")
+    for locale, singular, plural in (
+        ("fr", "1 territoire", "5 territoires"),
+        ("en", "1 territory", "5 territories"),
+    ):
+        catalog = strings(locale)
+        one = _kingdom_option(kingdom, 2, 1, catalog)
+        many = _kingdom_option(kingdom, 2, 5, catalog)
+        assert singular in one.description
+        assert plural in many.description
+        assert "territoire(s)" not in one.description
+        assert "territory(ies)" not in many.description

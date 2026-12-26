@@ -369,7 +369,18 @@ async def test_the_end_of_season_resets_the_sheets_to_standby() -> None:
     async def _kingdom_by_id(kingdoms: Any, kingdom_id: Any) -> Any:
         return stack.kingdoms.kingdoms_list[0] if str(kingdom_id) == "k1" else None
 
-    fed = mock.AsyncMock(return_value={})
+    events: list[str] = []
+
+    async def _fed(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        events.append("pending")
+        return {}
+
+    async def _purge(*args: Any, **kwargs: Any) -> int:
+        events.append("purge")
+        return 0
+
+    fed = mock.AsyncMock(side_effect=_fed)
+    purge = mock.AsyncMock(side_effect=_purge)
     with mock.patch.object(sp, "wiring", lambda: stack), \
             mock.patch.object(common, "wiring", lambda: stack), \
             mock.patch.object(sp, "_needs_stack", lambda s: (stack, None)), \
@@ -377,10 +388,13 @@ async def test_the_end_of_season_resets_the_sheets_to_standby() -> None:
             mock.patch.object(_Kingdom, "kingdoms", _kingdoms), \
             mock.patch.object(common, "kingdom_by_id", _kingdom_by_id), \
             mock.patch("botforge.mods.kingdom.cogs.realm_content.deploy_realm_content", fed), \
+            mock.patch("botforge.mods.kingdom.cogs.realms.purge_realm_season_messages", purge), \
             mock.patch("botforge.mods.kingdom.cogs.realms.ensure_realm_structure", mock.AsyncMock(return_value={})), \
             mock.patch("botforge.mods.kingdom.cogs.realms.deploy_realm_hub", mock.AsyncMock(return_value=None)):
         await sp._end_season(interaction, sp.settings_strings("fr"))
     assert fed.await_count == 2, "each parting realm gets its standby pass"
+    assert purge.await_count == 2, "each parting realm gets its salon purge"
+    assert events == ["purge", "pending", "purge", "pending"]
     for call in fed.await_args_list:
         assert call.kwargs.get("pending") is True, "the pass forces the standby state"
 

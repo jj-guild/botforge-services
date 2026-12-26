@@ -110,3 +110,18 @@ async def test_shield_unshield_retire_and_replace_territories() -> None:
     assert replacement.owner_kingdom_id == aquitaine
     assert maps[2] not in await bundle.owner_maps(aquitaine)
     assert replacement.map_key in await bundle.owner_maps(aquitaine)
+
+
+def test_distributor_territory_counts_use_real_plurals() -> None:
+    from botforge.mods.kingdom.cogs.distributor import distributor_strings
+    from botforge.mods.kingdom.cogs.strings import territory_count_text
+
+    for locale, singular, plural in (
+        ("fr", "1 territoire", "5 territoires"),
+        ("en", "1 territory", "5 territories"),
+    ):
+        catalog = distributor_strings(locale)
+        assert territory_count_text(1, catalog) == singular
+        assert territory_count_text(5, catalog) == plural
+        assert "territoire(s)" not in catalog["terr_title"]
+        assert "territory(ies)" not in catalog["terr_title"]
