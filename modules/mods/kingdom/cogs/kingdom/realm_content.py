@@ -48,6 +48,7 @@ NO_MENTIONS = discord.AllowedMentions.none()
 
 # The declared surface ids (conf/views.yaml)
 TERRITORY_SURFACE = "panel:mod:kingdom:realm:territory"
+TERRITORY_DETAIL_SURFACE = "panel:mod:kingdom:realm:territory:detail"
 ALLIANCES_SURFACE = "panel:mod:kingdom:realm:alliances"
 WELCOME_SURFACE = "panel:mod:kingdom:realm:welcome"
 
@@ -71,7 +72,11 @@ _ORIGIN_EMOJI = {
 _CONTENT_STRINGS: dict[str, dict[str, str]] = {
     "fr": {
         "territory_title": "🗺️ Territoire — {0}",
-    "territory_cycle_note": "🎯 Les bonus du cadastre de tes maps s'appliquent à chaque passage de cycle (Jour du Seigneur).",
+        "territory_cycle_note": "🎯 Les bonus du cadastre de tes maps s'appliquent à chaque passage de cycle (Jour du Seigneur).",
+        "territory_detail_button": "🗺️ Détail des territoires",
+        "territory_detail_title": "🗺️ Détail des territoires — {0}",
+        "territory_no_data": "❌ Aucune donnée de territoire disponible pour le moment.",
+        "territory_not_lord": "Seuls les seigneurs du royaume consultent ses territoires.",
         "territory_count": "{0} territoire(s)",
         "territory_empty": "Aucun territoire pour le moment.",
         "territory_guard": "💂 protégée jusqu'à {0}",
@@ -185,7 +190,11 @@ _CONTENT_STRINGS: dict[str, dict[str, str]] = {
     },
     "en": {
         "territory_title": "🗺️ Territory — {0}",
-    "territory_cycle_note": "🎯 Your maps' cadastre bonuses apply at every cycle change (Lord's Day).",
+        "territory_cycle_note": "🎯 Your maps' cadastre bonuses apply at every cycle change (Lord's Day).",
+        "territory_detail_button": "🗺️ Territory details",
+        "territory_detail_title": "🗺️ Territory details — {0}",
+        "territory_no_data": "❌ No territory data available for the moment.",
+        "territory_not_lord": "Only the realm's lords read its territories.",
         "territory_count": "{0} territor(y|ies)",
         "territory_empty": "No territory yet.",
         "territory_guard": "💂 shielded until {0}",
@@ -528,6 +537,15 @@ async def _upsert_marked(
             kwargs["content"] = content
         if view is not None:
             kwargs["view"] = view
+            flags = getattr(existing, "flags", None)
+            already_v2 = bool(getattr(flags, "components_v2", False))
+            if isinstance(view, discord.ui.LayoutView) and not already_v2:
+                # discord.py requires the legacy fields to be cleared when
+                # an existing message becomes a LayoutView. Later V2 edits
+                # omit content entirely, as Discord rejects mixing both.
+                kwargs["content"] = None
+                kwargs["embed"] = None
+                kwargs["attachments"] = list(files or [])
         # edit-typefix-v1 (Drasah 29/11, traceback capté 20:03) :
         # Message.edit() n'A PAS de paramètre ``files`` — l'edit du
         # panneau 🏆 plantait à 100 % en TypeError dès que la mosaïque
@@ -535,7 +553,7 @@ async def _upsert_marked(
         # réussi). Le chemin EDIT traduit : ``attachments=files`` (les
         # discord.File REMPLACENT les pièces jointes ; None ne touche
         # à rien). Le chemin ENVOI garde ``files`` (send() l'accepte).
-        if files:
+        if files and "attachments" not in kwargs:
             kwargs["attachments"] = files
         try:
             await existing.edit(**kwargs)
@@ -617,18 +635,16 @@ async def _owned_territories(stack: Any, kingdom: Any) -> list[Any]:
     return owned
 
 
-def _territory_body(
+def _territory_entry_lines(
     strings: dict[str, str],
     stack: Any,
-    kingdom: Any,
     territories: list[Any],
-) -> str:
+) -> list[str]:
+    """Render the shared per-map lines used by the sheet and its detail."""
     import time as _time
 
     now_ts = int(_time.time())
-    lines = [strings["territory_count"].format(len(territories))]
-    if not territories:
-        lines.append(strings["territory_empty"])
+    lines: list[str] = []
     for territory in territories:
         map_key = str(getattr(territory, "map_key", ""))
         line = f"• **{_map_name(stack, map_key)}**"
@@ -648,9 +664,73 @@ def _territory_body(
             if until_ts > now_ts:
                 line += f" {strings['territory_guard'].format(fmt_paris(until_ts))}"
         lines.append(line)
+    return lines
+
+
+def _territory_body(
+    strings: dict[str, str],
+    stack: Any,
+    kingdom: Any,
+    territories: list[Any],
+) -> str:
+    lines = [strings["territory_count"].format(len(territories))]
+    if not territories:
+        lines.append(strings["territory_empty"])
+    else:
+        lines.extend(_territory_entry_lines(strings, stack, territories))
     lines.append(f"-# {strings['territory_note']}")
     lines.append(f"-# {strings['territory_cycle_note']}")
     return "\n".join(lines)
+
+
+def _territory_detail_view(
+    strings: dict[str, str],
+    stack: Any,
+    kingdom: Any,
+    territories: list[Any],
+) -> discord.ui.LayoutView:
+    """Build the ephemeral detail from the same per-map data as the sheet."""
+    entries = _territory_entry_lines(strings, stack, territories)
+    body = "\n".join(entries) if entries else strings["territory_empty"]
+    head = (
+        f"## {strings['territory_detail_title'].format(str(getattr(kingdom, 'name', '')))}"
+        f"\n\n{body}"
+    )
+    return surface(TERRITORY_DETAIL_SURFACE, discord.ui.TextDisplay(head))
+
+
+def _territory_view(
+    strings: dict[str, str],
+    stack: Any,
+    kingdom: Any,
+    territories: list[Any],
+    *,
+    started: bool,
+    mosaic: bool,
+) -> discord.ui.LayoutView:
+    """Build the declared territory sheet, with its action only in season."""
+    body = (
+        _territory_body(strings, stack, kingdom, territories)
+        if started
+        else strings["territory_pending_body"]
+    )
+    head = (
+        f"## {strings['territory_title'].format(str(getattr(kingdom, 'name', '')))}"
+        f"\n\n{body}\n\n{_marker('territory')}"
+    )
+    items: list[Any] = [discord.ui.TextDisplay(head)]
+    if started:
+        from botforge.discord.ui.factory import split_action_rows
+
+        button = RealmTerritoryDetailButton(strings["territory_detail_button"])
+        items.extend(split_action_rows([button.item]))
+    if mosaic:
+        items.append(
+            discord.ui.MediaGallery(
+                discord.MediaGalleryItem("attachment://territoire.png")
+            )
+        )
+    return surface(TERRITORY_SURFACE, *items)
 
 
 def _hand_line(strings: dict[str, str], stack: Any, kingdom: Any) -> str:
@@ -960,6 +1040,49 @@ _WINDOWS = {
 }
 
 
+class RealmTerritoryDetailButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]],
+    template=rf"{_NS}:territory:detail",
+):
+    """Open the clicker's owned-map detail in the single ephemeral window."""
+
+    def __init__(self, label: str) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=label[:80],
+                custom_id=f"{_NS}:territory:detail",
+                style=discord.ButtonStyle.secondary,
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match, /):  # type: ignore[no-untyped-def]
+        return cls(content_strings(locale_of(interaction))["territory_detail_button"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True)
+        strings = content_strings(locale_of(interaction))
+        stack = wiring()
+        kingdoms = getattr(stack, "kingdoms", None)
+        if kingdoms is None:
+            await open_unique_ephemeral(interaction, content=strings["territory_no_data"])
+            return
+        lord = await lord_of(kingdoms, str(getattr(interaction.user, "id", "")), interaction)
+        if lord is None or bool(getattr(lord, "left", False)):
+            await open_unique_ephemeral(interaction, content=strings["territory_not_lord"])
+            return
+        kingdom = await kingdom_by_id(kingdoms, getattr(lord, "kingdom_id", None))
+        if kingdom is None:
+            await open_unique_ephemeral(interaction, content=strings["territory_no_data"])
+            return
+        if not await season_started(stack):
+            await open_unique_ephemeral(interaction, content=strings["territory_pending_body"])
+            return
+        owned = await _owned_territories(stack, kingdom)
+        view = _territory_detail_view(strings, stack, kingdom, owned)
+        await open_unique_ephemeral(interaction, view=view)
+
+
 def _alliance_button_class(kind: str) -> type[discord.ui.DynamicItem[discord.ui.Button[Any]]]:
     class _RealmAlliancesButton(
         discord.ui.DynamicItem[discord.ui.Button[Any]],
@@ -1016,6 +1139,7 @@ RealmAlliancesHistoryButton = _alliance_button_class("history")
 def realm_content_dynamic_items() -> tuple:
     """The restart-proof dynamic items of the content engine."""
     return (
+        RealmTerritoryDetailButton,
         RealmAlliancesNextButton,
         RealmAlliancesLockedButton,
         RealmAlliancesDurationsButton,
@@ -1462,15 +1586,7 @@ async def deploy_realm_content(
 
     territory = channels.get("territory")
     if territory is not None:
-        if started:
-            owned = await _owned_territories(stack, kingdom)
-            body = _territory_body(strings, stack, kingdom, owned)
-        else:
-            body = strings["territory_pending_body"]
-        content = (
-            f"## {strings['territory_title'].format(str(getattr(kingdom, 'name', '')))}"
-            f"\n\n{body}\n\n{surface_footer(TERRITORY_SURFACE)}\n\n{_marker('territory')}"
-        )
+        owned = await _owned_territories(stack, kingdom) if started else []
         # missing-access-v1 (Drasah 23/11) : la fiche passe par le
         # seam _upsert_sheet — un 403 sur SON salon déclenche le
         # heal (re-ensure structure) et UN retry, sans clic admin.
@@ -1493,8 +1609,22 @@ async def deploy_realm_content(
             mosaic = await maps_mosaic_file(stack, mosaic_entries)
             if mosaic is not None:
                 mosaic_files = [mosaic]
+        view = _territory_view(
+            strings,
+            stack,
+            kingdom,
+            owned,
+            started=started,
+            mosaic=mosaic_files is not None,
+        )
         mid = await _upsert_sheet(
-            guild, realm, territory, "territory", content, files=mosaic_files
+            guild,
+            realm,
+            territory,
+            "territory",
+            None,
+            view=view,
+            files=mosaic_files,
         )
         if mid is not None:
             ids["territory_message"] = mid

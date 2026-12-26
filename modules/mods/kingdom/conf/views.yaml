@@ -241,6 +241,8 @@ views:
   # surface), the Discussions welcome; the 🎯 objectifs picker window
   panel:mod:kingdom:realm:territory:
     kind: surface
+  panel:mod:kingdom:realm:territory:detail:
+    kind: surface
   panel:mod:kingdom:realm:alliances:
     kind: surface
   panel:mod:kingdom:realm:welcome:
