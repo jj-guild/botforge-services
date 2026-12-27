@@ -1914,6 +1914,60 @@ def test_the_planning_doors_stay_within_the_rounds_window() -> None:
         )
 
 
+def test_the_preview_projects_the_unplayed_tables_as_placeholders() -> None:
+    """The preview's mercy (the owner's 2026-12-27 evening direction):
+    an unplayed table no longer blocked the projection with a bare
+    refusal - the admin read nothing while the tables stood unplayed.
+    The engine now seats the unplayed table's outcome as placeholders
+    ("winner R4-T3" and "loser R4-T3") at the very seats the movement
+    would give them, the cog renders them in the reader's own
+    language, and the REAL opening keeps the typed refusal (a
+    placeholder never seats a real round). A structural guard (the
+    2ca7c40 precedent).
+    """
+    root = default_repo_root()
+    assert root is not None, "the placeholder guard needs the repo checkout"
+
+    # the engine projects the unplayed tables - the real opening never does
+    engine_tree = ast.parse(
+        (root / "modules" / "mods" / "pong" / "src" / "pong" / "engine.py").read_text(
+            encoding="utf-8"
+        )
+    )
+    preview = _cog_function(engine_tree, "pairing_preview")
+    assert _calls_of_name(preview, "project_unplayed_tables"), (
+        "the preview seats the unplayed tables' outcomes as placeholders"
+    )
+    opening = _cog_function(engine_tree, "open_round")
+    assert not _calls_of_name(opening, "project_unplayed_tables"), (
+        "the real opening never seats a placeholder - RoundIncomplete keeps the door"
+    )
+
+    # the cog renders the placeholders in the reader's own words
+    cog_tree = ast.parse(
+        (root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py").read_text(
+            encoding="utf-8"
+        )
+    )
+    body = _cog_function(cog_tree, "_preview_body")
+    keys = _string_constants(body)
+    assert "pong.engine.preview_placeholder_winner" in keys, (
+        "the winner placeholder reads its own line"
+    )
+    assert "pong.engine.preview_placeholder_loser" in keys, (
+        "the loser placeholder reads its own line"
+    )
+    markers = [
+        node
+        for node in ast.walk(body)
+        if isinstance(node, ast.Constant)
+        and node.value == "placeholder"
+    ]
+    assert len(markers) >= 2, (
+        "the body reads the placeholder marker - the seat's name AND the unseeded count stay honest"
+    )
+
+
 def test_the_moved_appointment_hands_its_casts_back() -> None:
     """The moved or dropped appointment hands its casts back (the
     owner's 2026-12-24 evening direction): the schedule doors call

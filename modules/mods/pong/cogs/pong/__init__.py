@@ -5853,20 +5853,46 @@ def _preview_body(payload: dict[str, Any], locale: str) -> str:
             return _tr("pong.engine.preview_unseeded", locale)
         return str(int(player.get("current_elo") or 0))
 
+    def _seat_name(player: dict[str, Any]) -> str:
+        """The seat's name: an unplayed table's outcome rides a placeholder.
+
+        The owner's 2026-12-27 evening direction: a table whose match
+        never settled no longer blocks the projection - its winner
+        and loser read as "Vainqueur R4-T3"/"Perdant R4-T3" at the
+        seats the movement would give them, in the reader's own
+        language; a real player keeps their display name.
+        """
+        kind = str(player.get("placeholder") or "")
+        if kind:
+            key = (
+                "pong.engine.preview_placeholder_winner"
+                if kind == "winner"
+                else "pong.engine.preview_placeholder_loser"
+            )
+            return _tr(key, locale, table=str(player.get("moved_from") or ""))
+        return str(player.get("display_name") or "")
+
+    def _seat_note(player: dict[str, Any]) -> str:
+        """The seat's parenthetical: the move alone for a placeholder."""
+        note = _move_note(player)
+        if str(player.get("placeholder") or ""):
+            return note[2:] if note.startswith(", ") else note
+        return f"{_elo_note(player)}{note}"
+
     for table in payload.get("tables") or ():
         players = list(table.get("players") or ())
         name = str(table.get("name") or "")
         if len(players) == 2:
             lines.append(
-                f"- **{name}** {str(players[0].get('display_name') or '')}"
-                f" ({_elo_note(players[0])}{_move_note(players[0])}) vs"
-                f" {str(players[1].get('display_name') or '')}"
-                f" ({_elo_note(players[1])}{_move_note(players[1])})"
+                f"- **{name}** {_seat_name(players[0])}"
+                f" ({_seat_note(players[0])}) vs"
+                f" {_seat_name(players[1])}"
+                f" ({_seat_note(players[1])})"
             )
         else:
             lines.append(f"- **{name}**")
     waiting = [
-        str(item.get("display_name") or "") + _move_note(item)
+        _seat_name(item) + _move_note(item)
         for item in payload.get("waitlist") or ()
     ]
     if waiting:
@@ -5875,11 +5901,11 @@ def _preview_body(payload: dict[str, Any], locale: str) -> str:
         1
         for table in payload.get("tables") or ()
         for player in table.get("players") or ()
-        if not int(player.get("current_elo") or 0)
+        if not int(player.get("current_elo") or 0) and not str(player.get("placeholder") or "")
     ) + sum(
         1
         for player in payload.get("waitlist") or ()
-        if not int(player.get("current_elo") or 0)
+        if not int(player.get("current_elo") or 0) and not str(player.get("placeholder") or "")
     )
     if unseeded:
         lines.append(_tr("pong.engine.preview_unseeded_hint", locale, count=unseeded))

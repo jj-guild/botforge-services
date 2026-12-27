@@ -117,7 +117,13 @@ panel's second row):
    « niveau jamais actualisé » instead of a bare (0), and the
    footer counts the seats to seed. Refresh the elos before opening
    (the draw pairs on the refreshed seed, zeros would skew the
-   tables).
+   tables). An UNPLAYED table no longer blocks the projection
+   (2026-12-27 evening): its outcome rides as placeholders —
+   « Vainqueur R4-T3 » and « Perdant R4-T3 » at the very seats the
+   movement would give them — while the real opening still refuses
+   until every table settles (a placeholder never seats a real
+   round, and the placeholders leave the "seats to seed" count
+   alone).
 3. **Open the next round** — the button disappears from the panel
    while a round still runs (unsettled tables, not closed): no
    second opening by mistake. It returns once the round closes or

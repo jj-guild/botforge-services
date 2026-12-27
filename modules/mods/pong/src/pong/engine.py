@@ -64,6 +64,7 @@ from botforge.mods.pong.pairing import (
     pair_montante_descendante,
     pair_seed_adjacent,
     pair_semi_blocked,
+    project_unplayed_tables,
 )
 
 
@@ -1019,9 +1020,11 @@ class PongSeasonEngine:
         The admin checks the draw before the round actually opens:
         round 1 projects the SAME seed-adjacent pairing as open_round
         (the highest level first - T1 reads at the top); EVERY later
-        round projects the declared movement off the
-        previous round (the same door as the real opening - a previous
-        round with an unsettled table refuses with RoundIncomplete;
+        round projects the declared movement off the previous round
+        (the same door as the real opening, with one projection-only
+        mercy - an UNPLAYED table seats its outcome as placeholders,
+        "winner R4-T3" and "loser R4-T3", instead of refusing; the
+        real opening still refuses with RoundIncomplete;
         classic - the whole-chain montante/descendante, the default -
         or semi_blocked), each player carrying their ``move`` and
         ``moved_from`` so the admin reads the ups and downs. The names
@@ -1063,7 +1066,19 @@ class PongSeasonEngine:
             pairs, waitlist = pair_seed_adjacent(roster)
         else:
             policy = _resolve_move_policy(move_policy)
-            pairs, waitlist = self._movement(previous, policy)
+            # the owner's 2026-12-27 evening direction: an UNPLAYED
+            # table no longer blocks the projection - the preview
+            # seats its outcome as placeholders ("winner R4-T3",
+            # "loser R4-T3") at the very seats the movement would
+            # give them; the REAL opening keeps the typed refusal
+            # (nothing seats for real until every table settles)
+            pairs, waitlist = self._movement(
+                {
+                    **previous,
+                    "tables": project_unplayed_tables(list(previous.get("tables") or ())),
+                },
+                policy,
+            )
         names = _round_table_names(round_index, len(pairs))
 
         def _project(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1079,6 +1094,7 @@ class PongSeasonEngine:
                     "display_name": str(entry.get("display_name") or ""),
                     "current_elo": 0,
                     "max_elo": 0,
+                    "placeholder": str(entry.get("placeholder") or ""),
                 }
                 projected.append(
                     {

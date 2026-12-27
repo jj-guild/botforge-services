@@ -238,6 +238,61 @@ def _settled_outcome(table: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
     return winner, loser
 
 
+def project_unplayed_tables(tables: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Copy the tables for the PREVIEW, seating placeholders on the unplayed ones.
+
+    The owner's 2026-12-27 evening direction: an unplayed table no
+    longer blocks the projection - the preview seats its outcome as
+    placeholders (``winner R4-T3`` and ``loser R4-T3``, carried by the
+    ``placeholder`` marker) at the very seats the movement would give
+    them, so the admin reads the shape of the next round before the
+    tables settle. The REAL opening stays untouched: it keeps calling
+    the rules on the raw tables, where anything unsettled still
+    raises ValueError (the typed RoundIncomplete door) - a
+    placeholder never seats a real round.
+    """
+    projected: list[dict[str, Any]] = []
+    for table in tables:
+        if _is_settled(table):
+            projected.append(dict(table))
+            continue
+        name = str(table.get("name") or "")
+        projected.append(
+            {
+                **table,
+                "players": [
+                    _preview_placeholder("winner", name),
+                    _preview_placeholder("loser", name),
+                ],
+                "result": {"status": "validated", "winner": _preview_placeholder_id("winner", name)},
+            }
+        )
+    return projected
+
+
+def _is_settled(table: dict[str, Any]) -> bool:
+    """Whether the table carries a settled outcome (the preview's read)."""
+    try:
+        _settled_outcome(table)
+    except ValueError:
+        return False
+    return True
+
+
+def _preview_placeholder_id(kind: str, name: str) -> str:
+    """The placeholder's stable id (never a roster id)."""
+    return f"preview:{kind}:{name}"
+
+
+def _preview_placeholder(kind: str, name: str) -> dict[str, Any]:
+    """One unplayed table's projected outcome (the preview's own seat)."""
+    return {
+        "discord_id": _preview_placeholder_id(kind, name),
+        "display_name": "",
+        "placeholder": kind,
+    }
+
+
 def _moved(player: dict[str, Any], move: str, table: dict[str, Any]) -> dict[str, Any]:
     """Copy one player, pinning their movement off one origin table."""
     entry = dict(player)

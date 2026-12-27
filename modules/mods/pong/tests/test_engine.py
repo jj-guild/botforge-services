@@ -1282,13 +1282,47 @@ async def test_the_pairing_preview_projects_the_first_round_without_persisting()
     ]
 
 
-async def test_the_preview_and_the_opening_refuse_an_incomplete_previous_round() -> None:
-    """A previous round with an unsettled table keeps the M/D door shut."""
-    engine, tournament_id = await _started_engine("guild-r7b")
-    await engine.open_round(tournament_id, now=1004)
+async def test_the_preview_projects_the_unplayed_tables_and_the_opening_refuses() -> None:
+    """An unplayed table seats its outcome as placeholders (2026-12-27 evening).
 
-    with pytest.raises(RoundIncomplete):
-        await engine.pairing_preview()
+    The preview no longer refuses an incomplete previous round: each
+    unplayed table projects "winner {table}" and "loser {table}"
+    placeholders at the very seats the movement would give them, so
+    the admin reads the shape of the next round before the tables
+    settle. The REAL opening keeps the typed refusal (nothing seats
+    for real until every table settles) and the projection persists
+    nothing.
+    """
+    engine, tournament_id = await _started_engine("guild-r7b")
+    opened = await engine.open_round(tournament_id, now=1004)
+    previous_names = [str(table["name"]) for table in opened["tables"]]
+    assert previous_names == [f"R1-T{index}" for index in range(1, 6)]
+
+    preview = await engine.pairing_preview()
+    assert preview["round"] == 2
+    assert preview["move_policy"] == "classic", "the unplayed projection keeps the default movement"
+    assert len(preview["tables"]) == 5
+    assert preview["waitlist"] == []
+    # every seat is a placeholder: the kind names the unplayed table's
+    # outcome, the origin rides moved_from, the name stays empty (the
+    # cog renders the localized label)
+    seats = [
+        (str(player["placeholder"]), str(player["moved_from"]), str(player["display_name"]))
+        for table in preview["tables"]
+        for player in table["players"]
+    ]
+    assert seats == [
+        ("winner", "R1-T1", ""), ("winner", "R1-T2", ""),
+        ("winner", "R1-T3", ""), ("loser", "R1-T1", ""),
+        ("winner", "R1-T4", ""), ("loser", "R1-T2", ""),
+        ("winner", "R1-T5", ""), ("loser", "R1-T3", ""),
+        ("loser", "R1-T4", ""), ("loser", "R1-T5", ""),
+    ], "the placeholders seat exactly where the settled players would"
+
+    # the projection persists nothing: the rounds collection still holds one round
+    assert len(await engine._load_rounds(tournament_id)) == 1
+
+    # the REAL opening keeps the typed refusal: a placeholder never seats a round
     with pytest.raises(RoundIncomplete):
         await engine.open_round(tournament_id, now=1007)
     assert len(await engine._load_rounds(tournament_id)) == 1, "the refusal persists nothing"
