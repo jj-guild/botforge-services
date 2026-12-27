@@ -410,3 +410,5 @@ fr:
       cast_rescheduled: "Cast reprogrammé - {table}"
       cast_retabled: "Cast déplacé - nouvelle table {table}"
       cast_cancelled: "Cast annulé - {table}"
+      registered: "Inscription : {player}"
+      withdrawn: "Désinscription : {player}"

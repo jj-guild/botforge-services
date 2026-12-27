@@ -306,12 +306,15 @@ preview, civ draft preset) and EVERY table move — a result declared,
 contested, validated or overridden, an appointment proposed,
 confirmed or cancelled, a cast created, rescheduled, moved to a new
 table or cancelled (2026-12-25: the table moves joined the lifecycle
-posts — before, only the admin commands left a trace). Each line
-carries the table, the acting player and the UTC stamp (the
-appointment and cast posts add their slot as a Discord timestamp);
-the posts render in the tournament's language. A missing or
-unusable salon logs a warning and degrades quietly — the action
-itself never fails on the journal.
+posts — before, only the admin commands left a trace). The seats'
+own moves join them (2026-12-27): a registration and a withdrawal
+post their line from the register door — before, the seats moved in
+silence. Each line carries the table (a seat move names its player
+alone), the acting player and the UTC stamp (the appointment and
+cast posts add their slot as a Discord timestamp); the posts render
+in the tournament's language. A missing or unusable salon logs a
+warning and degrades quietly — the action itself never fails on the
+journal.
 
 ## The channel access matrix (the declaration is the truth)
 

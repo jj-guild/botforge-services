@@ -180,6 +180,24 @@ async def _withdraw_candidate(
         logger.warning(
             "PONG REGISTER: the platform withdraw skipped on guild %s", guild_id, exc_info=True
         )
+    # the owner's 2026-12-27 direction: the journal reads the seats'
+    # own moves too - a registration and a withdrawal leave their
+    # trace beside the admin moves (the 2026-12-25 precedent: the
+    # post rides the door that owns the move, renders in the
+    # tournament's language and degrades quietly - never the seat)
+    withdraw_journal_locale = await stored_guild_locale(bot, guild_id)
+    await _post_admin_journal(
+        bot,
+        guild_id,
+        (
+            _tr(
+                "pong.journal.withdrawn",
+                withdraw_journal_locale,
+                player=f"<@{discord_id}>",
+            ),
+            _tr("pong.journal.at", withdraw_journal_locale, time=_utc_stamp()),
+        ),
+    )
     return _tr("pong.register.withdrawn", locale)
 
 
@@ -427,6 +445,31 @@ def _register_handler(service: Any) -> Any:
                         guild_id,
                         exc_info=True,
                     )
+                # the owner's 2026-12-27 direction: the journal reads
+                # the seats' own moves too - the inscription posts its
+                # trace from the consent flow's own door (the move and
+                # its trace never drift apart, the 2026-12-25
+                # precedent), in the tournament's language, degrading
+                # quietly like the bridge above (never the seat)
+                register_journal_locale = await stored_guild_locale(
+                    interaction.client, guild_id
+                )
+                await _post_admin_journal(
+                    interaction.client,
+                    guild_id,
+                    (
+                        _tr(
+                            "pong.journal.registered",
+                            register_journal_locale,
+                            player=f"<@{discord_id}>",
+                        ),
+                        _tr(
+                            "pong.journal.at",
+                            register_journal_locale,
+                            time=_utc_stamp(),
+                        ),
+                    ),
+                )
             await click.followup.edit_message(click.message.id, content=content, view=None)
 
         async def on_confirm(click: discord.Interaction) -> None:

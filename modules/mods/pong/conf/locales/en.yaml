@@ -409,3 +409,5 @@ en:
       cast_rescheduled: "Cast rescheduled - {table}"
       cast_retabled: "Cast moved - new table {table}"
       cast_cancelled: "Cast cancelled - {table}"
+      registered: "Registration: {player}"
+      withdrawn: "Withdrawal: {player}"

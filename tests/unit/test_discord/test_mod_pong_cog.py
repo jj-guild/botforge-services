@@ -2138,6 +2138,65 @@ def test_every_table_move_posts_to_the_admin_journal() -> None:
         assert key in _string_constants(door), f"{key} stamps the slot"
 
 
+def test_the_register_door_journals_the_seat_moves() -> None:
+    """The journal reads the seats' own moves (the owner's
+    2026-12-27 direction): before, the admin moves and the table
+    moves left their trace - a registration and a withdrawal moved
+    in silence, and the organizer read the seats off the pins alone.
+    The inscription posts from the consent flow's own door, the
+    withdrawal from the door that owns the departure, each in the
+    tournament's language with the UTC stamp (the 2026-12-25
+    precedent: the move and its trace never drift apart). A
+    structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the journal guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the inscription: the fresh candidate's seat posts its trace
+    # from the consent flow's own door
+    builder = _cog_function(tree, "_register_handler")
+    finish = _cog_function(builder, "_finish")
+    assert _calls_named(finish, "engine_register_candidate"), (
+        "the join rides the consent flow's door"
+    )
+    assert _calls_of_name(finish, "_post_admin_journal"), (
+        "the join posts its journal line from its own door"
+    )
+    assert "pong.journal.registered" in _string_constants(finish), (
+        "the join names its move"
+    )
+
+    # the withdrawal: the departure posts its trace from the door
+    # that owns it
+    withdraw_door = _cog_function(tree, "_withdraw_candidate")
+    assert _calls_named(withdraw_door, "engine_withdraw_candidate"), (
+        "the withdrawal rides its own door"
+    )
+    assert _calls_of_name(withdraw_door, "_post_admin_journal"), (
+        "the withdrawal posts its journal line from its own door"
+    )
+    assert "pong.journal.withdrawn" in _string_constants(withdraw_door), (
+        "the withdrawal names its move"
+    )
+
+    # every seat post renders in the tournament's language and
+    # carries the UTC stamp
+    for door in (finish, withdraw_door):
+        assert "pong.journal.at" in _string_constants(door), (
+            "the seat post stamps the move"
+        )
+        assert _calls_of_name(door, "stored_guild_locale"), (
+            "the seat post renders in the tournament's language"
+        )
+
+
 def test_the_table_intro_pins_on_the_salon() -> None:
     """The table salon's intro PINS (the owner's 2026-12-24 evening
     direction): the salon's discussion grows long, the pinned
