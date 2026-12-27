@@ -1838,6 +1838,82 @@ def test_the_manage_door_hands_the_clicker_their_own_casts_only() -> None:
     assert ownership, "the modal's gate compares the submitter with the record's caster_id"
 
 
+def test_the_planning_doors_stay_within_the_rounds_window() -> None:
+    """The planning horizon (the owner's 2026-12-27 morning
+    direction): the schedules held dates years past the tournament's
+    own clock - a mistyped year boarded a 2038 ghost on the Discord
+    schedule. Every planning door - the appointment proposal, the
+    cast creation, the cast reschedule - now refuses a date past the
+    live round's deadline plus a fifteen-day delta, BEFORE Discord
+    ever hears about it (the event never moves, the 2038 edit never
+    lands). A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the horizon guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the delta is the round's window plus FIFTEEN days - a module
+    # constant, not a magic number buried in a door
+    constants = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "_SCHEDULE_HORIZON" for t in node.targets)
+    ]
+    assert constants, "the horizon is a named constant of the cog"
+    values = {item.value for item in ast.walk(constants[0].value) if isinstance(item, ast.Constant)}
+    assert 15 in values and 86400 in values, "the delta rides fifteen days, no more"
+
+    # the horizon reads the LIVE round's deadline and degrades open
+    # (a malformed document never blocks the players)
+    horizon = _cog_function(tree, "_planning_horizon")
+    assert _calls_named(horizon, "engine_latest_round"), "the horizon anchors on the live round"
+    assert "deadline" in _string_constants(horizon), "the horizon reads the round's deadline"
+    assert [
+        node for node in ast.walk(horizon) if isinstance(node, ast.Name) and node.id == "_SCHEDULE_HORIZON"
+    ], "the horizon adds the fifteen-day delta"
+
+    # every planning door asks the horizon and refuses past it - the
+    # compare rides BEFORE the engine call or the Discord event
+    schedule_modal = next(
+        node for node in ast.walk(tree) if isinstance(node, ast.ClassDef) and node.name == "_ScheduleModal"
+    )
+    cast_modal = next(
+        node for node in ast.walk(tree) if isinstance(node, ast.ClassDef) and node.name == "_CastModal"
+    )
+    reschedule_modal = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef) and node.name == "_CastRescheduleModal"
+    )
+    for cls, key, after in (
+        (schedule_modal, "pong.table.schedule_beyond", "engine_set_schedule"),
+        (cast_modal, "pong.cast.beyond_time", "create_scheduled_event"),
+        (reschedule_modal, "pong.cast.beyond_time", "edit"),
+    ):
+        door = _cog_function(cls, "on_submit")
+        assert _calls_of_name(door, "_planning_horizon"), f"{cls.name} asks the horizon"
+        assert key in _string_constants(door), f"{cls.name} refuses past the horizon in its own words"
+        gate = [
+            node
+            for node in ast.walk(door)
+            if isinstance(node, ast.Compare)
+            and any(isinstance(side, ast.Name) and side.id == "horizon" for side in (node.left, *node.comparators))
+        ]
+        assert gate, f"{cls.name} compares the date with the horizon"
+        writes = _calls_named(door, after)
+        assert writes, f"{cls.name} still writes through {after}"
+        assert gate[0].lineno < writes[0].lineno, (
+            f"{cls.name} refuses the out-of-window date BEFORE {after} moves anything"
+        )
+
+
 def test_the_moved_appointment_hands_its_casts_back() -> None:
     """The moved or dropped appointment hands its casts back (the
     owner's 2026-12-24 evening direction): the schedule doors call

@@ -2669,6 +2669,31 @@ def _parse_schedule_time(text: str, timezone: str) -> int | None:
         return None
 
 
+# the owner's 2026-12-27 morning direction: the planning dates stay
+# within the round's window - an appointment, a cast or a reschedule
+# past the round's end plus a fifteen-day delta is a slip of the
+# input (a mistyped year never boards a 2038 ghost on the schedule)
+_SCHEDULE_HORIZON = 15 * 86400
+
+
+async def _planning_horizon(service: Any, guild_id: str) -> int:
+    """The latest epoch the planning doors accept (0 rides as no bound).
+
+    The live round's deadline is the anchor: the plans - the
+    appointments and the casts alike - stay within the round's
+    window plus the fifteen-day delta, so the schedule never holds
+    a date years past the tournament's own clock. The read degrades
+    to an open horizon when the round carries no deadline (a
+    malformed document never blocks the players).
+    """
+    try:
+        round_document = dict(await service.engine_latest_round(guild_id) or {})
+    except Exception:  # noqa: BLE001 - the horizon degrades to open
+        return 0
+    deadline = int(round_document.get("deadline") or 0)
+    return deadline + _SCHEDULE_HORIZON if deadline > 0 else 0
+
+
 async def _declared_setting(bot: Any, guild_id: str, service: Any, key: str, fallback: str) -> str:
     """One declared setting through the engine's read-only door (the fallback)."""
     try:
@@ -3711,6 +3736,17 @@ class _CastModal(discord.ui.Modal):
         if at < int(time.time()):
             await interaction.followup.send(_tr("pong.cast.past_time", locale), ephemeral=True)
             return
+        # the cast rides the round's window too (the owner's
+        # 2026-12-27 morning direction): the same fifteen-day delta
+        # past the round's end refuses the event before Discord
+        # ever hears about it - no 2038 ghost on the schedule
+        horizon = await _planning_horizon(self._service, guild_id)
+        if horizon and at > horizon:
+            await interaction.followup.send(
+                _tr("pong.cast.beyond_time", locale, time=f"<t:{horizon}:F>"),
+                ephemeral=True,
+            )
+            return
         if guild is None:
             await interaction.followup.send(_tr("pong.cast.event_failed", locale, reason="no guild"), ephemeral=True)
             return
@@ -4171,6 +4207,16 @@ class _CastRescheduleModal(discord.ui.Modal):
         # same past-time door as the schedule modal
         if at < int(time.time()):
             await interaction.followup.send(_tr("pong.cast.past_time", locale), ephemeral=True)
+            return
+        # the reschedule rides the round's window too (the owner's
+        # 2026-12-27 morning direction): the horizon refuses the date
+        # BEFORE the Discord event moves - a 2038 edit never lands
+        horizon = await _planning_horizon(self._service, guild_id)
+        if horizon and at > horizon:
+            await interaction.followup.send(
+                _tr("pong.cast.beyond_time", locale, time=f"<t:{horizon}:F>"),
+                ephemeral=True,
+            )
             return
         event = (
             await _find_scheduled_event(guild, str(self._cast.get("event_id") or ""))
@@ -4945,6 +4991,17 @@ class _ScheduleModal(discord.ui.Modal):
         # door refuses it instead of boarding a ghost match
         if at < int(time.time()):
             await interaction.followup.send(_tr("pong.table.schedule_past", locale), ephemeral=True)
+            return
+        # the plan rides the round's window (the owner's 2026-12-27
+        # morning direction): a date past the round's end plus the
+        # fifteen-day delta is a slip of the input - the door refuses
+        # the 2038 ghosts instead of boarding them
+        horizon = await _planning_horizon(self._service, guild_id)
+        if horizon and at > horizon:
+            await interaction.followup.send(
+                _tr("pong.table.schedule_beyond", locale, time=f"<t:{horizon}:F>"),
+                ephemeral=True,
+            )
             return
         try:
             payload = await self._service.engine_set_schedule(

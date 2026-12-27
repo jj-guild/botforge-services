@@ -219,7 +219,10 @@ Each `R{round}-T{n}` salon carries a five-button panel:
 - **Schedule the match** — either player opens the appointment doors:
   - *Set the date*: paste a Discord timestamp (build one at
     [hammertime](https://hammertime.cyou/en)) or a plain
-    `2026-12-17 20:30` (read in the declared timezone).
+    `2026-12-17 20:30` (read in the declared timezone). The date
+    stays within the round's window (2026-12-27 morning): a plan
+    past the round's deadline plus fifteen days refuses — a mistyped
+    year never boards a 2038 ghost on the schedule.
   - *Confirm the appointment*: the OTHER player signs the proposal —
     the plan appears in the planning only once BOTH players signed it
     (each reads the timestamp in their own clock).
@@ -360,13 +363,18 @@ casters and the admins; the handlers re-check the role anyway):
   a caster's repeat on the same match refuses. A caster holds at
   most TWO live casts. A cast on an ARCHIVED salon grants the
   caster the archive's read (read-only, like the players) so they
-  follow the table they cover.
+  follow the table they cover. The cast's date stays within the
+  round's window too (2026-12-27 morning): the same round deadline
+  plus fifteen days refuses the event before Discord ever hears
+  about it.
 - **My casts** — pick one of YOUR live casts (2026-12-25 evening:
   the door hands the clicker their OWN records only — a guild
   administrator rides the same rule through the door, never the
   whole board; the native Discord event rights stay theirs): the
   reschedule (a new start/length edits the event — the modal
-  re-checks the submitter is the record's own caster), the match
+  re-checks the submitter is the record's own caster; the horizon
+  refuses a date past the round's deadline plus fifteen days
+  BEFORE the Discord event moves — 2026-12-27 morning), the match
   change (any castable table — the same rule AND the same
   intermediate picks as the create door, archived ones included —
   edits the event's title and description), or the cancel
