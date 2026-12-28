@@ -137,6 +137,131 @@ def _locale(interaction: discord.Interaction) -> str:
     return interaction_locale(interaction)
 
 
+async def _withdraw_platform_side(bot: Any, guild_id: str, discord_id: str) -> None:
+    """Withdraw the platform's pending application (the two stores' second half).
+
+    The owner's 2026-12-21 direction: the tournament's roster and the
+    platform's applications are ONE truth seen twice - every departure
+    (the candidate's own click, the enrolled player's mid-run exit,
+    the admin's forced one, the Discord-leave sweep) drops the
+    platform's pending application and the roles follow. Best-effort:
+    a failure logs, the engine's answer still reads.
+    """
+    try:
+        from botforge.discord.season_panels import (
+            _find_application,
+            _refresh_all_season_posts,
+            _sync_season_roles,
+        )
+
+        stack = _season_stack(bot, guild_id)
+        if stack is not None:
+            existing = await _find_application(stack, guild_id, discord_id)
+            if existing is not None:
+                await stack.enrollment.withdraw(str(getattr(existing, "application_id", "")))
+        await _sync_season_roles(bot, "pong", guild_id, discord_id, "withdrawn")
+        await _refresh_all_season_posts(bot, guild_id, "pong")
+    except Exception:  # noqa: BLE001 - the platform side degrades, the engine answer stands
+        logger.warning(
+            "PONG REGISTER: the platform withdraw skipped on guild %s", guild_id, exc_info=True
+        )
+
+
+async def _depart_enrolled_seat(
+    bot: Any, service: Any, guild_id: str, discord_id: str, locale: str
+) -> str:
+    """Depart one enrolled seat mid-run (the register door's own exit, 2026-12-28).
+
+    The owner's 2026-12-28 direction: the enrolled player leaves on
+    their own click while the tournament runs - the seat ends at the
+    CLOSE of the current round (the next pairing turns it into a
+    forfait ghost and the waitlist's head steps in), the round still
+    being played counts. The engine's depart_seat door owns the move,
+    the platform side follows best-effort and the journal reads the
+    seat's own move (the 2026-12-27 precedent) in the tournament's
+    language with the UTC stamp.
+    """
+    try:
+        outcome = await service.engine_depart_seat(guild_id, discord_id, int(time.time()))
+    except Exception as exc:  # noqa: BLE001 - the door replies, never crashes
+        logger.warning(
+            "PONG REGISTER: the mid-run departure failed on guild %s: %s",
+            guild_id,
+            str(exc)[:180],
+        )
+        return _tr("pong.errors.unexpected", locale)
+    if not outcome.get("departed"):
+        return _tr("pong.register.withdraw_none", locale)
+    await _withdraw_platform_side(bot, guild_id, discord_id)
+    # the journal reads the seat's own move (the door that owns the
+    # departure posts its trace, the 2026-12-25 precedent)
+    journal_locale = await stored_guild_locale(bot, guild_id)
+    await _post_admin_journal(
+        bot,
+        guild_id,
+        (
+            _tr("pong.journal.departed", journal_locale, player=f"<@{discord_id}>"),
+            _tr("pong.journal.at", journal_locale, time=_utc_stamp()),
+        ),
+    )
+    return _tr("pong.register.withdrawn_running", locale)
+
+
+async def _sweep_departed_members(
+    bot: Any, service: Any, guild: Any, locale: str
+) -> list[str]:
+    """Depart the seats whose player left the Discord (the owner's 2026-12-28 direction).
+
+    The preview and the opening sweep the seated roster first: every
+    ENROLLED player and every CANDIDATE whose Discord member is gone
+    departs on the spot (the engine's own door - the enrolled seat
+    ends at the round's close, the candidate's registration cancels).
+    The journal-admin reads each departure with the player's name and
+    Discord tag (the organizer's blacklist stays their own call), and
+    the returned lines ride the caller's reply so the clicker reads
+    who left. Best-effort per seat: a failure logs and the sweep goes
+    on (never the door).
+    """
+    guild_id = str(guild.id)
+    lines: list[str] = []
+    try:
+        seats = list(await service.engine_sweep_roster(guild_id))
+    except Exception:  # noqa: BLE001 - the roster read degrades to a silent sweep
+        logger.warning("PONG SWEEP: the roster read failed on guild %s", guild_id, exc_info=True)
+        return lines
+    for seat in seats:
+        discord_id = str(seat.get("discord_id") or "")
+        if not discord_id.isdigit():
+            continue
+        if guild.get_member(int(discord_id)) is not None:
+            continue
+        try:
+            outcome = await service.engine_depart_seat(guild_id, discord_id, int(time.time()))
+        except Exception:  # noqa: BLE001 - one seat's failure never stops the sweep
+            logger.warning(
+                "PONG SWEEP: the departure failed for %s on guild %s",
+                discord_id,
+                guild_id,
+                exc_info=True,
+            )
+            continue
+        if not outcome.get("departed"):
+            continue
+        name = str(seat.get("display_name") or "") or discord_id
+        tag = f"{name} (<@{discord_id}>)"
+        journal_locale = await stored_guild_locale(bot, guild_id)
+        await _post_admin_journal(
+            bot,
+            guild_id,
+            (
+                _tr("pong.journal.swept", journal_locale, player=tag),
+                _tr("pong.journal.at", journal_locale, time=_utc_stamp()),
+            ),
+        )
+        lines.append(_tr("pong.engine.swept_line", locale, player=tag))
+    return lines
+
+
 async def _withdraw_candidate(
     bot: Any, service: Any, guild_id: str, discord_id: str, locale: str
 ) -> str:
@@ -162,24 +287,7 @@ async def _withdraw_candidate(
         if reason == "enrolled":
             return _tr("pong.register.withdraw_enrolled", locale)
         return _tr("pong.register.withdraw_none", locale)
-    try:
-        from botforge.discord.season_panels import (
-            _find_application,
-            _refresh_all_season_posts,
-            _sync_season_roles,
-        )
-
-        stack = _season_stack(bot, guild_id)
-        if stack is not None:
-            existing = await _find_application(stack, guild_id, discord_id)
-            if existing is not None:
-                await stack.enrollment.withdraw(str(getattr(existing, "application_id", "")))
-        await _sync_season_roles(bot, "pong", guild_id, discord_id, "withdrawn")
-        await _refresh_all_season_posts(bot, guild_id, "pong")
-    except Exception:  # noqa: BLE001 - the platform side degrades, the engine answer stands
-        logger.warning(
-            "PONG REGISTER: the platform withdraw skipped on guild %s", guild_id, exc_info=True
-        )
+    await _withdraw_platform_side(bot, guild_id, discord_id)
     # the owner's 2026-12-27 direction: the journal reads the seats'
     # own moves too - a registration and a withdrawal leave their
     # trace beside the admin moves (the 2026-12-25 precedent: the
@@ -281,13 +389,14 @@ def _register_handler(service: Any) -> Any:
                         exc_info=True,
                     )
             if state == "enrolled":
-                # D-PONG-023, amended 2026-12-22 (the owner's relay of
-                # the live report): while the window of registrations
-                # stands the ENROLLED player may leave on their own
-                # click - the door rides the same withdrawal flow the
-                # candidates ride below; once the tournament runs the
-                # departure is the organizer's arbitration again and
-                # the door answers with the arbitration line
+                # D-PONG-023, amended 2026-12-22 then 2026-12-28: while
+                # the window of registrations stands the ENROLLED player
+                # leaves on their own click (the same withdrawal flow the
+                # candidates ride below); once the tournament runs they
+                # still leave on their own click, the seat now ending at
+                # the CLOSE of the current round (the owner's
+                # mid-tournament direction - the forfait ghost and the
+                # waitlist's step-in replace the arbitration line)
                 enrolling = False
                 try:
                     live = await service.engine_live(guild_id)
@@ -299,11 +408,49 @@ def _register_handler(service: Any) -> Any:
                         exc_info=True,
                     )
                 if not enrolling:
+                    # the owner's 2026-12-28 direction: the enrolled
+                    # player leaves on their own click while the
+                    # tournament runs too - the seat ends at the CLOSE
+                    # of the current round (the next pairing ghosts it
+                    # and the waitlist's head steps in), the round still
+                    # being played counts; the confirmation asks before
+                    # the move lands (a departure is never accidental)
+                    async def on_depart(click: discord.Interaction) -> None:
+                        # the departure writes BOTH stores before its
+                        # answer - the click defers FIRST (Discord's
+                        # 3-second rule, the 6c2e218 precedent), then
+                        # the followup rewrites the question into the
+                        # confirmation (view=None - no second click)
+                        await click.response.defer()
+                        content = await _depart_enrolled_seat(
+                            interaction.client, service, guild_id, discord_id, locale
+                        )
+                        await click.followup.edit_message(
+                            click.message.id, content=content, view=None
+                        )
+
+                    async def on_stay_running(click: discord.Interaction) -> None:
+                        await click.response.edit_message(
+                            content=_tr(
+                                "pong.register.known_enrolled",
+                                locale,
+                                name=str(known.get("display_name") or ""),
+                            ),
+                            view=None,
+                        )
+
                     await interaction.response.send_message(
                         _tr(
-                            "pong.register.known_enrolled",
+                            "pong.register.withdraw_ask_running",
                             locale,
                             name=str(known.get("display_name") or ""),
+                        ),
+                        view=ConfirmationView(
+                            mod="pong",
+                            confirm_label=_tr("pong.register.withdraw", locale),
+                            cancel_label=_tr("pong.register.stay", locale),
+                            on_confirm=on_depart,
+                            on_cancel=on_stay_running,
                         ),
                         ephemeral=True,
                     )
@@ -1733,6 +1880,12 @@ async def _open_round_body(
     live = await service.engine_live(guild_id)
     if live is None:
         return _tr("pong.engine.setup_first", locale)
+    # the owner's 2026-12-28 direction: the opening sweeps the Discord
+    # leavers FIRST - the ghosts seat on THIS opening's draw, not the
+    # next one, and the reply names whoever left
+    sweep_lines: list[str] = []
+    if interaction.guild is not None:
+        sweep_lines = await _sweep_departed_members(bot, service, interaction.guild, locale)
     round_document = await service.engine_open_round(
         guild_id, str(live["_id"]), now=int(time.time()), move_policy=move_policy, deadline=deadline
     )
@@ -1790,6 +1943,7 @@ async def _open_round_body(
         if mention
         else _tr("pong.engine.round_no_channel", locale)
     )
+    lines.extend(sweep_lines)
     return "\n".join(lines)
 
 
@@ -2288,6 +2442,11 @@ def _table_intro(
             lines.append(_tr(with_link, locale, tag=tag, link=link))
         else:
             lines.append(_tr(no_link, locale, tag=tag))
+    if any(player.get("ghost") for player in players):
+        # the owner's 2026-12-28 direction: a table carrying a departed
+        # seat says so up front - the forfait rides every round until
+        # a waitlist replacement steps in
+        lines.extend(("", _tr("pong.table.intro_forfeit", locale)))
     lines.extend(
         (
             "",
@@ -3075,6 +3234,7 @@ def _settings_panel_view(
         ("engine_start", "pong.settings.btn_start"),
         ("engine_sweep", "pong.settings.btn_sweep"),
         ("engine_update_elo", "pong.settings.btn_update"),
+        ("engine_manage", "pong.settings.btn_manage"),
     ):
         if action == "engine_round" and not include_round:
             continue
@@ -5879,6 +6039,14 @@ def _preview_body(payload: dict[str, Any], locale: str) -> str:
             return f", {_tr('pong.engine.preview_move_stay', locale, table=origin)}"
         if move == "rejoin":
             return f", {_tr('pong.engine.preview_move_rejoin', locale)}"
+        if move == "step_in":
+            # the owner's 2026-12-28 direction: a waitlist replacement
+            # says so - either the seed window took the ghost's seat
+            # itself or the average insertion landed them in the chain
+            return f", {_tr('pong.engine.preview_move_in', locale)}"
+        if move == "shift":
+            # the chain that slid one place toward the freed seat
+            return f", {_tr('pong.engine.preview_move_shift', locale)}"
         if move == "waitlisted":
             return f", {_tr('pong.engine.preview_move_waitlisted', locale)}"
         return ""
@@ -5913,12 +6081,21 @@ def _preview_body(payload: dict[str, Any], locale: str) -> str:
                 else "pong.engine.preview_placeholder_loser"
             )
             return _tr(key, locale, table=str(player.get("moved_from") or ""))
+        if player.get("ghost"):
+            # the owner's 2026-12-28 direction: a departed seat reads as
+            # a FORFEIT carrying the leaver's name, until a replacement
+            # steps in or the ghost rides the ladder to the end
+            return _tr(
+                "pong.engine.preview_forfeit",
+                locale,
+                name=str(player.get("display_name") or ""),
+            )
         return str(player.get("display_name") or "")
 
     def _seat_note(player: dict[str, Any]) -> str:
-        """The seat's parenthetical: the move alone for a placeholder."""
+        """The seat's parenthetical: the move alone for a projected seat."""
         note = _move_note(player)
-        if str(player.get("placeholder") or ""):
+        if str(player.get("placeholder") or "") or player.get("ghost"):
             return note[2:] if note.startswith(", ") else note
         return f"{_elo_note(player)}{note}"
 
@@ -5944,7 +6121,9 @@ def _preview_body(payload: dict[str, Any], locale: str) -> str:
         1
         for table in payload.get("tables") or ()
         for player in table.get("players") or ()
-        if not int(player.get("current_elo") or 0) and not str(player.get("placeholder") or "")
+        if not int(player.get("current_elo") or 0)
+        and not str(player.get("placeholder") or "")
+        and not player.get("ghost")
     ) + sum(
         1
         for player in payload.get("waitlist") or ()
@@ -5957,7 +6136,11 @@ def _preview_body(payload: dict[str, Any], locale: str) -> str:
 
 
 async def _ask_preview_movement(
-    bot: Any, service: Any, interaction: discord.Interaction, locale: str
+    bot: Any,
+    service: Any,
+    interaction: discord.Interaction,
+    locale: str,
+    sweep_lines: list[str] | None = None,
 ) -> None:
     """Ask which movement the PREVIEW projects (the ephemeral choice).
 
@@ -5968,6 +6151,7 @@ async def _ask_preview_movement(
     storage until the real opening.
     """
     guild_id = str(interaction.guild_id or "")
+    notes = list(sweep_lines or [])
 
     async def _render(click: discord.Interaction, policy: str) -> None:
         click_locale = _locale(click)
@@ -5995,7 +6179,9 @@ async def _ask_preview_movement(
             )
             return
         await click.followup.edit_message(
-            click.message.id, content=_preview_body(payload, click_locale), view=None
+            click.message.id,
+            content="\n".join([_preview_body(payload, click_locale), *notes]),
+            view=None,
         )
         logger.info("PONG ENGINE preview guild=%s policy=%s", guild_id, policy)
         await _post_admin_journal(
@@ -6026,8 +6212,179 @@ async def _ask_preview_movement(
         on_cancel=on_cancel,
     )
     await interaction.followup.send(
-        content=_tr("pong.engine.move_choose", locale), view=view, ephemeral=True
+        content="\n".join([_tr("pong.engine.move_choose", locale), *notes]),
+        view=view,
+        ephemeral=True,
     )
+
+
+async def _force_depart_seat(
+    bot: Any,
+    service: Any,
+    guild_id: str,
+    discord_id: str,
+    state: str,
+    locale: str,
+    admin_id: str,
+) -> str:
+    """Force one seat's departure (the player management door, 2026-12-28).
+
+    The owner's arbitration rides the SAME engine door the player's
+    own exit rides: an ENROLLED seat ends at the close of the current
+    round (the forfait ghost and the waitlist's step-in follow), a
+    CANDIDATE seat simply cancels its registration. The platform side
+    follows best-effort and the journal names the admin's act (the
+    action, the actor, the seat's own move and the UTC stamp - the
+    2026-12-25 precedent).
+    """
+    try:
+        outcome = await service.engine_depart_seat(guild_id, discord_id, int(time.time()))
+    except Exception as exc:  # noqa: BLE001 - the door replies, never crashes
+        logger.warning(
+            "PONG MANAGE: the forced departure failed on guild %s: %s",
+            guild_id,
+            str(exc)[:180],
+        )
+        return _tr("pong.engine.manage_failed", locale)
+    if not outcome.get("departed"):
+        return _tr("pong.engine.manage_failed", locale)
+    await _withdraw_platform_side(bot, guild_id, discord_id)
+    journal_locale = await stored_guild_locale(bot, guild_id)
+    seat_key = "pong.journal.departed" if state == "enrolled" else "pong.journal.withdrawn"
+    await _post_admin_journal(
+        bot,
+        guild_id,
+        (
+            _tr(
+                "pong.journal.action",
+                journal_locale,
+                action=_tr("pong.journal.step_manage", journal_locale),
+            ),
+            _tr("pong.journal.by", journal_locale, player=f"<@{admin_id}>"),
+            _tr(seat_key, journal_locale, player=f"<@{discord_id}>"),
+            _tr("pong.journal.at", journal_locale, time=_utc_stamp()),
+        ),
+    )
+    done_key = (
+        "pong.engine.manage_done_enrolled" if state == "enrolled" else "pong.engine.manage_done_candidate"
+    )
+    return _tr(done_key, locale)
+
+
+def _manage_players_handler(bot: Any, service: Any) -> Any:
+    """Build the player management door: the forced departures (2026-12-28).
+
+    The owner's direction: a "Player management" item on the ⚙️
+    settings panel - the admin picks a seat (an enrolled player or a
+    candidate, the select caps at Discord's 25 options) and confirms;
+    the confirmation force-withdraws an enrolled player (the seat
+    ends at the close of the current round) or cancels a candidate's
+    registration. The engine's own door owns the move, the journal
+    reads the act, the admin guard stays (R6: the engine never sees
+    Discord permissions).
+    """
+
+    async def handler(interaction: discord.Interaction) -> None:
+        """List the live seats and hand the pick its confirmation."""
+        locale = _locale(interaction)
+        guild_id = str(interaction.guild_id or "")
+        if interaction.guild is None or not _is_admin(interaction):
+            await interaction.response.send_message(
+                _tr("pong.engine.admin_only", locale), ephemeral=True
+            )
+            return
+        try:
+            seats = list(await service.engine_sweep_roster(guild_id))
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning(
+                "PONG MANAGE: the roster read failed on guild %s: %s", guild_id, reason
+            )
+            await interaction.response.send_message(
+                _tr("pong.engine.manage_failed", locale), ephemeral=True
+            )
+            return
+        if not seats:
+            await interaction.response.send_message(
+                _tr("pong.engine.manage_empty", locale), ephemeral=True
+            )
+            return
+        view = discord.ui.View(timeout=None)
+        select = discord.ui.Select(
+            placeholder=_tr("pong.engine.manage_choose", locale),
+            options=[
+                discord.SelectOption(
+                    label=(
+                        f"{str(seat.get('display_name') or '')[:40]}"
+                        f" - {str(seat.get('state') or '')}"
+                    ),
+                    value=str(seat.get("discord_id") or "")[:100],
+                )
+                for seat in seats[:25]  # Discord caps one select at 25 options
+            ],
+        )
+
+        async def _picked(click: discord.Interaction) -> None:
+            """The picked seat rides its confirmation."""
+            click_locale = _locale(click)
+            discord_id = str(select.values[0] if select.values else "")
+            seat = next(
+                (
+                    item
+                    for item in seats
+                    if str(item.get("discord_id") or "") == discord_id
+                ),
+                None,
+            )
+            if seat is None:
+                await click.response.send_message(
+                    _tr("pong.engine.manage_failed", click_locale), ephemeral=True
+                )
+                return
+            name = str(seat.get("display_name") or "") or discord_id
+            state = str(seat.get("state") or "")
+
+            async def on_confirm(step: discord.Interaction) -> None:
+                """The confirmed seat departs on the engine's own door."""
+                step_locale = _locale(step)
+                await step.response.defer()
+                content = await _force_depart_seat(
+                    interaction.client,
+                    service,
+                    guild_id,
+                    discord_id,
+                    state,
+                    step_locale,
+                    str(step.user.id),
+                )
+                await step.followup.edit_message(
+                    step.message.id, content=content, view=None
+                )
+
+            async def on_cancel(step: discord.Interaction) -> None:
+                await step.response.edit_message(
+                    content=_tr("pong.engine.action_cancelled", _locale(step)), view=None
+                )
+
+            await click.response.send_message(
+                _tr("pong.engine.manage_ask", click_locale, name=name),
+                view=ConfirmationView(
+                    mod="pong",
+                    confirm_label=_tr("pong.engine.manage_confirm", click_locale),
+                    cancel_label=_tr("pong.engine.manage_cancel", click_locale),
+                    on_confirm=on_confirm,
+                    on_cancel=on_cancel,
+                ),
+                ephemeral=True,
+            )
+
+        select.callback = _picked
+        view.add_item(select)
+        await interaction.response.send_message(
+            _tr("pong.engine.manage_pick", locale), view=view, ephemeral=True
+        )
+
+    return handler
 
 
 def _preview_handler(bot: Any, service: Any) -> Any:
@@ -6043,6 +6400,14 @@ def _preview_handler(bot: Any, service: Any) -> Any:
             )
             return
         await interaction.response.defer(ephemeral=True)
+        # the owner's 2026-12-28 direction: the Discord-leave sweep rides
+        # the projection's door too - the departed seats read on the draw
+        # the admin is about to see, the ghosts and the step-ins included
+        sweep_lines: list[str] = []
+        if interaction.guild is not None:
+            sweep_lines = await _sweep_departed_members(
+                bot, service, interaction.guild, locale
+            )
         try:
             payload = await service.engine_preview(guild_id)
         except PongError as exc:
@@ -6060,9 +6425,11 @@ def _preview_handler(bot: Any, service: Any) -> Any:
         if int(payload.get("round") or 0) > 1:
             # round 2+ projects a movement: the admin picks which, the
             # same choice the opening asks for (read-only either way)
-            await _ask_preview_movement(bot, service, interaction, locale)
+            await _ask_preview_movement(bot, service, interaction, locale, sweep_lines)
             return
-        await interaction.followup.send(_preview_body(payload, locale), ephemeral=True)
+        await interaction.followup.send(
+            "\n".join([_preview_body(payload, locale), *sweep_lines]), ephemeral=True
+        )
         logger.info("PONG ENGINE preview guild=%s round=%s", guild_id, payload.get("round"))
         await _post_admin_journal(
             bot,
@@ -6785,6 +7152,11 @@ def register(bot: Any, config: Any) -> None:
     # the live elo refresh (the retired manage menu's action, the
     # panel's seventh door): the seeds follow the provider, D-PONG-007
     wire_action(_SETTINGS_VIEW_ID, "engine_update_elo", _update_elo_handler(bot, service))
+    # the player management door (the owner's 2026-12-28 direction): the
+    # admin's forced departures and the registration cancels ride the
+    # settings panel's dynamic second row (the declared panel keeps its
+    # five buttons, platform #506's cap)
+    wire_action(_SETTINGS_VIEW_ID, "engine_manage", _manage_players_handler(bot, service))
     # the caster panel (🎙️ the caster_panel salon): the casters schedule
     # their Discord events and manage their own (two live casts max)
     wire_action(_CASTER_VIEW_ID, "cast_create", _cast_create_handler(bot, service))

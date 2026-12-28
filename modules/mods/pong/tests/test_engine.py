@@ -2212,3 +2212,247 @@ async def test_the_reopen_refuses_once_a_round_stands() -> None:
         await engine.reopen_enrollment(tid, now=1004)
     live = await engine.live_tournament()
     assert str((live or {}).get("state") or "") == "running", "the tournament keeps running"
+
+
+def _seeded_player(discord_id: str, display_name: str, elo: int) -> dict[str, Any]:
+    """One import-candidate with a chosen live level (the seed ratchets off it)."""
+    return {
+        "discord_id": discord_id,
+        "display_name": display_name,
+        "profile": {
+            "profile_id": f"profile-{discord_id}",
+            "current_elo": elo,
+            "max_elo": elo,
+        },
+    }
+
+
+async def _started_engine_with(
+    guild_id: str, players: list[dict[str, Any]]
+) -> tuple[PongSeasonEngine, str]:
+    """One started tournament over a CHOSEN roster (the departure tests' seam)."""
+    engine = PongSeasonEngine(guild_id=guild_id, database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Test", locale="en", now=1000)
+    tournament_id = str(tournament["_id"])
+    await engine.import_roster(tournament_id, players=[dict(item) for item in players], now=1001)
+    await engine.validate_candidates(tournament_id, now=1002)
+    await engine.start(tournament_id, now=1003)
+    return engine, tournament_id
+
+
+async def _forced_round(
+    engine: PongSeasonEngine, round_document: dict[str, Any], *, now: int
+) -> dict[str, Any]:
+    """Record the round's channels and force every UNSETTLED table 3-0.
+
+    The admin's override settles each table with the seat-0 winner; a
+    table the forfeit pre-settled (a ghost's living opponent) keeps
+    its own result and never takes a second override.
+    """
+    names = [str(table["name"]) for table in round_document["tables"]]
+    channels = {name: f"forced:{name}" for name in names}
+    updated = await engine.record_channels(str(round_document["_id"]), channels)
+    assert updated is not None
+    for table in updated["tables"]:
+        if str((table.get("result") or {}).get("status") or "") == "validated":
+            continue  # the forfeit pre-settled this one
+        await engine.override_table_result(
+            channel_id=str(table["channel_id"]), admin_id="999", score="3-0", now=now
+        )
+    return updated
+
+
+async def test_the_departed_seat_rides_the_ladder_as_a_forfeit_ghost() -> None:
+    """A departure with an empty waitlist seats a forfeit ghost (2026-12-28).
+
+    The owner's direction: a seat that leaves mid-tournament never
+    punches a hole in the ladder. With nobody waiting, the departed
+    seat rides the draw as a ghost marked on the document; its table
+    carries the match PRE-SETTLED (the living opponent collects the
+    3-0 win, validated, the forfeit flag for the audit) and the ghost
+    descends the ladder like any loser, re-losing each round until a
+    replacement arrives. The projection seats the ghost exactly where
+    the real opening does.
+    """
+    players = [
+        _seeded_player(f"g{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine, tournament_id = await _started_engine_with("guild-r63a", players)
+    await _forced_round(engine, await engine.open_round(tournament_id, now=1004), now=1005)
+
+    # the top player leaves mid-run, nobody waits
+    departure = await engine.depart_seat("g9", now=1006)
+    assert departure == {"departed": True, "state": "enrolled", "running": True}
+
+    preview = await engine.pairing_preview()
+    second = await engine.open_round(tournament_id, now=1007)
+    assert [
+        [player["display_name"] for player in table["players"]] for table in preview["tables"]
+    ] == [
+        [player["display_name"] for player in table["players"]] for table in second["tables"]
+    ], "the projection seats the ghost exactly where the opening does"
+    assert [
+        [player["display_name"] for player in table["players"]] for table in second["tables"]
+    ] == [["P9", "P7"], ["P5", "P8"], ["P3", "P6"], ["P1", "P4"], ["P2", "P0"]]
+    ghost_table = second["tables"][0]
+    assert [bool(player.get("ghost")) for player in ghost_table["players"]] == [True, False]
+    result = ghost_table["result"]
+    assert str(result["status"]) == "validated"
+    assert str(result["validator"]) == "forfeit"
+    assert bool(result["forfeit"]) is True
+    assert str(result["winner"]) == "g7", "the living opponent collects the win"
+    assert str(result["score"]) == "0-3", "the ghost sits at seat 0, the score reads seat-0 first"
+
+    # the settled round walks the ghost DOWN like any loser
+    await _forced_round(engine, second, now=1008)
+    third = await engine.open_round(tournament_id, now=1009)
+    ghosts = [
+        (str(table["name"]), str(player["display_name"]))
+        for table in third["tables"]
+        for player in table["players"]
+        if player.get("ghost")
+    ]
+    assert ghosts == [("R3-T2", "P9")], "the ghost descends one table like any loser"
+    descended = next(
+        table
+        for table in third["tables"]
+        if any(player.get("ghost") for player in table["players"])
+    )
+    assert str(descended["result"]["score"]) == "3-0", "the ghost sits at seat 1 now"
+    assert str(descended["result"]["winner"]) == "g3"
+    assert str(descended["result"]["validator"]) == "forfeit"
+
+
+async def test_the_waiter_steps_in_at_the_closest_seed_average() -> None:
+    """A replacement beyond the window inserts at the closest average (2026-12-28).
+
+    The owner's split: a waitlist replacement within +-50 seed of the
+    departed takes the seat itself; anything wider lands at the table
+    whose REAL players' seed average sits closest to theirs (the
+    higher table wins a tie) and the seats between slide one place
+    toward the freed seat. Eleven players, the top seed leaves, the
+    bottom loser (seed 1100, far from the ghost's 2000) waits: the
+    waiter inserts at the closest average and the whole chain reads
+    its shift on the document.
+    """
+    players = [
+        _seeded_player(f"s{index}", f"P{index}", 1000 + 100 * index) for index in range(11)
+    ]
+    engine, tournament_id = await _started_engine_with("guild-r63b", players)
+    first = await _forced_round(engine, await engine.open_round(tournament_id, now=1004), now=1005)
+    assert [str(player["display_name"]) for player in first["waitlist"]] == ["P0"]
+
+    # the top player (seed 2000) leaves; the movement seated P0 at the
+    # bottom loser's seat, so P1 (seed 1100) waits - the gap rides far
+    # beyond the window, the average insertion owns the replacement
+    assert (await engine.depart_seat("s10", now=1006))["departed"] is True
+    preview = await engine.pairing_preview()
+    second = await engine.open_round(tournament_id, now=1007)
+    assert [
+        [player["display_name"] for player in table["players"]] for table in preview["tables"]
+    ] == [
+        [player["display_name"] for player in table["players"]] for table in second["tables"]
+    ], "the projection and the opening seat the same replacement"
+    assert [
+        [player["display_name"] for player in table["players"]] for table in second["tables"]
+    ] == [["P8", "P6"], ["P9", "P4"], ["P7", "P2"], ["P5", "P3"], ["P0", "P1"]]
+    assert second["waitlist"] == [], "the waiter stepped in, nobody waits anymore"
+    seats = {
+        str(player["display_name"]): player
+        for table in second["tables"]
+        for player in table["players"]
+    }
+    assert str(seats["P1"].get("move") or "") == "step_in"
+    assert all(not player.get("ghost") for player in seats.values())
+    shifted = sorted(
+        name for name, player in seats.items() if str(player.get("move") or "") == "shift"
+    )
+    assert shifted == ["P0", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9"], (
+        "every seat between the insertion and the freed seat slid one place"
+    )
+    assert all("result" not in table for table in second["tables"]), "no ghost, no forfeit"
+
+
+async def test_the_seed_window_seats_the_waiter_in_the_ghosts_own_seat() -> None:
+    """Within +-50 seed the replacement takes the ghost's seat itself (2026-12-28)."""
+    seeds = [500, 520, 540, 560, 580, 600, 620, 640, 660, 680, 700]
+    players = [_seeded_player(f"n{index}", f"P{index}", seeds[index]) for index in range(11)]
+    engine, tournament_id = await _started_engine_with("guild-r63c", players)
+    await _forced_round(engine, await engine.open_round(tournament_id, now=1004), now=1005)
+
+    # the bottom table's seat-0 (seed 540) leaves; the movement seated
+    # P0 (seed 500) at the bottom loser's seat, so P1 (seed 520) waits -
+    # |520 - 540| sits inside the window, the waiter takes the seat
+    assert (await engine.depart_seat("n2", now=1006))["departed"] is True
+    second = await engine.open_round(tournament_id, now=1007)
+    assert [
+        [player["display_name"] for player in table["players"]] for table in second["tables"]
+    ] == [["P10", "P8"], ["P6", "P9"], ["P4", "P7"], ["P1", "P5"], ["P3", "P0"]]
+    assert second["waitlist"] == []
+    seats = {
+        str(player["display_name"]): player
+        for table in second["tables"]
+        for player in table["players"]
+    }
+    assert str(seats["P1"].get("move") or "") == "step_in"
+    assert all(not player.get("ghost") for player in seats.values())
+    assert all("result" not in table for table in second["tables"])
+    assert all(str(player.get("move") or "") != "shift" for player in seats.values()), (
+        "the direct seat never shifts the chain"
+    )
+
+
+async def test_depart_seat_answers_the_typed_reasons() -> None:
+    """The one departure door answers every refusal honestly (2026-12-28)."""
+    empty = PongSeasonEngine(guild_id="guild-r63d", database=FakeDatabase())
+    assert await empty.depart_seat("nobody", now=1000) == {
+        "departed": False,
+        "reason": "no_tournament",
+    }
+
+    players = [
+        _seeded_player(f"r{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine = PongSeasonEngine(guild_id="guild-r63e", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Reasons", locale="en", now=1000)
+    tournament_id = str(tournament["_id"])
+    await engine.import_roster(
+        tournament_id, players=[dict(item) for item in players], now=1001
+    )
+    assert await engine.depart_seat("nobody", now=1002) == {"departed": False, "reason": "unknown"}
+    # a candidate cancels its registration on the spot (the window still stands)
+    assert await engine.depart_seat("r0", now=1003) == {
+        "departed": True,
+        "state": "candidate",
+        "running": False,
+    }
+    # the departed seat is gone from the lookup: the second click answers unknown
+    assert await engine.depart_seat("r0", now=1004) == {"departed": False, "reason": "unknown"}
+
+
+async def test_sweep_roster_reads_the_candidates_and_the_enrolled() -> None:
+    """The Discord-leave sweep's read covers both seat states (2026-12-28)."""
+    players = [
+        _seeded_player(f"v{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine = PongSeasonEngine(guild_id="guild-r63f", database=FakeDatabase())
+    tournament = await engine.ensure_tournament(name="Sweep", locale="en", now=1000)
+    tournament_id = str(tournament["_id"])
+    await engine.import_roster(
+        tournament_id, players=[dict(item) for item in players], now=1001
+    )
+    registered = await engine.register_candidate(
+        "v-new", "Newcomer", now=1002, profile={"current_elo": 1500, "max_elo": 1500}
+    )
+    assert registered.get("registered") is True
+    seats = await engine.sweep_roster()
+    assert len(seats) == 11, "the read covers the ten imports and the newcomer"
+    assert sorted(str(seat["state"]) for seat in seats) == ["candidate"] * 11
+    assert "v-new" in {str(seat["discord_id"]) for seat in seats}
+    await engine.validate_candidates(tournament_id, now=1003)
+    await engine.start(tournament_id, now=1004)
+    seats = await engine.sweep_roster()
+    assert sorted(str(seat["state"]) for seat in seats) == ["enrolled"] * 11
+    # a departure leaves the sweep's read
+    assert (await engine.depart_seat("v4", now=1005))["departed"] is True
+    assert len(await engine.sweep_roster()) == 10

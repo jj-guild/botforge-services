@@ -77,8 +77,8 @@ admin's forced scores count) before the next round opens.
 
 ## The settings panel (⚙️ paramètres)
 
-A pinned state message plus seven doors (the seventh wraps onto the
-panel's second row):
+A pinned state message plus eight doors (the seventh and eighth
+wrap onto the panel's second row):
 
 1. **Configure the tournament** — the setup wizard (round 28): a
    five-field modal (the name, the handbook link, the registrations'
@@ -168,6 +168,14 @@ panel's second row):
    repairs the old seats, the next ones read it directly. Players
    with no platform binding read "unknown" honestly — the refresh
    never invents a level.
+8. **Player management** (2026-12-28) — the admin picks a seat from
+   the live roster (an enrolled player or a candidate, the select
+   caps at Discord's 25 options) and confirms: an enrolled player's
+   seat stops at the close of the current round (the mid-tournament
+   departure below), a candidate's registration cancels on the
+   spot. The door journals its act (the forced departure names the
+   admin), the player side (roles, bindings, the register panel)
+   follows the same platform seam as a self-service withdrawal.
 The scope's **Repair channels & roles** door rides the HOME menu
 (/home > Mods > Pong), not this panel: a repair door must survive its
 own folder - an uninstall that drops the channels takes every pinned
@@ -315,6 +323,38 @@ cast posts add their slot as a Discord timestamp); the posts render
 in the tournament's language. A missing or unusable salon logs a
 warning and degrades quietly — the action itself never fails on the
 journal.
+
+## Mid-tournament changes (2026-12-28)
+
+- **A mid-run exit takes effect at the round's close**: a player who
+  leaves a running tournament (their own confirmation on the register
+  door, the admin's Player management door, or a Discord leave swept
+  below) stops at the close of the CURRENT round — their seat plays
+  the round it is in, the next draw opens without them.
+- **The waitlist steps in**: a waiting candidate fills the freed
+  seat. Within ±50 seed of the departed player they take the seat
+  itself; otherwise they land at the table whose real players' seed
+  average sits closest to theirs (the higher table wins a tie) and
+  the seats between slide ONE place toward the freed seat (the
+  displaced players read « décalé·e d'une place » on the projection,
+  the replacement « entre en remplacement »).
+- **An empty waitlist seats a forfeit ghost**: the departed seat
+  rides the draw as a « Forfait : <name> » placeholder that loses
+  0-3 every round (the result pre-validates itself, the opponent
+  collects the win) until a replacement steps in; the ghost follows
+  the normal movement like any seed.
+- **Discord leaves sweep on the preview and the opening**: both
+  doors first sweep the roster (the enrolled players AND the
+  candidates) for members who left the server and depart their
+  seats; the reply names each (« A quitté le Discord… : name (@id)»)
+  and the admin journal carries the same line — the admin reads the
+  pseudo and the Discord tag there, for their own blacklist book-
+  keeping (the blacklist itself lives outside the bot's scope).
+- **The journal covers the seats' moves**: a mid-run departure posts
+  « Arrêt de siège à la clôture de la ronde : <player> », a swept
+  Discord leave « A quitté le Discord (siège arrêté) : <player> »,
+  and the admin's forced departure adds « Action admin : la gestion
+  des joueurs / par <admin> » — the seats never move in silence.
 
 ## The channel access matrix (the declaration is the truth)
 

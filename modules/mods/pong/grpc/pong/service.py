@@ -132,6 +132,14 @@ class PongServiceImpl(PongContract):
         """Withdraw one candidate's seat (the register door's own exit)."""
         return await self._engine(guild_id).withdraw_candidate(discord_id, now=now)
 
+    async def engine_depart_seat(self, guild_id: str, discord_id: str, now: int) -> dict[str, Any]:
+        """Depart one live seat (the mid-tournament changes' one door)."""
+        return await self._engine(guild_id).depart_seat(discord_id, now=now)
+
+    async def engine_sweep_roster(self, guild_id: str) -> list[dict[str, Any]]:
+        """The live tournament's seated roster (the Discord-leave sweep's read)."""
+        return await self._engine(guild_id).sweep_roster()
+
     async def engine_roster(self) -> list[dict[str, Any]]:
         """Return the normalized test roster (the Discord bridge's data)."""
         return import_players()

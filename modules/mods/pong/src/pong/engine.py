@@ -65,6 +65,8 @@ from botforge.mods.pong.pairing import (
     pair_seed_adjacent,
     pair_semi_blocked,
     project_unplayed_tables,
+    seat_departures,
+    seat_replacements,
 )
 
 
@@ -361,6 +363,66 @@ class PongSeasonEngine:
         await self._registry.depart(str(document["_id"]), discord_id, now)
         return {"withdrawn": True, "state": ROSTER_STATE_DEPARTED}
 
+    async def depart_seat(self, discord_id: str, *, now: int) -> dict[str, Any]:
+        """Depart one live seat (the owner's 2026-12-28 direction).
+
+        The mid-tournament changes ride ONE door: the player's own
+        exit, the admin's forced departure and the Discord-leave sweep
+        all land here. An ENROLLED seat departs on the registry at
+        once - the CURRENT round keeps them seated (their table's
+        result still counts, the admin's override settles an unplayed
+        one) and the NEXT pairing turns the seat into a forfait ghost
+        until a replacement steps in; a CANDIDATE seat simply cancels
+        its registration. No live tournament answers
+        ``no_tournament``, an unknown player ``unknown`` (nothing
+        persists in either case), a seat in any other state
+        ``state`` - the registry's own machine guards the move.
+        """
+        document = await self.live_tournament()
+        if document is None:
+            return {"departed": False, "reason": "no_tournament"}
+        known = await self.roster_lookup(discord_id)
+        if known is None:
+            return {"departed": False, "reason": "unknown"}
+        state = str(known.get("state") or "")
+        if state not in (ROSTER_STATE_CANDIDATE, ROSTER_STATE_ENROLLED):
+            return {"departed": False, "reason": "state"}
+        try:
+            await self._registry.depart(str(document["_id"]), discord_id, now)
+        except TournamentStateError:
+            return {"departed": False, "reason": "state"}
+        return {
+            "departed": True,
+            "state": state,
+            "running": str(document.get("state") or "") == "running",
+        }
+
+    async def sweep_roster(self) -> list[dict[str, Any]]:
+        """The live tournament's seated roster for the Discord-leave sweep.
+
+        The owner's 2026-12-28 direction: the preview and the opening
+        sweep the seats first - every ENROLLED player and every
+        CANDIDATE whose Discord member is gone departs on the spot
+        (the engine's own door above). The read carries each seat's
+        id, display name and state; the COG owns the guild lookup
+        (the engine never sees Discord, R6).
+        """
+        document = await self.live_tournament()
+        if document is None:
+            return []
+        tournament_id = str(document["_id"])
+        seats: list[dict[str, Any]] = []
+        for state in (ROSTER_STATE_CANDIDATE, ROSTER_STATE_ENROLLED):
+            for entry in await self._registry.roster(tournament_id, state=state):
+                seats.append(
+                    {
+                        "discord_id": str(entry.get("discord_id") or ""),
+                        "display_name": str(entry.get("display_name") or ""),
+                        "state": state,
+                    }
+                )
+        return seats
+
     async def validate_candidates(self, tournament_id: str, *, now: int) -> dict[str, int]:
         """Enroll every candidate: the admin's deliberate validation."""
         candidates = await self._registry.roster(tournament_id, state=ROSTER_STATE_CANDIDATE)
@@ -460,6 +522,18 @@ class PongSeasonEngine:
         else:
             policy = _resolve_move_policy(move_policy)
             pairs, waitlist = self._movement(previous, policy)
+            # the owner's 2026-12-28 direction: a seat that left the
+            # enrolled roster (the player's own exit, the admin's
+            # forced departure, the Discord-leave sweep) never punches
+            # a hole in the ladder - the movement first walks the
+            # previous round as it stands, the departed seats then
+            # turn FORFEIT ghosts and the waitlist's head steps into
+            # the top ghost (the +-50 seed window takes the seat
+            # itself, anything wider inserts at the seed's table
+            # average and shifts the chain one place toward the ghost)
+            enrolled_ids = {str(entry.get("discord_id") or "") for entry in roster}
+            pairs, waitlist = seat_departures(pairs, waitlist, enrolled_ids)
+            pairs, waitlist = seat_replacements(pairs, waitlist)
         names = _round_table_names(round_index, len(pairs))
 
         def _round_players(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -500,6 +574,33 @@ class PongSeasonEngine:
             "waitlist": _round_players(waitlist),
             "created_at": now,
         }
+        # a table seating a ghost carries its match PRE-SETTLED: the
+        # opponent's 3-0 win lands validated on the document (the
+        # round never waits on an empty seat) and the ghost descends
+        # the ladder like any loser until a replacement arrives (the
+        # owner's 2026-12-28 direction - a table of two ghosts hands
+        # the walkover to the seat that reads first, so the ladder
+        # keeps walking)
+        for table in round_document["tables"]:
+            players = list(table.get("players") or ())
+            if not any(player.get("ghost") for player in players):
+                continue
+            alive = next(
+                (player for player in players if not player.get("ghost")),
+                players[0] if players else {},
+            )
+            table["result"] = {
+                "score": "3-0" if players and alive is players[0] else "0-3",
+                "reporter": "",
+                "status": "validated",
+                "winner": str(alive.get("discord_id") or ""),
+                "submitted_at": now,
+                "validated_at": now,
+                "validator": "forfeit",
+                "contested_at": None,
+                "contested_by": "",
+                "forfeit": True,
+            }
         await self._save_round(round_document)
         return round_document
 
@@ -1079,6 +1180,14 @@ class PongSeasonEngine:
                 },
                 policy,
             )
+            # the owner's 2026-12-28 direction: the projection reads the
+            # mid-tournament changes exactly like the real opening - the
+            # departed seats turn forfait ghosts, the waitlist's head
+            # steps into the top ghost, the ghosts keep their honest
+            # name for the admin's read (nothing lands in storage)
+            enrolled_ids = {str(entry.get("discord_id") or "") for entry in roster}
+            pairs, waitlist = seat_departures(pairs, waitlist, enrolled_ids)
+            pairs, waitlist = seat_replacements(pairs, waitlist)
         names = _round_table_names(round_index, len(pairs))
 
         def _project(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1095,6 +1204,7 @@ class PongSeasonEngine:
                     "current_elo": 0,
                     "max_elo": 0,
                     "placeholder": str(entry.get("placeholder") or ""),
+                    "ghost": bool(entry.get("ghost")),
                 }
                 projected.append(
                     {

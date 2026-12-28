@@ -309,6 +309,124 @@ def _slot_of(player: dict[str, Any], players: list[dict[str, Any]]) -> int:
     return 1
 
 
+SEED_WINDOW = 50
+"""The direct-seat tolerance: a replacement within +-50 seeds of the
+departed player takes their seat itself (the owner's 2026-12-28
+direction); anything wider rides the seed-average insertion."""
+
+
+def seat_departures(
+    pairs: list[list[dict[str, Any]]],
+    waitlist: list[dict[str, Any]],
+    enrolled_ids: set[str],
+) -> tuple[list[list[dict[str, Any]]], list[dict[str, Any]]]:
+    """Turn the departed players' seats into FORFEIT ghosts (2026-12-28).
+
+    The owner's mid-run direction: a seat whose player left the
+    enrolled roster (their own withdrawal, the admin's forced
+    departure, the Discord-leave sweep) never punches a hole in the
+    ladder. The movement first walks the previous round exactly as it
+    stands (the departed player's real result counts), then their seat
+    turns a GHOST - marked ``ghost``, keeping the departed player's
+    name, id and seed for the audit - and the ghost keeps following
+    the movement with a 3-0 loss each round until a replacement steps
+    in. A departed WAITER simply empties their waitlist seat (the
+    waitlist is not the ladder, the parity rides the pairing); the
+    preview's own placeholders pass through untouched.
+    """
+
+    def _is_enrolled(seat: dict[str, Any]) -> bool:
+        seat_id = str(seat.get("discord_id") or "")
+        if not seat_id or seat_id.startswith("preview:"):
+            return True  # the projection's own placeholders ride as-is
+        return seat_id in enrolled_ids
+
+    pairs = [
+        [dict(seat) if _is_enrolled(seat) else {**dict(seat), "ghost": True} for seat in pair]
+        for pair in pairs
+    ]
+    waitlist = [dict(seat) for seat in waitlist if _is_enrolled(seat)]
+    return pairs, waitlist
+
+
+def seat_replacements(
+    pairs: list[list[dict[str, Any]]],
+    waitlist: list[dict[str, Any]],
+) -> tuple[list[list[dict[str, Any]]], list[dict[str, Any]]]:
+    """Seat the waitlist's replacements into the ghosts (2026-12-28).
+
+    The owner's split, one waiter per ghost, the TOP ghost first: a
+    replacement within :data:`SEED_WINDOW` of the departed player's
+    seed takes the ghost's seat itself; anything wider rides the
+    SEED-AVERAGE INSERTION - the replacement lands at the table whose
+    REAL players' seed average sits closest to theirs (the higher
+    table wins a tie), the seats between the insertion and the ghost
+    shift ONE place toward the ghost, and the ghost leaves (the
+    displaced seats read ``move`` "shift", the replacement "step_in").
+    The chosen table being the ghost's own seats the replacement
+    directly. Ghosts beyond the waitlist persist (their forfait rides
+    on), waiters beyond the ghosts keep waiting.
+    """
+    while waitlist:
+        flat = [seat for pair in pairs for seat in pair]
+        ghost_positions = [
+            position for position, seat in enumerate(flat) if seat.get("ghost")
+        ]
+        if not ghost_positions:
+            break
+        waiter = dict(waitlist.pop(0))
+        waiter["move"] = "step_in"
+        waiter["moved_from"] = ""
+        ghost_position = ghost_positions[0]  # the top ghost first (ladder order)
+        ghost_seed = int(flat[ghost_position].get("seed") or 0)
+        waiter_seed = int(waiter.get("seed") or 0)
+        # each table's REAL players' seed average (a ghost seat never
+        # skews the average; a table of ghosts alone is no candidate)
+        averages = {
+            index: (
+                sum(
+                    int(seat.get("seed") or 0)
+                    for seat in pair
+                    if not seat.get("ghost")
+                )
+                / sum(1 for seat in pair if not seat.get("ghost"))
+            )
+            for index, pair in enumerate(pairs)
+            if any(not seat.get("ghost") for seat in pair)
+        }
+        chosen = (
+            min(averages, key=lambda index: (abs(averages[index] - waiter_seed), index))
+            if averages
+            else ghost_position // 2
+        )
+        if (
+            abs(waiter_seed - ghost_seed) <= SEED_WINDOW
+            or chosen == ghost_position // 2
+        ):
+            # the seed window takes the ghost's seat itself; the chosen
+            # average being the ghost's own table seats directly too
+            flat[ghost_position] = waiter
+            pairs = [flat[shift : shift + 2] for shift in range(0, len(flat), 2)]
+            continue
+        insertion = 2 * chosen + 2  # the chosen table's tail (a seat below it)
+        if ghost_position < insertion:
+            # the ghost sits BELOW the insertion: the seats between shift
+            # one place UP toward the ghost's freed seat
+            displaced = [flat[position] for position in range(ghost_position + 1, insertion)]
+            del flat[ghost_position]
+            flat.insert(insertion - 1, waiter)
+        else:
+            # the ghost sits ABOVE the insertion: the seats between
+            # shift one place DOWN toward the ghost's freed seat
+            displaced = [flat[position] for position in range(insertion, ghost_position)]
+            del flat[ghost_position]
+            flat.insert(insertion, waiter)
+        for seat in displaced:
+            seat["move"] = "shift"
+        pairs = [flat[shift : shift + 2] for shift in range(0, len(flat), 2)]
+    return pairs, waitlist
+
+
 def table_civdraft_seed(
     round_document: dict[str, Any], table: dict[str, Any]
 ) -> str:

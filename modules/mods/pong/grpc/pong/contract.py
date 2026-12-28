@@ -76,6 +76,19 @@ class PongContract(Protocol):
         """Withdraw one candidate's seat (the player's own door)."""
         ...
 
+    async def engine_depart_seat(self, guild_id: str, discord_id: str, now: int) -> dict[str, Any]:
+        """Depart one live seat (the mid-tournament changes' one door,
+        2026-12-28): an enrolled seat ends at the close of the current
+        round, a candidate seat cancels its registration.
+        """
+        ...
+
+    async def engine_sweep_roster(self, guild_id: str) -> list[dict[str, Any]]:
+        """The live tournament's seated roster (players and candidates)
+        for the Discord-leave sweep (2026-12-28).
+        """
+        ...
+
     async def engine_roster(self) -> list[dict[str, Any]]:
         """Return the normalized test roster (the Discord bridge's data)."""
         ...

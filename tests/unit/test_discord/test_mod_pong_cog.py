@@ -2197,6 +2197,170 @@ def test_the_register_door_journals_the_seat_moves() -> None:
         )
 
 
+def test_the_register_door_hands_the_midrun_exit_to_the_player() -> None:
+    """The register door hands the mid-run exit to the player (the owner's
+    2026-12-28 direction): before, an ENROLLED player who clicked the
+    register button mid-tournament read the "settles with the
+    organizer" brush-off - the door owns the exit now. The click asks
+    its confirmation (the seat stops at the close of the current
+    round), the confirmed departure rides the engine's one door and
+    posts its journal trace from the door that owns the move. A
+    structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the midrun exit guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the register door asks its confirmation on the enrolled seat
+    register_door = _cog_function(tree, "_register_handler")
+    assert "pong.register.withdraw_ask_running" in _string_constants(register_door), (
+        "the midrun click asks before it stops the seat"
+    )
+
+    # the confirmed departure rides the engine's one door and posts
+    # its own trace (the 2026-12-25 precedent: the move and its
+    # trace never drift apart)
+    depart = _cog_function(tree, "_depart_enrolled_seat")
+    assert _calls_named(depart, "engine_depart_seat"), (
+        "the midrun exit rides the engine's one departure door"
+    )
+    assert _calls_of_name(depart, "_post_admin_journal"), (
+        "the midrun exit posts its journal line from its own door"
+    )
+    assert "pong.journal.departed" in _string_constants(depart), (
+        "the midrun exit names its move"
+    )
+    assert "pong.journal.at" in _string_constants(depart), (
+        "the midrun exit stamps the move"
+    )
+    assert _calls_of_name(depart, "stored_guild_locale"), (
+        "the midrun exit renders in the tournament's language"
+    )
+
+
+def test_the_preview_and_round_doors_sweep_the_departed_members() -> None:
+    """The Discord-leave sweep rides the projection and the opening (the
+    owner's 2026-12-28 direction): a player who leaves the server never
+    keeps a seat in silence - both doors sweep the roster FIRST, the
+    departed seat stops at the close of the current round, the reply
+    names whoever left (the admin reads the pseudo and the tag for
+    their own blacklist bookkeeping) and the journal carries the same
+    line. A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the sweep guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the sweep reads the roster, resolves the guild's members and
+    # departs whoever left - one door, the engine's own
+    sweep = _cog_function(tree, "_sweep_departed_members")
+    assert _calls_named(sweep, "engine_sweep_roster"), (
+        "the sweep reads the live seats from the engine"
+    )
+    assert _calls_named(sweep, "get_member"), (
+        "the sweep resolves the Discord members itself (the engine never sees Discord)"
+    )
+    assert _calls_named(sweep, "engine_depart_seat"), (
+        "the sweep rides the engine's one departure door"
+    )
+    assert _calls_of_name(sweep, "_post_admin_journal"), (
+        "the sweep posts its journal line"
+    )
+    strings = _string_constants(sweep)
+    assert "pong.journal.swept" in strings, "the sweep names its move in the journal"
+    assert "pong.journal.at" in strings, "the sweep stamps the move"
+    assert "pong.engine.swept_line" in strings, "the sweep names the leaver in the reply"
+
+    # both doors sweep FIRST - the ghosts seat on the draw the admin
+    # is about to read, not the next one
+    preview_door = _cog_function(tree, "_preview_handler")
+    assert _calls_of_name(preview_door, "_sweep_departed_members"), (
+        "the preview door sweeps before it projects"
+    )
+    opening_body = _cog_function(tree, "_open_round_body")
+    assert _calls_of_name(opening_body, "_sweep_departed_members"), (
+        "the opening body sweeps before it opens"
+    )
+
+
+def test_the_player_management_door_forces_the_departure() -> None:
+    """The players management door owns the admin's forced moves (the
+    owner's 2026-12-28 direction): a "Gestion des joueurs" item on the
+    settings panel - the admin picks a seat and confirms, an enrolled
+    seat stops at the close of the current round and a candidate's
+    registration cancels. The admin guard stays (R6: the engine never
+    sees Discord permissions), the confirmation never departs on a
+    single click and the journal reads the act with its author. A
+    structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the manage guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the door: the admin guard, the seat pick and its confirmation
+    manage = _cog_function(tree, "_manage_players_handler")
+    assert _calls_of_name(manage, "_is_admin"), "the manage door keeps the admin guard"
+    assert _calls_of_name(manage, "ConfirmationView"), (
+        "the forced departure never lands on a single click"
+    )
+    assert _calls_of_name(manage, "_force_depart_seat"), (
+        "the confirmed pick rides the forced-departure body"
+    )
+    strings = _string_constants(manage)
+    assert "pong.engine.manage_ask" in strings, "the door asks its confirmation"
+    assert "pong.engine.manage_confirm" in strings, "the confirmation names its act"
+    assert "pong.engine.manage_pick" in strings, "the reply names its door"
+
+    # the forced departure: the engine's one door, its own journal
+    # trace with the author and the UTC stamp
+    forced = _cog_function(tree, "_force_depart_seat")
+    assert _calls_named(forced, "engine_depart_seat"), (
+        "the forced departure rides the engine's one departure door"
+    )
+    assert _calls_of_name(forced, "_post_admin_journal"), (
+        "the forced departure posts its journal line"
+    )
+    forced_strings = _string_constants(forced)
+    assert "pong.journal.step_manage" in forced_strings, "the act names its door"
+    assert "pong.journal.departed" in forced_strings, "the enrolled seat names its move"
+    assert "pong.journal.withdrawn" in forced_strings, "the cancelled candidate names its move"
+    assert "pong.journal.at" in forced_strings, "the forced departure stamps the move"
+    assert _calls_of_name(forced, "stored_guild_locale"), (
+        "the forced departure renders in the tournament's language"
+    )
+
+    # the panel declares the door beside the elo refresh (the second
+    # row's item) and the registration wires it
+    panel = _cog_function(tree, "_settings_panel_view")
+    assert "engine_manage" in _string_constants(panel), (
+        "the panel declares the players management door"
+    )
+    assert "pong.settings.btn_manage" in _string_constants(panel), (
+        "the panel's door carries its own label"
+    )
+    assert action_is_wired("panel:mod:pong:settings", "engine_manage"), (
+        "the declared action wires its handler"
+    )
+
+
 def test_the_table_intro_pins_on_the_salon() -> None:
     """The table salon's intro PINS (the owner's 2026-12-24 evening
     direction): the salon's discussion grows long, the pinned
