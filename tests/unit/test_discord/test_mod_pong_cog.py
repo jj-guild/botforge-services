@@ -2120,9 +2120,19 @@ def test_every_table_move_posts_to_the_admin_journal() -> None:
         ("engine_override_result", override_modal),
     ):
         assert _calls_named(door, name), f"the {name} call rides its door"
-        assert _calls_of_name(door, "_post_admin_journal"), (
-            f"{name} posts its journal line from its own door"
-        )
+        if door is validate_door:
+            # the validated result's publication is shared (the owner's
+            # 2026-12-28 evening direction): the validate button AND the
+            # agreed declaration land on _publish_validated_table - the
+            # journal rides the seam both doors call, the move and its
+            # trace stay together
+            assert _calls_of_name(door, "_publish_validated_table"), (
+                f"{name} rides the shared validated publication (the journal rides it)"
+            )
+        else:
+            assert _calls_of_name(door, "_post_admin_journal"), (
+                f"{name} posts its journal line from its own door"
+            )
 
     # each new post names its move: the title key rides the door
     # that owns the mutation, the actor and the stamp follow
@@ -3675,3 +3685,75 @@ def test_the_refit_replaces_the_unfilled_ghosts() -> None:
         assert _calls_of_name(scope, "admit_waiting_pairs"), (
             "the refit rides the pairing block that admits the pairs (the ghosts fill first)"
         )
+
+
+def test_the_matching_declaration_publishes_the_validation() -> None:
+    """The other player's SAME score IS their validation (the owner's
+    2026-12-28 evening direction): the engine answers the ``agreed``
+    flag and the modal's landing rides the validated result's own
+    publication - the salon reads the validated trio, the salon
+    archives, the boards refresh and the journal follows - never a
+    second declaration waiting for the opponent's validation. A
+    structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the agreed-declaration guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    modal = next(
+        node for node in ast.walk(tree) if isinstance(node, ast.ClassDef) and node.name == "_ScoreModal"
+    )
+    on_submit = _cog_function(modal, "on_submit")
+    agreed_reads = [
+        call
+        for call in ast.walk(on_submit)
+        if isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and call.func.attr == "get"
+        and isinstance(call.func.value, ast.Name)
+        and call.func.value.id == "payload"
+        and call.args
+        and isinstance(call.args[0], ast.Constant)
+        and call.args[0].value == "agreed"
+    ]
+    assert agreed_reads, "the modal must read the engine's agreed flag before publishing"
+    branch = next(
+        node
+        for node in ast.walk(on_submit)
+        if isinstance(node, ast.If)
+        and isinstance(node.test, ast.Call)
+        and any(call is node.test for call in agreed_reads)
+    )
+    branch_keys = _string_constants(branch)
+    assert "pong.table.declared_agrees" in branch_keys, (
+        "the agreed receipt explains itself: the score joined the standing declaration"
+    )
+    assert _calls_of_name(branch, "_publish_validated_table"), (
+        "the agreed declaration lands on the validated result's own publication"
+    )
+
+    publisher = _cog_function(tree, "_publish_validated_table")
+    publisher_keys = _string_constants(publisher)
+    assert "pong.table.validated" in publisher_keys, "the salon reads the validated line"
+    assert "pong.table.validated_by" in publisher_keys, "the salon names the validator"
+    assert "pong.table.validated_note" in publisher_keys, "the salon states the season record"
+    assert "pong.journal.result_title" in publisher_keys, "the journal follows the validation"
+    assert _calls_of_name(publisher, "_post_admin_journal"), (
+        "the shared publication carries the journal line (the move and its trace stay together)"
+    )
+    assert _calls_of_name(publisher, "_archive_table_salon"), "the salon archives at once"
+    assert _calls_of_name(publisher, "_refresh_caster_panel"), "the caster board refreshes"
+    assert _calls_of_name(publisher, "_refresh_planning"), "the planning board refreshes"
+
+    # the validate button lands on the SAME publication: one landing
+    # for both doors, the shared seam keeps the feet together
+    validate = _cog_function(_cog_function(tree, "_table_validate_handler"), "handler")
+    assert _calls_of_name(validate, "_publish_validated_table"), (
+        "the validate button rides the shared validated publication"
+    )

@@ -234,7 +234,11 @@ fit with the various tournament types (the wizard's type step).
 Each `R{round}-T{n}` salon carries a five-button panel:
 
 - **Declare the result** — a modal opens (score X-Y against the BO
-  format); the declaration is pending.
+  format); the declaration is pending. The OTHER player's
+  declaration of the SAME score is their validation, never a second
+  declaration (2026-12-28): a matching score validates the standing
+  result at once - over a contested one too, the agreement resolves
+  the contest and no admin is needed.
 - **Validate the result** — the table's OTHER player confirms.
 - **Contest the result** — an admin settles; the salon stays pending.
   The publication tags the `Pong Admin` role: the ping — not the bare

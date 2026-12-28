@@ -673,6 +673,113 @@ async def test_table_result_contest_waits_for_the_admin() -> None:
     )
     assert repeat["already_contested"] is True
 
+
+async def test_the_matching_declaration_validates_the_standing_result() -> None:
+    """The other player's SAME score is their validation (the owner's
+
+    2026-12-28 evening direction): a matching declaration never
+    replaces the standing one - it validates it at once, the original
+    keeps its reporter and a DIFFERENT score stays a fresh
+    declaration the other player validates (RG-RES-2).
+    """
+    engine, players = await _table_with_channel("guild-r10", "570")
+    first_id = str(players[0]["discord_id"])
+    second_id = str(players[1]["discord_id"])
+
+    payload = await engine.submit_table_result(
+        channel_id="570", reporter_id=first_id, score="3-1", now=1005
+    )
+    assert payload["result"]["status"] == "pending"
+    assert payload["result"]["reporter"] == first_id
+
+    # the SAME score by the OTHER player: the agreement validates the
+    # standing declaration - no second pending declaration rides
+    agreed = await engine.submit_table_result(
+        channel_id="570", reporter_id=second_id, score="3-1", now=1006
+    )
+    assert agreed["agreed"] is True
+    assert agreed["result"]["status"] == "validated"
+    assert agreed["result"]["reporter"] == first_id
+    assert agreed["result"]["validator"] == second_id
+    assert agreed["result"]["validated_at"] == 1006
+    assert agreed["result"]["winner"] == first_id
+
+    # the validated table refuses any fresh declaration (RG-RES-2)
+    with pytest.raises(AlreadyValidated):
+        await engine.submit_table_result(
+            channel_id="570", reporter_id=second_id, score="3-2", now=1007
+        )
+
+    # a DIFFERENT score stays a fresh declaration facing its own
+    # validation: the replace flow keeps ruling the disagreement
+    other, players = await _table_with_channel("guild-r11", "571")
+    first_id = str(players[0]["discord_id"])
+    second_id = str(players[1]["discord_id"])
+    await other.submit_table_result(
+        channel_id="571", reporter_id=first_id, score="3-1", now=1005
+    )
+    replaced = await other.submit_table_result(
+        channel_id="571", reporter_id=second_id, score="1-3", now=1006
+    )
+    assert "agreed" not in replaced
+    assert replaced["result"]["status"] == "pending"
+    assert replaced["result"]["reporter"] == second_id
+    assert replaced["result"]["validator"] == ""
+    validated = await other.validate_table_result(
+        channel_id="571", validator_id=first_id, now=1007
+    )
+    assert validated["result"]["status"] == "validated"
+
+
+async def test_the_contest_resolves_when_the_contestant_redeclares_the_same_score() -> None:
+    """A contested result settles by agreement (the owner's 2026-12-28
+
+    evening direction): the contestant re-declaring the SAME score
+    validates the standing declaration - the contest resolves
+    without an admin and the audit trail keeps the contested marks.
+    """
+    engine, players = await _table_with_channel("guild-r12", "572")
+    first_id = str(players[0]["discord_id"])
+    second_id = str(players[1]["discord_id"])
+
+    await engine.submit_table_result(
+        channel_id="572", reporter_id=first_id, score="3-1", now=1005
+    )
+    contested = await engine.contest_table_result(
+        channel_id="572", contestant_id=second_id, now=1006
+    )
+    assert contested["result"]["status"] == "contested"
+
+    # the contestant re-declares the contested score: their agreement
+    # resolves the contest - the standing result validates at once
+    agreed = await engine.submit_table_result(
+        channel_id="572", reporter_id=second_id, score="3-1", now=1007
+    )
+    assert agreed["agreed"] is True
+    assert agreed["result"]["status"] == "validated"
+    assert agreed["result"]["reporter"] == first_id
+    assert agreed["result"]["validator"] == second_id
+    # the audit trail keeps the contested marks (the admin override's
+    # own precedent): the journal reads the whole life
+    assert agreed["result"]["contested_by"] == second_id
+    assert agreed["result"]["contested_at"] == 1006
+
+    # a different score over a contested result stays the replace
+    # flow: the admin arbitration keeps its seat
+    other, players = await _table_with_channel("guild-r13", "573")
+    first_id = str(players[0]["discord_id"])
+    second_id = str(players[1]["discord_id"])
+    await other.submit_table_result(
+        channel_id="573", reporter_id=first_id, score="3-1", now=1005
+    )
+    await other.contest_table_result(channel_id="573", contestant_id=second_id, now=1006)
+    replaced = await other.submit_table_result(
+        channel_id="573", reporter_id=second_id, score="1-3", now=1007
+    )
+    assert "agreed" not in replaced
+    assert replaced["result"]["status"] == "pending"
+    assert replaced["result"]["contested_by"] == ""
+
 async def test_the_admin_override_forces_the_result_on_a_silent_table() -> None:
     """The admin's single arbitration move: force the final score (RG-RES-2)."""
     engine, players = await _table_with_channel("guild-r3", "557")

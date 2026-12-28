@@ -242,6 +242,7 @@ en:
       declared: "Result declared: {score}"
       declared_by: "Declared by {player}"
       declared_waiting: "The other player validates or contests below."
+      declared_agrees: "This score matches the standing declaration - the result is validated: {score}"
       validate_done: "Result validated: {score}"
       validated: "Result validated: {score}"
       validated_by: "Validated by {player}"

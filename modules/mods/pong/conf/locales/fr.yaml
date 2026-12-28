@@ -243,6 +243,7 @@ fr:
       declared: "Résultat déclaré : {score}"
       declared_by: "Déclaré par {player}"
       declared_waiting: "L'autre joueur valide ou conteste ci-dessous."
+      declared_agrees: "Ce score rejoint la déclaration en place - le résultat est validé : {score}"
       validate_done: "Résultat validé : {score}"
       validated: "Résultat validé : {score}"
       validated_by: "Validé par {player}"
