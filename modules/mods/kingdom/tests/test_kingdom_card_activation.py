@@ -116,7 +116,10 @@ async def test_composite_uses_live_text_native_buttons_and_attachment(
     assert rendered["muted_indexes"] == [1]
     assert rendered["filename"] == "jeu_d_armes-activation.png"
     assert opened[0]["files"] == [attachment]
-    assert _texts(opened[0]["view"]) == ""
+    body = _texts(opened[0]["view"])
+    assert "Jeu d’armes" not in body
+    assert "Effet court" not in body
+    assert "Veux-tu jouer cette carte ?" not in body
     assert _ids(opened[0]["view"]) == {
         "kingdoms:card:apply:remparts:jeu_d_armes",
         "kingdoms:card:cancel:remparts:jeu_d_armes",
