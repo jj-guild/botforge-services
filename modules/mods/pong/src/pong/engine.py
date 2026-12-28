@@ -66,6 +66,7 @@ from botforge.mods.pong.pairing import (
     pair_seed_adjacent,
     pair_semi_blocked,
     project_unplayed_tables,
+    refit_unfilled_ghosts,
     seat_departures,
     seat_replacements,
 )
@@ -610,6 +611,56 @@ class PongSeasonEngine:
             )
         return seats
 
+    async def manage_roster(self) -> list[dict[str, Any]]:
+        """The live tournament's WHOLE seat map for the player management door.
+
+        The owner's 2026-12-28 evening arbitration: a seat the admin
+        withdrew by mistake must come back without the player's own
+        click - the management door lists the DEPARTED seats too, not
+        just the live ones (the sweep's read above never carries them:
+        the Discord-leave sweep would re-depart an already-gone seat).
+        The DEFERRED mid-run departures read ``departing`` (the pending
+        record owns their exit, a re-entry cancels it - the exact
+        seat, the played round counts); the registry's and the
+        waitlist's own DEPARTED seats read ``departed`` (a re-entry
+        re-opens the former in place while the window enrolls, the
+        latter rides the waitlist anchored at the seed it left with).
+        The departing seats stand FIRST (the fresh mistake the door
+        exists for), the live seats keep the sweep's own order, the
+        long-gone seats close the list.
+        """
+        seats = list(await self.sweep_roster())
+        document = await self.live_tournament()
+        if document is None:
+            return seats
+        tournament_id = str(document["_id"])
+        pending = await self._pending_ids(tournament_id)
+        departing: list[dict[str, Any]] = []
+        for entry in await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED):
+            discord_id = str(entry.get("discord_id") or "")
+            if discord_id in pending:
+                departing.append(
+                    {
+                        "discord_id": discord_id,
+                        "display_name": str(entry.get("display_name") or ""),
+                        "state": "departing",
+                    }
+                )
+        gone: list[dict[str, Any]] = []
+        for source in (
+            await self._registry.roster(tournament_id, state=ROSTER_STATE_DEPARTED),
+            await self._load_late(tournament_id, (LATE_STATE_DEPARTED,)),
+        ):
+            gone.extend(
+                {
+                    "discord_id": str(entry.get("discord_id") or ""),
+                    "display_name": str(entry.get("display_name") or ""),
+                    "state": ROSTER_STATE_DEPARTED,
+                }
+                for entry in source
+            )
+        return departing + seats + gone
+
     async def validate_candidates(self, tournament_id: str, *, now: int) -> dict[str, int]:
         """Enroll every candidate: the admin's deliberate validation."""
         candidates = await self._registry.roster(tournament_id, state=ROSTER_STATE_CANDIDATE)
@@ -775,6 +826,14 @@ class PongSeasonEngine:
             ]
             pairs, queue = seat_replacements(pairs, queue)
             pairs, queue = admit_waiting_pairs(pairs, queue)
+            # the owner's 2026-12-28 evening arbitration: a ghost the
+            # waitlist could not fill never keeps a table half-empty -
+            # the unfilled ghosts leave the chain and the REAL seats
+            # re-pair into whole tables (an odd count keeps the bottom
+            # ghost as the parity seat, its forfait rides the pre-settle
+            # on the document); two departures with nobody waiting
+            # remove a table
+            pairs = refit_unfilled_ghosts(pairs)
             waitlist = [seat for seat in queue if not seat.get("late")]
         # the seated waiters' own store catches up (they play now); the
         # ones the pairing left out keep their waiting seat - and the
@@ -1523,6 +1582,10 @@ class PongSeasonEngine:
             ]
             pairs, queue = seat_replacements(pairs, queue)
             pairs, queue = admit_waiting_pairs(pairs, queue)
+            # the refit rides the projection exactly like the opening -
+            # the unfilled ghosts leave, the real seats re-pair into
+            # whole tables (the preview never writes, it only reads)
+            pairs = refit_unfilled_ghosts(pairs)
             waitlist = [seat for seat in queue if not seat.get("late")]
         names = _round_table_names(round_index, len(pairs))
         late_entries = await self._load_late(tournament_id)

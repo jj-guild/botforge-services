@@ -140,6 +140,10 @@ class PongServiceImpl(PongContract):
         """The live tournament's seated roster (the Discord-leave sweep's read)."""
         return await self._engine(guild_id).sweep_roster()
 
+    async def engine_manage_roster(self, guild_id: str) -> list[dict[str, Any]]:
+        """The live tournament's whole seat map (the player management door)."""
+        return await self._engine(guild_id).manage_roster()
+
     async def engine_roster(self) -> list[dict[str, Any]]:
         """Return the normalized test roster (the Discord bridge's data)."""
         return import_players()

@@ -509,6 +509,34 @@ def admit_waiting_pairs(
     return pairs, waiters
 
 
+def refit_unfilled_ghosts(
+    pairs: list[list[dict[str, Any]]],
+) -> list[list[dict[str, Any]]]:
+    """Drop the unfilled ghosts and re-pair the REAL seats (the refit, 2026-12-28).
+
+    The owner's second arbitration: a departed seat nobody replaces
+    never keeps a table half-empty - the ghosts the waitlist could not
+    fill LEAVE the chain and the real seats re-pair into whole tables
+    in their ladder order, so every player fits a table and the table
+    count follows the live count (two departures with nobody waiting
+    remove a table). ONE ghost may stay: an ODD number of reals keeps
+    the LOWEST ghost (the chain's bottom seat) as the parity seat -
+    the round's own pre-settle hands its living opponent the 3-0
+    walkover and the ghost keeps descending until a replacement
+    arrives. Zero reals leave no table at all.
+    """
+    flat = [seat for pair in pairs for seat in pair]
+    ghost_positions = [position for position, seat in enumerate(flat) if seat.get("ghost")]
+    if not ghost_positions:
+        return pairs
+    reals = [dict(seat) for seat in flat if not seat.get("ghost")]
+    if len(reals) % 2 == 1:
+        # the odd count keeps the BOTTOM ghost - the forfait rides the
+        # round's pre-settle, the parity never leaves a table half-empty
+        reals.append(dict(flat[ghost_positions[-1]]))
+    return [reals[start : start + 2] for start in range(0, len(reals), 2)]
+
+
 def table_civdraft_seed(
     round_document: dict[str, Any], table: dict[str, Any]
 ) -> str:

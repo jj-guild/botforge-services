@@ -6514,6 +6514,17 @@ async def _force_depart_seat(
     if not outcome.get("departed"):
         return _tr("pong.engine.manage_failed", locale)
     seat_state = str(outcome.get("state") or state)
+    # the owner's 2026-12-28 morning report: the /logs stream carried
+    # the departure without its actor - the INFO line names the admin,
+    # the seat and the branch the door took (the journal names the act
+    # too, the /logs read completes it)
+    logger.info(
+        "PONG MANAGE: admin %s departed seat %s (%s) on guild %s",
+        admin_id,
+        discord_id,
+        seat_state,
+        guild_id,
+    )
     if seat_state in ("waitlist", "admitted"):
         # the mid-tournament late seats live on the mod's own store -
         # the forced departure drops their declared waitlist role and
@@ -6565,17 +6576,125 @@ async def _force_depart_seat(
     return _tr(done_key, locale)
 
 
+async def _force_reenter_seat(
+    bot: Any,
+    service: Any,
+    guild_id: str,
+    discord_id: str,
+    display_name: str,
+    state: str,
+    locale: str,
+    admin_id: str,
+) -> str:
+    """Force one departed seat's re-entry (the player management door, 2026-12-28).
+
+    The owner's arbitration: a wrong withdrawal must come back without
+    the player's own click. The door rides the register door's own
+    engine seam - a DEFERRED departure cancels its pending record (the
+    exact seat, the played round's result counts), a seat that left
+    while the window still enrolls re-opens IN PLACE, a seat that left
+    a round behind rides the waitlist anchored at the seed it left
+    with (the register door's own split). The roles follow the outcome
+    (the member role on a live seat, the waitlist badge on a waiting
+    one) and the journal names the admin's act - the /logs stream
+    carries the attribution too (the 2026-12-28 morning report: the
+    departure read no actor, the re-entry never would either).
+    """
+    try:
+        outcome = await service.engine_register_candidate(
+            guild_id, discord_id, display_name, int(time.time())
+        )
+    except Exception as exc:  # noqa: BLE001 - the door replies, never crashes
+        logger.warning(
+            "PONG MANAGE: the forced re-entry failed on guild %s: %s",
+            guild_id,
+            str(exc)[:180],
+        )
+        return _tr("pong.engine.manage_failed", locale)
+    if not outcome.get("registered") or outcome.get("already"):
+        return _tr("pong.engine.manage_failed", locale)
+    outcome_state = str(outcome.get("state") or state)
+    logger.info(
+        "PONG MANAGE: admin %s reentered seat %s (%s) on guild %s",
+        admin_id,
+        discord_id,
+        outcome_state,
+        guild_id,
+    )
+    journal_locale = await stored_guild_locale(bot, guild_id)
+    journal_key = (
+        "pong.journal.reentry_waitlist" if outcome_state == "waitlist" else "pong.journal.readmitted"
+    )
+    await _post_admin_journal(
+        bot,
+        guild_id,
+        (
+            _tr(
+                "pong.journal.action",
+                journal_locale,
+                action=_tr("pong.journal.step_manage", journal_locale),
+            ),
+            _tr("pong.journal.by", journal_locale, player=f"<@{admin_id}>"),
+            _tr(journal_key, journal_locale, player=f"<@{discord_id}>"),
+            _tr("pong.journal.at", journal_locale, time=_utc_stamp()),
+        ),
+    )
+    if outcome_state == "waitlist":
+        # a seat that left a round behind rides the waitlist home - the
+        # declared badge replaces the member role until a pair forms
+        await _sync_waitlist_role(bot, guild_id, discord_id, True)
+        return _tr("pong.engine.manage_done_returned", locale)
+    if outcome_state == "candidate":
+        # the re-opened candidate lands its platform application back -
+        # the two stores stay ONE truth (the register door's own seam)
+        try:
+            await _bridge_applications(
+                bot,
+                guild_id,
+                [
+                    {
+                        "discord_id": discord_id,
+                        "display_name": display_name,
+                        "profile": {},
+                    }
+                ],
+                accept=False,
+            )
+        except Exception:  # noqa: BLE001 - the bridge degrades, the seat stands
+            logger.warning(
+                "PONG MANAGE: the re-entry candidate bridge failed on guild %s",
+                guild_id,
+                exc_info=True,
+            )
+    else:
+        try:
+            from botforge.discord.season_panels import _sync_season_roles
+
+            await _sync_season_roles(bot, "pong", guild_id, discord_id, "accepted")
+        except Exception:  # noqa: BLE001 - the role degrades, the seat stands
+            logger.warning(
+                "PONG MANAGE: the re-entry role sync failed on guild %s",
+                guild_id,
+                exc_info=True,
+            )
+        await _sync_waitlist_role(bot, guild_id, discord_id, False)
+    return _tr("pong.engine.manage_done_reentered", locale)
+
+
 def _manage_players_handler(bot: Any, service: Any) -> Any:
     """Build the player management door: the forced departures (2026-12-28).
 
     The owner's direction: a "Player management" item on the ⚙️
-    settings panel - the admin picks a seat (an enrolled player or a
-    candidate, the select caps at Discord's 25 options) and confirms;
-    the confirmation force-withdraws an enrolled player (the seat
-    ends at the close of the current round) or cancels a candidate's
-    registration. The engine's own door owns the move, the journal
-    reads the act, the admin guard stays (R6: the engine never sees
-    Discord permissions).
+    settings panel - the admin picks a seat and confirms; the
+    confirmation force-withdraws an enrolled player (the seat ends at
+    the close of the current round) or cancels a candidate's
+    registration. The evening amendment: the select lists the
+    DEPARTED seats too - a seat the admin withdrew by mistake
+    re-enters on the SAME door without the player's own click (a
+    deferred departure cancels its pending record, an older one rides
+    the waitlist home). The engine's own door owns every move, the
+    journal reads the act, the admin guard stays (R6: the engine
+    never sees Discord permissions).
     """
 
     async def handler(interaction: discord.Interaction) -> None:
@@ -6588,7 +6707,7 @@ def _manage_players_handler(bot: Any, service: Any) -> Any:
             )
             return
         try:
-            seats = list(await service.engine_sweep_roster(guild_id))
+            seats = list(await service.engine_manage_roster(guild_id))
         except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
             reason = str(exc).split("\n")[0][:180]
             logger.warning(
@@ -6637,6 +6756,49 @@ def _manage_players_handler(bot: Any, service: Any) -> Any:
                 return
             name = str(seat.get("display_name") or "") or discord_id
             state = str(seat.get("state") or "")
+
+            if state in ("departing", "departed"):
+                # the owner's 2026-12-28 evening amendment: the seat the
+                # admin withdrew by mistake rides the SAME select - its
+                # confirmation re-enters instead of withdrawing (the
+                # engine's register seam owns the move: a deferred
+                # departure cancels its pending record, an older one
+                # rides the waitlist anchored at the seed it left with)
+                async def on_reentry_confirm(step: discord.Interaction) -> None:
+                    """The confirmed seat re-enters on the engine's own door."""
+                    step_locale = _locale(step)
+                    await step.response.defer()
+                    content = await _force_reenter_seat(
+                        interaction.client,
+                        service,
+                        guild_id,
+                        discord_id,
+                        name,
+                        state,
+                        step_locale,
+                        str(step.user.id),
+                    )
+                    await step.followup.edit_message(
+                        step.message.id, content=content, view=None
+                    )
+
+                async def on_reentry_cancel(step: discord.Interaction) -> None:
+                    await step.response.edit_message(
+                        content=_tr("pong.engine.action_cancelled", _locale(step)), view=None
+                    )
+
+                await click.response.send_message(
+                    _tr("pong.engine.manage_reentry_ask", click_locale, name=name),
+                    view=ConfirmationView(
+                        mod="pong",
+                        confirm_label=_tr("pong.engine.manage_reentry_confirm", click_locale),
+                        cancel_label=_tr("pong.engine.manage_cancel", click_locale),
+                        on_confirm=on_reentry_confirm,
+                        on_cancel=on_reentry_cancel,
+                    ),
+                    ephemeral=True,
+                )
+                return
 
             async def on_confirm(step: discord.Interaction) -> None:
                 """The confirmed seat departs on the engine's own door."""
@@ -7396,10 +7558,12 @@ def register(bot: Any, config: Any) -> None:
     # the caster door (2026-12-17): the self-service role toggle beside
     # the register - one click joins the casters, one click leaves
     wire_action("menu:mod:pong", "register_caster", _register_caster_handler(bot))
-    # the home menu's repair door (2026-12-16): the one provisioning
-    # surface that survives the mod's own folder - the settings pin
-    # and its door died with the salons on the uninstall test
-    wire_action("menu:mod:pong", "repair_scope", _repair_handler(bot, service))
+    # the repair door (2026-12-16; the owner's 2026-12-28 arbitration):
+    # the one provisioning surface that survives the mod's own folder -
+    # the settings pin and its door died with the salons on the
+    # uninstall test - now riding the ADMIN menu alone (the home's own
+    # repair door retired: one repair surface, the organizer's surface)
+    wire_action("menu:mod:pong:admin", "repair_scope", _repair_handler(bot, service))
     # the test cycle (the owner's 2026-12-17 clean split): the TEST
     # tournament's prep rides the admin-only 🧪 tester panel - the
     # prod surfaces (the settings panel, the admin flip's target)
@@ -7468,18 +7632,15 @@ def register(bot: Any, config: Any) -> None:
 def _home_view_decl() -> ViewDecl:
     """The mod's home declaration (the config/mods/pong.views.yaml mirror).
 
-    The registry is last-wins: this mirror carries the register action,
-    the caster door (2026-12-17: the self-service role toggle beside the
-    register - one click joins the casters, one click leaves) and the
-    repair door next to the standard admin flip, where the boot-time
-    generated home carries the flip alone. The REPAIR door (2026-12-16):
-    the one provisioning surface that survives the mod's own folder - an
-    uninstall that drops the channels takes every pinned door with them
-    (the settings pin included), so the re-provisioning door lives on the
-    home menu, opened from the mods menu, outside the folder. The manage
-    menu is RETIRED (owner direction 2026-12-15): the draw preview
-    already lives in the settings panel and the elo refresh moved there
-    too - the home carries no second admin door.
+    The registry is last-wins: this mirror carries the register action
+    and the caster door (2026-12-17: the self-service role toggle
+    beside the register - one click joins the casters, one click
+    leaves) beside the standard admin flip, where the boot-time
+    generated home carries the flip alone. The owner's 2026-12-28
+    arbitration: the REPAIR door moves to the ADMIN menu - the two
+    repair doors read the same provisioning, so the one surface the
+    organizer works from carries it (the home keeps no admin door;
+    the manage menu stays retired, the 2026-12-15 direction).
     """
     return ViewDecl(
         id="menu:mod:pong",
@@ -7490,12 +7651,6 @@ def _home_view_decl() -> ViewDecl:
             ButtonDecl(
                 label_key="ui.views.menu.mod.pong.caster_register",
                 action="register_caster",
-            ),
-            ButtonDecl(
-                label_key="ui.views.menu.mod.pong.repair",
-                action="repair_scope",
-                emoji="🔧",
-                admin=True,
             ),
             ButtonDecl(target="menu:mod:pong:admin", label_key="ui.homes.btn_admin", admin=True),
         ),
@@ -7508,8 +7663,11 @@ def _admin_view_decl() -> ViewDecl:
     The owner's 2026-12-17 clean split: the test cycle moved to the
     🧪 tester panel and the prod lifecycle lives on the settings
     panel, so the admin flip's target carries the platform's own
-    sync door alone - the generated default this mirror used to
-    override with the engine's five doors.
+    sync door - and the 2026-12-28 arbitration lands the mod's
+    REPAIR door here: the home menu's own repair door retires (one
+    repair surface, the admin surface the organizer already works
+    from; the door still survives the mod's own folder - this menu
+    opens from the mods menu, outside it).
     """
     return ViewDecl(
         id="menu:mod:pong:admin",
@@ -7517,7 +7675,15 @@ def _admin_view_decl() -> ViewDecl:
         scope="mods/admin",
         admin_surface=True,
         title_emoji="🔓",
-        buttons=(ButtonDecl(label_key="ui.homes.btn_sync", sync=True),),
+        buttons=(
+            ButtonDecl(label_key="ui.homes.btn_sync", sync=True),
+            ButtonDecl(
+                label_key="ui.views.menu.mod.pong.repair",
+                action="repair_scope",
+                emoji="🔧",
+                admin=True,
+            ),
+        ),
     )
 
 
