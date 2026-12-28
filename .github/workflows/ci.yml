@@ -374,6 +374,16 @@ jobs:
   access-reset-focused:
     name: Focused access reset regressions (temporary)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        file:
+          - tests/unit/test_season_enrollment_reset.py
+          - modules/mods/kingdom/tests/test_kingdom_access_reset.py
+          - modules/mods/kingdom/tests/test_kingdom_season_roles.py
+          - modules/mods/kingdom/tests/test_kingdom_tavern_immersion.py
+          - modules/mods/kingdom/tests/test_kingdom_service.py
+          - modules/mods/kingdom/tests/test_kingdom_settings_panel.py
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -382,10 +392,4 @@ jobs:
       - name: Run focused access reset tests
         run: |
           uv sync
-          uv run pytest -q \
-            tests/unit/test_season_enrollment_reset.py \
-            modules/mods/kingdom/tests/test_kingdom_access_reset.py \
-            modules/mods/kingdom/tests/test_kingdom_season_roles.py \
-            modules/mods/kingdom/tests/test_kingdom_tavern_immersion.py \
-            modules/mods/kingdom/tests/test_kingdom_service.py \
-            modules/mods/kingdom/tests/test_kingdom_settings_panel.py
+          uv run pytest -q "${{ matrix.file }}"
