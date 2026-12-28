@@ -1013,6 +1013,23 @@ async def _finish_season(interaction: discord.Interaction, strings: dict[str, st
     await open_unique_ephemeral(interaction, note)
 
 
+def _access_reset_report_text(strings: dict[str, str], report: Any) -> str:
+    """Render the shared reset report through the declared note template."""
+    text = str(strings["settings_access_reset_metrics"]).format(
+        members=int(getattr(report, "member_count", 0) or 0),
+        roles=int(getattr(report, "removed_role_count", 0) or 0),
+        overwrites=int(getattr(report, "overwrite_clears", 0) or 0),
+        channels=int(getattr(report, "channel_deletions", 0) or 0),
+        errors=len(getattr(report, "errors", []) or []),
+    )
+    details = [*(getattr(report, "errors", []) or []), *(getattr(report, "warnings", []) or [])]
+    if details:
+        text += "\n" + str(strings["settings_access_reset_details"]).format(
+            details="\n".join(f"- {item}" for item in details[:6])
+        )
+    return text[:1800]
+
+
 async def _end_season(interaction: discord.Interaction, strings: dict[str, str]) -> None:
     """🏁 Terminer la saison — fermer la boucle de test proprement.
 
@@ -2255,6 +2272,12 @@ def _royaumes_drawer(
     nav_row.add_item(
         KingdomRoyaumesPageButton(
             page + 1, gid, str(strings["settings_royaumes_next_button"])[:80], page < pages - 1
+        ).item
+    )
+    nav_row.add_item(
+        KingdomRegieResetPlayerButton(
+            gid,
+            str(strings["settings_regie_reset_player_button"])[:80],
         ).item
     )
     container: discord.ui.Container[discord.ui.LayoutView] = discord.ui.Container(
@@ -3532,6 +3555,207 @@ def _realm_button_row(
             ).item
         )
     return row
+
+
+def _reset_player_confirm_card(
+    strings: dict[str, str], guild_id: str, user_id: str
+) -> discord.ui.LayoutView:
+    """The shared confirm template, parameterized for one player."""
+    player = f"<@{user_id}>"
+    row: Any = discord.ui.ActionRow()
+    row.add_item(
+        KingdomRegieResetPlayerConfirmButton(
+            "yes",
+            guild_id,
+            user_id,
+            str(strings["settings_regie_reset_player_confirm_button"])[:80],
+            discord.ButtonStyle.danger,
+        ).item
+    )
+    row.add_item(
+        KingdomRegieResetPlayerConfirmButton(
+            "no",
+            guild_id,
+            user_id,
+            str(strings["settings_regie_reset_player_cancel_button"])[:80],
+            discord.ButtonStyle.secondary,
+        ).item
+    )
+    container: discord.ui.Container[discord.ui.LayoutView] = discord.ui.Container(
+        discord.ui.TextDisplay(
+            f"## {strings['settings_regie_reset_player_confirm_title'].format(player=player)}\n"
+            + str(strings["settings_regie_reset_player_confirm_hint"])
+        ),
+        row,
+        accent_colour=discord.Colour(0xED4245),
+    )
+    return surface("panel:mod:kingdom:admin:console:confirm", container)
+
+
+async def _open_reset_player_picker(interaction: discord.Interaction, guild_id: str) -> None:
+    """Open the member picker on the existing admin confirm surface."""
+    strings = strings_of(interaction)
+    if not await _panel_guard(interaction):
+        return
+    if not interaction.response.is_done():
+        await interaction.response.defer(ephemeral=True)
+    select: Any = discord.ui.UserSelect(
+        placeholder=str(strings["settings_regie_reset_player_picker_placeholder"])[:100],
+        custom_id=f"kingdom:console-regie:reset-player-pick:{guild_id}"[:100],
+        min_values=1,
+        max_values=1,
+    )
+
+    async def on_pick(target: discord.Interaction) -> None:
+        if not await _panel_guard(target):
+            return
+        if not target.response.is_done():
+            await target.response.defer(ephemeral=True)
+        values = list(getattr(select, "values", None) or [])
+        if not values:
+            return
+        user_id = str(getattr(values[0], "id", values[0]))
+        if not user_id.isdigit():
+            return
+        await open_unique_ephemeral(
+            target,
+            view=_reset_player_confirm_card(strings_of(target), guild_id, user_id),
+        )
+
+    select.callback = on_pick
+    row: Any = discord.ui.ActionRow()
+    row.add_item(select)
+    container: discord.ui.Container[discord.ui.LayoutView] = discord.ui.Container(
+        discord.ui.TextDisplay(
+            f"## {strings['settings_regie_reset_player_picker_title']}\n"
+            + str(strings["settings_regie_reset_player_picker_hint"])
+        ),
+        row,
+        accent_colour=_ADMIN_COLOUR,
+    )
+    await open_unique_ephemeral(
+        interaction,
+        view=surface("panel:mod:kingdom:admin:console:confirm", container),
+    )
+
+
+class KingdomRegieResetPlayerButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]],
+    template=r"kingdom:console-regie:reset-player:(?P<guild_id>\d+)$",
+):
+    """Open the per-player temporary-access reset picker (admin only)."""
+
+    def __init__(self, guild_id: str, label: str) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=str(label)[:80],
+                custom_id=f"kingdom:console-regie:reset-player:{guild_id}"[:100],
+                style=discord.ButtonStyle.danger,
+            )
+        )
+        self.guild_id = str(guild_id)
+
+    @classmethod
+    async def from_custom_id(
+        cls,
+        interaction: discord.Interaction,
+        item: discord.ui.Item[Any],
+        match: re.Match[str],
+        /,
+    ) -> KingdomRegieResetPlayerButton:
+        button = item if isinstance(item, discord.ui.Button) else None
+        label = (button.label or "?") if button is not None else str(
+            strings_of(interaction)["settings_regie_reset_player_button"]
+        )
+        return cls(match["guild_id"], label)
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await _open_reset_player_picker(interaction, self.guild_id)
+
+
+class KingdomRegieResetPlayerConfirmButton(
+    discord.ui.DynamicItem[discord.ui.Button[Any]],
+    template=r"kingdom:console-regie:reset-player:(?P<choice>yes|no):(?P<guild_id>\d+):(?P<user_id>\d+)$",
+):
+    """Confirm or cancel one player's access-only reset."""
+
+    def __init__(self, choice: str, guild_id: str, user_id: str, label: str, style: Any) -> None:
+        super().__init__(
+            discord.ui.Button(
+                label=str(label)[:80],
+                custom_id=f"kingdom:console-regie:reset-player:{choice}:{guild_id}:{user_id}"[:100],
+                style=style,  # type: ignore[arg-type]
+            )
+        )
+        if choice not in ("yes", "no"):
+            raise ValueError(choice)
+        self.choice = choice
+        self.guild_id = str(guild_id)
+        self.user_id = str(user_id)
+
+    @classmethod
+    async def from_custom_id(
+        cls,
+        interaction: discord.Interaction,
+        item: discord.ui.Item[Any],
+        match: re.Match[str],
+        /,
+    ) -> KingdomRegieResetPlayerConfirmButton:
+        strings = strings_of(interaction)
+        choice = match["choice"]
+        button = item if isinstance(item, discord.ui.Button) else None
+        fallback = str(
+            strings[
+                "settings_regie_reset_player_confirm_button"
+                if choice == "yes"
+                else "settings_regie_reset_player_cancel_button"
+            ]
+        )
+        label = (button.label or fallback) if button is not None else fallback
+        style = discord.ButtonStyle.danger if choice == "yes" else discord.ButtonStyle.secondary
+        return cls(choice, match["guild_id"], match["user_id"], label, style)
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        if not await _panel_guard(interaction):
+            return
+        if not interaction.response.is_done():
+            await interaction.response.defer(ephemeral=True)
+        strings = strings_of(interaction)
+        if self.choice == "no":
+            await open_unique_ephemeral(interaction, str(strings["settings_cancelled"]))
+            return
+        stack = wiring()
+        if stack is None or getattr(stack, "kingdoms", None) is None:
+            await open_unique_ephemeral(interaction, str(strings["settings_no_service"]))
+            return
+        try:
+            from .access_reset import reset_player_access
+
+            report = await reset_player_access(
+                interaction.client,
+                interaction.guild,
+                stack,
+                self.user_id,
+            )
+            report_text = _access_reset_report_text(strings, report)
+            note = str(strings["settings_regie_reset_player_done"]).format(
+                player=f"<@{self.user_id}>"
+            ) + "\n" + report_text
+            from .admin_logs import log_admin_action_on_interaction
+
+            await log_admin_action_on_interaction(
+                interaction,
+                "regie",
+                str(strings["settings_regie_reset_player_log"]).format(
+                    player=self.user_id,
+                    report=report_text,
+                ),
+            )
+        except Exception as exc:  # noqa: BLE001 — the admin window reports
+            logger.warning("kingdom: per-player access reset failed (%s)", self.user_id, exc_info=True)
+            note = service_failure_note(strings, "settings_failed", exc)
+        await open_unique_ephemeral(interaction, note)
+        await refresh_live_pins_after(interaction)
 
 
 class KingdomRegieResetPlayersButton(
