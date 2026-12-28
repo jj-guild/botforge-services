@@ -380,6 +380,7 @@ jobs:
       matrix:
         file:
           - modules/mods/kingdom/tests/test_kingdom_tavern_immersion.py
+          - modules/mods/kingdom/tests/test_kingdom_settings_panel.py
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
