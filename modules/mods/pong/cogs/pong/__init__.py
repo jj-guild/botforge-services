@@ -3219,7 +3219,10 @@ def _settings_panel_view(
     clears the pin). The seventh button - the live ELO refresh (the
     retired manage menu's action, 2026-12-15: the draw and the elo
     live HERE, the home carries no second admin door) - wraps onto
-    the view's second row (Discord caps five a row). The test
+    the view's second row (Discord caps five a row), and the EIGHTH
+    (2026-12-28) rides beside it: the players management door, the
+    admin's forced mid-tournament departures and the cancelled
+    registrations. The test
     MACHINERY (the validate, the civ preset, the reset) lives on the
     🧪 tester panel, never here. The scope's repair door does NOT
     live here (2026-12-16): it rides the home menu, the one surface

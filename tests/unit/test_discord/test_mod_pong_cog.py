@@ -255,17 +255,19 @@ def test_the_settings_panel_hides_the_round_button_while_a_round_runs() -> None:
     round is open and unsettled (the engine's RoundIncomplete door
     guards the race anyway); the button returns once the round closes
     or every table settles. The owner's 2026-12-20 reconfigure
-    direction: the panel carries SEVEN doors - the configure door
-    first (it never hides), the draw preview SECOND (the look before
-    the opening click), the elo refresh last (the second row).
+    direction, amended 2026-12-28: the panel carries EIGHT doors -
+    the configure door first (it never hides), the draw preview
+    SECOND (the look before the opening click), the players
+    management door last (the second row's own close, the 2026-12-28
+    mid-tournament departures).
     """
     load_mod_package("pong", default_repo_root())
     from botforge.mods.pong import cogs
 
     full = cogs._settings_panel_view("en", include_round=True)
-    assert len(full.children) == 7, "the idle panel carries its seven doors (two rows)"
+    assert len(full.children) == 8, "the idle panel carries its eight doors (two rows)"
     running = cogs._settings_panel_view("en", include_round=False)
-    assert len(running.children) == 6, "the running round leaves no opening door"
+    assert len(running.children) == 7, "the running round leaves no opening door"
     # the doors read by their ACTIONS, never their labels: the test
     # environment renders the mod's catalog empty, so a label-based
     # order check compares empty strings (the round 27 lesson - the
@@ -278,9 +280,12 @@ def test_the_settings_panel_hides_the_round_button_while_a_round_runs() -> None:
     assert full_actions.index("engine_preview") < full_actions.index("engine_round"), (
         "the draw preview rides before the round's opening door"
     )
-    assert full_actions[-1] == "engine_update_elo", "the elo refresh closes the second row"
+    assert full_actions[-1] == "engine_manage", (
+        "the players management door closes the second row (2026-12-28)"
+    )
+    assert full_actions[-2] == "engine_update_elo", "the elo refresh keeps its second-row seat"
     assert slim_actions == [action for action in full_actions if action != "engine_round"], (
-        "the hidden door is the round's, the six other doors stay in order"
+        "the hidden door is the round's, the seven other doors stay in order"
     )
 
 
@@ -2420,9 +2425,12 @@ def test_the_candidate_may_withdraw_through_the_register_door() -> None:
     two stores (the engine's roster, the platform's applications)
     leave together, so a re-registration never meets a ghost seat. A
     structural guard (the 2ca7c40 precedent). D-PONG-023 amended
-    (2026-12-22): the ENROLLED player rides the same withdrawal while
-    the registration window stands; once the tournament runs the bare
-    arbitration line stays.
+    (2026-12-22, then 2026-12-28): the ENROLLED player rides the same
+    withdrawal while the registration window stands; once the
+    tournament runs the door owns the exit now - the midrun
+    confirmation stops the seat at the close of the current round
+    (the arbitration line retired with the owner's mid-tournament
+    direction).
     """
     load_mod_package("pong", default_repo_root())
     from botforge.mods.pong import cogs as pong_cog
@@ -2436,34 +2444,48 @@ def test_the_candidate_may_withdraw_through_the_register_door() -> None:
 
     # the door: the recognized candidate reads a TWO-answer view (stay
     # or withdraw); the enrolled player rides the same view while the
-    # window of registrations stands, and keeps the bare arbitration
-    # line once the tournament runs (D-PONG-023, amended 2026-12-22)
+    # window of registrations stands, and once the tournament runs the
+    # midrun exit asks its own confirmation (D-PONG-023, amended
+    # 2026-12-28 - the seat stops at the close of the current round)
     builder = _cog_function(tree, "_register_handler")
     handler = _cog_function(builder, "handler")
     views = _calls_of_name(handler, "ConfirmationView")
-    assert len(views) == 2, (
-        "the register door carries the consent view AND the candidate's withdraw view"
+    assert len(views) == 3, (
+        "the register door carries the consent view, the candidate's withdraw view "
+        "AND the midrun exit's confirmation"
     )
     handler_keys = _string_constants(handler)
-    for key in ("pong.register.withdraw_ask", "pong.register.withdraw", "pong.register.stay"):
+    for key in (
+        "pong.register.withdraw_ask",
+        "pong.register.withdraw",
+        "pong.register.stay",
+        "pong.register.withdraw_ask_running",
+    ):
         assert key in handler_keys, f"the withdraw view asks its {key.split('.')[-1]!r} answer"
     assert _calls_named(handler, "engine_live"), (
         "the enrolled branch reads the live state before its answer"
     )
 
     # the withdrawal: the engine's seat departs FIRST, then the
-    # platform's application (the pin drops the name, the roles follow)
+    # platform's application rides the SHARED platform seam every
+    # departure calls (2026-12-28: the candidate's own click, the
+    # midrun exit, the admin's forced one, the Discord-leave sweep) -
+    # the pin drops the name, the roles follow
     withdraw = _cog_function(tree, "_withdraw_candidate")
     assert _calls_named(withdraw, "engine_withdraw_candidate"), (
         "the withdrawal departs the engine's candidate seat"
     )
-    assert _calls_named(withdraw, "withdraw"), (
-        "the withdrawal also withdraws the platform's pending application"
+    assert _calls_of_name(withdraw, "_withdraw_platform_side"), (
+        "the withdrawal drops the platform's pending application through the shared seam"
     )
-    assert _calls_of_name(withdraw, "_sync_season_roles"), (
+    platform = _cog_function(tree, "_withdraw_platform_side")
+    assert _calls_named(platform, "withdraw"), (
+        "the platform seam withdraws the pending application"
+    )
+    assert _calls_of_name(platform, "_sync_season_roles"), (
         "the withdrawal drops the candidate/member roles"
     )
-    assert _calls_of_name(withdraw, "_refresh_all_season_posts"), (
+    assert _calls_of_name(platform, "_refresh_all_season_posts"), (
         "the pins pick the withdrawal up immediately"
     )
     keys = _string_constants(withdraw)
