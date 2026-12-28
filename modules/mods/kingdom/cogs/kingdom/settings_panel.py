@@ -1030,6 +1030,11 @@ def _access_reset_report_text(strings: dict[str, str], report: Any) -> str:
     return text[:1800]
 
 
+def _access_reset_error_summary(report: Any) -> str:
+    """Return the first failures for the fail-closed season-close note."""
+    return "; ".join(str(item) for item in (getattr(report, "errors", []) or [])[:3])
+
+
 async def _end_season(interaction: discord.Interaction, strings: dict[str, str]) -> None:
     """🏁 Terminer la saison — fermer la boucle de test proprement.
 
@@ -1133,6 +1138,31 @@ async def _end_season(interaction: discord.Interaction, strings: dict[str, str])
                     )
                 await realms_service.release_engagement(str(realm.id))
                 released += 1
+        # cloture-saison-reset-acces-v1 : les accès temporaires partent
+        # AVANT le wipe, tant que les ids des salons vivent encore. Un
+        # échec bloque l'effacement : la saison et ses références restent
+        # disponibles pour rejouer le nettoyage (jamais de ghost sans id).
+        from .access_reset import reset_season_access
+
+        if guild is None:
+            raise RuntimeError(str(strings["settings_end_season_no_guild"]))
+        access_report = await reset_season_access(interaction.client, guild, stack)
+        from .admin_logs import log_admin_action_on_interaction
+
+        await log_admin_action_on_interaction(
+            interaction,
+            "season",
+            str(strings["settings_end_season_access_log"]).format(
+                report=_access_reset_report_text(strings, access_report)
+            ),
+        )
+        if not access_report.ok:
+            raise RuntimeError(
+                str(strings["settings_end_season_cleanup_failed"]).format(
+                    details=_access_reset_error_summary(access_report)
+                )
+            )
+        access_note = _access_reset_report_text(strings, access_report)
         # le rembobinage moteur EN DERNIER : archive puis essuie la
         # saison (royaumes, seigneurs, attaques — le §3.3 du contrat)
         await stack.kingdoms.reset()
@@ -1160,6 +1190,7 @@ async def _end_season(interaction: discord.Interaction, strings: dict[str, str])
                 "kingdom: the end-of-season geopolitique purge failed", exc_info=True
             )
         note = str(strings["settings_end_season_done"]).format(released=released)
+        note += "\n" + access_note
         # depart-fourche-v1 : une saison qui finit baisse le drapeau
         # parcours — la bêta est finie, le parcours redevient normal
         # (la boucle bêta, si elle vient, le relèvera elle-même).

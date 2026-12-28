@@ -162,3 +162,26 @@ def test_an_unresolvable_member_skips_loudly_never_breaks(monkeypatch: pytest.Mo
     moved = asyncio.run(sr.sync_season_roles(SimpleNamespace(mod_roles_service=service), guild))
     assert sorted(service.calls) == [("grant", "1", "kingdom_king")]
     assert moved == 1
+
+
+def test_orphans_are_revoked_when_the_member_cache_is_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A full fetch finds the carriers an empty members cache would hide."""
+
+    class _FetchGuild(_Guild):
+        def __init__(self, fetched: list[_Member]) -> None:
+            super().__init__([])
+            self.fetched = fetched
+
+        async def fetch_members(self, limit: int = 1000) -> Any:
+            del limit
+            for member in self.fetched:
+                yield member
+
+    monkeypatch.setattr(sr, "wiring", lambda: _realms())
+    guild = _FetchGuild([_Member("1", ["10"]), _Member("2", ["11"])])
+    service = _RolesService()
+
+    moved = asyncio.run(sr.sync_season_roles(SimpleNamespace(mod_roles_service=service), guild))
+
+    assert sorted(service.calls) == [("revoke", "1", "id:10"), ("revoke", "2", "id:11")]
+    assert moved == 2
