@@ -988,7 +988,13 @@ class PongSeasonEngine:
         score must fit the BO format. A fresh declaration replaces
         a PENDING result (each declaration faces its own validation,
         RG-RES-2); a VALIDATED one refuses the change (the admin's
-        edit - the forced score - settles any change, RG-RES-2).
+        edit - the forced score - settles any change, RG-RES-2). The
+        OTHER player's declaration of the SAME score is their
+        validation, never a second declaration (the owner's
+        2026-12-28 evening direction): a matching score over a
+        pending or a CONTESTED result validates the standing one -
+        the contest resolves by agreement - and the answer carries
+        the ``agreed`` flag for the cog to publish the validation.
         """
         document, table = await self._table_by_channel(channel_id)
         if document.get("closed_at"):
@@ -1002,6 +1008,23 @@ class PongSeasonEngine:
             raise AlreadyValidated("the table's result is already validated")
         left, right = _parse_score(score, bo_format=int(document.get("bo_format") or 5))
         winner = str((players[0] if left > right else players[1]).get("discord_id") or "")
+        if (
+            str(existing.get("status") or "") in ("pending", "contested")
+            and str(existing.get("reporter") or "") not in ("", str(reporter_id))
+            and str(existing.get("score") or "") == f"{left}-{right}"
+        ):
+            # the second player declares the standing score back: the
+            # declaration IS their validation - the original keeps its
+            # reporter and its audit trail, a contest resolves by
+            # agreement and the table lands validated at once
+            table["result"] = {
+                **existing,
+                "status": "validated",
+                "validated_at": now,
+                "validator": str(reporter_id),
+            }
+            await self._save_round(document)
+            return _result_payload(document, table, agreed=True)
         table["result"] = {
             "score": f"{left}-{right}",
             "reporter": str(reporter_id),

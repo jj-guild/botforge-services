@@ -5109,6 +5109,37 @@ class _ScoreModal(discord.ui.Modal):
             )
             return
         result = dict(payload.get("result") or {})
+        guild_locale = await stored_guild_locale(self._bot, guild_id)
+        if payload.get("agreed"):
+            # the engine counted this declaration as the validation
+            # (the owner's 2026-12-28 evening direction): the second
+            # player declared the standing score back - over a
+            # contest too, the agreement resolves it - and the
+            # landing rides the validated result's own publication,
+            # never a second declaration waiting for its validation
+            logger.info(
+                "PONG TABLE agreed guild=%s table=%s score=%s validator=%s",
+                guild_id,
+                payload.get("table"),
+                result.get("score"),
+                reporter_id,
+            )
+            await _publish_validated_table(
+                self._bot,
+                self._service,
+                guild_id=guild_id,
+                channel=interaction.channel,
+                payload=payload,
+                validator_id=reporter_id,
+                guild_locale=guild_locale,
+            )
+            await interaction.followup.send(
+                _tr(
+                    "pong.table.declared_agrees", locale, score=_labeled_score(payload, result)
+                ),
+                ephemeral=True,
+            )
+            return
         logger.info(
             "PONG TABLE declared guild=%s table=%s score=%s reporter=%s",
             guild_id,
@@ -5123,7 +5154,6 @@ class _ScoreModal(discord.ui.Modal):
             ephemeral=True,
         )
         channel = interaction.channel
-        guild_locale = await stored_guild_locale(self._bot, guild_id)
         if isinstance(channel, discord.TextChannel):
             await channel.send(
                 "\n".join(
@@ -5194,6 +5224,77 @@ def _table_result_handler(bot: Any, service: Any) -> Any:
     return handler
 
 
+async def _publish_validated_table(
+    bot: Any,
+    service: Any,
+    *,
+    guild_id: str,
+    channel: Any,
+    payload: dict[str, Any],
+    validator_id: str,
+    guild_locale: str,
+) -> None:
+    """Publish one validated result: the salon's lines, the archive, the boards.
+
+    The validate button and the AGREED declaration land on the same
+    feet (the owner's 2026-12-28 evening direction: the other
+    player's declaration of the standing score IS a validation, the
+    engine answers with the ``agreed`` flag): the salon reads the
+    validated trio, the salon archives, every board refreshes and
+    the journal follows the result's whole life - one landing for
+    both doors.
+    """
+    result = dict(payload.get("result") or {})
+    if not isinstance(channel, discord.TextChannel):
+        return
+    await channel.send(
+        "\n".join(
+            (
+                _tr(
+                    "pong.table.validated",
+                    guild_locale,
+                    score=_labeled_score(payload, result),
+                ),
+                _tr("pong.table.validated_by", guild_locale, player=f"<@{validator_id}>"),
+                _tr("pong.table.validated_note", guild_locale),
+            )
+        )
+    )
+    await _archive_table_salon(
+        service, bot, channel.guild, channel, payload, guild_locale, int(time.time())
+    )
+    # the EVENT retires its cast, not the match (the owner's
+    # 2026-12-24 evening direction): a played match stays
+    # castable, the records ride their own events' clocks -
+    # the caster panel reads the sweep on its refresh
+    await _refresh_caster_panel(bot, guild_id, service)
+    # the played match leaves the planning board, the panel's
+    # progress follows (best-effort)
+    await _refresh_planning(bot, guild_id, service)
+    await _refresh_settings_panel(bot, guild_id, service)
+    await _refresh_tester_panel(bot, guild_id, service)
+    # the records salon carries no result line (2026-12-16,
+    # the owner's direction): the recap owns the results
+    await _post_admin_journal(
+        bot,
+        guild_id,
+        (
+            _tr(
+                "pong.journal.result_title",
+                guild_locale,
+                table=str(payload.get("table") or ""),
+            ),
+            _tr(
+                "pong.journal.result_score",
+                guild_locale,
+                score=_labeled_score(payload, result),
+            ),
+            _tr("pong.table.validated_by", guild_locale, player=f"<@{validator_id}>"),
+            _tr("pong.journal.at", guild_locale, time=_utc_stamp()),
+        ),
+    )
+
+
 def _table_validate_handler(bot: Any, service: Any) -> Any:
     """Build the validate action: the table's other player (RG-RES-2)."""
 
@@ -5229,26 +5330,16 @@ def _table_validate_handler(bot: Any, service: Any) -> Any:
             )
             return
         result = dict(payload.get("result") or {})
-        channel = interaction.channel
-        if isinstance(channel, discord.TextChannel):
-            guild_locale = await stored_guild_locale(bot, guild_id)
-            await channel.send(
-                "\n".join(
-                    (
-                        _tr(
-                            "pong.table.validated",
-                            guild_locale,
-                            score=_labeled_score(payload, result),
-                        ),
-                        _tr(
-                            "pong.table.validated_by",
-                            guild_locale,
-                            player=f"<@{str(result.get('validator') or '')}>"
-                        ),
-                        _tr("pong.table.validated_note", guild_locale),
-                    )
-                )
-            )
+        guild_locale = await stored_guild_locale(bot, guild_id)
+        await _publish_validated_table(
+            bot,
+            service,
+            guild_id=guild_id,
+            channel=interaction.channel,
+            payload=payload,
+            validator_id=str(result.get("validator") or ""),
+            guild_locale=guild_locale,
+        )
         logger.info("PONG TABLE validated guild=%s table=%s", guild_id, payload.get("table"))
         await interaction.followup.send(
             _tr(
@@ -5256,50 +5347,6 @@ def _table_validate_handler(bot: Any, service: Any) -> Any:
             ),
             ephemeral=True,
         )
-        if interaction.guild is not None and isinstance(channel, discord.TextChannel):
-            await _archive_table_salon(
-                service,
-                bot,
-                interaction.guild,
-                channel,
-                payload,
-                guild_locale,
-                int(time.time()),
-            )
-            # the EVENT retires its cast, not the match (the owner's
-            # 2026-12-24 evening direction): a played match stays
-            # castable, the records ride their own events' clocks -
-            # the caster panel reads the sweep on its refresh
-            await _refresh_caster_panel(bot, guild_id, service)
-            # the played match leaves the planning board, the panel's
-            # progress follows (best-effort)
-            await _refresh_planning(bot, guild_id, service)
-            await _refresh_settings_panel(bot, guild_id, service)
-            await _refresh_tester_panel(bot, guild_id, service)
-            # the records salon carries no result line (2026-12-16,
-            # the owner's direction): the recap owns the results
-            await _post_admin_journal(
-                bot,
-                guild_id,
-                (
-                    _tr(
-                        "pong.journal.result_title",
-                        guild_locale,
-                        table=str(payload.get("table") or ""),
-                    ),
-                    _tr(
-                        "pong.journal.result_score",
-                        guild_locale,
-                        score=_labeled_score(payload, result),
-                    ),
-                    _tr(
-                        "pong.table.validated_by",
-                        guild_locale,
-                        player=f"<@{str(result.get('validator') or '')}>",
-                    ),
-                    _tr("pong.journal.at", guild_locale, time=_utc_stamp()),
-                ),
-            )
 
     return handler
 
