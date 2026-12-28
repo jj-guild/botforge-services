@@ -325,6 +325,8 @@ fr:
     workflow: Une erreur est survenue pendant le workflow. Réessayez.
     platform: Une erreur de plateforme est survenue. Réessayez.
     database: Une erreur de base de données est survenue. Réessayez plus tard.
+    no_arms_mastery_token: Tu n’as plus de Jeu d’armes en réserve. Achète-en un au Marché avant de l’utiliser.
+    arms_mastery_rush_active: Ton bonus Jeu d’armes est déjà actif. Utilise-le sur ta prochaine attaque normale avant d’en activer un autre.
     unexpected: Une erreur inattendue est survenue. Réessayez.
   permissions:
     denied: Vous n'êtes pas autorisé à faire cela — cette action requiert un rôle que vous n'avez pas.

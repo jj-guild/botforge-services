@@ -390,6 +390,7 @@ fr:
       settings_regie_creation: "👑 Créer un royaume"
       settings_regie_join: "🤝 Rejoindre un royaume"
       settings_regie_sas: "🛂 Sas de la saison"
+      settings_regie_card_activation: "🃏 Confirmation des cartes"
       settings_phase_setup: "préparation (sas d'admissions)"
       settings_phase_started: en cours
       settings_title: ⚙️ Kingdom — paramètres

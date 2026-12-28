@@ -31,6 +31,8 @@ USER_KEY_BY_CODE: dict[str, str] = {
     "WORKFLOW_ERROR": "errors.workflow",
     "PLATFORM_ERROR": "errors.platform",
     "DATABASE_ERROR": "errors.database",
+    "KINGDOMS_NO_ARMS_MASTERY_TOKEN": "errors.no_arms_mastery_token",
+    "KINGDOMS_ARMS_MASTERY_RUSH_ACTIVE": "errors.arms_mastery_rush_active",
     "KINGDOMS_ERROR": "errors.unexpected",
 }
 

@@ -554,13 +554,13 @@ DEFAULTS: dict[str, dict[str, str]] = {
                 "civilisations maximum par rencontre."
             ),
             "jeu_d_armes": (
-                "Achète UN jeton Jeu d'armes. Utilise-le depuis la Chambre "
-                "des comptes : +1 niveau d'IA permanent (jusqu'à la fin de "
-                "saison) sur ton bot de défense — plafond 5, atteint : les "
-                "Patrouilles deviennent Renforcées (3h). Le seigneur qui "
-                "l'utilise réduit de 1h le délai de déclaration de sa "
-                "prochaine attaque normale (pas d'embuscade) ; non "
-                "cumulable — un seul Jeu d'armes actif par seigneur."
+                "Achète UN jeton Jeu d'armes. Active-le depuis les Remparts : "
+                "+1 niveau d'IA permanent (jusqu'à la fin de saison) sur ton "
+                "bot de défense — plafond 5, atteint : les Patrouilles "
+                "deviennent Renforcées (3h). Le seigneur qui l'utilise réduit "
+                "de 1h le délai de sa prochaine attaque normale en Classique, "
+                "ou de 2 minutes en Bêta (pas d'embuscade) ; non cumulable — "
+                "un seul Jeu d'armes actif par seigneur."
             ),
             "explorateur": (
                 "Achète UN jeton Explorateur. Utilise-le depuis la Chambre "
@@ -639,8 +639,8 @@ DEFAULTS: dict[str, dict[str, str]] = {
             "la 🏛️ Chambre des comptes."
         ),
         "market_jeu_d_armes_token_ok": (
-            "⚔️ Jeu d'armes acheté — en réserve : {}. Utilise-le depuis la "
-            "🏛️ Chambre des comptes (+1 niveau d'IA)."
+            "⚔️ Jeu d'armes acheté — en réserve : {}. Active-le depuis les "
+            "🧱 Remparts (+1 niveau d'IA et bonus sur ta prochaine attaque normale)."
         ),
         "market_explorateur_token_ok": (
             "🛡️ Explorateur acheté — en réserve : {}. Utilise-le depuis la "
@@ -678,10 +678,10 @@ DEFAULTS: dict[str, dict[str, str]] = {
                 "disponible."
             ),
             "jeu_d_armes": (
-                "S'utilise depuis la Chambre des comptes : ton bot de défense "
-                "gagne immédiatement +1 niveau d'IA permanent (plafond 5) et "
-                "ta prochaine attaque normale partira avec 1h de délai en "
-                "moins (pas d'embuscade)."
+                "S'utilise depuis les Remparts : ton bot de défense gagne "
+                "immédiatement +1 niveau d'IA permanent (plafond 5) et ta "
+                "prochaine attaque normale part avec 1h de délai en moins en "
+                "Classique, ou 2 minutes en moins en Bêta (pas d'embuscade)."
             ),
             "explorateur": (
                 "S'utilise depuis la Chambre des comptes : choisis le seigneur "
@@ -714,6 +714,22 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "chamber_select_hour": "Choisissez la tranche horaire (2h, tous les jours) :",
         "chamber_done": "✅ C'est fait — le registre du royaume est à jour.",
         "chamber_no_stock": "❌ Aucune carte utilisable en réserve.",
+        "card_activation_confirm": "Voulez-vous appliquer l’effet de cette carte ?",
+        "card_activation_apply": "✅ Appliquer l’effet",
+        "card_activation_cancel": "❌ Annuler",
+        "card_activation_back": "↩️ Retour",
+        "card_activation_stock": "Stock disponible :",
+        "card_activation_ai_current": "IA actuelle : {0}/5 {1}",
+        "card_activation_success_title": "✅ Carte activée",
+        "card_activation_ai_result": "Niveau d’IA : {0}/5 → {1}/5",
+        "card_activation_stock_result": "Stock restant : {0}",
+        "card_activation_rush_active": "Bonus rush actif pour ta prochaine attaque normale.",
+        "card_activation_cap_note": "IA déjà au plafond : seul le bonus rush est appliqué.",
+        "card_activation_cancelled": "Activation annulée. Aucun jeton consommé.",
+        "card_activation_disabled": "La confirmation de carte est désactivée. Rouvre la carte pour utiliser l’ancien parcours.",
+        "card_activation_pending": "L’activation est déjà en cours. Attends le résultat avant de cliquer à nouveau.",
+        "card_activation_no_stock": "❌ Tu n’as plus de Jeu d’armes en réserve. Achète-en un au Marché avant de l’utiliser.",
+        "card_activation_error": "❌ L’activation a échoué. Aucun jeton n’a été consommé.",
         "expedition_launch_note": (
             "🧭 L'expédition des **{0}** lève l'ancre — l'équipage est en mer."
         ),
@@ -1763,12 +1779,12 @@ DEFAULTS: dict[str, dict[str, str]] = {
                 "per encounter."
             ),
             "jeu_d_armes": (
-                "Buys ONE Arms-mastery token. Use it from the Chambre des "
-                "comptes: +1 permanent AI level (until the season ends) on "
-                "your defence bot — cap 5, reached: your Patrols become "
-                "Reinforced (3h). The lord who uses it cuts 1h off his "
-                "next normal attack's declaration delay (no Embuscade); "
-                "not stackable — one active Arms mastery per lord."
+                "Buys ONE Arms-mastery token. Activate it from the Remparts: "
+                "+1 permanent AI level (until the season ends) on your defence "
+                "bot — cap 5, reached: your Patrols become Reinforced (3h). "
+                "The lord who uses it cuts 1h off his next normal attack's "
+                "declaration delay in Classic, or 2 minutes in Beta (no "
+                "Embuscade); not stackable — one active Arms mastery per lord."
             ),
             "explorateur": (
                 "Buys ONE Explorateur token. Use it from the Chambre des "
@@ -1844,8 +1860,8 @@ DEFAULTS: dict[str, dict[str, str]] = {
             "🏛️ Chamber of Accounts."
         ),
         "market_jeu_d_armes_token_ok": (
-            "⚔️ Arms mastery bought — in reserve: {}. Use it from the "
-            "🏛️ Chamber of Accounts (+1 AI level)."
+            "⚔️ Arms mastery bought — in reserve: {}. Activate it from the "
+            "🧱 Remparts (+1 AI level and a bonus on your next normal attack)."
         ),
         "market_explorateur_token_ok": (
             "🛡️ Explorer bought — in reserve: {}. Use it from the "
@@ -1882,10 +1898,10 @@ DEFAULTS: dict[str, dict[str, str]] = {
                 "opponent — the « Sabotage » button becomes available."
             ),
             "jeu_d_armes": (
-                "Use it from the Chambre des comptes: your defence bot gains "
-                "+1 permanent AI level on the spot (cap 5) — and your next "
-                "normal attack rides with 1h less of declaration delay "
-                "(no Embuscade)."
+                "Use it from the Remparts: your defence bot gains +1 permanent "
+                "AI level on the spot (cap 5) — and your next normal attack "
+                "rides with 1h less of declaration delay in Classic, or 2 "
+                "minutes less in Beta (no Embuscade)."
             ),
             "explorateur": (
                 "Use it from the Chambre des comptes: choose the lord to send "
@@ -1918,6 +1934,22 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "chamber_select_hour": "Choose the daily 2h tranche:",
         "chamber_done": "✅ Done — the kingdom's ledger is up to date.",
         "chamber_no_stock": "❌ No usable card in reserve.",
+        "card_activation_confirm": "Do you want to apply this card's effect?",
+        "card_activation_apply": "✅ Apply effect",
+        "card_activation_cancel": "❌ Cancel",
+        "card_activation_back": "↩️ Back",
+        "card_activation_stock": "Available stock:",
+        "card_activation_ai_current": "Current AI: {0}/5 {1}",
+        "card_activation_success_title": "✅ Card activated",
+        "card_activation_ai_result": "AI level: {0}/5 → {1}/5",
+        "card_activation_stock_result": "Remaining stock: {0}",
+        "card_activation_rush_active": "Rush bonus active for your next normal attack.",
+        "card_activation_cap_note": "AI already at cap: only the rush bonus applies.",
+        "card_activation_cancelled": "Activation cancelled. No token consumed.",
+        "card_activation_disabled": "Card confirmation is disabled. Reopen the card to use the legacy flow.",
+        "card_activation_pending": "Activation is already running. Wait for the result before clicking again.",
+        "card_activation_no_stock": "❌ You have no Arms Mastery left. Buy one at the Market before using it.",
+        "card_activation_error": "❌ Activation failed. No token was consumed.",
         "expedition_launch_note": (
             "🧭 The expedition of the **{0}** casts off — the crew is at sea."
         ),
