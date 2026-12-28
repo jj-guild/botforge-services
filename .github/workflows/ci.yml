@@ -376,6 +376,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     strategy:
+      fail-fast: false
       matrix:
         file:
           - tests/unit/test_season_enrollment_reset.py
