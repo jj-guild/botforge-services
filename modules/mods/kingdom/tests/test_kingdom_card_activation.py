@@ -264,7 +264,23 @@ async def test_remparts_button_uses_confirmation_when_enabled(
     interaction = _interaction()
     lord = SimpleNamespace(id="u1")
     kingdom = SimpleNamespace(id="k1", traquenard_until=0)
-    stack = SimpleNamespace()
+
+    class Attacks:
+        player_attack_delay_minutes = 360
+
+        async def _lord_tracked_by_corbeau(self, _lord_id: str, _now: datetime) -> bool:
+            return False
+
+        def _jeu_d_armes_delay_after_rush(
+            self, _season: Any, _now: datetime, normal_delay: int
+        ) -> int:
+            return normal_delay - 60
+
+    class Kingdoms:
+        async def current_season(self) -> Any:
+            return SimpleNamespace()
+
+    stack = SimpleNamespace(attacks=Attacks(), kingdoms=Kingdoms())
     captured: dict[str, Any] = {}
 
     async def fake_resolve(_interaction: Any, _strings: dict[str, str]) -> Any:
@@ -294,9 +310,59 @@ async def test_remparts_button_uses_confirmation_when_enabled(
     assert captured["parent"] == "remparts"
     assert captured["stock"] == 1
     assert captured["details"][0] == mod_strings("fr")["card_activation_effect_short"]
-    assert captured["details"][1] == mod_strings("fr")["card_activation_rush_short"]
+    assert captured["details"][1] == mod_strings("fr")["card_activation_rush_short"].format("1\u00a0h")
+    assert "Classique" not in captured["details"][1]
+    assert "Bêta" not in captured["details"][1]
     assert "IA actuelle" in captured["details"][2]
     assert captured["muted_indexes"] == (2,)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("normal", "rushed", "tracked", "expected_key", "expected_label"),
+    [
+        (360, 300, False, "card_activation_rush_short", "1\u00a0h"),
+        (10, 8, False, "card_activation_rush_short", "2\u00a0min"),
+        (60, 18, False, "card_activation_rush_short", "42\u00a0min"),
+        (5, 5, False, "card_activation_rush_floor_short", None),
+        (360, 300, True, "card_activation_rush_corbeau_short", None),
+    ],
+)
+async def test_rush_preview_uses_the_live_engine_result(
+    normal: int,
+    rushed: int,
+    tracked: bool,
+    expected_key: str,
+    expected_label: str | None,
+) -> None:
+    class Attacks:
+        player_attack_delay_minutes = normal
+
+        async def _lord_tracked_by_corbeau(self, _lord_id: str, _now: datetime) -> bool:
+            return tracked
+
+        def _jeu_d_armes_delay_after_rush(
+            self, _season: Any, _now: datetime, _normal_delay: int
+        ) -> int:
+            return rushed
+
+    class Kingdoms:
+        async def current_season(self) -> Any:
+            return SimpleNamespace()
+
+    stack = SimpleNamespace(attacks=Attacks(), kingdoms=Kingdoms())
+    catalog = mod_strings("fr")
+
+    text = await lieux._jeu_d_armes_rush_text(
+        stack, SimpleNamespace(id="u1"), catalog
+    )
+
+    expected = str(catalog[expected_key])
+    if expected_label is not None:
+        expected = expected.format(expected_label)
+    assert text == expected
+    assert "Classique" not in text
+    assert "Bêta" not in text
 
 
 @pytest.mark.asyncio
