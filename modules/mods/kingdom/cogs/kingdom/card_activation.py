@@ -249,7 +249,7 @@ class CardActivationApplyButton(
                 style=discord.ButtonStyle.success,
             )
         )
-        self.parent = parent
+        self.parent_kind = parent
         self.card = card
 
     @classmethod
@@ -284,12 +284,12 @@ class CardActivationApplyButton(
         _PENDING.add(key)
         try:
             await interaction.response.defer(ephemeral=True)
-            await _apply_confirmed(interaction, self.parent, self.card)
+            await _apply_confirmed(interaction, self.parent_kind, self.card)
         except Exception as exc:
             logger.warning(
                 "kingdom: card activation failed card=%s parent=%s",
                 self.card,
-                self.parent,
+                self.parent_kind,
                 exc_info=True,
             )
             await _send_activation_error(interaction, exc)
@@ -311,7 +311,7 @@ class CardActivationCancelButton(
                 style=discord.ButtonStyle.danger,
             )
         )
-        self.parent = parent
+        self.parent_kind = parent
         self.card = card
 
     @classmethod
@@ -323,7 +323,7 @@ class CardActivationCancelButton(
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
-        await _return_to_parent(interaction, self.parent)
+        await _return_to_parent(interaction, self.parent_kind)
 
 
 class CardActivationBackButton(
@@ -340,7 +340,7 @@ class CardActivationBackButton(
                 style=discord.ButtonStyle.primary,
             )
         )
-        self.parent = parent
+        self.parent_kind = parent
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match, /):  # type: ignore[no-untyped-def]
@@ -350,7 +350,7 @@ class CardActivationBackButton(
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
-        await _return_to_parent(interaction, self.parent)
+        await _return_to_parent(interaction, self.parent_kind)
 
 
 __all__ = [

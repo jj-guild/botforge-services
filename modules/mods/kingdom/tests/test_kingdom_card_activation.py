@@ -246,7 +246,7 @@ async def test_remparts_button_falls_back_to_legacy_when_disabled(
     ) -> None:
         legacy.append(card)
 
-    import botforge.mods.kingdom.cogs.kingdom.market as market
+    import botforge.mods.kingdom.cogs.market as market
 
     monkeypatch.setattr(lieux, "_lord_kingdom_of", fake_resolve)
     monkeypatch.setattr(cards, "card_activation_enabled", fake_enabled)

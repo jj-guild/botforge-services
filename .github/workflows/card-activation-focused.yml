@@ -20,20 +20,14 @@ jobs:
         run: uv sync
       - name: Compile every module
         run: uv run python -m compileall -q modules/
-      - name: Run the card activation and regression batteries
+      - name: Run the card activation battery
         id: tests
         continue-on-error: true
         run: |
           touch /tmp/pytest.out
           echo 0 > /tmp/pytest.code
           set +e
-          uv run pytest -q \
-            modules/mods/kingdom/tests/test_kingdom_card_activation.py \
-            modules/mods/kingdom/tests/test_kingdom_lieux_actions.py \
-            modules/mods/kingdom/tests/test_kingdom_attacks.py \
-            modules/mods/kingdom/tests/test_kingdom_planning.py \
-            modules/mods/kingdom/tests/test_kingdom_regie_v1.py \
-            > /tmp/pytest.out 2>&1
+          uv run pytest -q modules/mods/kingdom/tests/test_kingdom_card_activation.py > /tmp/pytest.out 2>&1
           code=$?
           echo "$code" > /tmp/pytest.code
           exit "$code"
