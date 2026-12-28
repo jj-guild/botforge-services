@@ -3670,7 +3670,7 @@ def test_the_refit_replaces_the_unfilled_ghosts() -> None:
             node
             for node in ast.walk(engine_tree)
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and call in {item for item in ast.walk(node)}
+            and call in set(ast.walk(node))
         )
         assert _calls_of_name(scope, "admit_waiting_pairs"), (
             "the refit rides the pairing block that admits the pairs (the ghosts fill first)"
