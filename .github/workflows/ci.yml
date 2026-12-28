@@ -370,3 +370,22 @@ jobs:
         run: |
           docker rm -f botforge-mongo botforge-redis || true
           docker network rm botforge-ci || true
+
+  access-reset-focused:
+    name: Focused access reset regressions (temporary)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        file:
+          - modules/mods/kingdom/tests/test_kingdom_tavern_immersion.py
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Run focused access reset tests
+        run: |
+          uv sync
+          uv run pytest -q "${{ matrix.file }}"
