@@ -1,0 +1,56 @@
+name: Card activation focused tests
+
+on:
+  push:
+    branches: [vibe/kingdom-card-activation-pilot-v1]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync
+      - name: Compile every module
+        run: uv run python -m compileall -q modules/
+      - name: Run the card activation and regression batteries
+        id: tests
+        continue-on-error: true
+        run: |
+          touch /tmp/pytest.out
+          echo 0 > /tmp/pytest.code
+          set +e
+          uv run pytest -q \
+            modules/mods/kingdom/tests/test_kingdom_card_activation.py \
+            modules/mods/kingdom/tests/test_kingdom_lieux_actions.py \
+            modules/mods/kingdom/tests/test_kingdom_attacks.py \
+            modules/mods/kingdom/tests/test_kingdom_planning.py \
+            modules/mods/kingdom/tests/test_kingdom_regie_v1.py \
+            > /tmp/pytest.out 2>&1
+          code=$?
+          echo "$code" > /tmp/pytest.code
+          exit "$code"
+      - name: Publish the full focused output
+        if: always()
+        run: |
+          {
+            echo '### Focused real-dependency tests — Pasatho Patch v1'
+            echo
+            echo '```'
+            head -c 20000 /tmp/pytest.out
+            echo '```'
+          } > /tmp/comment.md
+          gh pr comment 534 --body-file /tmp/comment.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      - name: Return the test result
+        if: always()
+        run: exit "$(cat /tmp/pytest.code)"
