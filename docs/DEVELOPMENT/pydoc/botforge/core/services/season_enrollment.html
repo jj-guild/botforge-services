@@ -70,12 +70,17 @@ lookup).</span></dd></dl>
 
 <dl><dt>async <a name="SeasonEnrollment-refuse"><strong>refuse</strong></a>(self, application_id: 'str', now: 'int' = 0, reason: 'str' = '') -&gt; 'Any'</dt><dd><span class="code">Refuse:&nbsp;the&nbsp;candidate&nbsp;role&nbsp;goes.</span></dd></dl>
 
+<dl><dt>async <a name="SeasonEnrollment-reset_candidate"><strong>reset_candidate</strong></a>(self, guild_id: 'str', season: 'str', user_id: 'str') -&gt; 'int'</dt><dd><span class="code">Reset&nbsp;one&nbsp;player's&nbsp;membership&nbsp;roles&nbsp;without&nbsp;touching&nbsp;their&nbsp;application.<br>
+&nbsp;<br>
+The&nbsp;per-player&nbsp;admin&nbsp;reset&nbsp;uses&nbsp;the&nbsp;same&nbsp;core&nbsp;seam&nbsp;as&nbsp;the&nbsp;global<br>
+season&nbsp;reset.&nbsp;Both&nbsp;standard&nbsp;roles&nbsp;are&nbsp;dropped&nbsp;so&nbsp;a&nbsp;ghost&nbsp;or&nbsp;an<br>
+inconsistent&nbsp;dual-role&nbsp;state&nbsp;cannot&nbsp;survive&nbsp;the&nbsp;gesture.</span></dd></dl>
+
 <dl><dt>async <a name="SeasonEnrollment-reset_candidates"><strong>reset_candidates</strong></a>(self, guild_id: 'str', season: 'str') -&gt; 'int'</dt><dd><span class="code">Reset&nbsp;the&nbsp;season's&nbsp;MEMBERSHIP&nbsp;(the&nbsp;new&nbsp;season&nbsp;starts&nbsp;clean).<br>
 &nbsp;<br>
-The&nbsp;mod's&nbsp;candidate&nbsp;and&nbsp;member&nbsp;roles&nbsp;EMPTY&nbsp;OUT&nbsp;—&nbsp;every<br>
-candidate&nbsp;loses&nbsp;the&nbsp;candidate&nbsp;role,&nbsp;every&nbsp;member&nbsp;the&nbsp;member<br>
-role;&nbsp;a&nbsp;fresh&nbsp;enrollment&nbsp;fills&nbsp;them&nbsp;again.&nbsp;The&nbsp;roles&nbsp;stay&nbsp;(a<br>
-rename&nbsp;keeps&nbsp;its&nbsp;mapping),&nbsp;the&nbsp;membership&nbsp;resets.</span></dd></dl>
+Every&nbsp;applicant&nbsp;loses&nbsp;BOTH&nbsp;standard&nbsp;membership&nbsp;roles;&nbsp;a&nbsp;fresh<br>
+enrollment&nbsp;fills&nbsp;them&nbsp;again.&nbsp;The&nbsp;roles&nbsp;stay&nbsp;(a&nbsp;rename&nbsp;keeps&nbsp;its<br>
+mapping),&nbsp;the&nbsp;applications&nbsp;remain&nbsp;owned&nbsp;by&nbsp;the&nbsp;enrollment&nbsp;service.</span></dd></dl>
 
 <hr>
 Data descriptors defined here:<br>

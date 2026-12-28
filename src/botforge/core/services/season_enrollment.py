@@ -97,46 +97,63 @@ class SeasonEnrollment:
         await self._assign_role(guild_id, user_id, "candidate", False)
         await self._assign_role(guild_id, user_id, "member", True)
 
-    async def _assign_role(self, guild_id: str, user_id: str, key: str, grant: bool) -> None:
-        """Grant or drop one of the mod's standard roles (by stored id)."""
+    async def _assign_role(self, guild_id: str, user_id: str, key: str, grant: bool) -> bool:
+        """Grant or drop one standard role, returning whether the call ran."""
         if self._mod_roles is None:
-            return
+            return False
         try:
             role_id = await self._mod_roles.resolve_role_id(guild_id, self._enrollment._mod, key)
         except Exception:
             logger.warning("SEASON ENROLLMENT: the %s role unresolved", key, exc_info=True)
-            return
+            return False
         if not role_id:
-            return
+            return False
         try:
             if grant:
                 await self._mod_roles.assign_platform_role(guild_id, user_id, role_id, "", key)
             else:
                 await self._mod_roles.remove_platform_role(guild_id, user_id, role_id, "", key)
+            return True
         except Exception:
             logger.warning("SEASON ENROLLMENT: the %s role transition failed", key, exc_info=True)
+            return False
+
+    async def _reset_roles(self, guild_id: str, user_id: str) -> int:
+        """Drop BOTH membership roles, healing inconsistent dual-role states."""
+        removed = 0
+        for key in ("candidate", "member"):
+            if await self._assign_role(guild_id, user_id, key, False):
+                removed += 1
+        return removed
+
+    async def reset_candidate(self, guild_id: str, season: str, user_id: str) -> int:
+        """Reset one player's membership roles without touching their application.
+
+        The per-player admin reset uses the same core seam as the global
+        season reset. Both standard roles are dropped so a ghost or an
+        inconsistent dual-role state cannot survive the gesture.
+        """
+        del season
+        return await self._reset_roles(guild_id, str(user_id))
 
     async def reset_candidates(self, guild_id: str, season: str) -> int:
         """Reset the season's MEMBERSHIP (the new season starts clean).
 
-        The mod's candidate and member roles EMPTY OUT — every
-        candidate loses the candidate role, every member the member
-        role; a fresh enrollment fills them again. The roles stay (a
-        rename keeps its mapping), the membership resets.
+        Every applicant loses BOTH standard membership roles; a fresh
+        enrollment fills them again. The roles stay (a rename keeps its
+        mapping), the applications remain owned by the enrollment service.
         """
         del season
         removed = 0
-        for application in await self._enrollment.list_applications(guild_id):
+        user_ids = {
+            str(application.user_id)
+            for application in await self._enrollment.list_applications(guild_id)
+        }
+        for user_id in sorted(user_ids):
             try:
-                state = str(getattr(application, "state", ""))
-                if state == "pending":
-                    await self._assign_role(guild_id, str(application.user_id), "candidate", False)
-                    removed += 1
-                elif state == "accepted":
-                    await self._assign_role(guild_id, str(application.user_id), "member", False)
-                    removed += 1
+                removed += await self._reset_roles(guild_id, user_id)
             except Exception:
-                logger.warning("SEASON ENROLLMENT: the reset failed (%s)", application.user_id, exc_info=True)
+                logger.warning("SEASON ENROLLMENT: the reset failed (%s)", user_id, exc_info=True)
         return removed
 
 
