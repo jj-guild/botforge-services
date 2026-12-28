@@ -460,6 +460,8 @@ def setup_hook(bot: Any) -> None:
         KingdomRegieFormatButton,
         KingdomRegieParcoursButton,
         KingdomRegieRealmButton,
+        KingdomRegieResetPlayerButton,
+        KingdomRegieResetPlayerConfirmButton,
         KingdomRegieResetPlayersButton,
         KingdomRegieSwitchButton,
         KingdomRoyaumesPageButton,
@@ -540,6 +542,8 @@ def setup_hook(bot: Any) -> None:
         KingdomRegieRealmButton,
         KingdomRegieParcoursButton,
         KingdomRegieResetPlayersButton,
+        KingdomRegieResetPlayerButton,
+        KingdomRegieResetPlayerConfirmButton,
         # formats-saison-v1 (Drasah 30/11) : le levier de format — SANS
         # cet enregistrement les clics arrivent (ACTION loggé) mais AUCUN
         # handler ne répond (l'incident live du 30/11 : boutons muets).

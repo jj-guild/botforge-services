@@ -9,6 +9,56 @@ toggle, ``require_admin``) — these tests pin the contract down.
 from __future__ import annotations
 
 
+def test_reset_player_buttons_have_distinct_restart_proof_ids() -> None:
+    import re
+
+    from botforge.mods.kingdom.cogs.settings_panel import (
+        KingdomRegieResetPlayerButton,
+        KingdomRegieResetPlayerConfirmButton,
+        KingdomRegieResetPlayersButton,
+    )
+
+    opener = KingdomRegieResetPlayerButton("999", "Reset")
+    confirm = KingdomRegieResetPlayerConfirmButton("yes", "999", "42", "Yes", 4)
+    opener_id = str(opener.custom_id)
+    confirm_id = str(confirm.custom_id)
+    assert opener_id == "kingdom:console-regie:reset-player:999"
+    assert confirm_id == "kingdom:console-regie:reset-player:yes:999:42"
+    assert re.fullmatch(KingdomRegieResetPlayerButton.__discord_ui_compiled_template__.pattern, opener_id)
+    assert not re.fullmatch(KingdomRegieResetPlayerButton.__discord_ui_compiled_template__.pattern, confirm_id)
+    assert re.fullmatch(KingdomRegieResetPlayerConfirmButton.__discord_ui_compiled_template__.pattern, confirm_id)
+    assert not re.fullmatch(KingdomRegieResetPlayersButton.__discord_ui_compiled_template__.pattern, opener_id)
+    assert not re.fullmatch(KingdomRegieResetPlayersButton.__discord_ui_compiled_template__.pattern, confirm_id)
+
+
+def test_reset_player_strings_and_report_formats_exist_in_both_locales() -> None:
+    from botforge.mods.kingdom.cogs.settings_panel import settings_strings
+
+    keys = (
+        "settings_regie_reset_player_button",
+        "settings_regie_reset_player_picker_title",
+        "settings_regie_reset_player_picker_hint",
+        "settings_regie_reset_player_picker_placeholder",
+        "settings_regie_reset_player_confirm_title",
+        "settings_regie_reset_player_confirm_hint",
+        "settings_regie_reset_player_confirm_button",
+        "settings_regie_reset_player_cancel_button",
+        "settings_regie_reset_player_done",
+        "settings_regie_reset_player_log",
+        "settings_access_reset_metrics",
+        "settings_access_reset_details",
+    )
+    for locale in ("fr", "en"):
+        strings = settings_strings(locale)
+        for key in keys:
+            assert strings.get(key), f"missing {key} in {locale}"
+        strings["settings_regie_reset_player_confirm_title"].format(player="<@42>")
+        strings["settings_regie_reset_player_done"].format(player="<@42>")
+        strings["settings_access_reset_metrics"].format(
+            members=1, roles=2, overwrites=3, channels=4, errors=0
+        )
+
+
 def test_settings_panel_module_imports() -> None:
     """The panel exposes its template key, builder and button class."""
     from botforge.mods.kingdom.cogs.settings_panel import (
