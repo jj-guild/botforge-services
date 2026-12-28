@@ -58,6 +58,7 @@ REGIE_SWITCHES: tuple[str, ...] = (
     "realm_creation_open",
     "realm_join_open",
     "season_entry_open",
+    "card_activation_confirmation",
 )
 
 # The players' life is OPEN by default; the sas is PHASE-mapped (below).
@@ -67,6 +68,9 @@ _REGIE_DEFAULTS: dict[str, bool] = {
     "realm_creation_open": True,
     "realm_join_open": True,
     "season_entry_open": False,
+    # Pasatho Patch v1: ON applies the confirmation pilot. OFF restores the
+    # legacy direct activation on the next click, without a redeploy.
+    "card_activation_confirmation": True,
 }
 
 # sas-v2 (Drasah 5/12) — the LAUNCH FLOORS, in realms in the sas:
@@ -92,6 +96,7 @@ SWITCH_LABEL_KEYS: dict[str, str] = {
     "realm_creation_open": "settings_regie_creation",
     "realm_join_open": "settings_regie_join",
     "season_entry_open": "settings_regie_sas",
+    "card_activation_confirmation": "settings_regie_card_activation",
 }
 
 

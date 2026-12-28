@@ -434,13 +434,9 @@ cancellation window after the declaration — hardcoded on purpose
 
 
 JEU_D_ARMES_RUSH_PREFIX = "jeu_d_armes_rush:"
-"""jeu-darmes-bonus-v1 (Drasah 03/11): the purchases key prefix of a
-lord's pending Arms-mastery rush — his NEXT normal (or planned) attack
-declaration rides with one hour less of delay (6h -> 5h in prod), then
-the flag is consumed. The Embuscade flows elsewhere and never applies."""
-
-JEU_D_ARMES_RUSH_MINUTES = 60
-"""jeu-darmes-bonus-v1: the rush's delay reduction, in minutes."""
+"""Purchases key prefix of a lord's pending Arms-mastery rush. The next
+normal or planned declaration applies the format-aware reduction, then
+consumes the flag. Embuscade flows never apply it."""
 
 
 def _faucon_released(kingdom: Any, timestamp: datetime) -> bool:
@@ -672,12 +668,14 @@ class AttackService:
         if await self._lord_tracked_by_corbeau(lord.id, timestamp):
             delay_minutes = delay_minutes + await self._corbeau_track_extra_minutes(timestamp)
         elif await self._jeu_d_armes_rush_pending(lord.id, str(lord.kingdom_id or "")):
-            # jeu-darmes-bonus-v1 (Drasah 03/11): an Arms-mastery token
-            # was used — THIS declaration rides with one hour less of
-            # delay (6h -> 5h in prod), then the flag is consumed and
-            # everything goes back to normal. The Corbeau keeps its
+            # Pasatho Patch v1: -1h in Classic, -2 min in Beta, always
+            # preserving the phase-reaction floor. The Corbeau keeps its
             # priority (the if above); the Embuscade never passes here.
-            delay_minutes = max(1, int(delay_minutes) - JEU_D_ARMES_RUSH_MINUTES)
+            delay_minutes = self._jeu_d_armes_delay_after_rush(
+                season,
+                timestamp,
+                int(delay_minutes),
+            )
             await self._consume_jeu_d_armes_rush(lord.id, str(lord.kingdom_id or ""))
         # Drasah's Lord's Day window: declaring inside the window is
         # fine ONLY when the execution (the attack's expiry deadline)
@@ -764,6 +762,37 @@ class AttackService:
                 "kingdom: the corbeau track beta probe failed — the classic extra kept"
             )
         return extra
+
+    def _jeu_d_armes_delay_after_rush(
+        self,
+        season: Any,
+        timestamp: datetime,
+        normal_delay: int,
+    ) -> int:
+        """Apply the validated format bonus without collapsing phase windows.
+
+        Classic keeps -60 minutes. Beta uses -2 minutes. The result never
+        leaves less than the configured reaction time before defense cutoff
+        or draft, and never exceeds the normal delay (so a short format
+        simply gets no bonus instead of a longer attack).
+        """
+        from botforge.mods.kingdom.beta_weekend import beta_started
+
+        settings = self._config.attacks
+        is_beta = season is not None and beta_started(season, timestamp)
+        reduction = int(
+            settings.jeu_d_armes_rush_beta_minutes
+            if is_beta
+            else settings.jeu_d_armes_rush_classic_minutes
+        )
+        reaction = int(settings.jeu_d_armes_phase_reaction_minutes)
+        floor = max(
+            1,
+            int(settings.defense_cutoff_minutes) + reaction,
+            int(settings.pick_ban_lead_minutes) + reaction,
+        )
+        normal = int(normal_delay)
+        return min(normal, max(1, normal - reduction, floor))
 
     async def _jeu_d_armes_rush_pending(self, lord_id: str, kingdom_id: str) -> bool:
         """jeu-darmes-bonus-v1: whether the lord's NEXT normal (or
@@ -1251,14 +1280,18 @@ class AttackService:
         travel delay of a fresh declaration, whatever the itinéraire
         (6h vs a player kingdom, 3h vs Gaïa, 10 min in beta — the
         config value is the single source of truth).
-        jeu-darmes-bonus-v1 (Drasah 03/11): a lord holding the
-        Arms-mastery rush declares one hour LATER (T - (itinéraire -
-        1h)) — the RDV T never moves, the declaration-to-execution
-        delay shrinks to 5h in prod, exactly like a fresh declaration.
+        Pasatho Patch v1: the rush uses the same format-aware delay as a
+        fresh declaration (-1h Classic, -2 min Beta, phase floor). The RDV
+        never moves; only the declaration-to-execution delay shrinks.
         """
         delay = int(self._config.attacks.player_attack_delay_minutes)
         if await self._jeu_d_armes_rush_pending(plan.lord_id, str(plan.kingdom_id or "")):
-            delay = max(1, delay - JEU_D_ARMES_RUSH_MINUTES)
+            season = await self._kingdoms.current_season()
+            delay = self._jeu_d_armes_delay_after_rush(
+                season,
+                plan.meeting_at,
+                delay,
+            )
         return plan.meeting_at - timedelta(minutes=delay)
 
     async def plan_attack(

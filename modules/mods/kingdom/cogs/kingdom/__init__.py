@@ -419,6 +419,7 @@ def setup_hook(bot: Any) -> None:
         RoomUrlButton,
     )
     from .camp_beta import camp_dynamic_items
+    from .card_activation import card_activation_dynamic_items
     from .church import church_dynamic_items
     from .common import KingdomWindowBackButton, KingdomWindowCloseButton
     from .console import KingdomClockButton, KingdomRelaunchButton, KingdomResetButton
@@ -559,6 +560,7 @@ def setup_hook(bot: Any) -> None:
         *camp_dynamic_items(),
         *delta_dynamic_items(),
         *realm_dynamic_items(),
+        *card_activation_dynamic_items(),
         *lieux_dynamic_items(),
         *realm_content_dynamic_items(),
         *pantheon_dynamic_items(),

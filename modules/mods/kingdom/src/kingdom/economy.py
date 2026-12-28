@@ -114,6 +114,20 @@ class EconomyError(KingdomModError):
     message_key = "kingdoms.errors.economy_unexpected"
 
 
+class NoArmsMasteryTokenError(EconomyError):
+    """Raised when a lord tries to use an Arms-mastery token at stock zero."""
+
+    code = "KINGDOMS_NO_ARMS_MASTERY_TOKEN"
+    message_key = "kingdoms.errors.no_arms_mastery_token"
+
+
+class ArmsMasteryRushActiveError(EconomyError):
+    """Raised when a lord already holds an unused Arms-mastery rush."""
+
+    code = "KINGDOMS_ARMS_MASTERY_RUSH_ACTIVE"
+    message_key = "kingdoms.errors.arms_mastery_rush_active"
+
+
 class InsufficientPointsError(EconomyError):
     """Raised when the kingdom wallet cannot cover a purchase (D9)."""
 
@@ -1199,19 +1213,20 @@ class EconomyService:
         Effects: +1 defence-AI level when under the cap (the token
         still spends at the cap — only the declaration rush applies),
         and the USING LORD's next normal (or planned) attack
-        declaration rides with -1h (6h -> 5h in prod). The rush is NOT
+        declaration rides with -1h in Classic (6h -> 5h) or -2 minutes in
+        Beta (10 -> 8), subject to the phase-reaction floor. The rush is NOT
         cumulable: a lord already holding one keeps his token. Returns
         (AI level after, whether the level actually rose).
         """
         state = await self._attacks.technology_state(kingdom_id)
         stock = int(state.purchases.get(JEU_D_ARMES_STOCK, 0) or 0)
         if stock <= 0:
-            raise EconomyError(
+            raise NoArmsMasteryTokenError(
                 "no arms-mastery token in stock — buy one at the market first"
             )
         rush_key = f"{JEU_D_ARMES_RUSH_PREFIX}{lord_id}"
         if int(state.purchases.get(rush_key, 0) or 0) > 0:
-            raise EconomyError(
+            raise ArmsMasteryRushActiveError(
                 "arms-mastery rush already active — it applies to the lord's next attack declaration"
             )
         level = int(state.purchases.get(JEU_D_ARMES, 0) or 0)

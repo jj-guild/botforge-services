@@ -164,6 +164,12 @@ class AttackSettings(BaseModel):
     """Phases d'attaque (D77): the Embuscade declares at T-1h sharp
     (defense window = 45 minutes through the T-15 cutoff). In MINUTES
     since beta-weekend-v2 (the default keeps the exact 1h)."""
+    jeu_d_armes_rush_classic_minutes: int = Field(default=60, ge=0)
+    """Pasatho Patch v1: Arms-mastery reduction in the Classic format."""
+    jeu_d_armes_rush_beta_minutes: int = Field(default=2, ge=0)
+    """Pasatho Patch v1: Arms-mastery reduction in the Beta format."""
+    jeu_d_armes_phase_reaction_minutes: int = Field(default=3, ge=0)
+    """Minimum reaction time preserved before defense cutoff and draft."""
     no_defense_outcome: str = Field(default="vs_ai")
     """D8: what happens when no defender answers in the delay.
 

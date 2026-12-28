@@ -328,6 +328,8 @@ en:
     workflow: An error occurred during the workflow. Please try again.
     platform: A platform error occurred. Please try again.
     database: A database error occurred. Please try again later.
+    no_arms_mastery_token: You have no Arms Mastery left. Buy one at the Market before using it.
+    arms_mastery_rush_active: Your Arms Mastery bonus is already active. Use it on your next normal attack before activating another one.
     unexpected: An unexpected error occurred. Please try again.
   permissions:
     denied: You are not allowed to do that — this action requires a role you do not have.

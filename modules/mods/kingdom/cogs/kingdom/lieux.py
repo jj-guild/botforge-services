@@ -2453,6 +2453,39 @@ class LieuxRempartsUseButton(
         lord, kingdom, stack = await _lord_kingdom_of(interaction, strings)
         if lord is None or kingdom is None or stack is None:
             return
+
+        if self.card == "jeu_d_armes":
+            from .card_activation import card_activation_enabled, open_card_confirmation
+
+            if await card_activation_enabled(interaction):
+                catalog = strings_for(interaction)
+                state = await _gather_state(stack, kingdom)
+                purchases = dict(state.get("purchases") or {})
+                stock = int(purchases.get("jeu_d_armes_stock", 0) or 0)
+                if stock <= 0:
+                    await open_unique_ephemeral(
+                        interaction,
+                        content=str(catalog["card_activation_no_stock"]),
+                    )
+                    return
+                level, name = _ai_display(strings, state, kingdom)
+                details: list[str] = []
+                effect = (catalog.get("market_effect") or {}).get(self.card)
+                usage = (catalog.get("market_usage") or {}).get(self.card)
+                if effect:
+                    details.append(str(catalog["market_card_effect"]).format(effect))
+                if usage:
+                    details.append(str(catalog["market_card_usage"]).format(usage))
+                details.append(str(catalog["card_activation_ai_current"]).format(level, name))
+                await open_card_confirmation(
+                    interaction,
+                    card=self.card,
+                    parent="remparts",
+                    stock=stock,
+                    details=tuple(details),
+                )
+                return
+
         await _use_wizard(interaction, stack, strings_for(interaction), self.card, kingdom)
 
 
