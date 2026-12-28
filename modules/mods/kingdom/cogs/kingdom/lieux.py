@@ -846,6 +846,44 @@ async def _gather_state(stack: Any, kingdom: Any) -> dict[str, Any]:
     return state
 
 
+def _rush_delay_label(minutes: int) -> str:
+    """Format a live rush reduction without breaking its units across lines."""
+    hours, rest = divmod(max(0, int(minutes)), 60)
+    if hours and rest:
+        return f"{hours}\u00a0h\u00a0{rest}\u00a0min"
+    if hours:
+        return f"{hours}\u00a0h"
+    return f"{rest}\u00a0min"
+
+
+async def _jeu_d_armes_rush_text(stack: Any, lord: Any, catalog: dict[str, str]) -> str:
+    """Read the reduction the engine would apply now, never a mode-based promise."""
+    from botforge.mods.kingdom.game_clock import game_now
+
+    attacks = getattr(stack, "attacks", None)
+    kingdoms = getattr(stack, "kingdoms", None)
+    if attacks is None or kingdoms is None:
+        return str(catalog["card_activation_rush_unavailable_short"])
+    now = game_now()
+    try:
+        season = await kingdoms.current_season()
+        if await attacks._lord_tracked_by_corbeau(str(lord.id), now):
+            return str(catalog["card_activation_rush_corbeau_short"])
+        normal_delay = int(attacks.player_attack_delay_minutes)
+        rushed_delay = int(
+            attacks._jeu_d_armes_delay_after_rush(season, now, normal_delay)
+        )
+    except Exception:
+        logger.warning("kingdom: live Jeu d'armes rush preview failed", exc_info=True)
+        return str(catalog["card_activation_rush_unavailable_short"])
+    reduction = max(0, normal_delay - rushed_delay)
+    if reduction == 0:
+        return str(catalog["card_activation_rush_floor_short"])
+    return str(catalog["card_activation_rush_short"]).format(
+        _rush_delay_label(reduction)
+    )
+
+
 def _ai_display(strings: dict[str, str], state: dict[str, Any], kingdom: Any) -> tuple[int, str]:
     """The motor scale IS Drasah's scale (base 0 — fifths to Expert)."""
     import time as _time
@@ -2469,20 +2507,18 @@ class LieuxRempartsUseButton(
                     )
                     return
                 level, name = _ai_display(strings, state, kingdom)
-                details: list[str] = []
-                effect = (catalog.get("market_effect") or {}).get(self.card)
-                usage = (catalog.get("market_usage") or {}).get(self.card)
-                if effect:
-                    details.append(str(catalog["market_card_effect"]).format(effect))
-                if usage:
-                    details.append(str(catalog["market_card_usage"]).format(usage))
-                details.append(str(catalog["card_activation_ai_current"]).format(level, name))
+                details: list[str] = [
+                    str(catalog["card_activation_effect_short"]),
+                    await _jeu_d_armes_rush_text(stack, lord, catalog),
+                    str(catalog["card_activation_ai_current"]).format(level, name),
+                ]
                 await open_card_confirmation(
                     interaction,
                     card=self.card,
                     parent="remparts",
                     stock=stock,
                     details=tuple(details),
+                    muted_indexes=(len(details) - 1,),
                 )
                 return
 
