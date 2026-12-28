@@ -9,42 +9,76 @@ permissions:
   pull-requests: write
 
 jobs:
-  focused:
+  current:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
-      - name: Install dependencies
-        run: uv sync
-      - name: Compile every module
-        run: uv run python -m compileall -q modules/
-      - name: Run the card activation battery
-        id: tests
+      - run: uv sync
+      - id: tests
         continue-on-error: true
         run: |
-          touch /tmp/pytest.out
-          echo 0 > /tmp/pytest.code
           set +e
-          uv run pytest -q modules/mods/kingdom/tests/test_kingdom_card_activation.py > /tmp/pytest.out 2>&1
+          uv run pytest -q --tb=no \
+            modules/mods/kingdom/tests/test_kingdom_lieux_actions.py \
+            modules/mods/kingdom/tests/test_kingdom_attacks.py \
+            modules/mods/kingdom/tests/test_kingdom_planning.py \
+            modules/mods/kingdom/tests/test_kingdom_regie_v1.py \
+            > /tmp/pytest.out 2>&1
           code=$?
           echo "$code" > /tmp/pytest.code
           exit "$code"
-      - name: Publish the full focused output
-        if: always()
+      - if: always()
         run: |
           {
-            echo '### Focused real-dependency tests — Pasatho Patch v1'
-            echo
+            echo '### CURRENT — neighboring Kingdom tests'
             echo '```'
-            head -c 20000 /tmp/pytest.out
+            cat /tmp/pytest.out
             echo '```'
           } > /tmp/comment.md
           gh pr comment 534 --body-file /tmp/comment.md
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-      - name: Return the test result
-        if: always()
+      - if: always()
+        run: exit "$(cat /tmp/pytest.code)"
+
+  baseline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 88ba960f23425d8d0b63b0b74f0a0bac7f64f94a
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync
+      - id: tests
+        continue-on-error: true
+        run: |
+          set +e
+          uv run pytest -q --tb=no \
+            modules/mods/kingdom/tests/test_kingdom_lieux_actions.py \
+            modules/mods/kingdom/tests/test_kingdom_attacks.py \
+            modules/mods/kingdom/tests/test_kingdom_planning.py \
+            modules/mods/kingdom/tests/test_kingdom_regie_v1.py \
+            > /tmp/pytest.out 2>&1
+          code=$?
+          echo "$code" > /tmp/pytest.code
+          exit "$code"
+      - if: always()
+        run: |
+          {
+            echo '### BASELINE 88ba960 — neighboring Kingdom tests'
+            echo '```'
+            cat /tmp/pytest.out
+            echo '```'
+          } > /tmp/comment.md
+          gh pr comment 534 --body-file /tmp/comment.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      - if: always()
         run: exit "$(cat /tmp/pytest.code)"
