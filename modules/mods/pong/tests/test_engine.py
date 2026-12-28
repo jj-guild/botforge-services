@@ -2263,16 +2263,16 @@ async def _forced_round(
 
 
 async def test_the_departed_seat_rides_the_ladder_as_a_forfeit_ghost() -> None:
-    """A departure with an empty waitlist seats a forfeit ghost (2026-12-28).
+    """A lone departure keeps ONE parity ghost at the chain's bottom (2026-12-28).
 
-    The owner's direction: a seat that leaves mid-tournament never
-    punches a hole in the ladder. With nobody waiting, the departed
-    seat rides the draw as a ghost marked on the document; its table
-    carries the match PRE-SETTLED (the living opponent collects the
-    3-0 win, validated, the forfeit flag for the audit) and the ghost
-    descends the ladder like any loser, re-losing each round until a
-    replacement arrives. The projection seats the ghost exactly where
-    the real opening does.
+    The owner's second arbitration: a departed seat nobody replaces
+    never keeps a table half-empty - the real seats re-pair into whole
+    tables in their ladder order, and an ODD count keeps the LOWEST
+    ghost as the parity seat. Its table carries the match PRE-SETTLED
+    (the living opponent collects the 3-0 win, validated, the forfeit
+    flag for the audit) and the ghost re-drops to the bottom each
+    round until a replacement arrives. The projection seats the ghost
+    exactly where the real opening does.
     """
     players = [
         _seeded_player(f"g{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
@@ -2300,17 +2300,19 @@ async def test_the_departed_seat_rides_the_ladder_as_a_forfeit_ghost() -> None:
     ], "the projection seats the ghost exactly where the opening does"
     assert [
         [player["display_name"] for player in table["players"]] for table in second["tables"]
-    ] == [["P9", "P7"], ["P5", "P8"], ["P3", "P6"], ["P1", "P4"], ["P2", "P0"]]
-    ghost_table = second["tables"][0]
-    assert [bool(player.get("ghost")) for player in ghost_table["players"]] == [True, False]
+    ] == [["P7", "P5"], ["P8", "P3"], ["P6", "P1"], ["P4", "P2"], ["P0", "P9"]], (
+        "the nine reals re-pair into whole tables, the lone ghost rides the bottom"
+    )
+    ghost_table = second["tables"][4]
+    assert [bool(player.get("ghost")) for player in ghost_table["players"]] == [False, True]
     result = ghost_table["result"]
     assert str(result["status"]) == "validated"
     assert str(result["validator"]) == "forfeit"
     assert bool(result["forfeit"]) is True
-    assert str(result["winner"]) == "g7", "the living opponent collects the win"
-    assert str(result["score"]) == "0-3", "the ghost sits at seat 0, the score reads seat-0 first"
+    assert str(result["winner"]) == "g0", "the living opponent collects the win"
+    assert str(result["score"]) == "3-0", "the ghost sits at seat 1, the score reads seat-0 first"
 
-    # the settled round walks the ghost DOWN like any loser
+    # the settled round re-drops the ghost at the BOTTOM like any loser
     await _forced_round(engine, second, now=1008)
     third = await engine.open_round(tournament_id, now=1009)
     ghosts = [
@@ -2319,15 +2321,53 @@ async def test_the_departed_seat_rides_the_ladder_as_a_forfeit_ghost() -> None:
         for player in table["players"]
         if player.get("ghost")
     ]
-    assert ghosts == [("R3-T2", "P9")], "the ghost descends one table like any loser"
+    assert ghosts == [("R3-T5", "P9")], "the parity ghost rides the bottom table again"
     descended = next(
         table
         for table in third["tables"]
         if any(player.get("ghost") for player in table["players"])
     )
-    assert str(descended["result"]["score"]) == "3-0", "the ghost sits at seat 1 now"
-    assert str(descended["result"]["winner"]) == "g3"
+    assert str(descended["result"]["score"]) == "3-0", "the ghost sits at seat 1 again"
+    assert str(descended["result"]["winner"]) == "g2"
     assert str(descended["result"]["validator"]) == "forfeit"
+
+
+async def test_the_two_departures_refit_the_tables_with_no_ghost_left() -> None:
+    """Two departures with nobody waiting REMOVE a table (2026-12-28).
+
+    The owner's arbitration: two players leaving the same round with
+    nobody to step in leave no half-empty table behind - the refit
+    drops the unfilled ghosts, the eight reals re-pair into FOUR
+    whole tables in their ladder order, no ghost survives, no match
+    pre-settles. The projection reads exactly like the opening.
+    """
+    players = [
+        _seeded_player(f"r{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine, tournament_id = await _started_engine_with("guild-r65a", players)
+    await _forced_round(engine, await engine.open_round(tournament_id, now=1004), now=1005)
+
+    # the top and the bottom seats leave, nobody waits
+    assert (await engine.depart_seat("r9", now=1006))["pending"] is True
+    assert (await engine.depart_seat("r0", now=1006))["pending"] is True
+
+    preview = await engine.pairing_preview()
+    second = await engine.open_round(tournament_id, now=1007)
+    assert [
+        [player["display_name"] for player in table["players"]] for table in preview["tables"]
+    ] == [
+        [player["display_name"] for player in table["players"]] for table in second["tables"]
+    ], "the projection reads exactly like the opening"
+    assert [
+        [player["display_name"] for player in table["players"]] for table in second["tables"]
+    ] == [["P7", "P5"], ["P8", "P3"], ["P6", "P1"], ["P4", "P2"]], (
+        "the eight reals fit four whole tables, one table fewer"
+    )
+    assert len(second["tables"]) == 4, "two departures with nobody waiting remove a table"
+    assert all(
+        not player.get("ghost") for table in second["tables"] for player in table["players"]
+    ), "no ghost survives the refit"
+    assert all("result" not in table for table in second["tables"]), "no ghost, no forfeit"
 
 
 async def test_the_waiter_steps_in_at_the_closest_seed_average() -> None:
@@ -2470,6 +2510,48 @@ async def test_sweep_roster_reads_the_candidates_and_the_enrolled() -> None:
         "pending": True,
     }
     assert len(await engine.sweep_roster()) == 10
+
+
+async def test_manage_roster_lists_the_departed_seats_for_the_reentry() -> None:
+    """The management door's read carries the departing and the gone (2026-12-28).
+
+    The owner's evening amendment: a seat the admin withdrew by mistake
+    must come back without the player's own click - the read lists the
+    DEFERRED departure first (``departing``, the fresh mistake the door
+    exists for), then the live seats (the sweep's own order), then the
+    registry's and the waitlist's own DEPARTED seats (``departed``).
+    """
+    players = [
+        _seeded_player(f"m{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine, tournament_id = await _started_engine_with("guild-r65b", players)
+    await _forced_round(engine, await engine.open_round(tournament_id, now=1004), now=1005)
+
+    # the deferred departure reads departing, ahead of the live seats
+    assert (await engine.depart_seat("m2", now=1006))["pending"] is True
+    # a waitlist seat that left reads departed too (the mod's own store)
+    assert (await engine.register_candidate(
+        "m-late", "Latecomer", now=1006, profile={"current_elo": 1500, "max_elo": 1500}
+    ))["state"] == "waitlist"
+    assert (await engine.withdraw_candidate("m-late", now=1007))["withdrawn"] is True
+
+    seats = list(await engine.manage_roster())
+    states = [str(seat["state"]) for seat in seats]
+    assert states[0] == "departing", "the fresh mistake stands first"
+    assert "m2" == str(seats[0]["discord_id"])
+    assert states[1:-1] == ["enrolled"] * 9, "the live seats keep the sweep's order"
+    assert states[-1] == "departed", "the waitlist's own departed seat closes the list"
+    assert str(seats[-1]["discord_id"]) == "m-late"
+
+    # a round walks: the deferred departure lands on the registry, the
+    # read then carries it as departed - the re-entry finds it anyway
+    await _forced_round(engine, await engine.open_round(tournament_id, now=1008), now=1009)
+    seats = list(await engine.manage_roster())
+    states = [str(seat["state"]) for seat in seats]
+    assert states == ["enrolled"] * 9 + ["departed", "departed"], (
+        "the walked departure reads departed, the waitlist's own stays too"
+    )
+    assert {str(seat["discord_id"]) for seat in seats[-2:]} == {"m2", "m-late"}
 
 
 async def test_the_lone_midrun_registrant_waits_on_the_store() -> None:

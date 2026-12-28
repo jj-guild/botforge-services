@@ -8,7 +8,7 @@ staff. It is maintained with the mod; the pinned helper in
 
 | Place | What |
 | --- | --- |
-| /home > Mods > Pong | The mod's front door: registration, the scope's repair door and the admin menus |
+| /home > Mods > Pong | The mod's front door: registration, the caster toggle and the admin menus |
 | 📣 annonces | Round openings: the deadline, the tables with their players |
 | 🏆 tournois | The tournaments view: the live tournament's name, phase and counts — a read post, no buttons under the pin |
 | 📅 planification | The planning board: ONE pinned message (all rounds), the scheduled matches sorted chronologically |
@@ -28,7 +28,10 @@ off the previous one.
 ## The admin menus
 
 - **menu:mod:pong:admin** carries the platform's **Synchroniser**
-  door alone (the owner's 2026-12-17 clean split): the TEST cycle
+  door and the scope's **Repair channels & roles** door (the owner's
+  2026-12-28 arbitration: the repair moved here from the home menu —
+  one repair surface, on the surface the organizer already works
+  from): the TEST cycle
   lives on the 🧪 tester panel, the PROD lifecycle on the ⚙️ settings
   panel (below). The TEST ROSTER rides the 🧪 tester door alone
   (2026-12-21): a tournament created through the ⚙️ Configure wizard
@@ -168,18 +171,24 @@ wrap onto the panel's second row):
    repairs the old seats, the next ones read it directly. Players
    with no platform binding read "unknown" honestly — the refresh
    never invents a level.
-8. **Player management** (2026-12-28) — the admin picks a seat from
-   the live roster (an enrolled player or a candidate, the select
-   caps at Discord's 25 options) and confirms: an enrolled player's
-   seat stops at the close of the current round (the mid-tournament
-   departure below), a candidate's registration cancels on the
-   spot. The door journals its act (the forced departure names the
-   admin), the player side (roles, bindings, the register panel)
-   follows the same platform seam as a self-service withdrawal.
-The scope's **Repair channels & roles** door rides the HOME menu
-(/home > Mods > Pong), not this panel: a repair door must survive its
+8. **Player management** (2026-12-28) — the admin picks a seat and
+   confirms: an enrolled player's seat stops at the close of the
+   current round (the mid-tournament departure below), a candidate's
+   registration cancels on the spot. The evening amendment: the
+   select lists the DEPARTED seats too — a withdrawal by mistake
+   re-enters on the same door without the player's own click (a
+   departure from the current round returns to the EXACT seat with
+   its result, an older one rides the waitlist back, approximately
+   at the seed it left with). The door journals its act (the forced
+   departure and the forced re-entry name the admin) and the /logs
+   stream names the actor on both moves (the 2026-12-28 morning
+   report: the departure read no admin); the player side (roles,
+   bindings, the register panel) follows the same platform seam as a
+   self-service withdrawal.
+The scope's **Repair channels & roles** door rides the ADMIN menu
+(/home > Mods > Pong > Admin), not this panel: a repair door must survive its
 own folder - an uninstall that drops the channels takes every pinned
-door with them (the 2026-12-16 brick), while the home menu opens from
+door with them (the 2026-12-16 brick), while the admin menu opens from
 the mods menu, outside the folder. The door is single-flight per
 guild: a second click while a repair is already running gets a busy
 reply instead of a second overlapping provisioning pass (the 2026-12-16
@@ -338,11 +347,15 @@ journal.
   the seats between slide ONE place toward the freed seat (the
   displaced players read « décalé·e d'une place » on the projection,
   the replacement « entre en remplacement »).
-- **An empty waitlist seats a forfeit ghost**: the departed seat
-  rides the draw as a « Forfait : <name> » placeholder that loses
-  0-3 every round (the result pre-validates itself, the opponent
-  collects the win) until a replacement steps in; the ghost follows
-  the normal movement like any seed.
+- **An empty waitlist seats ONE forfeit ghost, the rest refit**:
+  nobody waiting means the departed seats leave the chain — the REAL
+  players re-pair into whole tables in their ladder order (two
+  departures with nobody to step in remove a table, every player
+  fits a table). An ODD count keeps exactly ONE ghost, at the
+  chain's BOTTOM: the « Forfait : <name> » placeholder loses 0-3
+  (the result pre-validates itself, the opponent collects the win)
+  and re-drops to the bottom each round until a replacement steps
+  in; a ghost the waitlist fills never survives the pairing.
 - **Discord leaves sweep on the preview and the opening**: both
   doors first sweep the roster (the enrolled players AND the
   candidates) for members who left the server and depart their
@@ -389,8 +402,8 @@ journal.
 `conf/mod.yaml` declares every salon's access (`view` = who sees,
 `post` = who writes, `everyone_view`/`everyone_post` = the @everyone
 baseline); the platform provisions and re-applies it, so the
-**Repair channels & roles** button (the pong home menu's door,
-/home > Mods > Pong) is the one-stop heal for a drifted server. It also
+**Repair channels & roles** button (the pong admin menu's door,
+/admin > Mods > Pong) is the one-stop heal for a drifted server. It also
 CREATES any newly declared salon (recaps, caster-panel) and renames
 the moved ones — a deployed declaration never applies to the live
 server until that button runs.

@@ -45,9 +45,14 @@ def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
     # the caster door (2026-12-17): the self-service role toggle beside
     # the register - one click joins the casters, one click leaves
     assert action_is_wired("menu:mod:pong", "register_caster")
-    # the home menu's repair door (2026-12-16): the one provisioning
-    # surface that survives the mod's own folder
-    assert action_is_wired("menu:mod:pong", "repair_scope")
+    # the repair door (2026-12-16; the owner's 2026-12-28 arbitration):
+    # the one provisioning surface that survives the mod's own folder
+    # rides the ADMIN menu alone - the home's own repair door retired
+    # (one repair surface, the organizer's surface)
+    assert action_is_wired("menu:mod:pong:admin", "repair_scope")
+    assert not action_is_wired("menu:mod:pong", "repair_scope"), (
+        "the home menu carries no repair door anymore (the admin surface owns it)"
+    )
     # the test cycle (the owner's 2026-12-17 clean split): the TEST
     # tournament's prep rides the admin-only tester panel - the prod
     # surfaces never carry it
@@ -138,9 +143,10 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
         register_view(decl)
     try:
         cogs.setup_hook(None)
-        assert _view_actions("menu:mod:pong:admin") == [], (
-            "the admin flip's target carries no engine door anymore "
-            "(the owner's 2026-12-17 clean split: the test cycle moved to the tester panel)"
+        assert _view_actions("menu:mod:pong:admin") == ["repair_scope"], (
+            "the owner's 2026-12-28 arbitration: the admin flip's target carries "
+            "the repair door alone (the home's own retired - one repair surface, "
+            "the organizer's surface)"
         )
         assert any(button.sync for button in _view_buttons("menu:mod:pong:admin")), (
             "the admin menu keeps the platform's own sync door (the generated default)"
@@ -148,7 +154,6 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
         assert _view_actions("menu:mod:pong") == [
             "register",
             "register_caster",
-            "repair_scope",
         ]
         assert _view_targets("menu:mod:pong") == [
             "menu:mod:pong:admin",
@@ -951,8 +956,9 @@ def test_the_test_cycle_lives_in_the_admin_only_tester_channel() -> None:
         "the test preset door left the prod panel (the 2026-12-17 clean split)"
     )
     assert "engine_start" in settings_actions, "the prod start lives on the prod panel"
-    assert not _decl_actions("_admin_view_decl"), (
-        "the admin flip's target carries no engine door anymore"
+    assert _decl_actions("_admin_view_decl") == {"repair_scope"}, (
+        "the admin flip's target carries the repair door alone "
+        "(the owner's 2026-12-28 arbitration: the home's own retired)"
     )
     refresh = _cog_function(tree, "_refresh_tester_panel")
     assert any(
@@ -3555,3 +3561,117 @@ def test_the_opening_reads_the_fresh_admissions() -> None:
     assert "pong.journal.admitted" in keys, "the entry journals its effective admission"
     assert "pong.journal.at" in keys, "the admission stamps the move"
     assert _calls_of_name(body, "_post_admin_journal"), "the admission posts its own trace"
+
+
+def test_the_manage_door_reenters_the_departed_seat() -> None:
+    """The player management door re-enters a mistaken departure (the owner's
+    2026-12-28 evening arbitration): the select lists the DEPARTED seats too
+    (the deferred ones read departing, the gone ones departed) and their
+    confirmation re-enters on the engine's own registration seam - the
+    exact seat when the round never walked, the waitlist anchored at the
+    seed it left with otherwise - without the player's own click. The
+    /logs stream names the ACTOR on both doors (the morning report: the
+    departure read no admin). A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the re-entry manage guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    builder = _cog_function(tree, "_manage_players_handler")
+    handler = _cog_function(builder, "handler")
+    assert _calls_named(handler, "engine_manage_roster"), (
+        "the manage door reads the whole seat map (the departed seats ride it too)"
+    )
+    picked = _cog_function(handler, "_picked")
+    picked_keys = _string_constants(picked)
+    assert "departing" in picked_keys and "departed" in picked_keys, (
+        "the departed seats ride the same select as the live ones"
+    )
+    assert "pong.engine.manage_reentry_ask" in picked_keys, (
+        "the departed pick asks its own re-entry question"
+    )
+    assert _calls_of_name(picked, "_force_reenter_seat"), (
+        "the departed confirmation rides the forced re-entry door"
+    )
+
+    reentry = _cog_function(tree, "_force_reenter_seat")
+    assert _calls_named(reentry, "engine_register_candidate"), (
+        "the re-entry rides the engine's own registration seam (the pending clears there)"
+    )
+    reentry_keys = _string_constants(reentry)
+    assert "pong.engine.manage_done_reentered" in reentry_keys, (
+        "the exact return answers its own done line"
+    )
+    assert "pong.engine.manage_done_returned" in reentry_keys, (
+        "the waitlist return answers its own done line"
+    )
+    assert "pong.journal.readmitted" in reentry_keys, "the exact return journals its move"
+    assert "pong.journal.reentry_waitlist" in reentry_keys, (
+        "the waitlist return journals its own move"
+    )
+    assert "pong.journal.by" in reentry_keys, "the re-entry names the acting admin"
+    assert "PONG MANAGE: admin %s reentered seat %s (%s) on guild %s" in reentry_keys, (
+        "the /logs stream names the actor on the re-entry"
+    )
+    assert _calls_of_name(reentry, "_sync_waitlist_role"), (
+        "the roles follow the outcome (the badge or the member seat)"
+    )
+
+    forced = _cog_function(tree, "_force_depart_seat")
+    assert "PONG MANAGE: admin %s departed seat %s (%s) on guild %s" in _string_constants(forced), (
+        "the /logs stream names the actor on the forced departure"
+    )
+
+
+def test_the_refit_replaces_the_unfilled_ghosts() -> None:
+    """The pairing refits the unfilled ghosts away (the owner's 2026-12-28
+    arbitration): a departed seat nobody replaces never keeps a table
+    half-empty - the ghosts the waitlist could not fill leave the chain
+    and the REAL seats re-pair into whole tables (an odd count keeps the
+    bottom ghost as the parity seat). The pure rule rides pairing.py and
+    the engine calls it at BOTH pairing doors, the opening and the
+    projection. A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    assert source.is_file(), "the refit guard needs the repo checkout"
+    root = source.parents[5]
+    pairing_tree = ast.parse(
+        (root / "modules" / "mods" / "pong" / "src" / "pong" / "pairing.py")
+        .read_text(encoding="utf-8")
+    )
+    refit = _cog_function(pairing_tree, "refit_unfilled_ghosts")
+    assert refit is not None, "the pure refit rule rides pairing.py"
+
+    engine_tree = ast.parse(
+        (root / "modules" / "mods" / "pong" / "src" / "pong" / "engine.py")
+        .read_text(encoding="utf-8")
+    )
+    imports = {
+        alias.name
+        for node in ast.walk(engine_tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+        if node.module and node.module.endswith("pairing")
+    }
+    assert "refit_unfilled_ghosts" in imports, "the engine imports the refit rule"
+    calls = _calls_of_name(engine_tree, "refit_unfilled_ghosts")
+    assert len(calls) == 2, "the refit rides BOTH pairing doors (the opening, the preview)"
+    for call in calls:
+        scope = next(
+            node
+            for node in ast.walk(engine_tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and call in {item for item in ast.walk(node)}
+        )
+        assert _calls_of_name(scope, "admit_waiting_pairs"), (
+            "the refit rides the pairing block that admits the pairs (the ghosts fill first)"
+        )
