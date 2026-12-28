@@ -122,6 +122,18 @@ class FFAExplorationService:
         self._kingdoms = kingdoms
         self._events = events
 
+    async def list_all(self) -> list[FFAExplorationModel]:
+        """Return every FFA document through the service contract.
+
+        The season-close Discord cleanup needs the recorded salon ids
+        BEFORE the season wipe; reading the store from the cog would
+        cross the mod's service boundary.
+        """
+        return [
+            FFAExplorationModel.from_mongo(document)
+            for document in await self._store.find_ffas()
+        ]
+
     # ------------------------------------------------------------------
     # The Saturday draw and its calendar
     # ------------------------------------------------------------------
