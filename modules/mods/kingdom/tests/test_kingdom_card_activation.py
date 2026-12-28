@@ -75,7 +75,7 @@ async def test_confirmation_shows_stock_effect_question_and_persistent_buttons(
     ids = _ids(view)
     assert "Jeu d’armes" in body
     assert "Effet de démonstration" in body
-    assert "Stock disponible" in body and "1" in body
+    assert "Carte en main" in body and "1" in body
     assert "Veux-tu jouer cette carte ?" in body
     assert "kingdoms:card:apply:remparts:jeu_d_armes" in ids
     assert "kingdoms:card:cancel:remparts:jeu_d_armes" in ids
