@@ -59,6 +59,17 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
+      - name: Focused access reset regression tests (temporary)
+        run: |
+          uv sync
+          uv run pytest -q \
+            tests/unit/test_season_enrollment_reset.py \
+            modules/mods/kingdom/tests/test_kingdom_access_reset.py \
+            modules/mods/kingdom/tests/test_kingdom_season_roles.py \
+            modules/mods/kingdom/tests/test_kingdom_tavern_immersion.py \
+            modules/mods/kingdom/tests/test_kingdom_service.py \
+            modules/mods/kingdom/tests/test_kingdom_settings_panel.py \
+            modules/mods/kingdom/tests/test_kingdom_mod_boot.py
       - name: Run pytest
         run: |
           uv sync
