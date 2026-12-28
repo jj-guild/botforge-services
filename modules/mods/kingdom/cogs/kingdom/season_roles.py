@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from .access_reset import resolve_guild_members
 from .common import wiring
 
 logger = logging.getLogger("kingdom.season_roles")
@@ -36,8 +37,9 @@ async def sync_season_roles(bot: Any, guild: Any) -> int:
     Reads the ENGAGED realms (engagement set, not archived), expects the
     King on ``kingdom_king`` and the members on ``kingdom_lord``, grants
     the missing, removes the orphans (a member no longer in an engaged
-    realm loses the role — the cycle's ejection rule). A guild already
-    converged costs ZERO Discord API calls.
+    realm loses the role — the cycle's ejection rule). Carriers resolve
+    through a full member fetch, with explicit fetches as fallback, so an
+    empty cache cannot hide an orphan. A converged guild costs ZERO write.
     """
     guild_id = str(getattr(guild, "id", "") or "")
     if not guild_id.isdigit():
@@ -49,8 +51,9 @@ async def sync_season_roles(bot: Any, guild: Any) -> int:
     if not role_ids:
         return 0
     expected = await _expected_carriers()
-    grants = await _grant_missing(roles_service, guild, guild_id, role_ids, expected)
-    revoked = await _revoke_orphans(roles_service, guild, guild_id, role_ids, expected)
+    members = await resolve_guild_members(guild, expected, fetch_all=True)
+    grants = await _grant_missing(roles_service, guild_id, role_ids, expected, members)
+    revoked = await _revoke_orphans(roles_service, guild_id, role_ids, expected, members)
     if grants or revoked:
         logger.info(
             "kingdom: season roles synced (guild %s) — %d grant(s), %d revoke(s)",
@@ -102,7 +105,11 @@ async def _expected_carriers() -> dict[str, str]:
 
 
 async def _grant_missing(
-    roles_service: Any, guild: Any, guild_id: str, role_ids: dict[str, str], expected: dict[str, str]
+    roles_service: Any,
+    guild_id: str,
+    role_ids: dict[str, str],
+    expected: dict[str, str],
+    members: dict[str, Any],
 ) -> int:
     """Hand the missing roles to the engaged realms' members."""
     grants = 0
@@ -110,7 +117,7 @@ async def _grant_missing(
         role_id = role_ids.get(key)
         if not role_id:
             continue
-        member = getattr(guild, "get_member", lambda _mid: None)(int(uid))
+        member = members.get(uid)
         if member is None:
             # unresolvable members skip loudly (the 2026-10-18 lesson)
             logger.warning(
@@ -138,12 +145,15 @@ async def _grant_missing(
 
 
 async def _revoke_orphans(
-    roles_service: Any, guild: Any, guild_id: str, role_ids: dict[str, str], expected: dict[str, str]
+    roles_service: Any,
+    guild_id: str,
+    role_ids: dict[str, str],
+    expected: dict[str, str],
+    members: dict[str, Any],
 ) -> int:
     """Collect the orphan roles — a carrier outside the engaged realms goes home."""
     revoked = 0
-    for member in list(getattr(guild, "members", None) or ()):
-        uid = str(getattr(member, "id", ""))
+    for uid, member in members.items():
         for key, role_id in role_ids.items():
             if not _carries(member, role_id):
                 continue

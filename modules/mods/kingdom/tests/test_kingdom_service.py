@@ -36,6 +36,7 @@ class MemoryStore:
         self.archives: dict[str, dict] = {}
         # planification-attaque-v1 (Drasah 23/10): the plans collection.
         self.plans: dict[str, dict] = {}
+        self.ffas: dict[str, dict] = {}
 
     async def upsert_season_archive(self, document: dict) -> None:
         self.archives[document["_id"]] = document
@@ -72,6 +73,7 @@ class MemoryStore:
         self.kingdoms.clear()
         self.lords.clear()
         self.plans.clear()
+        self.ffas.clear()
 
     async def upsert_plan(self, document: dict) -> None:
         self.plans[document["_id"]] = document
@@ -81,6 +83,12 @@ class MemoryStore:
 
     async def delete_plan(self, plan_id: str) -> None:
         self.plans.pop(plan_id, None)
+
+    async def upsert_ffa(self, document: dict) -> None:
+        self.ffas[document["_id"]] = document
+
+    async def find_ffas(self) -> list[dict]:
+        return list(self.ffas.values())
 
 
 class MongoWireStore(MemoryStore):
@@ -548,6 +556,22 @@ async def test_reset_archives_the_season_too() -> None:
     assert len(store.archives) == 1
     archive = next(iter(store.archives.values()))
     assert any(doc.get("name") == "Aquitaine" for doc in archive["kingdoms"])
+
+
+async def test_reset_archives_plans_and_ffas_before_wiping_them() -> None:
+    service, store = _service()
+    await service.launch(["Aquitaine"])
+    store.plans["plan-1"] = {"_id": "plan-1", "lord_id": "p1"}
+    store.ffas["ffa-1"] = {"_id": "ffa-1", "salon_id": "123"}
+    store.archives.clear()
+
+    await service.reset()
+
+    archive = next(iter(store.archives.values()))
+    assert archive["plans"] == [{"_id": "plan-1", "lord_id": "p1"}]
+    assert archive["ffas"] == [{"_id": "ffa-1", "salon_id": "123"}]
+    assert store.plans == {}
+    assert store.ffas == {}
 
 
 async def test_delete_kingdom_removes_all_of_its_data() -> None:

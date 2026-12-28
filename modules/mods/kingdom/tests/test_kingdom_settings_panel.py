@@ -47,6 +47,9 @@ def test_reset_player_strings_and_report_formats_exist_in_both_locales() -> None
         "settings_regie_reset_player_log",
         "settings_access_reset_metrics",
         "settings_access_reset_details",
+        "settings_end_season_access_log",
+        "settings_end_season_cleanup_failed",
+        "settings_end_season_no_guild",
     )
     for locale in ("fr", "en"):
         strings = settings_strings(locale)
@@ -57,6 +60,19 @@ def test_reset_player_strings_and_report_formats_exist_in_both_locales() -> None
         strings["settings_access_reset_metrics"].format(
             members=1, roles=2, overwrites=3, channels=4, errors=0
         )
+        strings["settings_end_season_cleanup_failed"].format(details="boom")
+
+
+def test_season_close_cleans_accesses_before_the_engine_wipe() -> None:
+    import inspect
+
+    from botforge.mods.kingdom.cogs import settings_panel
+
+    source = inspect.getsource(settings_panel._end_season)
+    cleanup = source.index("reset_season_access")
+    guard = source.index("if not access_report.ok")
+    wipe = source.index("await stack.kingdoms.reset()")
+    assert cleanup < guard < wipe
 
 
 def test_settings_panel_module_imports() -> None:

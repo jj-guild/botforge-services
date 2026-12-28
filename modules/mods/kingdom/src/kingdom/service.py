@@ -565,6 +565,8 @@ class KingdomService:
             "territories": await self._find_all("find_territories"),
             "technologies": await self._find_all("find_technologies"),
             "attacks": await self._find_all("find_attacks"),
+            "plans": await self._find_all("find_plans"),
+            "ffas": await self._find_all("find_ffas"),
             "showmatches": await self._find_all("find_showmatches"),
         }
         try:
