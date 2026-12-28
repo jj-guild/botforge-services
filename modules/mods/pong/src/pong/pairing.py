@@ -427,6 +427,88 @@ def seat_replacements(
     return pairs, waitlist
 
 
+PAIR_WINDOW = 100
+"""The paired-entry tolerance (the owner's 2026-12-28 evening
+direction): two waiting players within +-100 seeds of each other enter
+TOGETHER - one NEW table placed where their mean seed fits the ladder;
+a wider gap enters them APART, each at the table whose REAL average
+sits closest to their own seed, the chain sliding one place below."""
+
+
+def _table_real_averages(pairs: list[list[dict[str, Any]]]) -> dict[int, float]:
+    """Each table's REAL players' seed average (ghost seats never skew it)."""
+    averages: dict[int, float] = {}
+    for index, pair in enumerate(pairs):
+        reals = [seat for seat in pair if not seat.get("ghost")]
+        if reals:
+            averages[index] = sum(int(seat.get("seed") or 0) for seat in reals) / len(reals)
+    return averages
+
+
+def admit_waiting_pairs(
+    pairs: list[list[dict[str, Any]]],
+    waiters: list[dict[str, Any]],
+) -> tuple[list[list[dict[str, Any]]], list[dict[str, Any]]]:
+    """Seat the waiting players TWO BY TWO (the mid-tournament enrollment).
+
+    The owner's 2026-12-28 evening direction: a mid-run registration
+    lands the LISTE D'ATTENTE, and TWO waiting players enter at the
+    next round - the queue rides first-come-first-served. Close levels
+    (within :data:`PAIR_WINDOW`, +-100 seeds) enter AGAINST each other:
+    their own NEW table slots where its mean seed fits the ladder
+    (above every table whose real average sits below-or-equal the mean,
+    under every table above it). A wider gap enters them APART: each
+    takes the TAIL seat of the table whose REAL average sits closest to
+    their own seed (the higher table wins a tie), the table's former
+    tail player and every seat below SLIDE one place down the chain
+    (``move`` "shift", the newcomer "step_in") - two single insertions
+    keep the parity whole. A LONE waiter never enters alone: they keep
+    waiting (the queue's own head rule, never the old bottom seat).
+    """
+    while len(waiters) >= 2:
+        first = dict(waiters.pop(0))
+        second = dict(waiters.pop(0))
+        first_seed = int(first.get("seed") or 0)
+        second_seed = int(second.get("seed") or 0)
+        for waiter in (first, second):
+            waiter["move"] = "step_in"
+            waiter["moved_from"] = ""
+        if abs(first_seed - second_seed) <= PAIR_WINDOW:
+            mean = (first_seed + second_seed) / 2
+            position = 0
+            for index, average in _table_real_averages(pairs).items():
+                if average >= mean:
+                    position = index + 1
+            pairs.insert(position, [first, second])
+            continue
+        # wider than the window: each enters apart, at their own closest
+        # average's table tail; the LARGER flat position lands first so
+        # the lower insertion's original index keeps its meaning
+        averages = _table_real_averages(pairs)
+
+        def _chosen(seed: int) -> int:
+            """The table whose real average sits closest (ties: the higher)."""
+            if not averages:
+                return max(len(pairs) - 1, 0)
+            return min(averages, key=lambda index: (abs(averages[index] - seed), index))
+
+        placements = sorted(
+            (
+                (2 * _chosen(waiter_seed) + 1, waiter)
+                for waiter, waiter_seed in ((first, first_seed), (second, second_seed))
+            ),
+            key=lambda item: -item[0],
+        )
+        flat = [dict(seat) for pair in pairs for seat in pair]
+        for position, waiter in placements:
+            for displaced in flat[position:]:
+                if str(displaced.get("move") or "") != "step_in":
+                    displaced["move"] = "shift"
+            flat.insert(position, dict(waiter))
+        pairs = [flat[shift : shift + 2] for shift in range(0, len(flat), 2)]
+    return pairs, waiters
+
+
 def table_civdraft_seed(
     round_document: dict[str, Any], table: dict[str, Any]
 ) -> str:

@@ -2280,9 +2280,16 @@ async def test_the_departed_seat_rides_the_ladder_as_a_forfeit_ghost() -> None:
     engine, tournament_id = await _started_engine_with("guild-r63a", players)
     await _forced_round(engine, await engine.open_round(tournament_id, now=1004), now=1005)
 
-    # the top player leaves mid-run, nobody waits
+    # the top player leaves mid-run, nobody waits - the departure rides
+    # DEFERRED (the 2026-12-28 evening amendment): the pending record
+    # holds the exit, the registry keeps the seat until the pairing
     departure = await engine.depart_seat("g9", now=1006)
-    assert departure == {"departed": True, "state": "enrolled", "running": True}
+    assert departure == {
+        "departed": True,
+        "state": "enrolled",
+        "running": True,
+        "pending": True,
+    }
 
     preview = await engine.pairing_preview()
     second = await engine.open_round(tournament_id, now=1007)
@@ -2453,6 +2460,380 @@ async def test_sweep_roster_reads_the_candidates_and_the_enrolled() -> None:
     await engine.start(tournament_id, now=1004)
     seats = await engine.sweep_roster()
     assert sorted(str(seat["state"]) for seat in seats) == ["enrolled"] * 11
-    # a departure leaves the sweep's read
-    assert (await engine.depart_seat("v4", now=1005))["departed"] is True
+    # a departure leaves the sweep's read - the mid-run departure rides
+    # DEFERRED (the pending record owns the exit, the sweep skips the
+    # seat, never re-departing what already walks)
+    assert (await engine.depart_seat("v4", now=1005)) == {
+        "departed": True,
+        "state": "enrolled",
+        "running": True,
+        "pending": True,
+    }
     assert len(await engine.sweep_roster()) == 10
+
+
+async def test_the_lone_midrun_registrant_waits_on_the_store() -> None:
+    """A mid-run registration lands the WAITLIST, never a seat (2026-12-28).
+
+    The owner's evening direction: a player who registers while the
+    tournament runs waits on the mod's own store - a LONE waiter never
+    enters alone (never the bottom seat, never the rotation's own
+    waitlist), the recognition reads their waiting state and the
+    preview names them among the late entries until a pair forms.
+    """
+    players = [
+        _seeded_player(f"w{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine, tournament_id = await _started_engine_with("guild-r64a", players)
+    await _forced_round(engine, await engine.open_round(tournament_id, now=1004), now=1005)
+
+    joined = await engine.register_candidate(
+        "w-late", "Latecomer", now=1006, profile={"current_elo": 1500, "max_elo": 1500}
+    )
+    assert joined == {"registered": True, "already": False, "state": "waitlist"}
+    known = await engine.roster_lookup("w-late")
+    assert str((known or {}).get("state") or "") == "waitlist", "the recognition waits too"
+
+    preview = await engine.pairing_preview()
+    assert [str(entry.get("display_name") or "") for entry in preview["late"]] == ["Latecomer"]
+    assert all(
+        str(player.get("discord_id") or "") != "w-late"
+        for table in preview["tables"]
+        for player in table["players"]
+    ), "the lone waiter never seats on the projection"
+
+    second = await engine.open_round(tournament_id, now=1007)
+    assert all(
+        str(player.get("discord_id") or "") != "w-late"
+        for table in second["tables"]
+        for player in table["players"]
+    ), "the lone waiter never seats on the opening either"
+    assert second["waitlist"] == [], "the waiting seat rides the store, never the rotation"
+    waiting = await engine.roster_lookup("w-late")
+    assert str((waiting or {}).get("state") or "") == "waitlist", "the seat still waits"
+
+
+async def test_a_close_waiter_pair_enters_against_each_other() -> None:
+    """Two waiters within +-100 seed enter TOGETHER as a new table (2026-12-28).
+
+    The owner's split: a close pair seats one against the other at a
+    NEW table slotted where its mean seed fits the ladder - every
+    table above reads a real average at or above the mean, every
+    table below under it. The projection seats the pair exactly where
+    the opening does, the waiting store empties into ADMITTED.
+    """
+    players = [
+        _seeded_player(f"c{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine, tournament_id = await _started_engine_with("guild-r64b", players)
+    await _forced_round(engine, await engine.open_round(tournament_id, now=1004), now=1005)
+    assert (await engine.register_candidate(
+        "c-close-a", "CloseA", now=1006, profile={"current_elo": 1250, "max_elo": 1250}
+    ))["state"] == "waitlist"
+    assert (await engine.register_candidate(
+        "c-close-b", "CloseB", now=1006, profile={"current_elo": 1300, "max_elo": 1300}
+    ))["state"] == "waitlist"
+
+    preview = await engine.pairing_preview()
+    assert preview["late"] == [], "the projection seats the whole pair"
+    second = await engine.open_round(tournament_id, now=1007)
+    assert [
+        [player["display_name"] for player in table["players"]] for table in preview["tables"]
+    ] == [
+        [player["display_name"] for player in table["players"]] for table in second["tables"]
+    ], "the projection and the opening seat the same pair"
+    pair_tables = [
+        table
+        for table in second["tables"]
+        if {str(player.get("discord_id") or "") for player in table["players"]}
+        == {"c-close-a", "c-close-b"}
+    ]
+    assert len(pair_tables) == 1, "the close pair enters against each other"
+    assert all(
+        str(player.get("move") or "") == "step_in"
+        for player in pair_tables[0]["players"]
+    )
+    mean = (1250 + 1300) / 2
+    averages = [
+        sum(int(player.get("seed") or 0) for player in table["players"]) / 2
+        for table in second["tables"]
+    ]
+    bracket = second["tables"].index(pair_tables[0])
+    assert all(average >= mean for average in averages[:bracket]), (
+        "every table above reads at or above the pair's mean"
+    )
+    assert all(average < mean for average in averages[bracket + 1 :]), (
+        "every table under reads under the pair's mean"
+    )
+    for discord_id in ("c-close-a", "c-close-b"):
+        seated = await engine.roster_lookup(discord_id)
+        assert str((seated or {}).get("state") or "") == "admitted", "the store admits the pair"
+    assert all(not player.get("ghost") for table in second["tables"] for player in table["players"])
+
+
+async def test_a_wide_waiter_pair_enters_apart_and_shifts_the_chain() -> None:
+    """Two waiters beyond +-100 seed enter APART, two single insertions (2026-12-28).
+
+    The owner's split: a wide pair never seats together - each player
+    takes the tail of the table whose real average sits closest to
+    their own seed, the former tail player and every seat below slide
+    one place down the chain (``shift``), the parity holds.
+    """
+    players = [
+        _seeded_player(f"p{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine, tournament_id = await _started_engine_with("guild-r64c", players)
+    await _forced_round(engine, await engine.open_round(tournament_id, now=1004), now=1005)
+    assert (await engine.register_candidate(
+        "p-wide-a", "WideA", now=1006, profile={"current_elo": 1000, "max_elo": 1000}
+    ))["state"] == "waitlist"
+    assert (await engine.register_candidate(
+        "p-wide-b", "WideB", now=1006, profile={"current_elo": 1900, "max_elo": 1900}
+    ))["state"] == "waitlist"
+
+    preview = await engine.pairing_preview()
+    second = await engine.open_round(tournament_id, now=1007)
+    assert [
+        [player["display_name"] for player in table["players"]] for table in preview["tables"]
+    ] == [
+        [player["display_name"] for player in table["players"]] for table in second["tables"]
+    ], "the projection and the opening seat the same insertions"
+    assert len(second["tables"]) == 6, "two insertions keep the parity whole"
+    seats = {
+        str(player.get("discord_id") or ""): player
+        for table in second["tables"]
+        for player in table["players"]
+    }
+    homes = {
+        table["name"]
+        for table in second["tables"]
+        if any(
+            str(player.get("discord_id") or "") in ("p-wide-a", "p-wide-b")
+            for player in table["players"]
+        )
+    }
+    assert len(homes) == 2, "the wide pair never seats together"
+    for discord_id in ("p-wide-a", "p-wide-b"):
+        assert str(seats[discord_id].get("move") or "") == "step_in"
+    assert any(
+        str(player.get("move") or "") == "shift"
+        for player in seats.values()
+        if str(player.get("discord_id") or "") not in ("p-wide-a", "p-wide-b")
+    ), "the chain slid under the insertions"
+    assert all(not player.get("ghost") for player in seats.values())
+
+
+async def test_the_same_round_return_keeps_the_exact_seat() -> None:
+    """A deferred departure re-registered before the pairing keeps its seat (2026-12-28).
+
+    The owner's split: a player who withdraws and re-registers during
+    the SAME round returns at the EXACT place they stood - the pending
+    record clears, the registry seat never walks and the round's
+    result counts. The opening reads exactly like a tournament where
+    nobody ever left.
+    """
+    players = [
+        _seeded_player(f"x{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine, tournament_id = await _started_engine_with("guild-r64d", players)
+    await _forced_round(engine, await engine.open_round(tournament_id, now=1004), now=1005)
+    control, control_id = await _started_engine_with("guild-r64e", players)
+    await _forced_round(control, await control.open_round(control_id, now=1004), now=1005)
+
+    assert (await engine.depart_seat("x9", now=1006))["pending"] is True
+    reentered = await engine.register_candidate("x9", "P9", now=1006)
+    assert reentered == {
+        "registered": True,
+        "already": False,
+        "state": "enrolled",
+        "reentered": True,
+    }
+    assert str((await engine.roster_lookup("x9") or {}).get("state") or "") == "enrolled"
+
+    second = await engine.open_round(tournament_id, now=1007)
+    controlled = await control.open_round(control_id, now=1007)
+    assert [
+        [player["display_name"] for player in table["players"]] for table in second["tables"]
+    ] == [
+        [player["display_name"] for player in table["players"]]
+        for table in controlled["tables"]
+    ], "the same-round return seats exactly like a tournament where nobody left"
+    assert all(
+        not player.get("ghost") for table in second["tables"] for player in table["players"]
+    ), "the cancelled departure never ghosts"
+
+
+async def test_the_late_return_anchors_at_the_seed_they_left_with() -> None:
+    """A departed player returning AFTER the pairing rides approximately home (2026-12-28).
+
+    The owner's split: a seat that left and let a round walk returns
+    on the WAITLIST anchored at the seed it left with - never the
+    exact seat (the round it missed counts against it), the waiting
+    entry rides the store until a pair forms.
+    """
+    players = [
+        _seeded_player(f"y{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine, tournament_id = await _started_engine_with("guild-r64f", players)
+    await _forced_round(engine, await engine.open_round(tournament_id, now=1004), now=1005)
+    assert (await engine.depart_seat("y3", now=1006))["pending"] is True
+    second = await engine.open_round(tournament_id, now=1007)
+    assert any(
+        player.get("ghost") for table in second["tables"] for player in table["players"]
+    ), "the walked departure ghosts on the pairing"
+    await _forced_round(engine, second, now=1008)
+
+    returned = await engine.register_candidate("y3", "P3", now=1009)
+    assert returned == {
+        "registered": True,
+        "already": False,
+        "state": "waitlist",
+        "returned": True,
+    }
+    known = await engine.roster_lookup("y3")
+    assert str((known or {}).get("state") or "") == "waitlist"
+    assert int((known or {}).get("seed") or 0) == 1300, (
+        "the return anchors at the seed they left with"
+    )
+
+
+async def test_the_ghost_fills_off_the_queue_head_before_the_pairs_admit() -> None:
+    """The ghosts fill from the queue's HEAD, the pairs then admit two by two (2026-12-28).
+
+    The R63 rule rides first: a ghost takes the waiting queue's own
+    head (the +-50 window may take the seat itself); the mid-run
+    waiters behind it then enter as pairs - the queue's order owns
+    who replaces and who pairs.
+    """
+    players = [
+        _seeded_player(f"q{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine, tournament_id = await _started_engine_with("guild-r64g", players)
+    await _forced_round(engine, await engine.open_round(tournament_id, now=1004), now=1005)
+    assert (await engine.depart_seat("q9", now=1006))["pending"] is True
+    # the head waiter sits within the seed window of the ghost (1900)
+    assert (await engine.register_candidate(
+        "q-head", "HeadWaiter", now=1006, profile={"current_elo": 1880, "max_elo": 1880}
+    ))["state"] == "waitlist"
+    assert (await engine.register_candidate(
+        "q-pair-a", "PairA", now=1006, profile={"current_elo": 1500, "max_elo": 1500}
+    ))["state"] == "waitlist"
+    assert (await engine.register_candidate(
+        "q-pair-b", "PairB", now=1006, profile={"current_elo": 1540, "max_elo": 1540}
+    ))["state"] == "waitlist"
+
+    second = await engine.open_round(tournament_id, now=1007)
+    assert all(
+        not player.get("ghost") for table in second["tables"] for player in table["players"]
+    ), "the queue's head replaced the ghost"
+    seats = {
+        str(player.get("discord_id") or ""): player
+        for table in second["tables"]
+        for player in table["players"]
+    }
+    assert "q-head" in seats, "the head waiter filled the ghost"
+    pair_tables = [
+        table
+        for table in second["tables"]
+        if {str(player.get("discord_id") or "") for player in table["players"]}
+        == {"q-pair-a", "q-pair-b"}
+    ]
+    assert len(pair_tables) == 1, "the two waiters behind the head entered as a pair"
+    assert len(second["tables"]) == 6
+
+
+async def test_depart_seat_answers_the_late_and_pending_branches() -> None:
+    """The one departure door covers the waitlist seats and stays idempotent (2026-12-28).
+
+    A WAITLIST seat departs on the store on the spot (the registry
+    never held it); an ADMITTED late seat departs the same way while
+    its round seat walks; a seat already riding a DEFERRED departure
+    answers ``pending`` (the record owns the exit); the departed
+    late seat re-registers in place while its round still seats it.
+    """
+    players = [
+        _seeded_player(f"d{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine, tournament_id = await _started_engine_with("guild-r64h", players)
+    await _forced_round(engine, await engine.open_round(tournament_id, now=1004), now=1005)
+
+    assert (await engine.register_candidate(
+        "d-late", "WaitlistSeat", now=1006, profile={"current_elo": 1500, "max_elo": 1500}
+    ))["state"] == "waitlist"
+    assert await engine.depart_seat("d-late", now=1007) == {
+        "departed": True,
+        "state": "waitlist",
+        "running": True,
+    }
+    assert await engine.depart_seat("d-late", now=1008) == {
+        "departed": False,
+        "reason": "state",
+    }, "the departed late seat never re-departs"
+    assert (await engine.register_candidate(
+        "d-late", "WaitlistSeat", now=1009, profile={"current_elo": 1500, "max_elo": 1500}
+    ))["state"] == "waitlist", "the departed waitlist seat may return"
+
+    # an enrolled seat rides deferred; the second click answers pending
+    assert (await engine.depart_seat("d9", now=1010))["pending"] is True
+    assert await engine.depart_seat("d9", now=1011) == {
+        "departed": False,
+        "reason": "pending",
+    }
+    assert (await engine.register_candidate("d9", "P9", now=1012))["reentered"] is True
+
+    # two close waiters admit on the next opening, then the seat departs
+    assert (await engine.register_candidate(
+        "d-admit-a", "AdmitA", now=1013, profile={"current_elo": 1600, "max_elo": 1600}
+    ))["state"] == "waitlist"
+    assert (await engine.register_candidate(
+        "d-admit-b", "AdmitB", now=1013, profile={"current_elo": 1640, "max_elo": 1640}
+    ))["state"] == "waitlist"
+    await _forced_round(engine, await engine.open_round(tournament_id, now=1014), now=1015)
+    assert str((await engine.roster_lookup("d-admit-a") or {}).get("state") or "") == "admitted"
+    assert await engine.depart_seat("d-admit-a", now=1016) == {
+        "departed": True,
+        "state": "admitted",
+        "running": True,
+    }
+    reentered = await engine.register_candidate("d-admit-a", "AdmitA", now=1017)
+    assert reentered == {
+        "registered": True,
+        "already": False,
+        "state": "admitted",
+        "reentered": True,
+    }, "the round still seats them: the return re-admits in place"
+
+
+async def test_the_refresh_reseeds_the_waiting_late_seats() -> None:
+    """The elo refresh ratchets the mid-run waitlist's anchor seed too (2026-12-28).
+
+    The fetch list carries the waiting seats (the same live refresh
+    the enrollment rides): a fetched pair ratchets the late entry's
+    seed - never backwards - so the next admission pairs on the
+    refreshed level, and the bound profile id lands on the entry.
+    """
+    players = [
+        _seeded_player(f"u{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine, tournament_id = await _started_engine_with("guild-r64i", players)
+    await _forced_round(engine, await engine.open_round(tournament_id, now=1004), now=1005)
+    assert (await engine.register_candidate(
+        "u-late", "Reseeded", now=1006, profile={"profile_id": "p-u-late", "current_elo": 1500, "max_elo": 1500}
+    ))["state"] == "waitlist"
+
+    await engine.update_roster_elo(
+        ratings=[
+            {
+                "discord_id": "u-late",
+                "profile_id": "p-u-late",
+                "current_elo": 1800,
+                "max_elo": 1800,
+            }
+        ],
+        now=1007,
+    )
+    refreshed = await engine.roster_lookup("u-late")
+    assert int((refreshed or {}).get("seed") or 0) == 1800, "the anchor seed ratchets forward"
+    profile = dict((refreshed or {}).get("profile") or {})
+    assert int(profile.get("current_elo") or 0) == 1800
+    assert str(profile.get("profile_id") or "") == "p-u-late"

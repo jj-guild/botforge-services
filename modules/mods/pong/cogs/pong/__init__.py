@@ -167,6 +167,36 @@ async def _withdraw_platform_side(bot: Any, guild_id: str, discord_id: str) -> N
         )
 
 
+async def _sync_waitlist_role(bot: Any, guild_id: str, discord_id: str, waitlisted: bool) -> None:
+    """Sync the declared waitlist role with a mid-run seat's waiting state.
+
+    The owner's 2026-12-28 evening direction: the mid-tournament
+    waitlist lives on the mod's own store - the platform's registry
+    holds no mid-run entry door and its panels cannot badge one, so
+    the waiting player rides the declared ``pong_waitlist`` role
+    instead (the workaround until the platform's own late-entry door
+    lands). Best-effort: a failure logs, the engine's answer stands.
+    """
+    resolver = getattr(bot, "mod_roles_service", None)
+    if resolver is None:
+        return
+    try:
+        value = resolver.resolve_role_id(guild_id, "pong", "pong_waitlist")
+        if hasattr(value, "__await__"):
+            value = await value
+        role_id = str(value or "")
+        if not role_id.isdigit():
+            return
+        if waitlisted:
+            await resolver.assign_platform_role(guild_id, discord_id, role_id, "", "pong_waitlist")
+        else:
+            await resolver.remove_platform_role(guild_id, discord_id, role_id, "", "pong_waitlist")
+    except Exception:  # noqa: BLE001 - the role sync degrades, the seat stands
+        logger.warning(
+            "PONG REGISTER: the waitlist role sync skipped on guild %s", guild_id, exc_info=True
+        )
+
+
 async def _depart_enrolled_seat(
     bot: Any, service: Any, guild_id: str, discord_id: str, locale: str
 ) -> str:
@@ -247,6 +277,12 @@ async def _sweep_departed_members(
             continue
         if not outcome.get("departed"):
             continue
+        seat_state = str(seat.get("state") or "")
+        if seat_state in ("waitlist", "admitted"):
+            # the mid-tournament waitlist seat rides the mod's own
+            # store - the Discord-leave sweep drops its declared
+            # role too (the platform never held the entry)
+            await _sync_waitlist_role(bot, guild_id, discord_id, False)
         name = str(seat.get("display_name") or "") or discord_id
         tag = f"{name} (<@{discord_id}>)"
         journal_locale = await stored_guild_locale(bot, guild_id)
@@ -287,6 +323,14 @@ async def _withdraw_candidate(
         if reason == "enrolled":
             return _tr("pong.register.withdraw_enrolled", locale)
         return _tr("pong.register.withdraw_none", locale)
+    if str(outcome.get("state") or "") == "waitlist":
+        # the owner's 2026-12-28 evening direction: a WAITLIST seat
+        # never rode the platform - the waiting entry lives on the
+        # mod's own store, so the withdrawal drops the declared
+        # waitlist role and answers its own line (no platform
+        # application, no platform journal)
+        await _sync_waitlist_role(bot, guild_id, discord_id, False)
+        return _tr("pong.register.withdrawn_waitlist", locale)
     await _withdraw_platform_side(bot, guild_id, discord_id)
     # the owner's 2026-12-27 direction: the journal reads the seats'
     # own moves too - a registration and a withdrawal leave their
@@ -368,7 +412,93 @@ def _register_handler(service: Any) -> Any:
             # profile.bound event; a failed bind never blocks the door
             await _bridge_bindings(interaction.client, guild_id, [known])
             state = str(known.get("state") or "")
-            if state != "enrolled":
+            if state == "departing":
+                # the owner's 2026-12-28 evening direction: a deferred
+                # mid-run departure returns on its own click - the
+                # re-entry cancels the pending departure, the seat
+                # keeps its exact place and its played round result
+                # counts; the confirmation asks before the move lands
+                # (a re-entry is never accidental)
+                reentry_name = str(known.get("display_name") or "")
+
+                async def on_reenter(click: discord.Interaction) -> None:
+                    # the re-entry writes the store before its answer -
+                    # the click defers FIRST (Discord's 3-second rule,
+                    # the 6c2e218 precedent), then the followup rewrites
+                    # the question into the outcome (view=None)
+                    await click.response.defer()
+                    content = ""
+                    try:
+                        outcome = await service.engine_register_candidate(
+                            guild_id, discord_id, reentry_name, int(time.time())
+                        )
+                        if outcome.get("reentered"):
+                            # the seat walks back in - the season's
+                            # member role follows (the departure had
+                            # dropped it, best-effort) and the journal
+                            # reads the move in the tournament's
+                            # language (the door that owns it posts it)
+                            try:
+                                from botforge.discord.season_panels import _sync_season_roles
+
+                                await _sync_season_roles(
+                                    interaction.client, "pong", guild_id, discord_id, "accepted"
+                                )
+                            except Exception:  # noqa: BLE001 - the role degrades, the seat stands
+                                logger.warning(
+                                    "PONG REGISTER: the re-entry role sync failed on guild %s",
+                                    guild_id,
+                                    exc_info=True,
+                                )
+                            journal_locale = await stored_guild_locale(
+                                interaction.client, guild_id
+                            )
+                            await _post_admin_journal(
+                                interaction.client,
+                                guild_id,
+                                (
+                                    _tr(
+                                        "pong.journal.readmitted",
+                                        journal_locale,
+                                        player=f"<@{discord_id}>",
+                                    ),
+                                    _tr(
+                                        "pong.journal.at",
+                                        journal_locale,
+                                        time=_utc_stamp(),
+                                    ),
+                                ),
+                            )
+                            content = _tr("pong.register.reentered", locale)
+                        else:
+                            content = _tr("pong.register.departing", locale)
+                    except Exception as exc:  # noqa: BLE001 - the door replies, never crashes
+                        logger.warning(
+                            "PONG REGISTER: the re-entry failed on guild %s: %s",
+                            guild_id,
+                            str(exc)[:180],
+                        )
+                        content = _tr("pong.errors.unexpected", locale)
+                    await click.followup.edit_message(click.message.id, content=content, view=None)
+
+                async def on_let_go(click: discord.Interaction) -> None:
+                    await click.response.edit_message(
+                        content=_tr("pong.register.departing", locale), view=None
+                    )
+
+                await interaction.response.send_message(
+                    _tr("pong.register.reentry_ask", locale, name=reentry_name),
+                    view=ConfirmationView(
+                        mod="pong",
+                        confirm_label=_tr("pong.register.reentry_confirm", locale),
+                        cancel_label=_tr("pong.register.reentry_let_go", locale),
+                        on_confirm=on_reenter,
+                        on_cancel=on_let_go,
+                    ),
+                    ephemeral=True,
+                )
+                return
+            if state == "candidate":
                 # the owner's 2026-12-21 direction: the two stores stay
                 # ONE truth for the RECOGNIZED candidate too - a seat
                 # that predates the newcomer bridge (or a withdrawn
@@ -388,7 +518,7 @@ def _register_handler(service: Any) -> Any:
                         guild_id,
                         exc_info=True,
                     )
-            if state == "enrolled":
+            if state in ("enrolled", "admitted"):
                 # D-PONG-023, amended 2026-12-22 then 2026-12-28: while
                 # the window of registrations stands the ENROLLED player
                 # leaves on their own click (the same withdrawal flow the
@@ -396,7 +526,10 @@ def _register_handler(service: Any) -> Any:
                 # still leave on their own click, the seat now ending at
                 # the CLOSE of the current round (the owner's
                 # mid-tournament direction - the forfait ghost and the
-                # waitlist's step-in replace the arbitration line)
+                # waitlist's step-in replace the arbitration line). The
+                # 2026-12-28 evening amendment: an ADMITTED late seat
+                # rides the same branch - the seat holds until the
+                # round's pairing walks it (the same deferred depart)
                 enrolling = False
                 try:
                     live = await service.engine_live(guild_id)
@@ -407,7 +540,7 @@ def _register_handler(service: Any) -> Any:
                         guild_id,
                         exc_info=True,
                     )
-                if not enrolling:
+                if not enrolling or state == "admitted":
                     # the owner's 2026-12-28 direction: the enrolled
                     # player leaves on their own click while the
                     # tournament runs too - the seat ends at the CLOSE
@@ -474,9 +607,12 @@ def _register_handler(service: Any) -> Any:
                 )
 
             async def on_stay(click: discord.Interaction) -> None:
+                known_state = str(known.get("state") or "")
                 stay_key = (
-                    "pong.register.known_enrolled"
-                    if str(known.get("state") or "") == "enrolled"
+                    "pong.register.known_waitlist"
+                    if known_state == "waitlist"
+                    else "pong.register.known_enrolled"
+                    if known_state == "enrolled"
                     else "pong.register.known_candidate"
                 )
                 await click.response.edit_message(
@@ -565,58 +701,129 @@ def _register_handler(service: Any) -> Any:
                 )
                 content = _tr(key, locale, name=str(interaction.user.display_name))
             else:
-                content = _tr("pong.register.candidate", locale)
-                # the owner's 2026-12-21 direction: the two stores stay
-                # ONE truth - the fresh candidate lands a pending
-                # application on the platform too (the candidats pin
-                # shows them, the organizer's validation accepts them)
-                try:
-                    await _bridge_applications(
+                joined_state = str(joined.get("state") or "")
+                if joined_state == "waitlist":
+                    # the owner's 2026-12-28 evening direction: the
+                    # RUNNING tournament's newcomer lands the
+                    # mid-tournament WAITLIST - the waiting seat lives
+                    # on the mod's own store (the platform's registry
+                    # holds no mid-run entry door), so the platform
+                    # never sees a pending application; the declared
+                    # waitlist role badges them until a pair forms and
+                    # the next round's pairing seats them
+                    content = _tr("pong.register.waitlisted", locale)
+                    await _sync_waitlist_role(interaction.client, guild_id, discord_id, True)
+                    waitlist_journal_locale = await stored_guild_locale(
+                        interaction.client, guild_id
+                    )
+                    await _post_admin_journal(
                         interaction.client,
                         guild_id,
-                        [
-                            {
-                                "discord_id": discord_id,
-                                "display_name": str(interaction.user.display_name),
-                                "profile": {},
-                            }
-                        ],
-                        accept=False,
+                        (
+                            _tr(
+                                "pong.journal.waitlisted",
+                                waitlist_journal_locale,
+                                player=f"<@{discord_id}>",
+                            ),
+                            _tr(
+                                "pong.journal.at",
+                                waitlist_journal_locale,
+                                time=_utc_stamp(),
+                            ),
+                        ),
                     )
-                    from botforge.discord.season_panels import _refresh_all_season_posts
+                elif joined.get("reentered"):
+                    # the departed ADMITTED seat that still reads on the
+                    # live round returns in place - the seat re-admits,
+                    # the played result counts; the member role follows
+                    # (the departure had dropped it, best-effort) and
+                    # the journal reads the move (never the platform -
+                    # the late seat never rode it)
+                    content = _tr("pong.register.reentered", locale)
+                    try:
+                        from botforge.discord.season_panels import _sync_season_roles
 
-                    await _refresh_all_season_posts(interaction.client, guild_id, "pong")
-                except Exception:  # noqa: BLE001 - the bridge degrades, the seat stands
-                    logger.warning(
-                        "PONG REGISTER: the candidate bridge failed on guild %s",
-                        guild_id,
-                        exc_info=True,
+                        await _sync_season_roles(
+                            interaction.client, "pong", guild_id, discord_id, "accepted"
+                        )
+                    except Exception:  # noqa: BLE001 - the role degrades, the seat stands
+                        logger.warning(
+                            "PONG REGISTER: the re-entry role sync failed on guild %s",
+                            guild_id,
+                            exc_info=True,
+                        )
+                    reentry_journal_locale = await stored_guild_locale(
+                        interaction.client, guild_id
                     )
-                # the owner's 2026-12-27 direction: the journal reads
-                # the seats' own moves too - the inscription posts its
-                # trace from the consent flow's own door (the move and
-                # its trace never drift apart, the 2026-12-25
-                # precedent), in the tournament's language, degrading
-                # quietly like the bridge above (never the seat)
-                register_journal_locale = await stored_guild_locale(
-                    interaction.client, guild_id
-                )
-                await _post_admin_journal(
-                    interaction.client,
-                    guild_id,
-                    (
-                        _tr(
-                            "pong.journal.registered",
-                            register_journal_locale,
-                            player=f"<@{discord_id}>",
+                    await _post_admin_journal(
+                        interaction.client,
+                        guild_id,
+                        (
+                            _tr(
+                                "pong.journal.readmitted",
+                                reentry_journal_locale,
+                                player=f"<@{discord_id}>",
+                            ),
+                            _tr(
+                                "pong.journal.at",
+                                reentry_journal_locale,
+                                time=_utc_stamp(),
+                            ),
                         ),
-                        _tr(
-                            "pong.journal.at",
-                            register_journal_locale,
-                            time=_utc_stamp(),
+                    )
+                else:
+                    content = _tr("pong.register.candidate", locale)
+                    # the owner's 2026-12-21 direction: the two stores stay
+                    # ONE truth - the fresh candidate lands a pending
+                    # application on the platform too (the candidats pin
+                    # shows them, the organizer's validation accepts them)
+                    try:
+                        await _bridge_applications(
+                            interaction.client,
+                            guild_id,
+                            [
+                                {
+                                    "discord_id": discord_id,
+                                    "display_name": str(interaction.user.display_name),
+                                    "profile": {},
+                                }
+                            ],
+                            accept=False,
+                        )
+                        from botforge.discord.season_panels import _refresh_all_season_posts
+
+                        await _refresh_all_season_posts(interaction.client, guild_id, "pong")
+                    except Exception:  # noqa: BLE001 - the bridge degrades, the seat stands
+                        logger.warning(
+                            "PONG REGISTER: the candidate bridge failed on guild %s",
+                            guild_id,
+                            exc_info=True,
+                        )
+                    # the owner's 2026-12-27 direction: the journal reads
+                    # the seats' own moves too - the inscription posts its
+                    # trace from the consent flow's own door (the move and
+                    # its trace never drift apart, the 2026-12-25
+                    # precedent), in the tournament's language, degrading
+                    # quietly like the bridge above (never the seat)
+                    register_journal_locale = await stored_guild_locale(
+                        interaction.client, guild_id
+                    )
+                    await _post_admin_journal(
+                        interaction.client,
+                        guild_id,
+                        (
+                            _tr(
+                                "pong.journal.registered",
+                                register_journal_locale,
+                                player=f"<@{discord_id}>",
+                            ),
+                            _tr(
+                                "pong.journal.at",
+                                register_journal_locale,
+                                time=_utc_stamp(),
+                            ),
                         ),
-                    ),
-                )
+                    )
             await click.followup.edit_message(click.message.id, content=content, view=None)
 
         async def on_confirm(click: discord.Interaction) -> None:
@@ -1886,9 +2093,55 @@ async def _open_round_body(
     sweep_lines: list[str] = []
     if interaction.guild is not None:
         sweep_lines = await _sweep_departed_members(bot, service, interaction.guild, locale)
+    opened_at = int(time.time())
     round_document = await service.engine_open_round(
-        guild_id, str(live["_id"]), now=int(time.time()), move_policy=move_policy, deadline=deadline
+        guild_id, str(live["_id"]), now=opened_at, move_policy=move_policy, deadline=deadline
     )
+    # the owner's 2026-12-28 evening direction: the opening that seats
+    # the mid-tournament waitlist's pairs reads their ENTRY - the
+    # freshly admitted late seats journal their arrival and swap the
+    # declared waitlist role for the member one (best-effort, the
+    # engine's flip at the pairing is the truth)
+    try:
+        freshly_admitted = [
+            str(entry.get("discord_id") or "")
+            for entry in await service.engine_phase_roster(guild_id)
+            if str(entry.get("state") or "") == "admitted"
+            and int(entry.get("admitted_at") or 0) >= opened_at
+            and str(entry.get("discord_id") or "").isdigit()
+        ]
+    except Exception:  # noqa: BLE001 - the admission read degrades quietly
+        freshly_admitted = []
+        logger.warning(
+            "PONG ENGINE round: the late admission read failed on guild %s",
+            guild_id,
+            exc_info=True,
+        )
+    for admitted_id in freshly_admitted:
+        await _sync_waitlist_role(bot, guild_id, admitted_id, False)
+        try:
+            from botforge.discord.season_panels import _sync_season_roles
+
+            await _sync_season_roles(bot, "pong", guild_id, admitted_id, "accepted")
+        except Exception:  # noqa: BLE001 - the role degrades, the seat stands
+            logger.warning(
+                "PONG ENGINE round: the admitted role sync failed on guild %s",
+                guild_id,
+                exc_info=True,
+            )
+        admission_locale = await stored_guild_locale(bot, guild_id)
+        await _post_admin_journal(
+            bot,
+            guild_id,
+            (
+                _tr(
+                    "pong.journal.admitted",
+                    admission_locale,
+                    player=f"<@{admitted_id}>",
+                ),
+                _tr("pong.journal.at", admission_locale, time=_utc_stamp()),
+            ),
+        )
     guild = interaction.guild
     if guild is None:  # unreachable: the action wrapper guards the guild
         return _tr(
@@ -6120,6 +6373,15 @@ def _preview_body(payload: dict[str, Any], locale: str) -> str:
     ]
     if waiting:
         lines.append(_tr("pong.engine.preview_waitlist", locale, names=", ".join(waiting)))
+    late_names = [
+        _seat_name(item) for item in payload.get("late") or ()
+    ]
+    if late_names:
+        # the owner's 2026-12-28 evening direction: the preview shows
+        # the mid-tournament waitlist too - the players waiting on the
+        # mod's own store, entering at the next round's pairing as
+        # soon as a pair forms there (the admission follows)
+        lines.append(_tr("pong.engine.preview_late", locale, names=", ".join(late_names)))
     unseeded = sum(
         1
         for table in payload.get("tables") or ()
@@ -6251,6 +6513,35 @@ async def _force_depart_seat(
         return _tr("pong.engine.manage_failed", locale)
     if not outcome.get("departed"):
         return _tr("pong.engine.manage_failed", locale)
+    seat_state = str(outcome.get("state") or state)
+    if seat_state in ("waitlist", "admitted"):
+        # the mid-tournament late seats live on the mod's own store -
+        # the forced departure drops their declared waitlist role and
+        # never touches the platform (it never held the entry); an
+        # ADMITTED late seat answers the enrolled line (the seat
+        # rides the same deferred departure)
+        await _sync_waitlist_role(bot, guild_id, discord_id, False)
+        if seat_state == "waitlist":
+            journal_locale = await stored_guild_locale(bot, guild_id)
+            await _post_admin_journal(
+                bot,
+                guild_id,
+                (
+                    _tr(
+                        "pong.journal.action",
+                        journal_locale,
+                        action=_tr("pong.journal.step_manage", journal_locale),
+                    ),
+                    _tr("pong.journal.by", journal_locale, player=f"<@{admin_id}>"),
+                    _tr(
+                        "pong.journal.withdrawn",
+                        journal_locale,
+                        player=f"<@{discord_id}>",
+                    ),
+                    _tr("pong.journal.at", journal_locale, time=_utc_stamp()),
+                ),
+            )
+            return _tr("pong.engine.manage_done_waitlist", locale)
     await _withdraw_platform_side(bot, guild_id, discord_id)
     journal_locale = await stored_guild_locale(bot, guild_id)
     seat_key = "pong.journal.departed" if state == "enrolled" else "pong.journal.withdrawn"

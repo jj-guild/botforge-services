@@ -803,8 +803,13 @@ def test_the_register_door_recognizes_the_roster() -> None:
         and isinstance(node.value, str)
         and node.value.startswith("pong.register.known_")
     }
-    assert keys == {"pong.register.known_candidate", "pong.register.known_enrolled"}, (
-        "the recognized player must read their seat (candidate or enrolled)"
+    assert keys == {
+        "pong.register.known_candidate",
+        "pong.register.known_enrolled",
+        "pong.register.known_waitlist",
+    }, (
+        "the recognized player must read their seat "
+        "(candidate, enrolled or the 2026-12-28 waitlist)"
     )
 
 
@@ -2430,7 +2435,10 @@ def test_the_candidate_may_withdraw_through_the_register_door() -> None:
     tournament runs the door owns the exit now - the midrun
     confirmation stops the seat at the close of the current round
     (the arbitration line retired with the owner's mid-tournament
-    direction).
+    direction). The 2026-12-28 evening amendment: a mid-run
+    registration lands the WAITLIST (a recognized waiting seat reads
+    its own stay line) and a DEFERRED departure reads the re-entry
+    door - the seat comes back to its exact place on its own click.
     """
     load_mod_package("pong", default_repo_root())
     from botforge.mods.pong import cogs as pong_cog
@@ -2444,15 +2452,18 @@ def test_the_candidate_may_withdraw_through_the_register_door() -> None:
 
     # the door: the recognized candidate reads a TWO-answer view (stay
     # or withdraw); the enrolled player rides the same view while the
-    # window of registrations stands, and once the tournament runs the
+    # window of registrations stands, once the tournament runs the
     # midrun exit asks its own confirmation (D-PONG-023, amended
-    # 2026-12-28 - the seat stops at the close of the current round)
+    # 2026-12-28 - the seat stops at the close of the current round),
+    # and a deferred mid-run departure reads the RE-ENTRY view (the
+    # 2026-12-28 evening amendment - the seat returns to its exact
+    # place on its own click)
     builder = _cog_function(tree, "_register_handler")
     handler = _cog_function(builder, "handler")
     views = _calls_of_name(handler, "ConfirmationView")
-    assert len(views) == 3, (
-        "the register door carries the consent view, the candidate's withdraw view "
-        "AND the midrun exit's confirmation"
+    assert len(views) == 4, (
+        "the register door carries the consent view, the candidate's withdraw view, "
+        "the midrun exit's confirmation AND the deferred departure's re-entry view"
     )
     handler_keys = _string_constants(handler)
     for key in (
@@ -2460,8 +2471,12 @@ def test_the_candidate_may_withdraw_through_the_register_door() -> None:
         "pong.register.withdraw",
         "pong.register.stay",
         "pong.register.withdraw_ask_running",
+        "pong.register.reentry_ask",
+        "pong.register.reentry_confirm",
+        "pong.register.reentry_let_go",
+        "pong.register.known_waitlist",
     ):
-        assert key in handler_keys, f"the withdraw view asks its {key.split('.')[-1]!r} answer"
+        assert key in handler_keys, f"the register door carries the {key.split('.')[-1]!r} answer"
     assert _calls_named(handler, "engine_live"), (
         "the enrolled branch reads the live state before its answer"
     )
@@ -3329,3 +3344,214 @@ def test_the_validation_names_the_deleted_accounts() -> None:
     assert "registration_service" in _string_constants(helper), (
         "the helper reads the live bindings through the registration seam"
     )
+
+
+def test_the_midrun_registration_lands_the_waitlist_seat() -> None:
+    """A mid-run registration lands the WAITLIST (the owner's
+    2026-12-28 evening direction): the platform's registry holds no
+    mid-run entry door, so the consenting newcomer waits on the mod's
+    own store - the door answers its own line, badges the DECLARED
+    waitlist role (the platform cannot badge a late seat) and journals
+    the waiting seat from the door that owns it; the platform's
+    application bridge stays a CANDIDATE matter (the waiting seat
+    never rides it). A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the waitlist guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    # the waitlist role sync: the DECLARED pong_waitlist role follows
+    # the seat's waiting state (best-effort, never the engine's answer)
+    helper = _cog_function(tree, "_sync_waitlist_role")
+    helper_keys = {key for key in _string_constants(helper) if isinstance(key, str)}
+    assert "pong_waitlist" in helper_keys and "pong" in helper_keys, (
+        "the waitlist role rides the declared logical key, never a display-name match"
+    )
+    assert not any(key.startswith("Pong ") or key.startswith("🔖") for key in helper_keys), (
+        "the waitlist role never matches a display name"
+    )
+    assert _calls_named(helper, "resolve_role_id"), "the helper resolves the declared role"
+    assert _calls_named(helper, "assign_platform_role"), "the waiting seat gains the role"
+    assert _calls_named(helper, "remove_platform_role"), "the seated/departed seat drops it"
+
+    # the consenting newcomer mid-run: the waitlist answer, the role
+    # and the journal ride the door's own finish (the platform bridge
+    # never sees a waiting seat)
+    builder = _cog_function(tree, "_register_handler")
+    finish = _cog_function(builder, "_finish")
+    keys = _string_constants(finish)
+    assert "pong.register.waitlisted" in keys, "the midrun join answers its waitlist line"
+    assert "pong.journal.waitlisted" in keys, "the waiting seat journals its arrival"
+    assert _calls_of_name(finish, "_sync_waitlist_role"), (
+        "the waiting seat badges the declared waitlist role"
+    )
+    assert _calls_of_name(finish, "_post_admin_journal"), "the waiting seat posts its trace"
+    # the waitlist branch never bridges the platform: the bridge rides
+    # the CANDIDATE branch alone (the waiting seat never lands a
+    # pending application)
+    branches = [
+        node
+        for node in ast.walk(finish)
+        if isinstance(node, ast.If)
+        and any(
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and call.func.id == "_bridge_applications"
+            for call in ast.walk(node)
+        )
+    ]
+    assert branches, "the candidate branch still bridges the platform"
+    for branch in branches:
+        assert "pong.register.candidate" in _string_constants(branch), (
+            "the platform bridge rides the candidate branch alone, never the waitlist's"
+        )
+
+
+def test_the_departing_seat_reads_the_reentry_door() -> None:
+    """A deferred mid-run departure returns on its own click (the owner's
+    2026-12-28 evening direction): the departure's pending record holds
+    until the round's pairing walks, and the register door offers the
+    player their seat back - the re-entry cancels the departure, the
+    seat keeps its exact place, the played round result counts, the
+    member role follows and the journal reads the return from the
+    door that owns it. A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the re-entry guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    builder = _cog_function(tree, "_register_handler")
+    handler = _cog_function(builder, "handler")
+    reenter = _cog_function(handler, "on_reenter")
+    assert _calls_named(reenter, "engine_register_candidate"), (
+        "the re-entry rides the engine's own registration door (the pending clears there)"
+    )
+    keys = _string_constants(reenter)
+    assert "pong.register.reentered" in keys, "the return answers its own line"
+    assert "pong.register.departing" in keys, "the let-go answer names the holding exit"
+    assert "pong.journal.readmitted" in keys, "the return journals its move"
+    assert "pong.journal.at" in keys, "the return stamps the move"
+    assert _calls_of_name(reenter, "_sync_season_roles"), (
+        "the returning seat regains the member role"
+    )
+    assert _calls_of_name(reenter, "_post_admin_journal"), "the return posts its own trace"
+    let_go = _cog_function(handler, "on_let_go")
+    assert "pong.register.departing" in _string_constants(let_go), (
+        "the let-go answer holds the departure"
+    )
+
+
+def test_the_withdrawal_and_the_manage_door_release_the_waitlist_seat() -> None:
+    """The waitlist seat leaves on its own click too (the owner's
+    2026-12-28 evening direction): the waiting entry lives on the mod's
+    own store - the withdrawal answers its own line and drops the
+    declared waitlist role (the platform never held the entry, so no
+    application rides out), and the admin's forced departure answers
+    its own done line for the waiting seat. A structural guard (the
+    2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the waitlist exit guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    withdraw = _cog_function(tree, "_withdraw_candidate")
+    keys = _string_constants(withdraw)
+    assert "pong.register.withdrawn_waitlist" in keys, (
+        "the waitlist withdrawal answers its own line"
+    )
+    assert _calls_of_name(withdraw, "_sync_waitlist_role"), (
+        "the waitlist withdrawal drops the declared role"
+    )
+
+    forced = _cog_function(tree, "_force_depart_seat")
+    forced_keys = _string_constants(forced)
+    assert "pong.engine.manage_done_waitlist" in forced_keys, (
+        "the forced waitlist departure answers its own done line"
+    )
+    assert _calls_of_name(forced, "_sync_waitlist_role"), (
+        "the forced waitlist departure drops the declared role"
+    )
+
+    sweep = _cog_function(tree, "_sweep_departed_members")
+    assert _calls_of_name(sweep, "_sync_waitlist_role"), (
+        "the Discord-leave sweep drops the departed waitlist role too"
+    )
+
+
+def test_the_preview_names_the_late_waitlist() -> None:
+    """The preview carries the mid-tournament waitlist (the owner's
+    2026-12-28 evening direction): the projection seats the pairs and
+    the replacements, and the players still WAITING on the mod's store
+    read their own line under the rotation's waitlist - the organizer
+    sees who waits and what the next round will do with them. A
+    structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the preview waitlist guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    body = _cog_function(tree, "_preview_body")
+    keys = _string_constants(body)
+    assert "pong.engine.preview_waitlist" in keys, "the rotation's waitlist keeps its line"
+    assert "pong.engine.preview_late" in keys, (
+        "the mid-tournament waitlist carries its own line under it"
+    )
+    assert "late" in _string_constants(body), "the body reads the payload's late entries"
+
+
+def test_the_opening_reads_the_fresh_admissions() -> None:
+    """The opening journals the waitlist's effective entries (the owner's
+    2026-12-28 evening direction): the pairing that seats the waiting
+    pairs flips them to ADMITTED on the store - the opening reads the
+    fresh admissions, swaps the declared waitlist role for the member
+    one and journals each entry from the door that owns the seating.
+    A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the admission guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    body = _cog_function(tree, "_open_round_body")
+    assert _calls_named(body, "engine_phase_roster"), (
+        "the opening reads the freshly admitted late seats off the phase roster"
+    )
+    assert _calls_of_name(body, "_sync_waitlist_role"), (
+        "the admitted seat drops its declared waitlist role"
+    )
+    assert _calls_of_name(body, "_sync_season_roles"), (
+        "the admitted seat gains the member role"
+    )
+    keys = _string_constants(body)
+    assert "pong.journal.admitted" in keys, "the entry journals its effective admission"
+    assert "pong.journal.at" in keys, "the admission stamps the move"
+    assert _calls_of_name(body, "_post_admin_journal"), "the admission posts its own trace"

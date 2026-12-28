@@ -356,6 +356,34 @@ journal.
   and the admin's forced departure adds « Action admin : la gestion
   des joueurs / par <admin> » — the seats never move in silence.
 
+## Mid-tournament enrollment (2026-12-28 evening)
+
+- **The register door stays open while a tournament runs**: a
+  consenting newcomer lands the **liste d'attente** (the waitlist) —
+  the platform's registry freezes at the start and holds no mid-run
+  entry door, so the waiting seat lives on the mod's own store and
+  wears the declared **🔖 Pong Waitlist** role (the candidates board
+  and the draw preview name the waiters, the door answers its own
+  line, the journal traces the arrival).
+- **Two waiters enter together, the next round**: with ≤ 100 seed
+  between them they sit AGAINST each other at a NEW table placed at
+  their seed average's bracket; with more than 100 between them each
+  lands at the table whose real players' seed average sits closest to
+  their own, and the seats between slide (the chain shifts, exactly
+  like a step-in replacement). A lone waiter waits; a freed ghost
+  seat is filled by the waitlist's HEAD before any pair is admitted.
+- **The return seats land where they left**: a player who withdraws
+  and re-registers inside the SAME round returns at their EXACT seat
+  (the pending departure cancels, the round's result counts); a
+  player who re-registers after missing rounds re-enters
+  approximately at the seed they held at their departure, not at the
+  bottom of the ladder.
+- **The preview shows the whole move**: the projection names the
+  waiters and the late pair's planned table (or the two individual
+  insertions and the shifts), so the organizer reads the next round
+  before opening it; the opening admits the pairs for real, drops
+  the 🔖 role and journals each admission.
+
 ## The channel access matrix (the declaration is the truth)
 
 `conf/mod.yaml` declares every salon's access (`view` = who sees,

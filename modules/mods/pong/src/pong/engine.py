@@ -61,6 +61,7 @@ from botforge.mods.pong.errors import (
     TooManyCasts,
 )
 from botforge.mods.pong.pairing import (
+    admit_waiting_pairs,
     pair_montante_descendante,
     pair_seed_adjacent,
     pair_semi_blocked,
@@ -68,6 +69,16 @@ from botforge.mods.pong.pairing import (
     seat_departures,
     seat_replacements,
 )
+
+
+#: The mid-tournament waitlist's own states (the owner's 2026-12-28
+#: evening direction): the platform's registry holds no mid-run entry
+#: door (its candidates close at the start), so a running tournament's
+#: late registrations ride the mod's OWN storage seam (R8) - the
+#: waiting seats, the admitted ones and the departed audit trail.
+LATE_STATE_WAITLIST = "waitlist"
+LATE_STATE_ADMITTED = "admitted"
+LATE_STATE_DEPARTED = "departed"
 
 
 def _resolve_move_policy(move_policy: str | None) -> str:
@@ -225,7 +236,6 @@ class PongSeasonEngine:
         self._guild_id = str(guild_id)
         self._database = database
         self._registry = build_tournament_registry(guild_id=self._guild_id, database=database)
-
     async def live_tournament(self) -> dict[str, Any] | None:
         """Return the guild's live pong tournament (None when absent)."""
         for document in await self._registry.live_tournaments():
@@ -281,16 +291,29 @@ class PongSeasonEngine:
         The owner's 2026-12-17 direction: the register door recognizes
         the imported roster on the spot - one click, their nickname,
         their seat, no consent form for the players the tournament
-        already knows.
+        already knows. The 2026-12-28 evening amendment: the recognition
+        covers the mid-tournament waitlist too - a running tournament's
+        late seats read their OWN states (``waitlist`` waiting,
+        ``admitted`` seated), and an enrolled seat whose mid-run
+        departure rides deferred (the seat holds until the round's
+        pairing) reads ``departing`` - the register door offers the
+        returning player their seat back instead of the exit.
         """
         document = await self.live_tournament()
         if document is None:
             return None
         tournament_id = str(document["_id"])
+        running = str(document.get("state") or "") == TOURNAMENT_STATE_RUNNING
+        pending = await self._pending_ids(tournament_id) if running else set()
         for state in (ROSTER_STATE_CANDIDATE, ROSTER_STATE_ENROLLED):
             for entry in await self._registry.roster(tournament_id, state=state):
                 if str(entry.get("discord_id") or "") == str(discord_id):
+                    if state == ROSTER_STATE_ENROLLED and str(discord_id) in pending:
+                        return {**dict(entry), "state": "departing"}
                     return dict(entry)
+        for entry in await self._load_late(tournament_id, (LATE_STATE_WAITLIST, LATE_STATE_ADMITTED)):
+            if str(entry.get("discord_id") or "") == str(discord_id):
+                return dict(entry)
         return None
 
     async def register_candidate(
@@ -308,10 +331,24 @@ class PongSeasonEngine:
         The caller may carry the player's platform-bound aoe2 relic id
         (``profile``): the seat lands its profile, so the enrollment's
         own elo refresh fetches their live level (2026-12-21).
+
+        The owner's 2026-12-28 EVENING direction: a RUNNING tournament
+        no longer answers "locked" - the registration opens onto the
+        mid-tournament WAITLIST (the platform's registry holds no
+        mid-run entry door, so the seat rides the mod's own storage).
+        A deferred mid-run departure clicking register again CANCELS
+        the departure (the seat never left the round, the played
+        result counts); a departed seat returning seats on the waitlist
+        anchored at the seed they left with (the later return rides
+        approximately home, the owner's own split).
         """
         document = await self.live_tournament()
         if document is None:
             return {"registered": False, "reason": "no_tournament"}
+        if str(document.get("state") or "") == TOURNAMENT_STATE_RUNNING:
+            return await self._register_midrun(
+                document, discord_id, display_name, now=now, profile=profile
+            )
         known = await self.roster_lookup(discord_id)
         if known is not None:
             return {"registered": True, "already": True, "state": str(known.get("state") or "")}
@@ -330,6 +367,87 @@ class PongSeasonEngine:
         except TournamentStateError:
             return {"registered": False, "reason": "locked"}
         return {"registered": True, "already": False, "state": ROSTER_STATE_CANDIDATE}
+
+    async def _register_midrun(
+        self,
+        document: dict[str, Any],
+        discord_id: str,
+        display_name: str,
+        *,
+        now: int,
+        profile: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Register one player on a RUNNING tournament (the waitlist door).
+
+        The owner's 2026-12-28 evening direction, the four arrivals:
+        (1) a deferred mid-run departure returns - the pending record
+        clears, the seat keeps walking the movement exactly where it
+        stood, their played round result counting (the exact place);
+        (2) an ADMITTED late seat that departed mid-round returns the
+        same way (their late entry re-admits, the seat still reads on
+        the live round); (3) a player the roster knew - their registry
+        entry keeps the seed they left with, the return anchors there
+        and rides the waitlist (the approximate seed); (4) a genuine
+        newcomer - the bound profile's live elo seeds the waitlist
+        seat the same way the freeze would (D-PONG-007's formula).
+        Two waiting players enter at the NEXT round's pairing
+        (admit_waiting_pairs, the +-100 window).
+        """
+        tournament_id = str(document["_id"])
+        discord_id = str(discord_id)
+        pending = await self._pending_ids(tournament_id)
+        if discord_id in pending:
+            await self._pending().delete_one({"_id": f"{tournament_id}:{discord_id}"})
+            return {"registered": True, "already": False, "state": ROSTER_STATE_ENROLLED, "reentered": True}
+        late = await self._late_entry(tournament_id, discord_id)
+        if late is not None and str(late.get("state") or "") == LATE_STATE_DEPARTED:
+            if await self._seats_in_live_round(tournament_id, discord_id):
+                # the admitted seat holds until the pairing walks: the
+                # return re-admits it in place, the played result counts
+                late = {**late, "state": LATE_STATE_ADMITTED}
+                await self._save_late(late)
+                return {"registered": True, "already": False, "state": LATE_STATE_ADMITTED, "reentered": True}
+            late = {**late, "state": LATE_STATE_WAITLIST, "applied_at": now}
+            await self._save_late(late)
+            return {"registered": True, "already": False, "state": LATE_STATE_WAITLIST, "returned": True}
+        if late is not None:
+            return {"registered": True, "already": True, "state": str(late.get("state") or "")}
+        known = None
+        for entry in await self._registry.roster(tournament_id):
+            if str(entry.get("discord_id") or "") == discord_id:
+                known = dict(entry)
+                break
+        if known is not None and str(known.get("state") or "") == ROSTER_STATE_ENROLLED:
+            return {"registered": True, "already": True, "state": ROSTER_STATE_ENROLLED}
+        profile = dict(profile or {})
+        anchor = 0
+        origin = "new"
+        if known is not None:
+            # the departed registry seat keeps the seed it left with:
+            # the later return rides approximately home from there
+            anchor = int(known.get("seed") or 0)
+            origin = "return"
+            profile = {**dict(known.get("profile") or {}), **profile}
+        else:
+            current = int(profile.get("current_elo") or 0)
+            maximum = int(profile.get("max_elo") or current)
+            anchor = (2 * current + maximum) // 3
+        entry = {
+            "_id": f"{tournament_id}:{discord_id}",
+            "tournament_id": tournament_id,
+            "guild_id": self._guild_id,
+            "discord_id": discord_id,
+            "display_name": str(display_name or "") or discord_id,
+            "profile": profile,
+            "seed": anchor,
+            "state": LATE_STATE_WAITLIST,
+            "origin": origin,
+            "applied_at": now,
+        }
+        await self._save_late(entry)
+        if known is not None:
+            return {"registered": True, "already": False, "state": LATE_STATE_WAITLIST, "returned": True}
+        return {"registered": True, "already": False, "state": LATE_STATE_WAITLIST}
 
     async def withdraw_candidate(self, discord_id: str, *, now: int) -> dict[str, Any]:
         """Withdraw one candidate's seat (the player's own door, 2026-12-21).
@@ -352,12 +470,23 @@ class PongSeasonEngine:
         known = await self.roster_lookup(discord_id)
         if known is None:
             return {"withdrawn": False, "reason": "unknown"}
-        if str(known.get("state") or "") == ROSTER_STATE_ENROLLED:
+        state = str(known.get("state") or "")
+        if state == LATE_STATE_WAITLIST:
+            # the owner's 2026-12-28 evening direction: a WAITLIST seat
+            # leaves on its own click - the waiting entry departs on
+            # the mod's store (the registry never held it)
+            late = await self._late_entry(str(document["_id"]), discord_id)
+            if late is not None:
+                await self._save_late({**late, "state": LATE_STATE_DEPARTED})
+            return {"withdrawn": True, "state": LATE_STATE_WAITLIST}
+        if state in (ROSTER_STATE_ENROLLED, LATE_STATE_ADMITTED, "departing"):
             # D-PONG-023, amended 2026-12-22: while the window of
             # registrations stands the enrolled player leaves on
             # their own click - the seat departs exactly like a
             # candidate's; once the tournament runs the departure is
-            # the organizer's arbitration again
+            # the organizer's arbitration again (the mid-run exit
+            # rides the register door's own depart flow, the 2026-12-28
+            # direction - a departing seat already carries its exit)
             if str(document.get("state") or "") != "enrolling":
                 return {"withdrawn": False, "reason": "enrolled"}
         await self._registry.depart(str(document["_id"]), discord_id, now)
@@ -368,59 +497,117 @@ class PongSeasonEngine:
 
         The mid-tournament changes ride ONE door: the player's own
         exit, the admin's forced departure and the Discord-leave sweep
-        all land here. An ENROLLED seat departs on the registry at
-        once - the CURRENT round keeps them seated (their table's
-        result still counts, the admin's override settles an unplayed
-        one) and the NEXT pairing turns the seat into a forfait ghost
-        until a replacement steps in; a CANDIDATE seat simply cancels
-        its registration. No live tournament answers
-        ``no_tournament``, an unknown player ``unknown`` (nothing
-        persists in either case), a seat in any other state
-        ``state`` - the registry's own machine guards the move.
+        all land here. An ENROLLED seat's mid-run departure rides
+        DEFERRED (the 2026-12-28 evening amendment): the registry keeps
+        the seat until the round's pairing walks, so a same-round
+        return cancels the departure and the seat keeps its exact
+        place with its played result counting; the pairing applies the
+        registry's own depart then, and the seat turns a forfait ghost
+        until a replacement steps in. A CANDIDATE seat cancels its
+        registration on the spot; a WAITLIST seat (the mid-tournament
+        enrollment's own waiting entry) departs on the mod's store -
+        a waiting departure simply drops the queue seat; an ADMITTED
+        late seat departs like an enrolled one (the seat holds until
+        the pairing walks). No live tournament answers
+        ``no_tournament``, an unknown player ``unknown``, a seat
+        already riding a deferred departure ``pending`` (the idempotent
+        sweep's skip), a seat in any other state ``state`` - the
+        registry's own machine guards the move.
         """
         document = await self.live_tournament()
         if document is None:
             return {"departed": False, "reason": "no_tournament"}
-        known = await self.roster_lookup(discord_id)
+        tournament_id = str(document["_id"])
+        running = str(document.get("state") or "") == TOURNAMENT_STATE_RUNNING
+        discord_id = str(discord_id)
+        if discord_id in (await self._pending_ids(tournament_id) if running else set()):
+            return {"departed": False, "reason": "pending"}
+        late = await self._late_entry(tournament_id, discord_id)
+        if late is not None:
+            state = str(late.get("state") or "")
+            if state in (LATE_STATE_WAITLIST, LATE_STATE_ADMITTED):
+                await self._save_late({**late, "state": LATE_STATE_DEPARTED})
+                return {"departed": True, "state": state, "running": running}
+            return {"departed": False, "reason": "state"}
+        known = None
+        for state in (ROSTER_STATE_CANDIDATE, ROSTER_STATE_ENROLLED):
+            for entry in await self._registry.roster(tournament_id, state=state):
+                if str(entry.get("discord_id") or "") == discord_id:
+                    known = dict(entry)
+                    break
+            if known is not None:
+                break
         if known is None:
             return {"departed": False, "reason": "unknown"}
         state = str(known.get("state") or "")
         if state not in (ROSTER_STATE_CANDIDATE, ROSTER_STATE_ENROLLED):
             return {"departed": False, "reason": "state"}
+        if state == ROSTER_STATE_ENROLLED and running:
+            # the mid-run departure rides DEFERRED: the registry keeps
+            # the seat until the round's pairing walks it (the same
+            # round's return cancels the record, the seat never
+            # leaves its exact place); the pairing applies the
+            # registry's own depart and the ghost follows
+            await self._pending().replace_one(
+                {"_id": f"{tournament_id}:{discord_id}"},
+                {
+                    "_id": f"{tournament_id}:{discord_id}",
+                    "tournament_id": tournament_id,
+                    "guild_id": self._guild_id,
+                    "discord_id": discord_id,
+                    "at": now,
+                },
+                upsert=True,
+            )
+            return {"departed": True, "state": state, "running": True, "pending": True}
         try:
-            await self._registry.depart(str(document["_id"]), discord_id, now)
+            await self._registry.depart(tournament_id, discord_id, now)
         except TournamentStateError:
             return {"departed": False, "reason": "state"}
-        return {
-            "departed": True,
-            "state": state,
-            "running": str(document.get("state") or "") == "running",
-        }
+        return {"departed": True, "state": state, "running": running}
 
     async def sweep_roster(self) -> list[dict[str, Any]]:
         """The live tournament's seated roster for the Discord-leave sweep.
 
         The owner's 2026-12-28 direction: the preview and the opening
-        sweep the seats first - every ENROLLED player and every
+        sweep the seats first - every ENROLDED player and every
         CANDIDATE whose Discord member is gone departs on the spot
-        (the engine's own door above). The read carries each seat's
-        id, display name and state; the COG owns the guild lookup
-        (the engine never sees Discord, R6).
+        (the engine's own door above). The evening amendment: the
+        mid-tournament waitlist rides the sweep too (a waiting or
+        admitted late seat whose member left departs like any seat),
+        and a seat already riding a DEFERRED departure never re-departs
+        (the record owns the exit, the sweep skips it). The read
+        carries each seat's id, display name and state; the COG owns
+        the guild lookup (the engine never sees Discord, R6).
         """
         document = await self.live_tournament()
         if document is None:
             return []
         tournament_id = str(document["_id"])
+        pending = await self._pending_ids(tournament_id)
         seats: list[dict[str, Any]] = []
         for state in (ROSTER_STATE_CANDIDATE, ROSTER_STATE_ENROLLED):
             for entry in await self._registry.roster(tournament_id, state=state):
+                discord_id = str(entry.get("discord_id") or "")
+                if discord_id in pending:
+                    continue
                 seats.append(
                     {
-                        "discord_id": str(entry.get("discord_id") or ""),
+                        "discord_id": discord_id,
                         "display_name": str(entry.get("display_name") or ""),
                         "state": state,
                     }
                 )
+        for entry in await self._load_late(
+            tournament_id, (LATE_STATE_WAITLIST, LATE_STATE_ADMITTED)
+        ):
+            seats.append(
+                {
+                    "discord_id": str(entry.get("discord_id") or ""),
+                    "display_name": str(entry.get("display_name") or ""),
+                    "state": str(entry.get("state") or ""),
+                }
+            )
         return seats
 
     async def validate_candidates(self, tournament_id: str, *, now: int) -> dict[str, int]:
@@ -503,9 +690,27 @@ class PongSeasonEngine:
             raise TournamentStateError(
                 f"tournament {tournament_id!r} is {state!r} - start it before opening a round"
             )
+        # the deferred mid-run departures APPLY here (the 2026-12-28
+        # evening amendment): the registry's own depart lands at the
+        # pairing, the seat's competitive truth - the round still
+        # seats them until now - follows the R63 rule at last
+        for pending in await self._load_pending(tournament_id):
+            pending_id = str(pending.get("discord_id") or "")
+            try:
+                await self._registry.depart(tournament_id, pending_id, now)
+            except (TournamentStateError, ValueError):
+                # already moved or already gone: the record still leaves
+                pass
+            await self._pending().delete_one({"_id": str(pending.get("_id") or "")})
         roster = await self._registry.roster(tournament_id, state=ROSTER_STATE_ENROLLED)
         if not roster:
             raise ValueError(f"tournament {tournament_id!r} has no enrolled player")
+        # the mid-tournament waitlist's waiting seats (the 2026-12-28
+        # evening direction): the fresh draw and the running pairing
+        # both read them - a round-1 opening seats them straight into
+        # the seed-adjacent draw, a later one admits them two by two
+        late_waiting = await self._load_late(tournament_id, (LATE_STATE_WAITLIST,))
+        late_admitted = await self._load_late(tournament_id, (LATE_STATE_ADMITTED,))
         # the EFFECTIVE settings (the owner's 2026-12-20 direction): the
         # setup wizard's pin layers over the declaration - the round
         # rides the organizer's format (BO, presets, timezone), never
@@ -518,7 +723,25 @@ class PongSeasonEngine:
         )
         if previous is None:
             policy = "seed_adjacent"
-            pairs, waitlist = pair_seed_adjacent(roster)
+            # a fresh draw seats the waiting players too (they entered
+            # between the start and the first round - the seed-adjacent
+            # rule places their level straight); a waiter the odd count
+            # leaves out keeps their WAITING seat (the store's queue),
+            # never the round document's rotation
+            pairs, draw = pair_seed_adjacent(
+                list(roster)
+                + [
+                    {
+                        "discord_id": str(entry.get("discord_id") or ""),
+                        "display_name": str(entry.get("display_name") or ""),
+                        "profile": dict(entry.get("profile") or {}),
+                        "seed": int(entry.get("seed") or 0),
+                        "late": True,
+                    }
+                    for entry in late_waiting
+                ]
+            )
+            waitlist = [seat for seat in draw if not seat.get("late")]
         else:
             policy = _resolve_move_policy(move_policy)
             pairs, waitlist = self._movement(previous, policy)
@@ -531,9 +754,44 @@ class PongSeasonEngine:
             # the top ghost (the +-50 seed window takes the seat
             # itself, anything wider inserts at the seed's table
             # average and shifts the chain one place toward the ghost)
-            enrolled_ids = {str(entry.get("discord_id") or "") for entry in roster}
+            enrolled_ids = {str(entry.get("discord_id") or "") for entry in roster} | {
+                str(entry.get("discord_id") or "") for entry in late_admitted
+            }
             pairs, waitlist = seat_departures(pairs, waitlist, enrolled_ids)
-            pairs, waitlist = seat_replacements(pairs, waitlist)
+            # the mid-tournament waitlist rides the SAME queue (the
+            # 2026-12-28 evening direction): the rotation's own waiter
+            # stands first, the waiting players follow in their
+            # application order - the ghosts fill off the queue's head
+            # (the R63 rule), the pairs then enter two by two
+            queue = list(waitlist) + [
+                {
+                    "discord_id": str(entry.get("discord_id") or ""),
+                    "display_name": str(entry.get("display_name") or ""),
+                    "profile_id": str((entry.get("profile") or {}).get("profile_id") or ""),
+                    "seed": int(entry.get("seed") or 0),
+                    "late": True,
+                }
+                for entry in late_waiting
+            ]
+            pairs, queue = seat_replacements(pairs, queue)
+            pairs, queue = admit_waiting_pairs(pairs, queue)
+            waitlist = [seat for seat in queue if not seat.get("late")]
+        # the seated waiters' own store catches up (they play now); the
+        # ones the pairing left out keep their waiting seat - and the
+        # seat dicts never carry the queue's own bookkeeping tags
+        seated_ids = {
+            str(seat.get("discord_id") or "") for pair in pairs for seat in pair
+        }
+        for entry in late_waiting:
+            if str(entry.get("discord_id") or "") in seated_ids:
+                await self._save_late(
+                    {**entry, "state": LATE_STATE_ADMITTED, "admitted_at": now}
+                )
+        for pair in pairs:
+            for seat in pair:
+                seat.pop("late", None)
+        for seat in waitlist:
+            seat.pop("late", None)
         names = _round_table_names(round_index, len(pairs))
 
         def _round_players(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -786,8 +1044,11 @@ class PongSeasonEngine:
         The owner's 2026-12-21 direction: the elo refresh runs DURING
         the registrations too - while the tournament enrolls the door
         carries the CANDIDATES (the level the inscriptions hold before
-        the freeze); once it runs, the enrolled participants. [] when
-        no live tournament rides.
+        the freeze); once it runs, the enrolled participants. The
+        2026-12-28 evening amendment: a running tournament's fetch
+        list carries the mid-tournament waitlist's seats too (the
+        waiting AND the admitted ones - their anchor seed rides the
+        same live refresh). [] when no live tournament rides.
         """
         document = await self.live_tournament()
         if document is None:
@@ -796,7 +1057,12 @@ class PongSeasonEngine:
         roster_state = (
             ROSTER_STATE_ENROLLED if state == TOURNAMENT_STATE_RUNNING else ROSTER_STATE_CANDIDATE
         )
-        return await self._registry.roster(str(document["_id"]), state=roster_state)
+        roster = await self._registry.roster(str(document["_id"]), state=roster_state)
+        if state != TOURNAMENT_STATE_RUNNING:
+            return roster
+        return roster + await self._load_late(
+            str(document["_id"]), (LATE_STATE_WAITLIST, LATE_STATE_ADMITTED)
+        )
 
     async def update_roster_elo(
         self, ratings: list[dict[str, Any]], *, now: int
@@ -828,6 +1094,36 @@ class PongSeasonEngine:
         counts = await self._registry.refresh_roster_elo(
             tournament_id, ratings=ratings, now=now, state=roster_state
         )
+        # the mid-tournament waitlist's seats reseed too (the 2026-12-28
+        # evening direction): the fetched pairs ratchet the late
+        # entries' anchor seed (never backwards, the ratchet's own
+        # rule) so the next admission rides the refreshed level
+        if state == TOURNAMENT_STATE_RUNNING:
+            by_id = {str(item.get("discord_id") or ""): item for item in ratings or ()}
+            for entry in await self._load_late(
+                tournament_id, (LATE_STATE_WAITLIST, LATE_STATE_ADMITTED)
+            ):
+                snapshot = by_id.get(str(entry.get("discord_id") or ""))
+                if snapshot is None:
+                    continue
+                current = int(snapshot.get("current_elo") or 0)
+                if current <= 0:
+                    continue
+                profile = dict(entry.get("profile") or {})
+                bound_id = str(snapshot.get("profile_id") or "")
+                if bound_id:
+                    profile["profile_id"] = bound_id
+                profile["current_elo"] = current
+                profile["max_elo"] = max(
+                    int(profile.get("max_elo") or 0), int(snapshot.get("max_elo") or current)
+                )
+                await self._save_late(
+                    {
+                        **entry,
+                        "profile": profile,
+                        "seed": max(int(entry.get("seed") or 0), current),
+                    }
+                )
         roster = await self._registry.roster(tournament_id, state=roster_state)
         await self._sync_round_names(tournament_id, roster)
         return {
@@ -1164,7 +1460,23 @@ class PongSeasonEngine:
         )
         if previous is None:
             policy = "seed_adjacent"
-            pairs, waitlist = pair_seed_adjacent(roster)
+            # a fresh draw projects the waiting players too (the same
+            # merge the real opening seats); a waiter the odd count
+            # leaves out keeps their waiting seat on the projection
+            pairs, draw = pair_seed_adjacent(
+                list(roster)
+                + [
+                    {
+                        "discord_id": str(entry.get("discord_id") or ""),
+                        "display_name": str(entry.get("display_name") or ""),
+                        "profile": dict(entry.get("profile") or {}),
+                        "seed": int(entry.get("seed") or 0),
+                        "late": True,
+                    }
+                    for entry in await self._load_late(tournament_id, (LATE_STATE_WAITLIST,))
+                ]
+            )
+            waitlist = [seat for seat in draw if not seat.get("late")]
         else:
             policy = _resolve_move_policy(move_policy)
             # the owner's 2026-12-27 evening direction: an UNPLAYED
@@ -1184,17 +1496,45 @@ class PongSeasonEngine:
             # mid-tournament changes exactly like the real opening - the
             # departed seats turn forfait ghosts, the waitlist's head
             # steps into the top ghost, the ghosts keep their honest
-            # name for the admin's read (nothing lands in storage)
-            enrolled_ids = {str(entry.get("discord_id") or "") for entry in roster}
+            # name for the admin's read (nothing lands in storage);
+            # the evening amendment: the DEFERRED departures read as
+            # gone (their registry depart lands at the pairing, the
+            # projection never writes) and the waiting pairs enter
+            # exactly where the real opening would seat them
+            pending = await self._pending_ids(tournament_id)
+            enrolled_ids = (
+                {str(entry.get("discord_id") or "") for entry in roster}
+                - pending
+                | {
+                    str(entry.get("discord_id") or "")
+                    for entry in await self._load_late(tournament_id, (LATE_STATE_ADMITTED,))
+                }
+            )
             pairs, waitlist = seat_departures(pairs, waitlist, enrolled_ids)
-            pairs, waitlist = seat_replacements(pairs, waitlist)
+            queue = list(waitlist) + [
+                {
+                    "discord_id": str(entry.get("discord_id") or ""),
+                    "display_name": str(entry.get("display_name") or ""),
+                    "profile_id": str((entry.get("profile") or {}).get("profile_id") or ""),
+                    "seed": int(entry.get("seed") or 0),
+                    "late": True,
+                }
+                for entry in await self._load_late(tournament_id, (LATE_STATE_WAITLIST,))
+            ]
+            pairs, queue = seat_replacements(pairs, queue)
+            pairs, queue = admit_waiting_pairs(pairs, queue)
+            waitlist = [seat for seat in queue if not seat.get("late")]
         names = _round_table_names(round_index, len(pairs))
+        late_entries = await self._load_late(tournament_id)
 
         def _project(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
             """Project the pairs onto the preview (elo joined when known)."""
             if previous is None:
                 return [_preview_player(entry) for entry in entries]
-            by_id = {str(entry.get("discord_id") or ""): entry for entry in roster}
+            by_id = {
+                str(entry.get("discord_id") or ""): entry
+                for entry in roster + late_entries
+            }
             projected: list[dict[str, Any]] = []
             for entry in entries:
                 known = by_id.get(str(entry.get("discord_id") or ""))
@@ -1228,6 +1568,19 @@ class PongSeasonEngine:
                 for index, pair in enumerate(pairs)
             ],
             "waitlist": _project(waitlist),
+            "late": [
+                {
+                    "discord_id": str(entry.get("discord_id") or ""),
+                    "display_name": str(entry.get("display_name") or ""),
+                    "seed": int(entry.get("seed") or 0),
+                }
+                for entry in await self._load_late(tournament_id, (LATE_STATE_WAITLIST,))
+                if not any(
+                    str(player.get("discord_id") or "") == str(entry.get("discord_id") or "")
+                    for table in pairs
+                    for player in table
+                )
+            ],
         }
 
     async def civ_draft_base_preset(self) -> str:
@@ -1713,6 +2066,13 @@ class PongSeasonEngine:
             rounds += await self._delete_rounds(tournament_id)
         cast_result = await self._casts().delete_many({"guild_id": self._guild_id})
         casts = int(getattr(cast_result, "deleted_count", 0))
+        # the mid-tournament waitlist and the deferred departures ride
+        # the same test data (the 2026-12-28 evening direction): the
+        # cleanup drops them with the rest
+        late_result = await self._late().delete_many({"guild_id": self._guild_id})
+        pending_result = await self._pending().delete_many({"guild_id": self._guild_id})
+        late = int(getattr(late_result, "deleted_count", 0))
+        pendings = int(getattr(pending_result, "deleted_count", 0))
         live = await self.live_tournament()
         outcome = "none"
         roster = 0
@@ -1746,6 +2106,8 @@ class PongSeasonEngine:
             "roster": roster,
             "rounds": rounds,
             "casts": casts,
+            "late": late,
+            "pending": pendings,
             "channels": channels,
             "names": names,
         }
@@ -1761,6 +2123,14 @@ class PongSeasonEngine:
     def _casts(self) -> Any:
         """The caster records' collection (the mod's storage seam, R8)."""
         return ModStorage(self._database, "pong").collection("casts")
+
+    def _late(self) -> Any:
+        """The mid-tournament waitlist's collection (the mod's seam, R8)."""
+        return ModStorage(self._database, "pong").collection("late")
+
+    def _pending(self) -> Any:
+        """The deferred mid-run departures' collection (the mod's seam, R8)."""
+        return ModStorage(self._database, "pong").collection("pending")
 
     async def _save_round(self, document: dict[str, Any]) -> None:
         """Upsert one round document (the round id is the stable id)."""
@@ -1785,3 +2155,59 @@ class PongSeasonEngine:
         """Delete one tournament's round documents; return the count."""
         result = await self._rounds().delete_many({"tournament_id": tournament_id})
         return int(getattr(result, "deleted_count", 0))
+
+    # --- the mid-tournament waitlist (the owner's 2026-12-28 evening) ----
+
+    async def _load_late(
+        self, tournament_id: str, states: tuple[str, ...] | None = None
+    ) -> list[dict[str, Any]]:
+        """The tournament's late entries (optionally filtered by state).
+
+        The FIFO order is the APPLICATION time (``applied_at``, the id
+        breaking the ties) - the queue reads first-come-first-served.
+        """
+        cursor = self._late().find({"tournament_id": tournament_id})
+        entries = [dict(item) async for item in cursor]
+        if states is not None:
+            entries = [entry for entry in entries if str(entry.get("state") or "") in states]
+        return sorted(entries, key=lambda entry: (int(entry.get("applied_at") or 0), str(entry["_id"])))
+
+    async def _save_late(self, entry: dict[str, Any]) -> None:
+        """Upsert one late entry (the entry id is the stable id)."""
+        await self._late().replace_one({"_id": entry["_id"]}, entry, upsert=True)
+
+    async def _late_entry(self, tournament_id: str, discord_id: str) -> dict[str, Any] | None:
+        """Return one player's late entry (None when they hold none)."""
+        document = await self._late().find_one({"_id": f"{tournament_id}:{discord_id}"})
+        return dict(document) if document is not None else None
+
+    async def _load_pending(self, tournament_id: str) -> list[dict[str, Any]]:
+        """The tournament's deferred mid-run departures (FIFO by record)."""
+        cursor = self._pending().find({"tournament_id": tournament_id})
+        return [dict(item) async for item in cursor]
+
+    async def _pending_ids(self, tournament_id: str) -> set[str]:
+        """The deferred departures' player ids (the active-seat read)."""
+        return {
+            str(item.get("discord_id") or "")
+            for item in await self._load_pending(tournament_id)
+        }
+
+    async def _seats_in_live_round(self, tournament_id: str, discord_id: str) -> bool:
+        """Whether the player still seats in the live round's tables.
+
+        The same-round re-entry's own read: a departure's seat holds
+        until the round's pairing walks (the R63 rule), so a player
+        whose id still reads on the CURRENT round's tables never left
+        the ladder - their return restores the seat exactly where the
+        movement would have walked it, their played result counting.
+        """
+        rounds = await self._load_rounds(tournament_id)
+        current = max(rounds, key=lambda item: int(item.get("round") or 0), default=None)
+        if current is None:
+            return False
+        return any(
+            str(player.get("discord_id") or "") == str(discord_id)
+            for table in current.get("tables") or ()
+            for player in table.get("players") or ()
+        )
