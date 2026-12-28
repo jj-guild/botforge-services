@@ -8,6 +8,7 @@ redeploy, and every button is restart-proof.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Sequence
 
 import discord
@@ -65,7 +66,7 @@ def _card_media(interaction: discord.Interaction, card: str) -> list[Any]:
     return [discord.ui.MediaGallery(discord.MediaGalleryItem(media=url))]
 
 
-async def open_card_confirmation(
+async def _open_stacked_confirmation(
     interaction: discord.Interaction,
     *,
     card: str,
@@ -75,10 +76,11 @@ async def open_card_confirmation(
     tags: Sequence[str] = (),
     target: str = "",
 ) -> None:
-    """Show one reusable fiche + explicit confirmation before any effect."""
+    """Keep the previous stacked view as a safe rendering fallback."""
     strings = strings_for(interaction)
     emoji, label = _card_label(interaction, card)
-    lines = [f"## {emoji} {label}"]
+    title = label if label.startswith(emoji) else f"{emoji} {label}"
+    lines = [f"## {title}"]
     if tags:
         lines.append(" · ".join(str(tag) for tag in tags))
     lines.extend(str(line) for line in details if line)
@@ -104,6 +106,100 @@ async def open_card_confirmation(
         ),
     )
     await open_unique_ephemeral(interaction, view=view)
+
+
+def _composite_title(label: str, card: str) -> str:
+    """Remove leading emoji/markdown that Inter does not need to rasterize."""
+    cleaned = re.sub(r"^[^\w]+", "", label, flags=re.UNICODE).strip()
+    return cleaned or card.replace("_", " ")
+
+
+async def open_card_confirmation(
+    interaction: discord.Interaction,
+    *,
+    card: str,
+    parent: str,
+    stock: int,
+    details: Sequence[str],
+    tags: Sequence[str] = (),
+    target: str = "",
+    owned_label: str | None = None,
+    question: str | None = None,
+    muted_indexes: Sequence[int] = (),
+    composite: bool = True,
+) -> None:
+    """Show the shared composite, or the stacked view when composite is off."""
+    if not composite:
+        await _open_stacked_confirmation(
+            interaction,
+            card=card,
+            parent=parent,
+            stock=stock,
+            details=details,
+            tags=tags,
+            target=target,
+        )
+        return
+
+    strings = strings_for(interaction)
+    _emoji, label = _card_label(interaction, card)
+    tag_offset = 1 if tags else 0
+    composite_lines = [
+        *([" · ".join(str(tag) for tag in tags)] if tags else []),
+        *(str(line) for line in details if line),
+        *([str(target)] if target else []),
+    ]
+    filename = f"{card}-activation.png"
+    try:
+        from .card_composite import card_composite_file
+
+        attachment = await card_composite_file(
+            card,
+            title=_composite_title(label, card),
+            lines=composite_lines,
+            stock=stock,
+            owned_label=owned_label or str(strings["card_activation_owned"]),
+            question=question or str(strings["card_activation_confirm"]),
+            muted_indexes=[index + tag_offset for index in muted_indexes],
+            filename=filename,
+        )
+        if attachment is None:
+            raise ValueError("card artwork unavailable")
+        view = surface(
+            _CARD_SURFACE,
+            discord.ui.MediaGallery(
+                discord.MediaGalleryItem(media=f"attachment://{filename}")
+            ),
+            discord.ui.Container(
+                discord.ui.ActionRow(
+                    CardActivationApplyButton(
+                        parent, card, str(strings["card_activation_apply"])
+                    ).item,
+                    CardActivationCancelButton(
+                        parent, card, str(strings["card_activation_cancel"])
+                    ).item,
+                ),
+                accent_colour=discord.Colour.gold(),
+            ),
+        )
+    except Exception:
+        logger.warning(
+            "kingdom: composite card rendering failed card=%s; using stacked fallback",
+            card,
+            exc_info=True,
+        )
+        await _open_stacked_confirmation(
+            interaction,
+            card=card,
+            parent=parent,
+            stock=stock,
+            details=details,
+            tags=tags,
+            target=target,
+        )
+        return
+
+    await open_unique_ephemeral(interaction, view=view, files=[attachment])
 
 
 async def _return_to_parent(interaction: discord.Interaction, parent: str) -> None:

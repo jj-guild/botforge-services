@@ -10,7 +10,7 @@ import pytest
 
 from botforge.mods.kingdom.attacks import AttackService
 from botforge.mods.kingdom.cogs.kingdom import card_activation as cards
-from botforge.mods.kingdom.cogs.kingdom import lieux
+from botforge.mods.kingdom.cogs.kingdom import card_composite, lieux
 from botforge.mods.kingdom.cogs.kingdom import regie
 from botforge.mods.kingdom.cogs.kingdom.strings import strings as mod_strings
 from botforge.mods.kingdom.economy import (
@@ -67,6 +67,7 @@ async def test_confirmation_shows_stock_effect_question_and_persistent_buttons(
         stock=1,
         details=("Effet de démonstration", "IA actuelle : 1/5"),
         tags=("Défense", "IA"),
+        composite=False,
     )
 
     view = opened[0]["view"]
@@ -75,9 +76,80 @@ async def test_confirmation_shows_stock_effect_question_and_persistent_buttons(
     assert "Jeu d’armes" in body
     assert "Effet de démonstration" in body
     assert "Stock disponible" in body and "1" in body
-    assert "Voulez-vous appliquer l’effet" in body
+    assert "Veux-tu jouer cette carte ?" in body
     assert "kingdoms:card:apply:remparts:jeu_d_armes" in ids
     assert "kingdoms:card:cancel:remparts:jeu_d_armes" in ids
+
+
+@pytest.mark.asyncio
+async def test_composite_uses_live_text_native_buttons_and_attachment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    opened: list[dict[str, Any]] = []
+    rendered: dict[str, Any] = {}
+    attachment = object()
+
+    async def fake_open(interaction: Any, *args: Any, **kwargs: Any) -> None:
+        opened.append(kwargs)
+
+    async def fake_composite(_card: str, **kwargs: Any) -> Any:
+        rendered.update(kwargs)
+        return attachment
+
+    monkeypatch.setattr(cards, "open_unique_ephemeral", fake_open)
+    monkeypatch.setattr(cards, "strings_for", lambda _interaction: mod_strings("fr"))
+    monkeypatch.setattr(cards, "_card_label", lambda _interaction, _card: ("⚔️", "⚔️ Jeu d’armes"))
+    monkeypatch.setattr(card_composite, "card_composite_file", fake_composite)
+
+    await cards.open_card_confirmation(
+        _interaction(),
+        card="jeu_d_armes",
+        parent="remparts",
+        stock=2,
+        details=("Effet court", "IA actuelle : 3/5"),
+        muted_indexes=(1,),
+    )
+
+    assert rendered["title"] == "Jeu d’armes"
+    assert rendered["stock"] == 2
+    assert rendered["lines"] == ["Effet court", "IA actuelle : 3/5"]
+    assert rendered["muted_indexes"] == [1]
+    assert rendered["filename"] == "jeu_d_armes-activation.png"
+    assert opened[0]["files"] == [attachment]
+    assert _texts(opened[0]["view"]) == ""
+    assert _ids(opened[0]["view"]) == {
+        "kingdoms:card:apply:remparts:jeu_d_armes",
+        "kingdoms:card:cancel:remparts:jeu_d_armes",
+    }
+
+
+@pytest.mark.asyncio
+async def test_composite_failure_uses_stacked_fallback_without_applying(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fallback: dict[str, Any] = {}
+
+    async def fake_composite(_card: str, **_kwargs: Any) -> Any:
+        raise RuntimeError("renderer unavailable")
+
+    async def fake_fallback(_interaction: Any, **kwargs: Any) -> None:
+        fallback.update(kwargs)
+
+    monkeypatch.setattr(cards, "strings_for", lambda _interaction: mod_strings("fr"))
+    monkeypatch.setattr(cards, "_card_label", lambda _interaction, _card: ("⚔️", "Jeu d’armes"))
+    monkeypatch.setattr(card_composite, "card_composite_file", fake_composite)
+    monkeypatch.setattr(cards, "_open_stacked_confirmation", fake_fallback)
+
+    await cards.open_card_confirmation(
+        _interaction(),
+        card="jeu_d_armes",
+        parent="remparts",
+        stock=1,
+        details=("Effet court",),
+    )
+
+    assert fallback["card"] == "jeu_d_armes"
+    assert fallback["stock"] == 1
 
 
 @pytest.mark.asyncio
@@ -218,7 +290,10 @@ async def test_remparts_button_uses_confirmation_when_enabled(
     assert captured["card"] == "jeu_d_armes"
     assert captured["parent"] == "remparts"
     assert captured["stock"] == 1
-    assert any("IA actuelle" in line for line in captured["details"])
+    assert captured["details"][0] == mod_strings("fr")["card_activation_effect_short"]
+    assert captured["details"][1] == mod_strings("fr")["card_activation_rush_short"]
+    assert "IA actuelle" in captured["details"][2]
+    assert captured["muted_indexes"] == (2,)
 
 
 @pytest.mark.asyncio

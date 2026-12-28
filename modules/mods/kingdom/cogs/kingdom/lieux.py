@@ -2469,20 +2469,18 @@ class LieuxRempartsUseButton(
                     )
                     return
                 level, name = _ai_display(strings, state, kingdom)
-                details: list[str] = []
-                effect = (catalog.get("market_effect") or {}).get(self.card)
-                usage = (catalog.get("market_usage") or {}).get(self.card)
-                if effect:
-                    details.append(str(catalog["market_card_effect"]).format(effect))
-                if usage:
-                    details.append(str(catalog["market_card_usage"]).format(usage))
-                details.append(str(catalog["card_activation_ai_current"]).format(level, name))
+                details: list[str] = [
+                    str(catalog["card_activation_effect_short"]),
+                    str(catalog["card_activation_rush_short"]),
+                    str(catalog["card_activation_ai_current"]).format(level, name),
+                ]
                 await open_card_confirmation(
                     interaction,
                     card=self.card,
                     parent="remparts",
                     stock=stock,
                     details=tuple(details),
+                    muted_indexes=(len(details) - 1,),
                 )
                 return
 
