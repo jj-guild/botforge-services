@@ -63,12 +63,14 @@ from botforge.mods.pong.errors import (
 from botforge.mods.pong.pairing import (
     admit_waiting_pairs,
     pair_montante_descendante,
+    pair_progressive,
     pair_seed_adjacent,
     pair_semi_blocked,
     project_unplayed_tables,
     refit_unfilled_ghosts,
     seat_departures,
     seat_replacements,
+    table_settled,
 )
 
 
@@ -110,6 +112,39 @@ def _round_table_names(round_index: int, count: int) -> list[str]:
     2026-12-15): the ladder reads top-down like a classic ladder.
     """
     return [f"R{round_index}-T{position + 1}" for position in range(count)]
+
+
+def _pre_settle_ghosts(tables: list[dict[str, Any]], now: int) -> None:
+    """Stamp the forfeit pre-settle on every table seating a ghost.
+
+    A table seating a ghost carries its match PRE-SETTLED: the
+    opponent's 3-0 win lands validated on the document (the round
+    never waits on an empty seat) and the ghost descends the ladder
+    like any loser until a replacement arrives (the owner's
+    2026-12-28 direction - a table of two ghosts hands the walkover
+    to the seat that reads first, so the ladder keeps walking). Both
+    doors share it: the fresh opening and the progressive wave.
+    """
+    for table in tables:
+        players = list(table.get("players") or ())
+        if not any(player.get("ghost") for player in players):
+            continue
+        alive = next(
+            (player for player in players if not player.get("ghost")),
+            players[0] if players else {},
+        )
+        table["result"] = {
+            "score": "3-0" if players and alive is players[0] else "0-3",
+            "reporter": "",
+            "status": "validated",
+            "winner": str(alive.get("discord_id") or ""),
+            "submitted_at": now,
+            "validated_at": now,
+            "validator": "forfeit",
+            "contested_at": None,
+            "contested_by": "",
+            "forfeit": True,
+        }
 
 
 def _table_player(entry: dict[str, Any]) -> dict[str, Any]:
@@ -722,16 +757,29 @@ class PongSeasonEngine:
         Round 1 pairs the roster seed-adjacently (the level spread,
         the highest level first - T1 reads at the top). EVERY later
         round walks a movement off the previous one
-        (D-PONG-013's ladder): the previous round must be complete -
-        every table validated, the admin's forced scores count - else
-        the typed RoundIncomplete door refuses; the movement rides
-        the declared policy (classic - the montante/descendante over
-        the whole chain, the default - or semi_blocked, the sealed
-        2-table series; pairing.py carries both rules and pins each
-        player's move on the document for the audit). The deadline:
-        the organizer's opening modal hands a custom epoch (a Discord
-        timestamp pasted at the door, the owner's 2026-12-15
-        direction); None keeps the declared window's computed close.
+        (D-PONG-013's ladder), riding the declared policy (classic -
+        the montante/descendante over the whole chain, the default -
+        or semi_blocked, the sealed 2-table series; pairing.py
+        carries both rules and pins each player's move on the
+        document for the audit). The deadline: the organizer's
+        opening modal hands a custom epoch (a Discord timestamp
+        pasted at the door, the owner's 2026-12-15 direction); None
+        keeps the declared window's computed close.
+
+        The owner's 2027-01-01 direction: the previous round no
+        longer needs to be COMPLETE - the round opens BY PIECES. A
+        next-round table seats once the feeders it reads carry
+        validated results (the settled players play ahead, the ones
+        still playing stay in their old salons); the tables still
+        watching an unsettled feeder ride the document's ``pending``
+        list and materialize on the NEXT call - the door's pursue,
+        or the validation's own tail. Only a previous round that
+        holds no openable pair refuses with the typed
+        RoundIncomplete door; a COMPLETE previous keeps the whole
+        pipeline below (the waitlist mechanics - the rejoin, the
+        replacements, the paired admissions, the refit - ride the
+        full walk alone: a reshuffle between waves would move
+        players under standing salons).
         """
         document = await self._registry.get_tournament(tournament_id)
         if document is None:
@@ -768,10 +816,20 @@ class PongSeasonEngine:
         # the yaml's standing values alone
         settings = dict(await self.effective_settings())
         rounds = await self._load_rounds(tournament_id)
-        round_index = max((int(item.get("round") or 0) for item in rounds), default=0) + 1
+        standing = max(rounds, key=lambda item: int(item.get("round") or 0), default=None)
+        # the standing round with pending tables GROWS on this call (the
+        # 2027-01-01 waves): the feeders that settled since the last pass
+        # materialize, the still-blocked seats keep waiting
+        if standing is not None and list(standing.get("pending") or ()):
+            return await self._wave_round(
+                standing, roster=roster, late_admitted=late_admitted, now=now
+            )
+        round_index = int(standing.get("round") or 0) + 1 if standing is not None else 1
         previous = next(
             (item for item in rounds if int(item.get("round") or 0) == round_index - 1), None
         )
+        positions: list[int] | None = None
+        pending_pairs: list[dict[str, Any]] = []
         if previous is None:
             policy = "seed_adjacent"
             # a fresh draw seats the waiting players too (they entered
@@ -795,46 +853,88 @@ class PongSeasonEngine:
             waitlist = [seat for seat in draw if not seat.get("late")]
         else:
             policy = _resolve_move_policy(move_policy)
-            pairs, waitlist = self._movement(previous, policy)
-            # the owner's 2026-12-28 direction: a seat that left the
-            # enrolled roster (the player's own exit, the admin's
-            # forced departure, the Discord-leave sweep) never punches
-            # a hole in the ladder - the movement first walks the
-            # previous round as it stands, the departed seats then
-            # turn FORFEIT ghosts and the waitlist's head steps into
-            # the top ghost (the +-50 seed window takes the seat
-            # itself, anything wider inserts at the seed's table
-            # average and shifts the chain one place toward the ghost)
-            enrolled_ids = {str(entry.get("discord_id") or "") for entry in roster} | {
-                str(entry.get("discord_id") or "") for entry in late_admitted
-            }
-            pairs, waitlist = seat_departures(pairs, waitlist, enrolled_ids)
-            # the mid-tournament waitlist rides the SAME queue (the
-            # 2026-12-28 evening direction): the rotation's own waiter
-            # stands first, the waiting players follow in their
-            # application order - the ghosts fill off the queue's head
-            # (the R63 rule), the pairs then enter two by two
-            queue = list(waitlist) + [
-                {
-                    "discord_id": str(entry.get("discord_id") or ""),
-                    "display_name": str(entry.get("display_name") or ""),
-                    "profile_id": str((entry.get("profile") or {}).get("profile_id") or ""),
-                    "seed": int(entry.get("seed") or 0),
-                    "late": True,
+            previous_tables = list(previous.get("tables") or ())
+            if not all(table_settled(table) for table in previous_tables):
+                # the owner's 2027-01-01 direction: a PARTIALLY settled
+                # previous opens the round BY PIECES - the pairs whose
+                # feeders both carry results seat now (the players
+                # still playing stay in their old salons), the blocked
+                # ones ride the document's pending list and materialize
+                # on the next wave; the waitlist mechanics stay the
+                # FULL walk's own (a reshuffle between waves would
+                # move players under standing salons), the waiters
+                # keep their waiting seat
+                formed, blocked = pair_progressive(
+                    previous_tables, list(previous.get("waitlist") or ()), policy
+                )
+                if not formed:
+                    raise RoundIncomplete(
+                        "no next-round table seats yet - every feeder pair still waits on a result"
+                    )
+                pairs = [list(entry["pair"]) for entry in formed]
+                positions = [int(entry["position"]) for entry in formed]
+                pending_pairs = [
+                    {
+                        "position": int(entry["position"]),
+                        "feeders": [str(feeder) for feeder in entry["feeders"]],
+                    }
+                    for entry in blocked
+                ]
+                waitlist = list(previous.get("waitlist") or ())
+                enrolled_ids = {str(entry.get("discord_id") or "") for entry in roster} | {
+                    str(entry.get("discord_id") or "") for entry in late_admitted
                 }
-                for entry in late_waiting
-            ]
-            pairs, queue = seat_replacements(pairs, queue)
-            pairs, queue = admit_waiting_pairs(pairs, queue)
-            # the owner's 2026-12-28 evening arbitration: a ghost the
-            # waitlist could not fill never keeps a table half-empty -
-            # the unfilled ghosts leave the chain and the REAL seats
-            # re-pair into whole tables (an odd count keeps the bottom
-            # ghost as the parity seat, its forfait rides the pre-settle
-            # on the document); two departures with nobody waiting
-            # remove a table
-            pairs = refit_unfilled_ghosts(pairs)
-            waitlist = [seat for seat in queue if not seat.get("late")]
+                pairs, waitlist = seat_departures(pairs, waitlist, enrolled_ids)
+                # the ghosts a progressive wave leaves stay whole: their
+                # match rides the pre-settle on the document below, the
+                # waiters ride the next FULL opening's own replacements
+            else:
+                pairs, waitlist = self._movement(previous, policy)
+                # the owner's 2026-12-28 direction: a seat that left the
+                # enrolled roster (the player's own exit, the admin's
+                # forced departure, the Discord-leave sweep) never punches
+                # a hole in the ladder - the movement first walks the
+                # previous round as it stands, the departed seats then
+                # turn FORFEIT ghosts and the waitlist's head steps into
+                # the top ghost (the +-50 seed window takes the seat
+                # itself, anything wider inserts at the seed's table
+                # average and shifts the chain one place toward the ghost)
+                enrolled_ids = {str(entry.get("discord_id") or "") for entry in roster} | {
+                    str(entry.get("discord_id") or "") for entry in late_admitted
+                }
+                pairs, waitlist = seat_departures(pairs, waitlist, enrolled_ids)
+                # the mid-tournament waitlist rides the SAME queue (the
+                # 2026-12-28 evening direction): the rotation's own waiter
+                # stands first, the waiting players follow in their
+                # application order - the ghosts fill off the queue's head
+                # (the R63 rule), the pairs then enter two by two
+                queue = list(waitlist) + [
+                    {
+                        "discord_id": str(entry.get("discord_id") or ""),
+                        "display_name": str(entry.get("display_name") or ""),
+                        "profile_id": str((entry.get("profile") or {}).get("profile_id") or ""),
+                        "seed": int(entry.get("seed") or 0),
+                        "late": True,
+                    }
+                    for entry in late_waiting
+                ]
+                pairs, queue = seat_replacements(pairs, queue)
+                pairs, queue = admit_waiting_pairs(pairs, queue)
+                # the owner's 2026-12-28 evening arbitration: a ghost the
+                # waitlist could not fill never keeps a table half-empty -
+                # the unfilled ghosts leave the chain and the REAL seats
+                # re-pair into whole tables (an odd count keeps the bottom
+                # ghost as the parity seat, its forfait rides the pre-settle
+                # on the document); two departures with nobody waiting
+                # remove a table
+                pairs = refit_unfilled_ghosts(pairs)
+                waitlist = [seat for seat in queue if not seat.get("late")]
+        if positions is None:
+            # the fresh draw and the full walk seat every position in
+            # chain order; the progressive one keeps the formed pairs'
+            # own chain positions (the T{n} names stay stable across
+            # the waves)
+            positions = list(range(len(pairs)))
         # the seated waiters' own store catches up (they play now); the
         # ones the pairing left out keep their waiting seat - and the
         # seat dicts never carry the queue's own bookkeeping tags
@@ -851,7 +951,12 @@ class PongSeasonEngine:
                 seat.pop("late", None)
         for seat in waitlist:
             seat.pop("late", None)
-        names = _round_table_names(round_index, len(pairs))
+        names = _round_table_names(round_index, len(pairs) + len(pending_pairs))
+        for entry in pending_pairs:
+            # the blocked pairs keep their own chain position's name, so
+            # a later wave materializes under the SAME salon name the
+            # board always read
+            entry["name"] = names[int(entry["position"])]
 
         def _round_players(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
             """Project the pairs onto the document (fresh or moved players)."""
@@ -881,43 +986,18 @@ class PongSeasonEngine:
             "civ_draft_pool_additions": settings.get("civ_draft_pool_additions"),
             "tables": [
                 {
-                    "index": index,
-                    "name": names[index],
+                    "index": position,
+                    "name": names[position],
                     "channel_id": "",
                     "players": _round_players(pair),
                 }
-                for index, pair in enumerate(pairs)
+                for position, pair in zip(positions, pairs, strict=True)
             ],
+            "pending": pending_pairs,
             "waitlist": _round_players(waitlist),
             "created_at": now,
         }
-        # a table seating a ghost carries its match PRE-SETTLED: the
-        # opponent's 3-0 win lands validated on the document (the
-        # round never waits on an empty seat) and the ghost descends
-        # the ladder like any loser until a replacement arrives (the
-        # owner's 2026-12-28 direction - a table of two ghosts hands
-        # the walkover to the seat that reads first, so the ladder
-        # keeps walking)
-        for table in round_document["tables"]:
-            players = list(table.get("players") or ())
-            if not any(player.get("ghost") for player in players):
-                continue
-            alive = next(
-                (player for player in players if not player.get("ghost")),
-                players[0] if players else {},
-            )
-            table["result"] = {
-                "score": "3-0" if players and alive is players[0] else "0-3",
-                "reporter": "",
-                "status": "validated",
-                "winner": str(alive.get("discord_id") or ""),
-                "submitted_at": now,
-                "validated_at": now,
-                "validator": "forfeit",
-                "contested_at": None,
-                "contested_by": "",
-                "forfeit": True,
-            }
+        _pre_settle_ghosts(round_document["tables"], now)
         await self._save_round(round_document)
         return round_document
 
@@ -938,6 +1018,123 @@ class PongSeasonEngine:
             )
         except ValueError as exc:
             raise RoundIncomplete(str(exc)) from exc
+
+    async def _wave_round(
+        self,
+        standing: dict[str, Any],
+        *,
+        roster: list[dict[str, Any]],
+        late_admitted: list[dict[str, Any]],
+        now: int,
+    ) -> dict[str, Any]:
+        """Grow a standing progressive round (the 2027-01-01 waves).
+
+        The feeders that settled since the last pass materialize at
+        their own chain positions (the salon names stay stable), the
+        still-blocked ones keep waiting on the document's pending
+        list. The composition re-reads the PREVIOUS round as it
+        stands now - a seat whose pair already rides the standing
+        round never moves twice (the walk is deterministic, this is
+        the safety net: such a pair keeps waiting), a departed seat
+        still turns a ghost and the ghost's match rides the
+        pre-settle. The door is idempotent: a wave with nothing new
+        to seat returns the document as it stands, the caller reads
+        the empty channel ids for the honest answer.
+        """
+        tournament_id = str(standing.get("tournament_id") or "")
+        rounds = await self._load_rounds(tournament_id)
+        previous = next(
+            (
+                item
+                for item in rounds
+                if int(item.get("round") or 0) == int(standing.get("round") or 0) - 1
+            ),
+            None,
+        )
+        if previous is None:
+            raise RoundIncomplete("the feeding round left the records")
+        policy = _resolve_move_policy(str(standing.get("move_policy") or ""))
+        formed, blocked = pair_progressive(
+            list(previous.get("tables") or ()),
+            list(previous.get("waitlist") or ()),
+            policy,
+        )
+        if not formed:
+            raise RoundIncomplete(
+                "no next-round table seats yet - every feeder pair still waits on a result"
+            )
+        round_index = int(standing.get("round") or 0)
+        held = {int(table.get("index") or 0) for table in standing.get("tables") or ()}
+        seated_ids = {
+            str(player.get("discord_id") or "")
+            for table in standing.get("tables") or ()
+            for player in table.get("players") or ()
+        }
+        enrolled_ids = {str(entry.get("discord_id") or "") for entry in roster} | {
+            str(entry.get("discord_id") or "") for entry in late_admitted
+        }
+        # the names cover every chain position ever seen - held,
+        # blocked or skipped - so a materializing table keeps the
+        # name the board always read for its position
+        width = max([len(formed) + len(blocked)] + [position + 1 for position in held])
+        names = _round_table_names(round_index, width)
+        added: list[dict[str, Any]] = []
+        skipped: list[dict[str, Any]] = []
+        for entry in formed:
+            position = int(entry["position"])
+            if position in held:
+                continue
+            pair, _ = seat_departures([list(entry["pair"])], [], enrolled_ids)
+            if any(str(seat.get("discord_id") or "") in seated_ids for seat in pair[0]):
+                # the safety net: the pair reads a player the standing
+                # round already seated elsewhere - it keeps waiting
+                # rather than moving anyone under a standing salon
+                skipped.append(
+                    {
+                        "position": position,
+                        "feeders": sorted(
+                            {
+                                str(seat.get("moved_from") or "")
+                                for seat in pair[0]
+                                if str(seat.get("moved_from") or "")
+                            }
+                        ),
+                    }
+                )
+                continue
+            added.append({"position": position, "pair": pair[0]})
+        for entry in added:
+            standing["tables"].append(
+                {
+                    "index": entry["position"],
+                    "name": names[entry["position"]],
+                    "channel_id": "",
+                    "players": [dict(seat) for seat in entry["pair"]],
+                }
+            )
+        pending = [
+            {
+                "position": int(entry["position"]),
+                "name": names[int(entry["position"])],
+                "feeders": [str(feeder) for feeder in entry["feeders"]],
+            }
+            for entry in blocked
+        ]
+        pending.extend(
+            {
+                "position": int(entry["position"]),
+                "name": names[int(entry["position"])],
+                "feeders": [str(feeder) for feeder in entry["feeders"]],
+            }
+            for entry in skipped
+        )
+        pending.sort(key=lambda entry: int(entry["position"]))
+        standing["pending"] = pending
+        _pre_settle_ghosts(
+            [table for table in standing["tables"] if not table.get("result")], now
+        )
+        await self._save_round(standing)
+        return standing
 
     async def record_channels(self, round_id: str, mapping: dict[str, str]) -> dict[str, Any] | None:
         """Persist the provisioned table channel ids onto the round document."""
@@ -1943,8 +2140,10 @@ class PongSeasonEngine:
         """Load one round document by id (the cog's read-only doors)."""
         return await self._load_round(round_id)
 
-    async def close_round(self, *, admin_id: str, now: int) -> dict[str, Any]:
-        """Close the live tournament's current round (the admin's door).
+    async def close_round(
+        self, *, admin_id: str, now: int, round_index: int | None = None
+    ) -> dict[str, Any]:
+        """Close one of the live tournament's rounds (the admin's door).
 
         The tables stop accepting results (the typed RoundClosed
         guards), the cog archives every salon still standing - the
@@ -1952,7 +2151,11 @@ class PongSeasonEngine:
         round, the FORCED scores ride the admin's edit as always.
         The door is idempotent: closing a closed round answers with
         the document instead of refusing, so a double click or a
-        re-run lands honest.
+        re-run lands honest. The owner's 2027-01-01 direction: the
+        door no longer reads the LATEST round alone - the selector
+        names the round to close (``round_index``), so a round the
+        admin left standing while a newer one plays still gets its
+        recap; None keeps the latest (the callers' standing read).
         """
         document = await self.live_tournament()
         if document is None:
@@ -1960,7 +2163,19 @@ class PongSeasonEngine:
         rounds = await self._load_rounds(str(document["_id"]))
         if not rounds:
             raise ValueError("no round to close")
-        round_document = max(rounds, key=lambda item: int(item.get("round") or 0))
+        if round_index is None:
+            round_document = max(rounds, key=lambda item: int(item.get("round") or 0))
+        else:
+            round_document = next(
+                (
+                    item
+                    for item in rounds
+                    if int(item.get("round") or 0) == int(round_index)
+                ),
+                None,
+            )
+            if round_document is None:
+                raise ValueError(f"no round {int(round_index)} rides the tournament")
         if not round_document.get("closed_at"):
             round_document["closed_at"] = now
             round_document["closed_by"] = str(admin_id)
@@ -1970,6 +2185,58 @@ class PongSeasonEngine:
             # stays castable (the retro-cast), the records ride their
             # own events' clocks
         return round_document
+
+    async def rounds_overview(self) -> list[dict[str, Any]]:
+        """The live tournament's rounds, each with its own state (the selector's read).
+
+        The owner's 2027-01-01 direction: the closing door offers
+        EVERY round the admin left standing, so the selector reads
+        each round's own truth - closed or standing, complete or
+        waiting, the tables' names with their settled read, the
+        pending pairs with the feeders they still watch.
+        """
+        document = await self.live_tournament()
+        if document is None:
+            return []
+        rounds = sorted(
+            await self._load_rounds(str(document["_id"])),
+            key=lambda item: int(item.get("round") or 0),
+        )
+        overview: list[dict[str, Any]] = []
+        for item in rounds:
+            tables = list(item.get("tables") or ())
+            waiting = list(item.get("pending") or ())
+            overview.append(
+                {
+                    "round": int(item.get("round") or 0),
+                    "round_id": str(item.get("_id") or ""),
+                    "tournament_id": str(item.get("tournament_id") or ""),
+                    "closed_at": int(item.get("closed_at") or 0),
+                    # a progressive round still holding pending pairs never
+                    # reads complete: the wave owns those seats
+                    "complete": bool(tables)
+                    and not waiting
+                    and all(table_settled(table) for table in tables),
+                    "tables": [
+                        {
+                            "name": str(table.get("name") or ""),
+                            "settled": table_settled(table),
+                        }
+                        for table in tables
+                    ],
+                    "pending": [
+                        {
+                            "name": str(entry.get("name") or ""),
+                            "feeders": [
+                                str(feeder) for feeder in entry.get("feeders") or ()
+                            ],
+                        }
+                        for entry in item.get("pending") or ()
+                    ],
+                    "waitlist": len(list(item.get("waitlist") or ())),
+                }
+            )
+        return overview
 
     def declared_settings(self) -> dict[str, Any]:
         """The mod's declared settings (the yaml's read-only door)."""

@@ -235,9 +235,13 @@ class PongContract(Protocol):
         ...
 
     async def engine_close_round(
-        self, guild_id: str, admin_id: str, now: int
+        self, guild_id: str, admin_id: str, now: int, round_index: int | None = None
     ) -> dict[str, Any]:
-        """Close the current round (the admin's settings door)."""
+        """Close one round (the admin's door; None keeps the latest)."""
+        ...
+
+    async def engine_rounds_overview(self, guild_id: str) -> list[dict[str, Any]]:
+        """The live tournament's rounds with their own state (the selector's read)."""
         ...
 
     async def engine_declared_settings(self, guild_id: str) -> dict[str, Any]:

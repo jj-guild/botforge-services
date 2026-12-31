@@ -302,10 +302,16 @@ class PongServiceImpl(PongContract):
         return await self._engine(guild_id).round_state(round_id)
 
     async def engine_close_round(
-        self, guild_id: str, admin_id: str, now: int
+        self, guild_id: str, admin_id: str, now: int, round_index: int | None = None
     ) -> dict[str, Any]:
-        """Close the current round (the admin's settings door)."""
-        return await self._engine(guild_id).close_round(admin_id=admin_id, now=now)
+        """Close one round (the admin's door; None keeps the latest)."""
+        return await self._engine(guild_id).close_round(
+            admin_id=admin_id, now=now, round_index=round_index
+        )
+
+    async def engine_rounds_overview(self, guild_id: str) -> list[dict[str, Any]]:
+        """The live tournament's rounds with their own state (the selector's read)."""
+        return await self._engine(guild_id).rounds_overview()
 
     async def engine_declared_settings(self, guild_id: str) -> dict[str, Any]:
         """The mod's effective settings: the declaration plus the overrides."""

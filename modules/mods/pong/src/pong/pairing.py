@@ -71,6 +71,19 @@ def pair_semi_blocked(
     player carries ``move`` ("up"/"down"/"stay"/"rejoin"/"waitlisted")
     and ``moved_from`` (the origin table's name, "" for the waitlist).
     """
+    return _rejoin_waitlist(tables, _series_pairs(tables), waitlist)
+
+
+def _series_pairs(tables: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """The semi-blocked composition alone (the walk's own core, no rejoin).
+
+    The same rule the full door walks - the sealed 2-table series, the
+    odd count's grouped lowest three - without the waitlist rejoin, so
+    the progressive walk (:func:`pair_progressive`) composes the chain
+    over the preview's projection without seating a waiter at a table
+    that may not stand yet (the rejoin belongs to the full walk, whose
+    bottom table is real).
+    """
     for table in tables:
         _settled_outcome(table)
     # an odd count groups the LOWEST three tables (the last ones in the
@@ -99,7 +112,7 @@ def pair_semi_blocked(
         new_pairs.append(low_seats)
     if grouped:
         new_pairs.extend(_chain_pairs(tables[-grouped:]))
-    return _rejoin_waitlist(tables, new_pairs, waitlist)
+    return new_pairs
 
 
 def pair_montante_descendante(
@@ -291,6 +304,59 @@ def _preview_placeholder(kind: str, name: str) -> dict[str, Any]:
         "display_name": "",
         "placeholder": kind,
     }
+
+
+def table_settled(table: dict[str, Any]) -> bool:
+    """Whether one table carries a settled outcome (the public read)."""
+    return _is_settled(table)
+
+
+def pair_progressive(
+    tables: list[dict[str, Any]],
+    waitlist: list[dict[str, Any]],
+    policy: str,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Compose the next round over a PARTIALLY settled one (the 2027-01-01 walk).
+
+    The owner's direction: the round opens BY PIECES - a next-round
+    table seats once the feeders it reads carry validated results, and
+    the players still playing stay in their old salons until their own
+    result lands. The walk rides the SAME composition rules as the
+    full opening (the montante/descendante chain or the semi-blocked
+    series) over the PREVIEW's projection: an unsettled feeder reads
+    as its two placeholders, so the rules compose the whole chain and
+    this door splits the pairs - a pair without placeholders is
+    OPENABLE now, a pair holding them carries the feeders' names for
+    the door's state. The returned formed entries keep each pair's
+    POSITION in the chain (the round's T{n} names stay stable across
+    the waves); the blocked entries carry the position and the
+    unsettled feeders' names.
+
+    The waitlist mechanics (the bottom rejoin, the replacements, the
+    paired admissions, the refit) stay the FULL walk's own: a
+    reshuffle between waves would move players under standing salons.
+    A progressively opened round seats its waiters at the next FULL
+    opening - the waitlist door keeps them visible meanwhile. The
+    ``waitlist`` read here belongs to the caller's honesty only.
+    """
+    projected = project_unplayed_tables(tables)
+    pairs = _series_pairs(projected) if policy == "semi_blocked" else _chain_pairs(projected)
+    formed: list[dict[str, Any]] = []
+    blocked: list[dict[str, Any]] = []
+    for position, pair in enumerate(pairs):
+        feeders = sorted(
+            {
+                str(seat.get("moved_from") or "")
+                for seat in pair
+                if str(seat.get("discord_id") or "").startswith("preview:")
+            }
+        )
+        entry = {"position": position, "pair": pair}
+        if feeders:
+            blocked.append({**entry, "feeders": feeders})
+        else:
+            formed.append(entry)
+    return formed, blocked
 
 
 def _moved(player: dict[str, Any], move: str, table: dict[str, Any]) -> dict[str, Any]:

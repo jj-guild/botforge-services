@@ -3026,3 +3026,211 @@ async def test_the_refresh_reseeds_the_waiting_late_seats() -> None:
     profile = dict((refreshed or {}).get("profile") or {})
     assert int(profile.get("current_elo") or 0) == 1800
     assert str(profile.get("profile_id") or "") == "p-u-late"
+
+
+async def _settle_named_tables(
+    engine: PongSeasonEngine, round_document: dict[str, Any], names: list[str], *, now: int
+) -> dict[str, Any]:
+    """Record the channels and force 3-0 on the NAMED tables alone.
+
+    The progressive waves' seam: the admin's override settles a CHOSEN
+    slice of the round, the rest keeps playing (the 2027-01-01 pieces).
+    """
+    channels = {
+        str(table["name"]): f"forced:{table['name']}" for table in round_document["tables"]
+    }
+    updated = await engine.record_channels(str(round_document["_id"]), channels)
+    assert updated is not None
+    for table in updated["tables"]:
+        if str(table["name"]) not in names:
+            continue
+        await engine.override_table_result(
+            channel_id=str(table["channel_id"]), admin_id="999", score="3-0", now=now
+        )
+    return updated
+
+
+def _seated_names(round_document: dict[str, Any]) -> list[list[str]]:
+    """The round's tables' seat names, read by the table's own index."""
+    ordered = sorted(round_document["tables"], key=lambda table: int(table.get("index") or 0))
+    return [
+        [str(player["display_name"]) for player in table["players"]] for table in ordered
+    ]
+
+
+async def test_the_partial_round_opens_by_pieces() -> None:
+    """The round opens BY PIECES over a partially settled one (2027-01-01).
+
+    The owner's direction: a next-round table seats once the feeders
+    it reads carry validated results - the settled players play ahead,
+    the still-playing ones stay in their old salons. The blocked pairs
+    ride the document's pending list with the feeders they still
+    watch; a previous round with NOTHING settled keeps the typed
+    refusal (no placeholder ever seats a real table).
+    """
+    players = [
+        _seeded_player(f"p{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine, tournament_id = await _started_engine_with("guild-r69a", players)
+    first = await engine.open_round(tournament_id, now=1004)
+    # nothing settled: the typed refusal keeps its door
+    with pytest.raises(RoundIncomplete):
+        await engine.open_round(tournament_id, now=1005)
+    # the two top tables settle: the chain's top pair composes alone
+    await _settle_named_tables(engine, first, ["R1-T1", "R1-T2"], now=1006)
+    second = await engine.open_round(tournament_id, now=1007)
+    assert int(second["round"]) == 2
+    assert [str(table["name"]) for table in second["tables"]] == ["R2-T1"], (
+        "only the top pair seats: both its feeders settled"
+    )
+    formed = second["tables"][0]
+    assert all(
+        not str(player.get("discord_id") or "").startswith("preview:")
+        for player in formed["players"]
+    ), "a placeholder never seats a real table"
+    assert sorted(str(player.get("moved_from")) for player in formed["players"]) == [
+        "R1-T1",
+        "R1-T2",
+    ], "the top pair seats the two settled winners"
+    assert [int(entry["position"]) for entry in second["pending"]] == [1, 2, 3, 4], (
+        "the four blocked pairs keep their own chain positions"
+    )
+    assert [str(entry["name"]) for entry in second["pending"]] == [
+        "R2-T2",
+        "R2-T3",
+        "R2-T4",
+        "R2-T5",
+    ], "the blocked pairs keep their position's stable salon name"
+    assert [entry["feeders"] for entry in second["pending"]] == [
+        ["R1-T3"],
+        ["R1-T4"],
+        ["R1-T3", "R1-T5"],
+        ["R1-T4", "R1-T5"],
+    ], "each blocked pair names the unsettled feeders it still watches"
+
+
+async def test_the_wave_grows_to_the_full_opening() -> None:
+    """The wave completes the progressive round EXACTLY like a full opening.
+
+    The key invariant: a round that opened by pieces and grew across
+    the waves lands the SAME seating the whole pipeline would have
+    seated at once - the same document, the same names, the same seats
+    (the waitlist mechanics aside, which the progressive opening
+    defers to the next full opening by design).
+    """
+    players = [
+        _seeded_player(f"p{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine, tournament_id = await _started_engine_with("guild-r69b", players)
+    first = await engine.open_round(tournament_id, now=1004)
+    await _settle_named_tables(engine, first, ["R1-T1", "R1-T2"], now=1005)
+    partial = await engine.open_round(tournament_id, now=1006)
+    assert len(partial["tables"]) == 1 and len(partial["pending"]) == 4
+    # the remaining feeders settle: the wave grows the SAME document
+    await _settle_named_tables(engine, first, ["R1-T3", "R1-T4", "R1-T5"], now=1007)
+    completed = await engine.open_round(tournament_id, now=1008)
+    assert str(completed["_id"]) == str(partial["_id"]), (
+        "the wave grows the standing round, it never opens a new one"
+    )
+    assert not list(completed.get("pending") or ()), "nothing keeps waiting anymore"
+    # the reference: the same roster, one complete opening
+    reference_engine, reference_id = await _started_engine_with(
+        "guild-r69c", [dict(player) for player in players]
+    )
+    reference_first = await reference_engine.open_round(reference_id, now=1004)
+    await _forced_round(reference_engine, reference_first, now=1007)
+    reference_second = await reference_engine.open_round(reference_id, now=1008)
+    assert _seated_names(completed) == _seated_names(reference_second), (
+        "the wave lands the full opening's exact seating"
+    )
+    assert [
+        str(table["name"]) for table in sorted(completed["tables"], key=lambda t: int(t["index"]))
+    ] == [str(table["name"]) for table in reference_second["tables"]], (
+        "the materialized tables keep the full opening's stable names"
+    )
+
+
+async def test_the_close_names_the_picked_round() -> None:
+    """The close door names ANY standing round (the 2027-01-01 incident).
+
+    A round left open while a newer one plays still closes - the
+    orphan recap never returns. The default keeps the LATEST (the
+    callers' standing read), an unknown index answers the honest
+    refusal, and the door stays idempotent.
+    """
+    players = [
+        _seeded_player(f"p{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine, tournament_id = await _started_engine_with("guild-r69d", players)
+    first = await engine.open_round(tournament_id, now=1004)
+    await _forced_round(engine, first, now=1005)
+    second = await engine.open_round(tournament_id, now=1006)
+    await _forced_round(engine, second, now=1007)
+    third = await engine.open_round(tournament_id, now=1008)
+    # the incident's shape: round 2 stayed open while round 3 plays
+    overview = await engine.rounds_overview()
+    assert [int(item["round"]) for item in overview] == [1, 2, 3]
+    assert all(int(item["closed_at"]) == 0 for item in overview), (
+        "the engine never closes a round by itself (the cog's tail owns the auto-close)"
+    )
+    closed = await engine.close_round(admin_id="42", now=1009, round_index=2)
+    assert int(closed["round"]) == 2 and int(closed["closed_at"]) == 1009
+    assert str(closed["closed_by"]) == "42"
+    overview = await engine.rounds_overview()
+    assert [int(item["closed_at"]) for item in overview] == [0, 1009, 0], (
+        "the picked round closes alone: the older and the newer keep standing"
+    )
+    # the default keeps the latest round (the callers' standing read)
+    latest = await engine.close_round(admin_id="42", now=1010)
+    assert int(latest["round"]) == 3
+    # idempotent: a closed round answers with its document
+    again = await engine.close_round(admin_id="42", now=1011, round_index=2)
+    assert int(again["closed_at"]) == 1009, "closing a closed round changes nothing"
+    with pytest.raises(ValueError, match="no round 9"):
+        await engine.close_round(admin_id="42", now=1012, round_index=9)
+    assert int(third["round"]) == 3, "the newer round keeps playing"
+
+
+async def test_the_overview_reads_each_rounds_own_state() -> None:
+    """The selector's read: each round's own truth (the 2027-01-01 door).
+
+    The overview carries every round with its own state - closed or
+    standing, the tables' settled flags, the pending pairs with the
+    feeders they watch - so the round management door never guesses
+    from the latest round alone.
+    """
+    players = [
+        _seeded_player(f"p{index}", f"P{index}", 1000 + 100 * index) for index in range(10)
+    ]
+    engine, tournament_id = await _started_engine_with("guild-r69e", players)
+    first = await engine.open_round(tournament_id, now=1004)
+    await _settle_named_tables(engine, first, ["R1-T1", "R1-T2"], now=1005)
+    second = await engine.open_round(tournament_id, now=1006)
+    overview = await engine.rounds_overview()
+    assert [int(item["round"]) for item in overview] == [1, 2]
+    r1 = overview[0]
+    assert str(r1["round_id"]) == str(first["_id"])
+    assert r1["complete"] is False
+    assert [bool(table["settled"]) for table in r1["tables"]] == [
+        True,
+        True,
+        False,
+        False,
+        False,
+    ], "the feeding round reads its own settled slice"
+    assert r1["pending"] == [] and int(r1["waitlist"]) == 0
+    r2 = overview[1]
+    assert str(r2["round_id"]) == str(second["_id"])
+    assert int(r2["closed_at"]) == 0 and r2["complete"] is False
+    assert [bool(table["settled"]) for table in r2["tables"]] == [False], (
+        "the freshly seated table starts resultless"
+    )
+    assert [str(entry["name"]) for entry in r2["pending"]] == [
+        "R2-T2",
+        "R2-T3",
+        "R2-T4",
+        "R2-T5",
+    ]
+    assert r2["pending"][0]["feeders"] == ["R1-T3"], (
+        "the pending pair names the unsettled feeder it watches"
+    )
