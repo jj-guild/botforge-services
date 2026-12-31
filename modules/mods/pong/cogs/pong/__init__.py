@@ -7205,6 +7205,12 @@ def _reset_handler(bot: Any, service: Any) -> Any:
 
 
 _SALON_SWEEPER: Any = None
+# the service instance register() wires: the cog's setup_hook reads it
+# to start the retention sweeper INSIDE the running event loop
+# (2026-12-31) - register() runs at bot BUILD time, before bot.run()
+# creates the loop, and a tasks.loop started there never turns (the
+# archived salons never swept themselves before this)
+_SERVICE: Any = None
 
 
 async def _sweep_archived_salons(
@@ -7295,9 +7301,14 @@ def _start_salon_sweeper(bot: Any, service: Any) -> None:
     The writes lock at validation (the archival); the DELETION
     rides this hourly loop: every archived salon past its declared
     retention leaves the guild and the round document pins the
-    deletion. Idempotent (a second register never starts a second
-    loop) and quiet: a registration without a running event loop
-    (the test suite) leaves the sweeper off.
+    deletion. The cog's setup_hook starts it (2026-12-31): the platform
+    runs that hook INSIDE the running event loop, where
+    ``tasks.loop.start()`` lands - the old build-time start (the register
+    hook) ran before ``bot.run()`` created the loop, the task sat on a
+    dead loop and the retention never swept (the owner's 2026-12-31
+    report: the archives never cleaned up). Idempotent (a second
+    register never starts a second loop) and quiet: a start without a
+    running event loop (the test suite) leaves the sweeper off.
     """
     global _SALON_SWEEPER
     if _SALON_SWEEPER is not None:
@@ -7666,7 +7677,12 @@ def register(bot: Any, config: Any) -> None:
     loses it — the persistent ModStorage-backed store lands with the
     engine, step 3, tracked in #439).
     """
+    global _SERVICE
     service = mod_service("pong").PongServiceImpl()
+    # the service rides the module: the cog's setup_hook reads it to
+    # start the retention sweeper INSIDE the running event loop (this
+    # registration runs at bot build time, before the loop lives)
+    _SERVICE = service
     wire_action("menu:mod:pong", "register", _register_handler(service))
     # the caster door (2026-12-17): the self-service role toggle beside
     # the register - one click joins the casters, one click leaves
@@ -7735,7 +7751,10 @@ def register(bot: Any, config: Any) -> None:
     # their Discord events and manage their own (two live casts max)
     wire_action(_CASTER_VIEW_ID, "cast_create", _cast_create_handler(bot, service))
     wire_action(_CASTER_VIEW_ID, "cast_manage", _cast_manage_handler(bot, service))
-    _start_salon_sweeper(bot, service)
+    # the retention sweeper NO LONGER starts here (2026-12-31): this
+    # registration runs at bot build time, before the event loop exists -
+    # the loop starts from the cog's setup_hook instead, inside the
+    # running loop (the dead-loop bug behind the never-swept archives)
     # the ROOT scope's mirror sync (2026-12-19): the Synchroniser that
     # provisions #helper lands the tutorial in the SAME click - the
     # scope_surfaces extension contract (a mod declares, the platform
@@ -7943,15 +7962,25 @@ def setup_hook(bot: Any) -> None:
     registry is last-wins, the mirror becomes the live declaration and the
     cog's wired actions render. Idempotent: once the platform's merge sees
     §7 mods, the file and this hook declare the same thing twice and either
-    may win.
+    may win. The hook also starts the retention sweeper (2026-12-31):
+    the platform runs this hook inside the RUNNING event loop - the one
+    place a background task actually starts (the register hook runs at
+    build time, before the loop lives).
     """
-    del bot  # the registry is process-global; no bot surface is needed here
     register_view(_home_view_decl())
     register_view(_admin_view_decl())
     register_view(_table_view_decl())
     register_view(_settings_view_decl())
     register_view(_tester_view_decl())
     register_view(_caster_view_decl())
+    # the retention sweeper starts HERE (2026-12-31): the platform runs
+    # this hook from its own setup_hook, INSIDE the running event loop,
+    # so tasks.loop.start() finally lands - the old build-time start (the
+    # register hook) ran before bot.run() created the loop, the task sat
+    # on a dead loop and the archived salons never swept themselves (the
+    # owner's 2026-12-31 report)
+    if _SERVICE is not None:
+        _start_salon_sweeper(bot, _SERVICE)
 
 
 def close(bot: Any) -> None:
