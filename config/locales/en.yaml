@@ -698,7 +698,7 @@ en:
         round: "Open the next round"
         start: "Start the tournament"
         close: "Close the round"
-        sweep: "Purge the archives now"
+        sweep: "Archive management"
         preview: "Preview the draw"
       menu.mod.pong.tester:
         setup: "Prepare the test tournament"

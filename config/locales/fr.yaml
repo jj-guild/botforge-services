@@ -697,7 +697,7 @@ fr:
         round: "Ouvrir la ronde"
         start: "Démarrer le tournoi"
         close: "Fermer la ronde"
-        sweep: "Purger les archives"
+        sweep: "Gestion des archives"
         preview: "Aperçu du tirage"
       menu.mod.pong.tester:
         setup: "Préparer le tournoi de test"

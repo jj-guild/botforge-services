@@ -87,8 +87,9 @@ views:
   # channel): the PROD control surface (the owner's 2026-12-17 clean
   # split) - the draw preview FIRST (the organizer's look before the
   # opening click, the owner's 2026-12-20 order), the round lifecycle
-  # (open/close), the start, the archives' purge (ahead of the
-  # retention). The test machinery lives on the 🧪 tester panel,
+  # (open/close), the start, the archives' management door (the
+  # 2026-12-31 menu: the expired cleanup + the guarded purge). The
+  # test machinery lives on the 🧪 tester panel,
   # never here. The panel message is PINNED and refreshed by the cog
   # at every lifecycle move; the admin guard lives in the handlers,
   # the panel itself stays in the admin-only channel. The DYNAMIC

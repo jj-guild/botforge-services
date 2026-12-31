@@ -7486,12 +7486,16 @@ def _close_round_handler(bot: Any, service: Any) -> Any:
 
 
 def _sweep_handler(bot: Any, service: Any) -> Any:
-    """Build the purge action: the archived salons leave ahead of retention.
+    """Build the archives' management door: two hands on one category.
 
-    The settings panel's PURGE door: the shared sweep body rides
-    ``force=True`` (the cutoff becomes now) so the admin clears the
-    archives without waiting for the declared window; the answer
-    counts the swept salons.
+    The settings panel's SWEEP door became a MENU (the owner's
+    2026-12-31 split): one button, two actions. The EXPIRED cleanup
+    rides ``force=False`` - the retention's own pass, the very call
+    the hourly sweeper makes, safe to click whenever (it only ever
+    deletes what the declared window already condemned). The PURGE
+    keeps its confirmation view - ``force=True`` sends the WHOLE
+    category ahead of the retention, and the destructive click
+    deserves the second look the owner asked for.
     """
 
     async def handler(interaction: discord.Interaction) -> None:
@@ -7508,17 +7512,17 @@ def _sweep_handler(bot: Any, service: Any) -> Any:
             or 7
         )
 
-        async def on_confirm(click: discord.Interaction) -> None:
+        async def _sweep_due(click: discord.Interaction) -> None:
             click_locale = _locale(click)
             await click.response.defer()
             try:
                 swept = await _sweep_archived_salons(
-                    bot, service, guild, now=int(time.time()), force=True
+                    bot, service, guild, now=int(time.time()), force=False
                 )
             except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
                 reason = str(exc).split("\n")[0][:180]
                 logger.warning(
-                    "PONG ENGINE sweep failed on guild %s: %s", guild_id, reason, exc_info=True
+                    "PONG ENGINE sweep-due failed on guild %s: %s", guild_id, reason, exc_info=True
                 )
                 await click.followup.edit_message(
                     click.message.id,
@@ -7527,12 +7531,12 @@ def _sweep_handler(bot: Any, service: Any) -> Any:
                 )
                 return
             content = (
-                _tr("pong.engine.sweep_done", click_locale, count=swept)
+                _tr("pong.engine.sweep_due_done", click_locale, count=swept)
                 if swept
-                else _tr("pong.engine.sweep_none", click_locale)
+                else _tr("pong.engine.sweep_due_none", click_locale)
             )
             await click.followup.edit_message(click.message.id, content=content, view=None)
-            logger.info("PONG ENGINE sweep guild=%s swept=%s", guild_id, swept)
+            logger.info("PONG ENGINE sweep-due guild=%s swept=%s", guild_id, swept)
             await _refresh_settings_panel(bot, guild_id, service)
             await _refresh_tester_panel(bot, guild_id, service)
             await _post_admin_journal(
@@ -7542,28 +7546,93 @@ def _sweep_handler(bot: Any, service: Any) -> Any:
                     _tr(
                         "pong.journal.action",
                         click_locale,
-                        action=_tr("pong.journal.step_sweep", click_locale),
+                        action=_tr("pong.journal.step_sweep_due", click_locale),
                     ),
                     _tr("pong.journal.by", click_locale, player=f"<@{click.user.id}>"),
-                    _tr("pong.engine.sweep_done", click_locale, count=swept),
+                    _tr("pong.engine.sweep_due_done", click_locale, count=swept),
                     _tr("pong.journal.at", click_locale, time=_utc_stamp()),
                 ),
             )
 
-        async def on_cancel(click: discord.Interaction) -> None:
-            await click.response.edit_message(
-                content=_tr("pong.engine.action_cancelled", locale), view=None
+        async def _purge_ask(click: discord.Interaction) -> None:
+            click_locale = _locale(click)
+
+            async def on_confirm(confirm: discord.Interaction) -> None:
+                confirm_locale = _locale(confirm)
+                await confirm.response.defer()
+                try:
+                    swept = await _sweep_archived_salons(
+                        bot, service, guild, now=int(time.time()), force=True
+                    )
+                except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+                    reason = str(exc).split("\n")[0][:180]
+                    logger.warning(
+                        "PONG ENGINE sweep failed on guild %s: %s", guild_id, reason, exc_info=True
+                    )
+                    await confirm.followup.edit_message(
+                        confirm.message.id,
+                        content=_tr("pong.engine.error", confirm_locale, reason=reason),
+                        view=None,
+                    )
+                    return
+                content = (
+                    _tr("pong.engine.sweep_done", confirm_locale, count=swept)
+                    if swept
+                    else _tr("pong.engine.sweep_none", confirm_locale)
+                )
+                await confirm.followup.edit_message(confirm.message.id, content=content, view=None)
+                logger.info("PONG ENGINE sweep guild=%s swept=%s", guild_id, swept)
+                await _refresh_settings_panel(bot, guild_id, service)
+                await _refresh_tester_panel(bot, guild_id, service)
+                await _post_admin_journal(
+                    bot,
+                    guild_id,
+                    (
+                        _tr(
+                            "pong.journal.action",
+                            confirm_locale,
+                            action=_tr("pong.journal.step_sweep", confirm_locale),
+                        ),
+                        _tr("pong.journal.by", confirm_locale, player=f"<@{confirm.user.id}>"),
+                        _tr("pong.engine.sweep_done", confirm_locale, count=swept),
+                        _tr("pong.journal.at", confirm_locale, time=_utc_stamp()),
+                    ),
+                )
+
+            async def on_cancel(cancel: discord.Interaction) -> None:
+                await cancel.response.edit_message(
+                    content=_tr("pong.engine.action_cancelled", click_locale), view=None
+                )
+
+            await click.response.send_message(
+                content=_tr("pong.engine.sweep_confirm", click_locale, days=days),
+                view=ConfirmationView(
+                    mod="pong",
+                    confirm_label=_tr("pong.engine.confirm_label", click_locale),
+                    cancel_label=_tr("pong.engine.cancel_label", click_locale),
+                    on_confirm=on_confirm,
+                    on_cancel=on_cancel,
+                ),
+                ephemeral=True,
             )
 
-        view = ConfirmationView(
-            mod="pong",
-            confirm_label=_tr("pong.engine.confirm_label", locale),
-            cancel_label=_tr("pong.engine.cancel_label", locale),
-            on_confirm=on_confirm,
-            on_cancel=on_cancel,
+        sweep_due_button = discord.ui.Button(
+            style=discord.ButtonStyle.secondary,
+            emoji="🧹",
+            label=_tr("pong.settings.btn_sweep_due", locale),
         )
+        sweep_due_button.callback = _sweep_due
+        purge_button = discord.ui.Button(
+            style=discord.ButtonStyle.danger,
+            emoji="🗑️",
+            label=_tr("pong.settings.btn_sweep_purge", locale),
+        )
+        purge_button.callback = _purge_ask
+        view = discord.ui.View(timeout=None)
+        view.add_item(sweep_due_button)
+        view.add_item(purge_button)
         await interaction.response.send_message(
-            content=_tr("pong.engine.sweep_confirm", locale, days=days),
+            content=_tr("pong.engine.sweep_menu", locale, days=days),
             view=view,
             ephemeral=True,
         )
@@ -7867,7 +7936,9 @@ def _settings_view_decl() -> ViewDecl:
     The ⚙️ paramètres salon's pinned control surface: the PROD
     lifecycle (the owner's 2026-12-17 clean split - the draw preview
     FIRST, the organizer's look before the opening click, the round,
-    the close, the start, the archives' purge). Five buttons, one row
+    the close, the start, the archives' management door - the
+    2026-12-31 menu hands the expired cleanup and the guarded
+    purge). Five buttons, one row
     (the declared views' cap, platform #506); the CONFIGURE door and
     the live elo refresh ride the DYNAMIC view only (its first and
     seventh buttons, Discord's second row for the elo) - the
