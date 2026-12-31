@@ -7528,12 +7528,12 @@ _REPAIR_IN_FLIGHT: set[int] = set()
 
 
 def _repair_handler(bot: Any, service: Any) -> Any:
-    """Build the home menu's repair door: re-provision the pong scope.
+    """Build the admin menu's repair door: re-provision the pong scope.
 
-    The door rides the mod's HOME menu - the one surface that survives
+    The door rides the mod's ADMIN menu - the one surface that survives
     the mod's own folder (the 2026-12-16 brick: an uninstall that drops
     the channels takes the settings pin and every repair door that lived
-    inside them; the home menu opens from the mods menu, outside the
+    inside them; the admin menu opens from the mods menu, outside the
     folder). One click re-provisions the declared roles and channels
     (the install pass), re-lands the mod's pins and refreshes the
     boards: a fresh folder with the access matrix applied, whatever the
@@ -7541,15 +7541,41 @@ def _repair_handler(bot: Any, service: Any) -> Any:
     lands while a repair is already provisioning gets a busy reply -
     two overlapping passes with no resolutions each build the scope
     from scratch (the 2026-12-16 double-install folder).
+
+    The owner's 2026-12-31 merge: the platform's own repair door (the
+    admin menu's generated sync button, ModRepairButton under the
+    hood) retired - the two doors ran the SAME provisioning pass
+    under the same label, and this one is the superset (the pins, the
+    five boards, the single-flight lock). The merged handler keeps
+    the retired door's REACH: the platform's admin guard accepts the
+    BOT_ADMINS operators, the Discord administrators, the
+    manage-guild hands and the bot-admins role, a superset of the
+    engine's own administrator read, so nobody who could heal the
+    server before loses the door.
     """
 
     async def handler(interaction: discord.Interaction) -> None:
         """Provision the declared roles, channels and pins (single-flight)."""
         locale = _locale(interaction)
-        if interaction.guild is None or not _is_admin(interaction):
+        if interaction.guild is None:
             await interaction.response.send_message(
                 _tr("pong.engine.admin_only", locale), ephemeral=True
             )
+            return
+        # the merged door's guard (2026-12-31): the platform seam answers
+        # the retired door's whole audience (BOT_ADMINS, the Discord
+        # administrators, the manage-guild hands, the bot-admins role)
+        # and answers its own denial - the caller never continues
+        from botforge.discord.guards import require_admin
+
+        admins = tuple(getattr(getattr(bot, "status_service", None), "bot_admins", ()) or ())
+        allowed = await require_admin(
+            interaction,
+            admins,
+            getattr(bot, "roles_service", None),
+            denied_message=_tr("pong.engine.admin_only", locale),
+        )
+        if not allowed:
             return
         guild_id = str(interaction.guild_id or "")
         # the pass can exceed Discord's 3s window: the visible thinking
@@ -7605,11 +7631,14 @@ def register(bot: Any, config: Any) -> None:
     # the caster door (2026-12-17): the self-service role toggle beside
     # the register - one click joins the casters, one click leaves
     wire_action("menu:mod:pong", "register_caster", _register_caster_handler(bot))
-    # the repair door (2026-12-16; the owner's 2026-12-28 arbitration):
-    # the one provisioning surface that survives the mod's own folder -
-    # the settings pin and its door died with the salons on the
-    # uninstall test - now riding the ADMIN menu alone (the home's own
-    # repair door retired: one repair surface, the organizer's surface)
+    # the repair door (2026-12-16; the owner's 2026-12-28 arbitration,
+    # merged 2026-12-31): the one provisioning surface that survives
+    # the mod's own folder rides the ADMIN menu ALONE - the platform's
+    # own repair door (the generated sync button the admin menu's
+    # default carries) retired with the merge: the mod's handler is the
+    # superset (the pins, the boards, the single-flight lock) and now
+    # carries the platform's broader admin guard, so nothing the
+    # retired door did is lost
     wire_action("menu:mod:pong:admin", "repair_scope", _repair_handler(bot, service))
     # the test cycle (the owner's 2026-12-17 clean split): the TEST
     # tournament's prep rides the admin-only 🧪 tester panel - the
@@ -7709,12 +7738,17 @@ def _admin_view_decl() -> ViewDecl:
 
     The owner's 2026-12-17 clean split: the test cycle moved to the
     🧪 tester panel and the prod lifecycle lives on the settings
-    panel, so the admin flip's target carries the platform's own
-    sync door - and the 2026-12-28 arbitration lands the mod's
-    REPAIR door here: the home menu's own repair door retires (one
+    panel, so the admin flip's target carried the platform's own
+    sync door - and the 2026-12-28 arbitration landed the mod's
+    REPAIR door here: the home menu's own repair door retired (one
     repair surface, the admin surface the organizer already works
     from; the door still survives the mod's own folder - this menu
-    opens from the mods menu, outside it).
+    opens from the mods menu, outside it). The owner's 2026-12-31
+    merge: the platform's own repair door retires TOO - the two
+    doors ran the same provisioning pass under the same label, and
+    the mod's handler is the superset (the pins, the five boards,
+    the single-flight lock, and now the platform's broader admin
+    guard); the admin menu keeps ONE repair button, nothing else.
     """
     return ViewDecl(
         id="menu:mod:pong:admin",
@@ -7723,7 +7757,6 @@ def _admin_view_decl() -> ViewDecl:
         admin_surface=True,
         title_emoji="🔓",
         buttons=(
-            ButtonDecl(label_key="ui.homes.btn_sync", sync=True),
             ButtonDecl(
                 label_key="ui.views.menu.mod.pong.repair",
                 action="repair_scope",

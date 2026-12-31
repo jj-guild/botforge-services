@@ -1,15 +1,11 @@
 # Pong's declared navigation: the mod's OWN buttons on its generated
 # home (menu:mod:pong is auto-generated per enabled mod — mod_views.py;
 # this declaration OVERRIDES the generated one, last wins in the
-# registry). Three custom ACTION buttons (register: the consent-gated
+# registry). Two custom ACTION buttons (register: the consent-gated
 # registration flow; register_caster: the caster role's self-service
 # toggle - one click joins the casters, one click leaves, the
-# organizer never manages the roles by hand (2026-12-17);
-# repair_scope: the scope's re-provisioning door, the one surface
-# that survives the mod's own folder - the 2026-12-16 brick taught
-# it: an uninstall that drops the channels takes every pinned door
-# with them, the settings pin included) next to the standard admin
-# flip the home rule requires.
+# organizer never manages the roles by hand (2026-12-17)) next to the
+# standard admin flip the home rule requires.
 # The labels resolve in the platform catalog (config/locales): the
 # views builder renders button labels there, the mod's own catalog
 # (modules/mods/pong/conf/locales) carries the flow copy.
@@ -19,10 +15,17 @@
 # target menu:mod:pong:admin would be an undeclared drift in any
 # context that loads the declarations without the boot-time mod
 # generation (the CI pytest views fixtures). The owner's 2026-12-17
-# clean split: the admin flip's target carries the platform's sync
-# door alone (the generated default) - the TEST cycle moved to the
-# panel:mod:pong:tester board and the prod lifecycle to
-# panel:mod:pong:settings.
+# clean split moved the TEST cycle to the panel:mod:pong:tester board
+# and the prod lifecycle to panel:mod:pong:settings; the 2026-12-28
+# arbitration moved the REPAIR door here (the one provisioning
+# surface that survives the mod's own folder - the 2026-12-16 brick:
+# an uninstall that drops the channels takes every pinned door with
+# them, the settings pin included). The owner's 2026-12-31 merge: the
+# platform's own repair door (the generated sync button) retires -
+# the two doors ran the same provisioning under the same label, and
+# the mod's door is the superset (the pins, the boards, the
+# single-flight lock, the platform's broader admin guard); ONE
+# repair button stays.
 #
 # NOTE (2026-12-08): the platform's config merge (_load_mod_views) misses a
 # modular §7 mod today (it resolves the declarations without the repo root),
@@ -38,10 +41,6 @@ views:
         action: register
       - label: ui.views.menu.mod.pong.caster_register
         action: register_caster
-      - label: ui.views.menu.mod.pong.repair
-        action: repair_scope
-        emoji: 🔧
-        admin: true
       - target: menu:mod:pong:admin
         label: ui.homes.btn_admin
         admin: true
@@ -51,8 +50,10 @@ views:
     admin_surface: true
     title_emoji: 🔓
     buttons:
-      - label: ui.homes.btn_sync
-        sync: true
+      - label: ui.views.menu.mod.pong.repair
+        action: repair_scope
+        emoji: 🔧
+        admin: true
 
   # The table salons' results panel (D-PONG-032/033, RG-RES): five
   # actions, one row (Discord caps five children), sent by the round
@@ -99,7 +100,7 @@ views:
   # direction 2026-12-15 - the home carries no second admin door)
   # wraps onto the second row. The handbook rides the wizard's own
   # field since the panel's handbook door retired (2026-12-20). The
-  # scope's repair door rides the HOME menu instead (2026-12-16: a
+  # scope's repair door rides the ADMIN menu instead (2026-12-28: a
   # repair door must survive its own folder).
   panel:mod:pong:settings:
     kind: panel
