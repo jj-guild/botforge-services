@@ -2193,7 +2193,9 @@ async def _open_round_body(
         )
     guild_locale = await stored_guild_locale(bot, guild_id)
     round_locale = str(round_document.get("tournament_locale") or "") or guild_locale
-    mapping, failed = await _provision_table_salons(bot, service, guild, round_document, round_locale)
+    mapping, failed = await _provision_table_salons(
+        bot, service, guild, round_document, round_locale, skip_provisioned=True
+    )
     updated = await service.engine_record_channels(guild_id, str(round_document["_id"]), mapping)
     if updated is not None:
         round_document = updated
@@ -2238,6 +2240,71 @@ async def _open_round_body(
     )
     lines.extend(sweep_lines)
     return "\n".join(lines)
+
+
+async def _wave_round_body(
+    bot: Any,
+    service: Any,
+    guild: discord.Guild,
+) -> tuple[dict[str, Any], int] | None:
+    """Pursue the standing round's own opening (the 2027-01-01 wave).
+
+    The progressive round's second call: the feeders that settled
+    since the last pass materialize at their own chain positions
+    (the salon names stay stable), the still-blocked ones keep
+    waiting. This body NEVER re-announces (the round's own
+    announcement still stands) and never re-provisions a seated
+    table (``skip_provisioned``): only the fresh salons appear, pin
+    their intro and hand the two players their read. The guard
+    reads the engine's own pending list first, so a call on a
+    round without pending tables seats NOTHING (it never opens a
+    NEW round by mistake). Returns None when nothing new seats; the
+    engine's typed doors bubble to the caller's reply.
+    """
+    guild_id = str(guild.id)
+    latest = None
+    try:
+        latest = await service.engine_latest_round(guild_id)
+    except Exception:  # noqa: BLE001 - a failed read seats nothing
+        logger.warning("PONG ENGINE wave: the latest read failed on guild %s", guild_id)
+        return None
+    if latest is None or not list(latest.get("pending") or ()):
+        return None
+    live = await service.engine_live(guild_id)
+    if live is None:
+        return None
+    waved = await service.engine_open_round(
+        guild_id, str(live["_id"]), now=int(time.time())
+    )
+    fresh = [
+        table for table in waved.get("tables") or () if not str(table.get("channel_id") or "")
+    ]
+    if not fresh:
+        return None
+    round_locale = (
+        str(waved.get("tournament_locale") or "") or await stored_guild_locale(bot, guild_id)
+    )
+    mapping, _failed = await _provision_table_salons(
+        bot, service, guild, waved, round_locale, skip_provisioned=True
+    )
+    updated = await service.engine_record_channels(guild_id, str(waved["_id"]), mapping)
+    if updated is not None:
+        waved = updated
+    # the boards follow the wave (best-effort): the planning board
+    # lists the fresh tables, the panels pick the pending list up
+    await _refresh_planning(bot, guild_id, service)
+    await _refresh_settings_panel(bot, guild_id, service)
+    await _refresh_tester_panel(bot, guild_id, service)
+    await _refresh_helper(bot, guild_id, service)
+    await _refresh_tutorial(bot, guild_id)
+    await _refresh_caster_panel(bot, guild_id, service)
+    logger.info(
+        "PONG ENGINE wave guild=%s round=%s fresh=%s",
+        guild_id,
+        int(waved.get("round") or 0),
+        len(fresh),
+    )
+    return waved, len(fresh)
 
 
 async def _ask_movement(
@@ -2385,23 +2452,199 @@ class _RoundModal(discord.ui.Modal):
             )
 
 
-def _round_door_handler(bot: Any, service: Any) -> Any:
-    """Build the round door: the deadline modal BEFORE any opening.
+def _round_manage_state(item: dict[str, Any], locale: str) -> str:
+    """One standing round's own state line (the selector's honest read)."""
+    tables = list(item.get("tables") or ())
+    pending = list(item.get("pending") or ())
+    if pending:
+        return _tr("pong.engine.round_manage_state_blocked", locale, count=len(pending))
+    settled = sum(1 for table in tables if bool(table.get("settled")))
+    if tables and settled >= len(tables):
+        return _tr("pong.engine.round_manage_state_complete", locale)
+    return _tr("pong.engine.round_manage_state_results", locale, count=len(tables) - settled)
 
-    The door needs the raw response (a modal rides response.send_modal),
-    so it cannot run through the deferring action wrapper: the guard,
-    the live check and the modal are its own. The engine's
-    RoundIncomplete door still guards the double click.
+
+async def _send_round_manage_actions(
+    bot: Any,
+    service: Any,
+    guild: discord.Guild,
+    item: dict[str, Any],
+    pick: discord.Interaction,
+) -> None:
+    """The picked round's own action row: the pursue wave, the guarded close.
+
+    The owner's 2027-01-01 direction: a round that still waits on
+    results carries its own two hands - the PURSUE wave (a partial
+    round materializes the tables whose feeders settled since the
+    last pass, the idempotent call answers "nothing new" honestly)
+    and the CLOSE (the confirmation guards the archive: the recap
+    posts on its own, the salons move to the archives). A round the
+    engine reports complete carries the close alone.
+    """
+    locale = _locale(pick)
+    guild_id = str(guild.id)
+    round_index = int(item.get("round") or 0)
+    pending = list(item.get("pending") or ())
+    view = discord.ui.View(timeout=None)
+    if pending:
+        wave_button = discord.ui.Button(
+            style=discord.ButtonStyle.secondary,
+            emoji="🟢",
+            label=_tr("pong.engine.round_manage_pursue", locale),
+        )
+
+        async def _pursue(click: discord.Interaction) -> None:
+            click_locale = _locale(click)
+            await click.response.defer(ephemeral=True)
+            try:
+                waved = await _wave_round_body(bot, service, guild)
+            except PongError as exc:
+                await click.followup.send(_tr(exc.user_key, click_locale), ephemeral=True)
+                return
+            except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+                reason = str(exc).split("\n")[0][:180]
+                logger.warning(
+                    "PONG ENGINE wave failed on guild %s: %s", guild_id, reason, exc_info=True
+                )
+                await click.followup.send(
+                    _tr("pong.engine.error", click_locale, reason=reason), ephemeral=True
+                )
+                return
+            if waved is None:
+                await click.followup.send(
+                    _tr("pong.engine.round_waved_none", click_locale), ephemeral=True
+                )
+                return
+            await _post_admin_journal(
+                bot,
+                guild_id,
+                (
+                    _tr(
+                        "pong.journal.action",
+                        click_locale,
+                        action=_tr("pong.journal.step_wave", click_locale),
+                    ),
+                    _tr(
+                        "pong.engine.round_waved",
+                        click_locale,
+                        count=int(waved[1]),
+                    ),
+                    _tr("pong.journal.at", click_locale, time=_utc_stamp()),
+                ),
+            )
+            await click.followup.send(
+                _tr("pong.engine.round_waved", click_locale, count=int(waved[1])),
+                ephemeral=True,
+            )
+
+        wave_button.callback = _pursue
+        view.add_item(wave_button)
+
+    async def _close_ask(click: discord.Interaction) -> None:
+        click_locale = _locale(click)
+
+        async def on_confirm(confirm: discord.Interaction) -> None:
+            confirm_locale = _locale(confirm)
+            await confirm.response.defer()
+            try:
+                closed = await service.engine_close_round(
+                    guild_id, str(confirm.user.id), int(time.time()), round_index
+                )
+                round_locale = (
+                    str(closed.get("tournament_locale") or "")
+                    or await stored_guild_locale(bot, guild_id)
+                )
+                await _finalize_round(bot, service, guild, closed, round_locale)
+            except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+                reason = str(exc).split("\n")[0][:180]
+                logger.warning(
+                    "PONG ENGINE close failed on guild %s: %s", guild_id, reason, exc_info=True
+                )
+                await confirm.followup.edit_message(
+                    confirm.message.id,
+                    content=_tr("pong.engine.error", confirm_locale, reason=reason),
+                    view=None,
+                )
+                return
+            await confirm.followup.edit_message(
+                confirm.message.id,
+                content=_tr("pong.engine.close_done", confirm_locale, round=round_index),
+                view=None,
+            )
+            await _post_admin_journal(
+                bot,
+                guild_id,
+                (
+                    _tr(
+                        "pong.journal.action",
+                        confirm_locale,
+                        action=_tr("pong.journal.step_close", confirm_locale),
+                    ),
+                    _tr("pong.journal.by", confirm_locale, player=f"<@{confirm.user.id}>"),
+                    _tr("pong.journal.at", confirm_locale, time=_utc_stamp()),
+                ),
+            )
+
+        async def on_cancel(cancel: discord.Interaction) -> None:
+            await cancel.response.edit_message(
+                content=_tr("pong.engine.action_cancelled", click_locale), view=None
+            )
+
+        await click.response.send_message(
+            content=_tr("pong.engine.close_confirm", click_locale, round=round_index),
+            view=ConfirmationView(
+                mod="pong",
+                confirm_label=_tr("pong.engine.confirm_label", click_locale),
+                cancel_label=_tr("pong.engine.cancel_label", click_locale),
+                on_confirm=on_confirm,
+                on_cancel=on_cancel,
+            ),
+            ephemeral=True,
+        )
+
+    close_button = discord.ui.Button(
+        style=discord.ButtonStyle.danger,
+        emoji="🔒",
+        label=_tr("pong.engine.round_manage_close", locale),
+    )
+    close_button.callback = _close_ask
+    view.add_item(close_button)
+    await pick.response.send_message(
+        content=_tr(
+            "pong.engine.round_manage_line",
+            locale,
+            round=round_index,
+            state=_round_manage_state(item, locale),
+        ),
+        view=view,
+        ephemeral=True,
+    )
+
+
+def _round_manage_handler(bot: Any, service: Any) -> Any:
+    """Build the round management door: one selector, every standing round.
+
+    The owner's 2027-01-01 incident: a round opened while the
+    previous one never closed - the recap never posted, the old
+    door could only read the LATEST round. The merged door (the
+    panel's round and close buttons become ONE) reads the engine's
+    own overview and offers EVERY round still standing, each with
+    its own state, plus the NEW round (the deadline modal, the
+    movement question for round 2+ as before). The picked round
+    answers with its own hands (the pursue wave, the guarded
+    close); a tournament with no standing round opens the modal
+    straight away.
     """
 
     async def handler(interaction: discord.Interaction) -> None:
         locale = _locale(interaction)
-        guild_id = str(interaction.guild_id or "")
         if interaction.guild is None or not _is_admin(interaction):
             await interaction.response.send_message(
                 _tr("pong.engine.admin_only", locale), ephemeral=True
             )
             return
+        guild = interaction.guild
+        guild_id = str(guild.id)
         try:
             live = await service.engine_live(guild_id)
         except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
@@ -2416,8 +2659,79 @@ def _round_door_handler(bot: Any, service: Any) -> Any:
                 _tr("pong.engine.setup_first", locale), ephemeral=True
             )
             return
-        timezone = await _declared_setting(bot, guild_id, service, "timezone", "Europe/Paris")
-        await interaction.response.send_modal(_RoundModal(bot, service, locale, timezone))
+        try:
+            overview = await service.engine_rounds_overview(guild_id)
+        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
+            reason = str(exc).split("\n")[0][:180]
+            logger.warning(
+                "PONG ENGINE round door failed on guild %s: %s", guild_id, reason, exc_info=True
+            )
+            await interaction.response.send_message(
+                _tr("pong.engine.error", locale, reason=reason), ephemeral=True
+            )
+            return
+        standing = [
+            item for item in overview if not int(item.get("closed_at") or 0)
+        ]
+        if not standing:
+            # no round stands: the new round is the only move (the
+            # modal asks the deadline, the movement question follows
+            # for round 2+ exactly as before)
+            timezone = await _declared_setting(
+                bot, guild_id, service, "timezone", "Europe/Paris"
+            )
+            await interaction.response.send_modal(_RoundModal(bot, service, locale, timezone))
+            return
+        view = discord.ui.View(timeout=None)
+        options = [
+            discord.SelectOption(
+                label=_tr("pong.engine.round_manage_option", locale, round=int(item.get("round") or 0))[
+                    :100
+                ],
+                value=f"round:{int(item.get('round') or 0)}",
+                description=_round_manage_state(item, locale)[:100],
+            )
+            for item in reversed(standing)
+        ]
+        options.append(
+            discord.SelectOption(
+                label=_tr("pong.engine.round_manage_new", locale)[:100],
+                value="new",
+                description=_tr("pong.engine.round_manage_first", locale)[:100],
+            )
+        )
+        select = discord.ui.Select(
+            placeholder=_tr("pong.engine.round_manage_pick", locale), options=options
+        )
+
+        async def _picked(pick: discord.Interaction) -> None:
+            value = str(select.values[0] if select.values else "")
+            if value == "new":
+                timezone = await _declared_setting(
+                    bot, guild_id, service, "timezone", "Europe/Paris"
+                )
+                await pick.response.send_modal(
+                    _RoundModal(bot, service, _locale(pick), timezone)
+                )
+                return
+            round_index = int(value.split(":", 1)[1] or 0)
+            item = next(
+                (entry for entry in standing if int(entry.get("round") or 0) == round_index),
+                None,
+            )
+            if item is None:
+                await pick.response.send_message(
+                    _tr("pong.engine.close_already", _locale(pick), round=round_index),
+                    ephemeral=True,
+                )
+                return
+            await _send_round_manage_actions(bot, service, guild, item, pick)
+
+        select.callback = _picked
+        view.add_item(select)
+        await interaction.response.send_message(
+            content=_tr("pong.engine.round_manage_title", locale), view=view, ephemeral=True
+        )
 
     return handler
 
@@ -2500,6 +2814,8 @@ async def _provision_table_salons(
     guild: discord.Guild,
     round_document: dict[str, Any],
     locale: str,
+    *,
+    skip_provisioned: bool = False,
 ) -> tuple[dict[str, str], int]:
     """Create the round's table salons under the tables category (the seam).
 
@@ -2516,6 +2832,10 @@ async def _provision_table_salons(
     handbook link) and the admin role's mention, and the intro PINS
     (the owner's 2026-12-24 evening direction): the salon's
     discussion grows long, the pinned contract stays one tap away.
+    The 2027-01-01 waves pass ``skip_provisioned``: a progressive
+    round grows across several calls, and the tables an earlier wave
+    already provisioned keep their salon, their intro and their pin -
+    only the fresh seats materialize.
     """
     from botforge.discord.channels_platform import DiscordChannelsPlatform
 
@@ -2538,6 +2858,10 @@ async def _provision_table_salons(
     mapping: dict[str, str] = {}
     for table in round_document.get("tables") or ():
         name = str(table.get("name") or "")
+        if skip_provisioned and str(table.get("channel_id") or ""):
+            # an earlier wave already provisioned this salon: the
+            # intro stays pinned, the players keep their read
+            continue
         try:
             channel_id = await platform.ensure_channel(guild_id, _slug(name), category_id or None)
         except Exception as exc:  # noqa: BLE001 - one table never blocks the round
@@ -3475,13 +3799,152 @@ async def _post_round_recap(
     return True
 
 
+async def _finalize_round(
+    bot: Any,
+    service: Any,
+    guild: discord.Guild,
+    closed: dict[str, Any],
+    locale: str,
+) -> int:
+    """Archive the closed round's salons, publish the recap, refresh the boards.
+
+    The manual door (the round selector's close) and the round's
+    own self-closing tail (the owner's 2027-01-01 direction: a
+    round whose every table carries a validated result closes BY
+    ITSELF, the orphan-recap incident never returns) land on the
+    same feet: every salon still standing archives (the writes
+    lock, the archives category, the EVENT retires its cast, not
+    the match - the 2026-12-24 evening direction), the recap posts
+    on its own (best-effort), every board follows. Returns the
+    archived count.
+    """
+    guild_id = str(guild.id)
+    now = int(time.time())
+    archived = 0
+    for table in closed.get("tables") or ():
+        channel_id = str(table.get("channel_id") or "")
+        if not channel_id:
+            continue
+        if table.get("salon_archived_at"):
+            continue
+        channel = guild.get_channel(int(channel_id)) if channel_id.isdigit() else None
+        if not isinstance(channel, discord.TextChannel):
+            continue
+        await _archive_table_salon(
+            service,
+            bot,
+            guild,
+            channel,
+            {"players": list(table.get("players") or ())},
+            locale,
+            now,
+        )
+        archived += 1
+    logger.info(
+        "PONG ENGINE close guild=%s round=%s archived=%s",
+        guild_id,
+        int(closed.get("round") or 0),
+        archived,
+    )
+    await _post_round_recap(bot, guild_id, closed, locale)
+    await _refresh_planning(bot, guild_id, service)
+    await _refresh_settings_panel(bot, guild_id, service)
+    await _refresh_tester_panel(bot, guild_id, service)
+    await _refresh_helper(bot, guild_id, service)
+    await _refresh_tutorial(bot, guild_id)
+    await _refresh_caster_panel(bot, guild_id, service)
+    return archived
+
+
+async def _after_table_settled(
+    bot: Any,
+    service: Any,
+    guild: discord.Guild,
+    payload: dict[str, Any],
+    guild_locale: str,
+) -> None:
+    """The settled table's own tail: the self-closing round, the auto-wave.
+
+    The owner's 2027-01-01 direction, best-effort on every landing
+    (the validate button, the agreed declaration, the admin's
+    forced score): (1) a round whose every table now carries a
+    validated result CLOSES BY ITSELF - the recap posts, the salons
+    archive, the orphan round of the 2027-01-01 incident never
+    returns; (2) the standing progressive round then grows on its
+    own - the feeders that settled seat the next tables (the
+    wave). Every step logs its failure and never blocks the
+    validation's own reply.
+    """
+    guild_id = str(guild.id)
+    try:
+        round_index = int(payload.get("round") or 0)
+        round_document = await service.engine_round_state(
+            guild_id, str(payload.get("round_id") or "")
+        )
+        if round_document is not None and not round_document.get("closed_at"):
+            tables = list(round_document.get("tables") or ())
+            waiting = list(round_document.get("pending") or ())
+            settled = all(
+                str((table.get("result") or {}).get("status") or "") == "validated"
+                for table in tables
+            )
+            # a progressive round still holding pending pairs never
+            # closes itself: the wave owns those seats, the close owns
+            # the round once NOTHING keeps waiting
+            if tables and settled and not waiting:
+                closed = await service.engine_close_round(
+                    guild_id, "auto", int(time.time()), round_index
+                )
+                round_locale = (
+                    str(closed.get("tournament_locale") or "") or guild_locale
+                )
+                await _finalize_round(bot, service, guild, closed, round_locale)
+                await _post_admin_journal(
+                    bot,
+                    guild_id,
+                    (
+                        _tr(
+                            "pong.journal.action",
+                            guild_locale,
+                            action=_tr("pong.journal.step_autoclose", guild_locale),
+                        ),
+                        _tr("pong.journal.by", guild_locale, player="🤖"),
+                        _tr("pong.journal.at", guild_locale, time=_utc_stamp()),
+                    ),
+                )
+                logger.info(
+                    "PONG ENGINE autoclose guild=%s round=%s", guild_id, round_index
+                )
+    except Exception:  # noqa: BLE001 - the auto-close degrades quietly
+        logger.warning(
+            "PONG ENGINE autoclose failed on guild %s", guild_id, exc_info=True
+        )
+    try:
+        waved = await _wave_round_body(bot, service, guild)
+        if waved is not None:
+            await _post_admin_journal(
+                bot,
+                guild_id,
+                (
+                    _tr(
+                        "pong.journal.action",
+                        guild_locale,
+                        action=_tr("pong.journal.step_wave", guild_locale),
+                    ),
+                    _tr("pong.engine.round_waved", guild_locale, count=int(waved[1])),
+                    _tr("pong.journal.at", guild_locale, time=_utc_stamp()),
+                ),
+            )
+    except Exception:  # noqa: BLE001 - the wave degrades quietly
+        logger.warning("PONG ENGINE wave failed on guild %s", guild_id, exc_info=True)
+
+
 _SETTINGS_VIEW_ID = "panel:mod:pong:settings"
 
 
 def _settings_panel_view(
     locale: str,
     *,
-    include_round: bool = True,
     include_start: bool = True,
     start_registrations: bool = False,
     reopen_registrations: bool = False,
@@ -3503,37 +3966,38 @@ def _settings_panel_view(
     "Reopen the registrations" while a started one still holds no
     round (``reopen_registrations``, the owner's 2026-12-23
     stranded-seats incident).
-    The ROUND door leaves the panel while a round still runs and the
-    START door leaves it while the tournament runs; the refresh
-    brings them back once the round closes or every table settles,
-    and the engine's typed doors guard the race anyway (two admins,
-    two clicks). The HANDBOOK door is RETIRED (2026-12-20): the
-    handbook is the wizard's own field (pre-filled, an empty answer
-    clears the pin). The seventh button - the live ELO refresh (the
-    retired manage menu's action, 2026-12-15: the draw and the elo
-    live HERE, the home carries no second admin door) - wraps onto
-    the view's second row (Discord caps five a row), and the EIGHTH
-    (2026-12-28) rides beside it: the players management door, the
-    admin's forced mid-tournament departures and the cancelled
-    registrations. The test
-    MACHINERY (the validate, the civ preset, the reset) lives on the
-    🧪 tester panel, never here. The scope's repair door does NOT
-    live here (2026-12-16): it rides the home menu, the one surface
-    that survives the mod's own folder.
+    The owner's 2027-01-01 merge: the ROUND door and the CLOSE door
+    become ONE "round management" door - the selector inside names
+    the round to close or pursue (the 2027-01-01 incident: a round
+    opened while the previous one never closed, the recap never
+    posted, the old door could only read the latest round), and the
+    freed slot keeps the panel at SEVEN doors. The START door leaves
+    the panel while the tournament runs; the refresh brings it back
+    once the round closes or every table settles, and the engine's
+    typed doors guard the race anyway (two admins, two clicks). The
+    HANDBOOK door is RETIRED (2026-12-20): the handbook is the
+    wizard's own field (pre-filled, an empty answer clears the pin).
+    The live ELO refresh (the retired manage menu's action,
+    2026-12-15: the draw and the elo live HERE, the home carries no
+    second admin door) wraps onto the view's second row (Discord
+    caps five a row), and the players management door (2026-12-28)
+    rides beside it: the admin's forced mid-tournament departures
+    and the cancelled registrations. The test MACHINERY (the
+    validate, the civ preset, the reset) lives on the 🧪 tester
+    panel, never here. The scope's repair door does NOT live here
+    (2026-12-16): it rides the home menu, the one surface that
+    survives the mod's own folder.
     """
     view = discord.ui.View(timeout=None)
     for action, key in (
         ("engine_setup", "pong.settings.btn_setup"),
         ("engine_preview", "pong.settings.btn_preview"),
-        ("engine_round", "pong.settings.btn_round"),
-        ("engine_close", "pong.settings.btn_close"),
+        ("engine_round_manage", "pong.settings.btn_round_manage"),
         ("engine_start", "pong.settings.btn_start"),
         ("engine_sweep", "pong.settings.btn_sweep"),
         ("engine_update_elo", "pong.settings.btn_update"),
         ("engine_manage", "pong.settings.btn_manage"),
     ):
-        if action == "engine_round" and not include_round:
-            continue
         if action == "engine_start" and not include_start:
             continue
         if action == "engine_start" and start_registrations:
@@ -3645,14 +4109,14 @@ async def _refresh_settings_panel(bot: Any, guild_id: str, service: Any) -> None
 
     The panel renders in the TOURNAMENT's language (the round
     document's locale, the declared ``locale`` the fallback - never
-    the guild's), and its round door disappears while the current
-    round still runs (unsettled tables, not closed yet): a second
-    opening click finds no button, the engine's RoundIncomplete door
-    guards the race anyway. The start door's label follows the live
-    answer (2026-12-20): the registrations' opening while no
-    tournament exists, the freeze once one does - and its third
-    answer (2026-12-23): the registrations' REOPENING while a
-    started tournament holds no round yet.
+    the guild's). The start door's label follows the live answer
+    (2026-12-20): the registrations' opening while no tournament
+    exists, the freeze once one does - and its third answer
+    (2026-12-23): the registrations' REOPENING while a started
+    tournament holds no round yet. The round management door
+    (2027-01-01) never hides: the selector inside reads the
+    engine's own overview, so a standing round answers with its
+    own state instead of the panel guessing.
     """
     try:
         round_document = None
@@ -3664,15 +4128,6 @@ async def _refresh_settings_panel(bot: Any, guild_id: str, service: Any) -> None
             str((round_document or {}).get("tournament_locale") or "")
             or await _declared_setting(bot, guild_id, service, "locale", "en")
         )
-        include_round = True
-        if round_document is not None and not round_document.get("closed_at"):
-            tables = list(round_document.get("tables") or ())
-            settled = sum(
-                1
-                for table in tables
-                if str((table.get("result") or {}).get("status") or "") == "validated"
-            )
-            include_round = settled >= len(tables)
         include_start = True
         try:
             live = await service.engine_live(guild_id)
@@ -3700,7 +4155,6 @@ async def _refresh_settings_panel(bot: Any, guild_id: str, service: Any) -> None
             body=await _settings_body(bot, guild_id, service, locale),
             view=_settings_panel_view(
                 locale,
-                include_round=include_round,
                 include_start=include_start,
                 start_registrations=start_registrations,
                 reopen_registrations=reopen_registrations,
@@ -5333,6 +5787,10 @@ async def _publish_validated_table(
             _tr("pong.journal.at", guild_locale, time=_utc_stamp()),
         ),
     )
+    # the settled table's own tail (the owner's 2027-01-01 direction,
+    # best-effort): the round that just completed closes itself and
+    # the progressive round's feeders that settled seat the next tables
+    await _after_table_settled(bot, service, channel.guild, payload, guild_locale)
 
 
 def _table_validate_handler(bot: Any, service: Any) -> Any:
@@ -6003,6 +6461,12 @@ class _OverrideModal(discord.ui.Modal):
                 _tr("pong.table.forced_by", guild_locale, player=f"<@{admin_id}>"),
                 _tr("pong.journal.at", guild_locale, time=_utc_stamp()),
             ),
+        )
+        # the settled table's own tail (the owner's 2027-01-01 direction,
+        # best-effort): the round that just completed closes itself and
+        # the progressive round's feeders that settled seat the next tables
+        await _after_table_settled(
+            self._bot, self._service, interaction.guild, payload, guild_locale
         )
 
 
@@ -7348,154 +7812,6 @@ def _start_salon_sweeper(bot: Any, service: Any) -> None:
     _SALON_SWEEPER = _sweep
 
 
-def _close_round_handler(bot: Any, service: Any) -> Any:
-    """Build the close action: the round stops, the salons archive (admin).
-
-    The settings panel's CLOSE door (the owner's 2026-12-15
-    direction): the tables stop accepting results (the typed
-    RoundClosed guards), every salon still standing archives (the
-    writes lock, the archives category) and the boards follow. The
-    door reads the current round first so the honest labels ride
-    (no round, already closed) before the confirmation.
-    """
-
-    async def handler(interaction: discord.Interaction) -> None:
-        locale = _locale(interaction)
-        if interaction.guild is None or not _is_admin(interaction):
-            await interaction.response.send_message(
-                _tr("pong.engine.admin_only", locale), ephemeral=True
-            )
-            return
-        guild = interaction.guild
-        guild_id = str(guild.id)
-        try:
-            round_document = await service.engine_latest_round(guild_id)
-        except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
-            reason = str(exc).split("\n")[0][:180]
-            logger.warning(
-                "PONG ENGINE close failed on guild %s: %s", guild_id, reason, exc_info=True
-            )
-            await interaction.response.send_message(
-                _tr("pong.engine.error", locale, reason=reason), ephemeral=True
-            )
-            return
-        if round_document is None:
-            await interaction.response.send_message(
-                _tr("pong.engine.close_none", locale), ephemeral=True
-            )
-            return
-        round_index = int(round_document.get("round") or 0)
-        if round_document.get("closed_at"):
-            await interaction.response.send_message(
-                _tr("pong.engine.close_already", locale, round=round_index), ephemeral=True
-            )
-            return
-
-        async def on_confirm(click: discord.Interaction) -> None:
-            click_locale = _locale(click)
-            await click.response.defer()
-            try:
-                closed = await service.engine_close_round(
-                    guild_id, str(click.user.id), int(time.time())
-                )
-                round_locale = (
-                    str(closed.get("tournament_locale") or "") or await stored_guild_locale(bot, guild_id)
-                )
-                now = int(time.time())
-                archived = 0
-                for table in closed.get("tables") or ():
-                    channel_id = str(table.get("channel_id") or "")
-                    if not channel_id:
-                        continue
-                    # the EVENT retires its cast, not the match (the
-                    # owner's 2026-12-24 evening direction): the
-                    # closed round's matches stay castable (the
-                    # retro-cast), the records ride their own events'
-                    # clocks - the archival below hands the active
-                    # casters the archive's read
-                    if table.get("salon_archived_at"):
-                        continue
-                    channel = (
-                        guild.get_channel(int(channel_id)) if channel_id.isdigit() else None
-                    )
-                    if not isinstance(channel, discord.TextChannel):
-                        continue
-                    await _archive_table_salon(
-                        service,
-                        bot,
-                        guild,
-                        channel,
-                        {"players": list(table.get("players") or ())},
-                        round_locale,
-                        now,
-                    )
-                    archived += 1
-            except Exception as exc:  # noqa: BLE001 - the boundary replies, never crashes
-                reason = str(exc).split("\n")[0][:180]
-                logger.warning(
-                    "PONG ENGINE close failed on guild %s: %s", guild_id, reason, exc_info=True
-                )
-                await click.followup.edit_message(
-                    click.message.id,
-                    content=_tr("pong.engine.error", click_locale, reason=reason),
-                    view=None,
-                )
-                return
-            logger.info(
-                "PONG ENGINE close guild=%s round=%s archived=%s",
-                guild_id,
-                round_index,
-                archived,
-            )
-            await click.followup.edit_message(
-                click.message.id,
-                content=_tr("pong.engine.close_done", click_locale, round=round_index),
-                view=None,
-            )
-            # the closure publishes the results recap on its own (the
-            # recaps salon's embed, best-effort - 2026-12-15)
-            await _post_round_recap(bot, guild_id, closed, round_locale)
-            await _refresh_planning(bot, guild_id, service)
-            await _refresh_settings_panel(bot, guild_id, service)
-            await _refresh_tester_panel(bot, guild_id, service)
-            await _refresh_helper(bot, guild_id, service)
-            await _refresh_tutorial(bot, guild_id)
-            await _refresh_caster_panel(bot, guild_id, service)
-            await _post_admin_journal(
-                bot,
-                guild_id,
-                (
-                    _tr(
-                        "pong.journal.action",
-                        click_locale,
-                        action=_tr("pong.journal.step_close", click_locale),
-                    ),
-                    _tr("pong.journal.by", click_locale, player=f"<@{click.user.id}>"),
-                    _tr("pong.journal.at", click_locale, time=_utc_stamp()),
-                ),
-            )
-
-        async def on_cancel(click: discord.Interaction) -> None:
-            await click.response.edit_message(
-                content=_tr("pong.engine.action_cancelled", locale), view=None
-            )
-
-        view = ConfirmationView(
-            mod="pong",
-            confirm_label=_tr("pong.engine.confirm_label", locale),
-            cancel_label=_tr("pong.engine.cancel_label", locale),
-            on_confirm=on_confirm,
-            on_cancel=on_cancel,
-        )
-        await interaction.response.send_message(
-            content=_tr("pong.engine.close_confirm", locale, round=round_index),
-            view=view,
-            ephemeral=True,
-        )
-
-    return handler
-
-
 def _sweep_handler(bot: Any, service: Any) -> Any:
     """Build the archives' management door: two hands on one category.
 
@@ -7799,8 +8115,13 @@ def register(bot: Any, config: Any) -> None:
     wire_action(_TABLE_VIEW_ID, "table_override", _table_override_handler(bot, service))
     # the settings panel (⚙️ paramètres): the tournament's control surface -
     # the same builders the menus ride, wired under the panel's view id
-    wire_action(_SETTINGS_VIEW_ID, "engine_round", _round_door_handler(bot, service))
-    wire_action(_SETTINGS_VIEW_ID, "engine_close", _close_round_handler(bot, service))
+    # the merged round management door (the owner's 2027-01-01
+    # direction): the panel's round and close buttons become ONE -
+    # the selector inside names the round to close (every standing
+    # round, not the latest alone) or pursue (the progressive wave),
+    # and the new round keeps its deadline modal (the movement
+    # question for round 2+ as before)
+    wire_action(_SETTINGS_VIEW_ID, "engine_round_manage", _round_manage_handler(bot, service))
     # the PROD configure door (2026-12-19, reconfigured 2026-12-20): the
     # same setup wizard the tester rides (the pre-filled modal, the
     # handbook gate, the opening announcement) under the settings
@@ -7946,13 +8267,14 @@ def _settings_view_decl() -> ViewDecl:
 
     The ⚙️ paramètres salon's pinned control surface: the PROD
     lifecycle (the owner's 2026-12-17 clean split - the draw preview
-    FIRST, the organizer's look before the opening click, the round,
-    the close, the start, the archives' management door - the
-    2026-12-31 menu hands the expired cleanup and the guarded
-    purge). Five buttons, one row
+    FIRST, the organizer's look before the opening click, the round
+    MANAGEMENT door - the owner's 2027-01-01 merge: the round and the
+    close become ONE selector that names every standing round, the
+    start, the archives' management door - the 2026-12-31 menu hands
+    the expired cleanup and the guarded purge). Four buttons, one row
     (the declared views' cap, platform #506); the CONFIGURE door and
     the live elo refresh ride the DYNAMIC view only (its first and
-    seventh buttons, Discord's second row for the elo) - the
+    sixth buttons, Discord's second row for the elo) - the
     declaration cannot carry them. The handbook rides the wizard's
     own field since the panel's handbook door retired (2026-12-20).
     The test machinery lives on the 🧪 tester panel, never here.
@@ -7966,10 +8288,8 @@ def _settings_view_decl() -> ViewDecl:
                 label_key="ui.views.menu.mod.pong.settings.preview", action="engine_preview"
             ),
             ButtonDecl(
-                label_key="ui.views.menu.mod.pong.settings.round", action="engine_round"
-            ),
-            ButtonDecl(
-                label_key="ui.views.menu.mod.pong.settings.close", action="engine_close"
+                label_key="ui.views.menu.mod.pong.settings.round_manage",
+                action="engine_round_manage",
             ),
             ButtonDecl(
                 label_key="ui.views.menu.mod.pong.settings.start", action="engine_start"
