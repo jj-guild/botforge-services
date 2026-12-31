@@ -85,7 +85,7 @@ admin's forced scores count) before the next round opens.
 
 ## The settings panel (⚙️ paramètres)
 
-A pinned state message plus eight doors (the seventh and eighth
+A pinned state message plus seven doors (the sixth and seventh
 wrap onto the panel's second row):
 
 1. **Configure the tournament** — the setup wizard (round 28): a
@@ -132,25 +132,54 @@ wrap onto the panel's second row):
    until every table settles (a placeholder never seats a real
    round, and the placeholders leave the "seats to seed" count
    alone).
-3. **Open the next round** — the button disappears from the panel
-   while a round still runs (unsettled tables, not closed): no
-   second opening by mistake. It returns once the round closes or
-   every table settles; the engine refuses a double opening anyway
-   (the previous round must be complete). The door opens a DEADLINE
-   modal first: paste a Discord timestamp (off
+3. **Round management** (2027-01-01: the open and the close doors
+   merged — one selector, every round still standing): the door
+   lists each standing round with its own state (complete, N
+   results pending, N tables waiting on results) plus the NEW
+   round. The picked round answers with its own hands:
+   - **Close this round** — confirmed: the tables stop accepting
+     results, every salon still standing archives, the boards
+     refresh, and the 🏁 recaps salon receives the round's results
+     recap (an embed, one field per table, the winner bolded —
+     posted by itself at the closure). The admin's forced score
+     still settles closed tables (arbitration owns the last word).
+     Idempotent. The 2027-01-01 incident: a round opened while the
+     previous one never closed — the recap never posted, the old
+     door could only read the latest round. The selector names ANY
+     standing round, so the orphan round still closes and its
+     recap still posts.
+   - **Pursue the opening** — a progressive round's own wave: the
+     tables whose feeders settled since the last pass materialize
+     (the salons keep their R{round}-T{n} names), the still-blocked
+     ones keep waiting; the idempotent call answers "nothing new"
+     honestly.
+   The NEW round keeps its DEADLINE modal: paste a Discord
+   timestamp (off
    [hammertime](https://hammertime.cyou/)) or a plain
    `YYYY-MM-DD HH:MM` (the declared timezone) to pin the round's
    custom close; leave it empty to keep the declared window
    (wed→tue, 23:59 in the declared timezone). Round 1 opens straight
    on submit; a later round asks the movement first (the picked
    policy and the deadline open together).
-4. **Close the round** — confirmed: the tables stop accepting
-   results, every salon still standing archives, the boards refresh,
-   and the 🏁 recaps salon receives the round's results recap (an
-   embed, one field per table, the winner bolded — posted by itself
-   at the closure). The admin's forced score still settles
-   closed tables (arbitration owns the last word). Idempotent.
-5. **Start the registrations / Start the tournament** — the label
+   The progressive opening (2027-01-01): the previous round no
+   longer needs to be COMPLETE — the round opens BY PIECES. A
+   next-round table seats once the feeders it reads carry validated
+   results (the settled players play ahead, the still-playing ones
+   stay in their old salons); the tables still watching an
+   unsettled feeder ride the round document's pending list and
+   materialize on the next wave — the selector's pursue click, or
+   the validation's own tail (the AUTO-WAVE: the feeders that
+   settled seat the next tables by themselves). A round whose
+   every table carries a validated result CLOSES BY ITSELF (the
+   AUTO-CLOSE: the recap posts, the salons archive, the journal
+   names the bot) — the orphan-recap incident never returns. The
+   manual close stays for the rounds stalled at the deadline. ONE
+   limitation rides the progressive opening: the waitlist
+   mechanics (the rejoin, the replacements, the paired admissions,
+   the refit) run at a FULL opening alone — a reshuffle between
+   waves would move players under standing salons; a progressively
+   opened round seats its waiters at the next complete opening.
+4. **Start the registrations / Start the tournament** — the label
    follows the live answer (2026-12-20): while no tournament exists
    the door reads "Start the registrations" and opens the Configure
    wizard (the creation IS the registrations' opening, the
@@ -158,7 +187,7 @@ wrap onto the panel's second row):
    the tournament" and freezes the registry — the candidates enroll,
    the roster seeds. The button disappears while the tournament
    runs.
-6. **Archive management** (2026-12-31: the door opens a menu, the
+5. **Archive management** (2026-12-31: the door opens a menu, the
    owner's split — one button, two hands):
    - **Clean the expired salons** — the retention's own pass on demand
      (the hourly sweeper's very call): only the salons past the declared
@@ -167,7 +196,7 @@ wrap onto the panel's second row):
    - **Purge the archives** — confirmed: EVERY archived salon deletes
      immediately, ahead of the declared retention, and the archives
      category leaves with its last salon.
-7. **Refresh the elo** — the retired manage menu's action: the live
+6. **Refresh the elo** — the retired manage menu's action: the live
    elo refresh from the stats provider, with the provider's history
    synced first and the current in-game aliases carried into the
    roster and the round documents. The refresh follows the phase
@@ -182,7 +211,7 @@ wrap onto the panel's second row):
    repairs the old seats, the next ones read it directly. Players
    with no platform binding read "unknown" honestly — the refresh
    never invents a level.
-8. **Player management** (2026-12-28) — the admin picks a seat and
+7. **Player management** (2026-12-28) — the admin picks a seat and
    confirms: an enrolled player's seat stops at the close of the
    current round (the mid-tournament departure below), a candidate's
    registration cancels on the spot. The evening amendment: the

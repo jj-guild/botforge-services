@@ -86,8 +86,10 @@ views:
   # The settings panel (⚙️ paramètres, the admin group's declared
   # channel): the PROD control surface (the owner's 2026-12-17 clean
   # split) - the draw preview FIRST (the organizer's look before the
-  # opening click, the owner's 2026-12-20 order), the round lifecycle
-  # (open/close), the start, the archives' management door (the
+  # opening click, the owner's 2026-12-20 order), the round MANAGEMENT
+  # door (the owner's 2027-01-01 merge: the open and the close become
+  # ONE selector that names every round still standing, the new round
+  # opens there too), the start, the archives' management door (the
   # 2026-12-31 menu: the expired cleanup + the guarded purge). The
   # test machinery lives on the 🧪 tester panel,
   # never here. The panel message is PINNED and refreshed by the cog
@@ -109,10 +111,8 @@ views:
     buttons:
       - label: ui.views.menu.mod.pong.settings.preview
         action: engine_preview
-      - label: ui.views.menu.mod.pong.settings.round
-        action: engine_round
-      - label: ui.views.menu.mod.pong.settings.close
-        action: engine_close
+      - label: ui.views.menu.mod.pong.settings.round_manage
+        action: engine_round_manage
       - label: ui.views.menu.mod.pong.settings.start
         action: engine_start
       - label: ui.views.menu.mod.pong.settings.sweep

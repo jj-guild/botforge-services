@@ -695,9 +695,8 @@ en:
         override: "Edit the result (admin)"
         schedule: "Schedule the match"
       menu.mod.pong.settings:
-        round: "Open the next round"
+        round_manage: "Round management"
         start: "Start the tournament"
-        close: "Close the round"
         sweep: "Archive management"
         preview: "Preview the draw"
       menu.mod.pong.tester:
