@@ -70,11 +70,11 @@ def test_the_cog_registers_no_command_and_wires_the_declared_action() -> None:
     # the settings panel (⚙️ paramètres): the PROD control surface - the
     # configure door (2026-12-19, reshaped 2026-12-20: the wizard
     # creates AND reconfigures - every field pre-filled), the start
-    # (the label follows the live answer), the round lifecycle, the
-    # purge, the probes
+    # (the label follows the live answer), the merged round management
+    # door (2027-01-01: the open and the close became ONE selector),
+    # the purge, the probes
     assert action_is_wired("panel:mod:pong:settings", "engine_setup")
-    assert action_is_wired("panel:mod:pong:settings", "engine_round")
-    assert action_is_wired("panel:mod:pong:settings", "engine_close")
+    assert action_is_wired("panel:mod:pong:settings", "engine_round_manage")
     assert action_is_wired("panel:mod:pong:settings", "engine_start")
     assert action_is_wired("panel:mod:pong:settings", "engine_sweep")
     assert action_is_wired("panel:mod:pong:settings", "engine_preview")
@@ -172,15 +172,14 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
         )
         assert _view_actions("panel:mod:pong:settings") == [
             "engine_preview",
-            "engine_round",
-            "engine_close",
+            "engine_round_manage",
             "engine_start",
             "engine_sweep",
         ]
-        assert len(_view_buttons("panel:mod:pong:settings")) == 5, (
+        assert len(_view_buttons("panel:mod:pong:settings")) == 4, (
             "the DECLARED settings panel rides ONE action row (the declared views' "
-            "cap, platform #506); the configure door and the elo refresh ride the "
-            "dynamic view only, the handbook rides the configure wizard's field"
+            "cap, platform #506); the 2027-01-01 merge freed a slot - the round "
+            "and the close doors became ONE management door"
         )
         assert _view_actions("panel:mod:pong:tester") == [
             "engine_setup",
@@ -253,45 +252,41 @@ def test_every_archive_call_carries_the_full_seven_argument_contract() -> None:
         )
 
 
-def test_the_settings_panel_hides_the_round_button_while_a_round_runs() -> None:
-    """The panel's ROUND door disappears while the current round still runs.
+def test_the_settings_panel_carries_the_merged_round_management_door() -> None:
+    """The panel's round and close doors merged into ONE door (2027-01-01).
 
-    The owner's 2026-12-15 direction: no second opening by mistake -
-    the refresh renders the panel WITHOUT the round button while the
-    round is open and unsettled (the engine's RoundIncomplete door
-    guards the race anyway); the button returns once the round closes
-    or every table settles. The owner's 2026-12-20 reconfigure
-    direction, amended 2026-12-28: the panel carries EIGHT doors -
-    the configure door first (it never hides), the draw preview
-    SECOND (the look before the opening click), the players
+    The owner's incident: a round opened while the previous one never
+    closed - the recap never posted, the old close door could only
+    read the LATEST round. The merged round management door reads the
+    engine's own overview instead (the selector inside names EVERY
+    round still standing), so the door never hides while a round
+    runs anymore: the panel keeps SEVEN doors - the configure door
+    first (it never hides), the draw preview SECOND (the look before
+    the opening click), the round management THIRD, the players
     management door last (the second row's own close, the 2026-12-28
     mid-tournament departures).
     """
     load_mod_package("pong", default_repo_root())
     from botforge.mods.pong import cogs
 
-    full = cogs._settings_panel_view("en", include_round=True)
-    assert len(full.children) == 8, "the idle panel carries its eight doors (two rows)"
-    running = cogs._settings_panel_view("en", include_round=False)
-    assert len(running.children) == 7, "the running round leaves no opening door"
+    panel = cogs._settings_panel_view("en")
+    assert len(panel.children) == 7, "the merged panel carries its seven doors (two rows)"
     # the doors read by their ACTIONS, never their labels: the test
     # environment renders the mod's catalog empty, so a label-based
     # order check compares empty strings (the round 27 lesson - the
-    # vacuous guard). The round door hides, the six other doors stay
-    # in order - the configure door first, the preview BEFORE the
-    # round (2026-12-20), the elo door last (the second row)
-    full_actions = [_door_action(child) for child in full.children]
-    slim_actions = [_door_action(child) for child in running.children]
-    assert full_actions[0] == "engine_setup", "the configure door rides the panel first"
-    assert full_actions.index("engine_preview") < full_actions.index("engine_round"), (
-        "the draw preview rides before the round's opening door"
+    # vacuous guard)
+    actions = [_door_action(child) for child in panel.children]
+    assert actions[0] == "engine_setup", "the configure door rides the panel first"
+    assert actions[1] == "engine_preview", "the draw preview rides second (2026-12-20)"
+    assert actions[2] == "engine_round_manage", (
+        "the merged round management door rides third (2027-01-01)"
     )
-    assert full_actions[-1] == "engine_manage", (
+    assert actions[-1] == "engine_manage", (
         "the players management door closes the second row (2026-12-28)"
     )
-    assert full_actions[-2] == "engine_update_elo", "the elo refresh keeps its second-row seat"
-    assert slim_actions == [action for action in full_actions if action != "engine_round"], (
-        "the hidden door is the round's, the seven other doors stay in order"
+    assert actions[-2] == "engine_update_elo", "the elo refresh keeps its second-row seat"
+    assert "engine_round" not in actions and "engine_close" not in actions, (
+        "the round and the close doors never come back as their own buttons"
     )
 
 
@@ -4223,3 +4218,461 @@ def test_the_archives_door_denies_a_plain_member(
         "the denial reads the engine's own admin line"
     )
     assert not followup.sent, "no counted reply for a refused click"
+
+
+class _RoundReply:
+    """The round doors' fused reply stub (the 2027-01-01 behavioral seam)."""
+
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+        self.views: list[Any] = []
+        self.edited: list[str] = []
+
+    async def send_message(self, content: str, **rest: Any) -> None:
+        self.sent.append(content)
+        self.views.append(rest.get("view"))
+
+    async def defer(self, **_: Any) -> None:
+        pass
+
+    async def edit_message(self, message_id: Any, content: str = "", **_: Any) -> None:
+        self.edited.append(content)
+
+
+def _round_manage_service(
+    overview: list[dict[str, Any]], closes: list[dict[str, Any]]
+) -> Any:
+    """A stubbed grpc service for the round management door (behavioral)."""
+
+    async def _live(guild_id: str) -> dict[str, Any]:
+        return {"_id": "tournament:99:live", "state": "running"}
+
+    async def _rounds_overview(guild_id: str) -> list[dict[str, Any]]:
+        return overview
+
+    async def _close_round(
+        guild_id: str, admin_id: str, now: int, round_index: int | None = None
+    ) -> dict[str, Any]:
+        closes.append({"round_index": round_index, "admin": admin_id})
+        return {"round": int(round_index or 0), "tables": [], "tournament_locale": "en"}
+
+    return SimpleNamespace(
+        engine_live=_live,
+        engine_rounds_overview=_rounds_overview,
+        engine_close_round=_close_round,
+    )
+
+
+def _after_settled_service(
+    closes: list[dict[str, Any]],
+    round_state: dict[str, Any] | None,
+    latest: dict[str, Any] | None,
+    opened: list[dict[str, Any]],
+) -> Any:
+    """A stubbed grpc service for the settled table's own tail (behavioral)."""
+
+    async def _round_state(guild_id: str, round_id: str) -> dict[str, Any] | None:
+        return round_state
+
+    async def _close_round(
+        guild_id: str, admin_id: str, now: int, round_index: int | None = None
+    ) -> dict[str, Any]:
+        closes.append({"round_index": round_index, "admin": admin_id})
+        return {"round": int(round_index or 0), "tables": [], "tournament_locale": "en"}
+
+    async def _latest_round(guild_id: str) -> dict[str, Any] | None:
+        return latest
+
+    async def _live(guild_id: str) -> dict[str, Any]:
+        return {"_id": "tournament:99:live", "state": "running"}
+
+    async def _open_round(
+        guild_id: str,
+        tournament_id: str,
+        now: int,
+        move_policy: str | None = None,
+        deadline: int | None = None,
+    ) -> dict[str, Any]:
+        opened.append({"tournament_id": tournament_id, "now": now})
+        return {
+            "_id": "tournament:99:round:4",
+            "round": 4,
+            "tournament_locale": "en",
+            "tables": [
+                {"index": 1, "name": "R4-T2", "channel_id": "", "players": []},
+                {"index": 2, "name": "R4-T3", "channel_id": "777", "players": []},
+            ],
+            "pending": [],
+            "waitlist": [],
+        }
+
+    async def _record_channels(
+        guild_id: str, round_id: str, mapping: dict[str, str]
+    ) -> dict[str, Any]:
+        return {
+            "_id": round_id,
+            "round": 4,
+            "tournament_locale": "en",
+            "tables": [],
+            "pending": [],
+            "waitlist": [],
+        }
+
+    return SimpleNamespace(
+        engine_round_state=_round_state,
+        engine_close_round=_close_round,
+        engine_latest_round=_latest_round,
+        engine_live=_live,
+        engine_open_round=_open_round,
+        engine_record_channels=_record_channels,
+    )
+
+
+def test_the_round_manage_door_reads_the_engine_not_the_latest_round() -> None:
+    """The merged round management door (2027-01-01) reads the OVERVIEW.
+
+    The owner's incident: a round opened while the previous one never
+    closed - the recap never posted, the old close door could only
+    read the LATEST round. A structural guard: the selector reads
+    ``engine_rounds_overview`` (every standing round with its own
+    state), the picked round's close carries the round's own index,
+    the pursued wave rides the shared body, and the old doors'
+    latest-only read never comes back.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the round manage guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    builder = _cog_function(tree, "_round_manage_handler")
+    assert _calls_of_name(builder, "engine_rounds_overview"), (
+        "the selector reads the engine's own overview, never the latest round alone"
+    )
+    keys = _string_constants(builder)
+    for key in (
+        "pong.engine.round_manage_title",
+        "pong.engine.round_manage_pick",
+        "pong.engine.round_manage_new",
+        "pong.engine.round_manage_option",
+    ):
+        assert key in keys, "the selector reads its own line: " + key
+    actions = _cog_function(tree, "_send_round_manage_actions")
+    assert _calls_of_name(actions, "ConfirmationView"), "the close keeps its confirmation"
+    assert _calls_of_name(actions, "_finalize_round"), (
+        "the manual close lands on the shared finalize feet (the recap, the archives)"
+    )
+    close_calls = _calls_named(actions, "engine_close_round")
+    assert close_calls, "the close calls the engine's door"
+    assert any(
+        keyword.arg == "round_index" for call in close_calls for keyword in call.keywords
+    ), "the close names the PICKED round, not the latest"
+    action_keys = _string_constants(actions)
+    for key in (
+        "pong.engine.round_manage_pursue",
+        "pong.engine.round_manage_close",
+        "pong.engine.round_manage_line",
+        "pong.engine.close_confirm",
+        "pong.engine.close_done",
+        "pong.engine.round_waved",
+        "pong.engine.round_waved_none",
+        "pong.journal.step_wave",
+    ):
+        assert key in action_keys, "the picked round's hands read their line: " + key
+    tail = _cog_function(tree, "_after_table_settled")
+    assert _calls_of_name(tail, "_finalize_round"), "the auto-close lands on the same feet"
+    assert _calls_named(tail, "engine_close_round"), "the round closes itself"
+    publish = _cog_function(tree, "_publish_validated_table")
+    assert _calls_of_name(publish, "_after_table_settled"), (
+        "the validate/agreed landing rides the settled tail"
+    )
+    finalize = _cog_function(tree, "_finalize_round")
+    assert _calls_of_name(finalize, "_post_round_recap"), (
+        "the shared finalize posts the recap (the orphan incident never returns)"
+    )
+    wave = _cog_function(tree, "_wave_round_body")
+    wave_keys = {
+        keyword.arg
+        for call in _calls_named(wave, "_provision_table_salons")
+        for keyword in call.keywords
+    }
+    assert "skip_provisioned" in wave_keys, "the wave never re-pins a seated table"
+    assert not _calls_of_name(wave, "_announce_round"), (
+        "the wave never re-announces: the round's own announcement stands"
+    )
+
+
+def test_the_round_manage_selector_offers_every_standing_round(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The selector lists every round still standing, each with its own state.
+
+    The 2027-01-01 incident: the orphan round 2 stayed open while round
+    3 played. The selector reads the overview (latest first) and keeps
+    the CLOSED rounds out; the new round rides as its own option. The
+    picked standing round answers with its own hands: a PARTIAL round
+    (pending tables) carries the pursue wave beside the close, a
+    complete one carries the close alone - and the close opens the
+    confirmation view that names the picked round.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs
+
+    finalized: list[Any] = []
+    journals: list[Any] = []
+
+    async def _finalize(bot: Any, service: Any, guild: Any, closed: Any, locale: str) -> int:
+        finalized.append(closed)
+        return 0
+
+    async def _journal(bot: Any, guild_id: str, lines: Any) -> None:
+        journals.append(lines)
+
+    monkeypatch.setattr(cogs, "_finalize_round", _finalize)
+    monkeypatch.setattr(cogs, "_post_admin_journal", _journal)
+
+    overview = [
+        {
+            "round": 1,
+            "round_id": "r1",
+            "tournament_id": "t",
+            "closed_at": 500,
+            "complete": True,
+            "tables": [{"name": "R1-T1", "settled": True}],
+            "pending": [],
+            "waitlist": 0,
+        },
+        {
+            "round": 2,
+            "round_id": "r2",
+            "tournament_id": "t",
+            "closed_at": 0,
+            "complete": True,
+            "tables": [{"name": "R2-T1", "settled": True}],
+            "pending": [],
+            "waitlist": 0,
+        },
+        {
+            "round": 3,
+            "round_id": "r3",
+            "tournament_id": "t",
+            "closed_at": 0,
+            "complete": False,
+            "tables": [{"name": "R3-T1", "settled": False}],
+            "pending": [{"name": "R3-T2", "feeders": ["R2-T3"]}],
+            "waitlist": 0,
+        },
+    ]
+    closes: list[dict[str, Any]] = []
+    service = _round_manage_service(overview, closes)
+    reply = _RoundReply()
+    interaction = SimpleNamespace(
+        guild=SimpleNamespace(preferred_locale=None, id=99),
+        user=SimpleNamespace(id=4243, guild_permissions=SimpleNamespace(administrator=True)),
+        client=None,
+        locale="en",
+        response=reply,
+        followup=reply,
+    )
+    handler = cogs._round_manage_handler(None, service)
+    asyncio.run(handler(interaction))
+    assert len(reply.sent) == 1, "the door opens the selector on the admin's click"
+    select = reply.views[0].children[0]
+    values = [str(option.value) for option in select.options]
+    assert values == ["round:3", "round:2", "new"], (
+        "the standing rounds read latest first, the closed round stays out, "
+        "the new round rides as its own option"
+    )
+
+    # the COMPLETE round carries the close hand alone
+    select.values = ["round:2"]
+    complete_pick = SimpleNamespace(
+        guild=interaction.guild,
+        user=interaction.user,
+        client=None,
+        locale="en",
+        response=_RoundReply(),
+    )
+    asyncio.run(select.callback(complete_pick))
+    complete_actions = complete_pick.response.views[0]
+    assert len(complete_actions.children) == 1, (
+        "a complete round carries the close hand alone"
+    )
+    close_labels = [str(child.label) for child in complete_actions.children]
+    assert "close" in close_labels[0].lower(), "the hand names the close"
+
+    # the PARTIAL round carries the pursue wave beside the close
+    select.values = ["round:3"]
+    partial_pick = SimpleNamespace(
+        guild=interaction.guild,
+        user=interaction.user,
+        client=None,
+        locale="en",
+        response=_RoundReply(),
+    )
+    asyncio.run(select.callback(partial_pick))
+    partial_actions = partial_pick.response.views[0]
+    assert len(partial_actions.children) == 2, (
+        "a partial round carries the pursue wave beside the close"
+    )
+    partial_labels = [str(child.label) for child in partial_actions.children]
+    assert "pursue" in partial_labels[0].lower(), "the first hand pursues the opening"
+    assert "close" in partial_labels[1].lower(), "the second hand guards the close"
+    assert "3" in partial_pick.response.sent[0], (
+        "the picked round's line names its own round"
+    )
+
+    # the close hand opens the confirmation that names the picked round
+    close_click = SimpleNamespace(
+        guild=interaction.guild,
+        user=interaction.user,
+        client=None,
+        locale="en",
+        response=_RoundReply(),
+        message=SimpleNamespace(id=55),
+    )
+    asyncio.run(partial_actions.children[1].callback(close_click))
+    assert len(close_click.response.sent) == 1, "the close asks its confirmation"
+    assert "3" in close_click.response.sent[0], "the confirmation names the picked round"
+    confirmation = close_click.response.views[0]
+    assert type(confirmation).__name__ == "ConfirmationView", (
+        "the close rides the confirmation view (the destructive second look)"
+    )
+    assert not closes and not finalized, "nothing closes before the confirmation"
+
+
+def test_the_completed_round_closes_itself_and_journals_the_bot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The settled table's own tail closes the round BY ITSELF (2027-01-01).
+
+    The orphan-recap incident never returns: a round whose every table
+    carries a validated result closes on the validation's own landing -
+    the engine's close names the round's index, the shared finalize
+    posts the recap and archives the salons, and the journal names the
+    bot (the auto-close's own step). The wave stays quiet: the latest
+    round holds no pending table here.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs
+
+    closes: list[dict[str, Any]] = []
+    finalized: list[Any] = []
+    journals: list[Any] = []
+
+    async def _finalize(bot: Any, service: Any, guild: Any, closed: Any, locale: str) -> int:
+        finalized.append(closed)
+        return 0
+
+    async def _journal(bot: Any, guild_id: str, lines: Any) -> None:
+        journals.append(lines)
+
+    monkeypatch.setattr(cogs, "_finalize_round", _finalize)
+    monkeypatch.setattr(cogs, "_post_admin_journal", _journal)
+
+    complete_round = {
+        "_id": "tournament:99:round:3",
+        "round": 3,
+        "closed_at": 0,
+        "tournament_locale": "en",
+        "tables": [
+            {"name": "R3-T1", "result": {"status": "validated"}},
+            {"name": "R3-T2", "result": {"status": "validated"}},
+        ],
+    }
+    service = _after_settled_service(closes, complete_round, None, [])
+    payload = {"round": 3, "round_id": "tournament:99:round:3", "table": "R3-T2"}
+    guild = SimpleNamespace(id=99)
+    asyncio.run(cogs._after_table_settled(None, service, guild, payload, "en"))
+    assert closes == [{"round_index": 3, "admin": "auto"}], (
+        "the round closes itself, naming its own index"
+    )
+    assert finalized and int(finalized[0].get("round") or 0) == 3, (
+        "the auto-close lands on the shared finalize feet (the recap, the archives)"
+    )
+    assert journals and any("auto-closed" in str(lines).lower() for lines in journals), (
+        "the journal names the auto-close's own step"
+    )
+
+
+def test_the_settled_feeder_seats_the_next_tables_on_its_own(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The settled table's own tail waves the progressive round (2027-01-01).
+
+    The feeders that settled seat the next tables BY THEMSELVES: the
+    wave provisions only the fresh seats (``skip_provisioned`` - the
+    seated tables keep their salon and their pinned intro), records
+    the channels, refreshes the boards and journals its move. Nothing
+    re-announces: the round's own announcement stands.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs
+
+    closes: list[dict[str, Any]] = []
+    opened: list[dict[str, Any]] = []
+    journals: list[Any] = []
+    provisions: list[dict[str, Any]] = []
+
+    async def _provision(
+        bot: Any,
+        service: Any,
+        guild: Any,
+        round_document: Any,
+        locale: str,
+        *,
+        skip_provisioned: bool = False,
+    ) -> tuple[dict[str, str], int]:
+        provisions.append({"skip_provisioned": skip_provisioned})
+        return {"R4-T2": "555"}, 0
+
+    async def _journal(bot: Any, guild_id: str, lines: Any) -> None:
+        journals.append(lines)
+
+    async def _quiet(bot: Any, guild_id: str, service: Any) -> None:
+        return None
+
+    async def _quiet_tutorial(bot: Any, guild_id: str) -> None:
+        return None
+
+    monkeypatch.setattr(cogs, "_provision_table_salons", _provision)
+    monkeypatch.setattr(cogs, "_post_admin_journal", _journal)
+    monkeypatch.setattr(cogs, "_refresh_planning", _quiet)
+    monkeypatch.setattr(cogs, "_refresh_settings_panel", _quiet)
+    monkeypatch.setattr(cogs, "_refresh_tester_panel", _quiet)
+    monkeypatch.setattr(cogs, "_refresh_helper", _quiet)
+    monkeypatch.setattr(cogs, "_refresh_caster_panel", _quiet)
+    monkeypatch.setattr(cogs, "_refresh_tutorial", _quiet_tutorial)
+
+    incomplete_round = {
+        "_id": "tournament:99:round:3",
+        "round": 3,
+        "closed_at": 0,
+        "tournament_locale": "en",
+        "tables": [
+            {"name": "R3-T1", "result": {"status": "validated"}},
+            {"name": "R3-T2", "result": {}},
+        ],
+    }
+    latest = {
+        "_id": "tournament:99:round:4",
+        "round": 4,
+        "closed_at": 0,
+        "pending": [{"position": 1, "name": "R4-T2", "feeders": ["R3-T2"]}],
+    }
+    service = _after_settled_service(closes, incomplete_round, latest, opened)
+    payload = {"round": 3, "round_id": "tournament:99:round:3", "table": "R3-T1"}
+    guild = SimpleNamespace(id=99)
+    asyncio.run(cogs._after_table_settled(None, service, guild, payload, "en"))
+    assert not closes, "an incomplete round never closes itself"
+    assert opened, "the wave rides the standing round's own opening"
+    assert provisions and provisions[0]["skip_provisioned"] is True, (
+        "the wave provisions only the fresh seats (the seated tables keep their salon)"
+    )
+    assert journals and any("wave" in str(lines).lower() for lines in journals), (
+        "the journal names the wave's own step"
+    )
