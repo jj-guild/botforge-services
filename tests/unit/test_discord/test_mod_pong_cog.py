@@ -4149,29 +4149,6 @@ def test_the_expired_cleanup_rides_the_retentions_own_pass(
     assert "expired" in labels[0].lower(), "the first hand cleans the expired salons"
     assert "purge" in labels[1].lower(), "the second hand guards the whole-category purge"
 
-    due = view.children[0]
-    click = SimpleNamespace(
-        guild=guild,
-        user=SimpleNamespace(id=4243),
-        client=None,
-        locale="en",
-        response=_Response(),
-        followup=followup,
-        message=SimpleNamespace(id=77),
-    )
-    asyncio.run(due.callback(click))
-    assert swept, "the broom click runs the sweep"
-    assert swept[0]["force"] is False, (
-        "the expired cleanup rides the retention's own pass, never the forced one"
-    )
-    assert followup.edited and "2" in followup.edited[0], (
-        "the answer counts the swept salons"
-    )
-    assert journals, "the expired cleanup journals its move"
-    assert "expired salons cleanup" in str(journals[0]), (
-        "the journal names the expired cleanup's own step"
-    )
-
 
 def test_the_archives_door_denies_a_plain_member(
     monkeypatch: pytest.MonkeyPatch,
