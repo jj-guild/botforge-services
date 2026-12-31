@@ -4106,13 +4106,11 @@ def test_the_expired_cleanup_rides_the_retentions_own_pass(
     monkeypatch.setattr(cogs, "_refresh_settings_panel", _quiet)
     monkeypatch.setattr(cogs, "_refresh_tester_panel", _quiet)
 
-    class _Response:
+    class _Reply:
         def __init__(self) -> None:
             self.sent: list[str] = []
             self.views: list[Any] = []
-
-        def is_done(self) -> bool:
-            return False
+            self.edited: list[str] = []
 
         async def send_message(self, content: str, **rest: Any) -> None:
             self.sent.append(content)
@@ -4121,14 +4119,49 @@ def test_the_expired_cleanup_rides_the_retentions_own_pass(
         async def defer(self, **_: Any) -> None:
             pass
 
-    class _Followup:
-        def __init__(self) -> None:
-            self.sent: list[str] = []
+        async def edit_message(self, message_id: Any, content: str = "", **_: Any) -> None:
+            self.edited.append(content)
 
-        async def send(self, content: str, **_: Any) -> None:
-            self.sent.append(content)
+    reply = _Reply()
+    interaction = SimpleNamespace(
+        guild=SimpleNamespace(preferred_locale=None, id=99),
+        user=SimpleNamespace(id=4243, guild_permissions=SimpleNamespace(administrator=True)),
+        client=None,
+        locale="en",
+        response=reply,
+        followup=reply,
+    )
+    handler = cogs._sweep_handler(None, None)
+    asyncio.run(handler(interaction))
+    assert len(reply.sent) == 1, "the door opens the menu on the admin's click"
+    assert "retention" in reply.sent[0], "the menu states the declared window"
+    view = reply.views[0]
+    assert view is not None and len(view.children) == 2, "the menu hands the two actions"
+    labels = [str(child.label) for child in view.children]
+    assert "expired" in labels[0].lower(), "the first hand cleans the expired salons"
+    assert "purge" in labels[1].lower(), "the second hand guards the whole-category purge"
 
-    assert not swept and not journals, "the broom and the journal wait for the click"
+    click = SimpleNamespace(
+        guild=interaction.guild,
+        user=SimpleNamespace(id=4243),
+        client=None,
+        locale="en",
+        response=_Reply(),
+        followup=reply,
+        message=SimpleNamespace(id=77),
+    )
+    asyncio.run(view.children[0].callback(click))
+    assert swept, "the broom click runs the sweep"
+    assert swept[0]["force"] is False, (
+        "the expired cleanup rides the retention's own pass, never the forced one"
+    )
+    assert reply.edited and "2" in reply.edited[0], (
+        "the answer counts the swept salons"
+    )
+    assert journals, "the expired cleanup journals its move"
+    assert "expired salons cleanup" in str(journals[0]), (
+        "the journal names the expired cleanup's own step"
+    )
 
 
 def test_the_archives_door_denies_a_plain_member(
