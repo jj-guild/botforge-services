@@ -2101,10 +2101,15 @@ async def _open_round_body(
     # the mid-tournament waitlist's pairs reads their ENTRY - the
     # freshly admitted late seats journal their arrival and swap the
     # declared waitlist role for the member one (best-effort, the
-    # engine's flip at the pairing is the truth)
+    # engine's flip at the pairing is the truth). The owner's
+    # 2026-12-31 report: the admitted seats land the platform's
+    # players' list too - the mid-run waitlist never rode the platform
+    # (the registry freezes at the start), so the participants post
+    # stayed frozen for the whole tournament; the seated newcomer
+    # bridges onto it from the round they enter
     try:
         freshly_admitted = [
-            str(entry.get("discord_id") or "")
+            entry
             for entry in await service.engine_phase_roster(guild_id)
             if str(entry.get("state") or "") == "admitted"
             and int(entry.get("admitted_at") or 0) >= opened_at
@@ -2117,8 +2122,28 @@ async def _open_round_body(
             guild_id,
             exc_info=True,
         )
-    for admitted_id in freshly_admitted:
+    for admitted in freshly_admitted:
+        admitted_id = str(admitted.get("discord_id") or "")
         await _sync_waitlist_role(bot, guild_id, admitted_id, False)
+        try:
+            await _bridge_applications(
+                bot,
+                guild_id,
+                [
+                    {
+                        "discord_id": admitted_id,
+                        "display_name": str(admitted.get("display_name") or ""),
+                        "profile": dict(admitted.get("profile") or {}),
+                    }
+                ],
+                accept=True,
+            )
+        except Exception:  # noqa: BLE001 - the bridge degrades, the seat stands
+            logger.warning(
+                "PONG ENGINE round: the admitted bridge failed on guild %s",
+                guild_id,
+                exc_info=True,
+            )
         try:
             from botforge.discord.season_panels import _sync_season_roles
 
@@ -2142,6 +2167,21 @@ async def _open_round_body(
                 _tr("pong.journal.at", admission_locale, time=_utc_stamp()),
             ),
         )
+    if freshly_admitted:
+        # the participants post picks the freshly admitted seats up (the
+        # 2026-12-31 report: the platform's players' list never froze
+        # mid-run again) - one refresh for the whole admission batch,
+        # best-effort like every bridge above
+        try:
+            from botforge.discord.season_panels import _refresh_all_season_posts
+
+            await _refresh_all_season_posts(bot, guild_id, "pong")
+        except Exception:  # noqa: BLE001 - the posts refresh degrades quietly
+            logger.warning(
+                "PONG ENGINE round: the season posts refresh failed on guild %s",
+                guild_id,
+                exc_info=True,
+            )
     guild = interaction.guild
     if guild is None:  # unreachable: the action wrapper guards the guild
         return _tr(
