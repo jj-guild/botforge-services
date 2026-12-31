@@ -3963,3 +3963,49 @@ def test_the_matching_declaration_publishes_the_validation() -> None:
     assert _calls_of_name(validate, "_publish_validated_table"), (
         "the validate button rides the shared validated publication"
     )
+
+
+def test_the_setup_hook_starts_the_retention_sweeper_inside_the_loop() -> None:
+    """The retention sweeper starts from setup_hook, never register (2026-12-31).
+
+    register() runs at bot BUILD time (create_bot, before bot.run()
+    creates the event loop): a tasks.loop started there sits on a dead
+    loop and never turns - the archived salons never swept themselves
+    (the owner's 2026-12-31 report). The platform calls setup_hook
+    from its own setup_hook, inside the RUNNING loop, so the sweeper
+    starts there instead. A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the sweeper guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    hook = _cog_function(tree, "setup_hook")
+    starts = _calls_of_name(hook, "_start_salon_sweeper")
+    assert starts, (
+        "the setup hook starts the retention sweeper (the one hook the "
+        "platform runs inside the running event loop)"
+    )
+    assert isinstance(starts[0].args[0], ast.Name) and starts[0].args[0].id == "bot", (
+        "the sweeper rides the hook's own bot"
+    )
+    assert isinstance(starts[0].args[1], ast.Name) and starts[0].args[1].id == "_SERVICE", (
+        "the sweeper rides the service register() holds on the module"
+    )
+    register_fn = _cog_function(tree, "register")
+    assert not _calls_of_name(register_fn, "_start_salon_sweeper"), (
+        "the build-time start was the dead-loop bug: register runs before "
+        "bot.run() creates the event loop, the sweeper never turned"
+    )
+    assert _calls_of_name(register_fn, "_sweep_handler"), (
+        "the archives door still wires its handler at registration"
+    )
+    closer = _cog_function(tree, "close")
+    assert _calls_of_name(closer, "cancel"), (
+        "the close hook still cancels the sweeper (the lifecycle stays whole)"
+    )

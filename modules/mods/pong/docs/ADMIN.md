@@ -276,8 +276,12 @@ Each `R{round}-T{n}` salon carries a five-button panel:
 
 A validated or forced result archives the salon: the writes lock, the
 players keep read access, the salon moves to 🗄️ ᴀʀᴄʜɪᴠᴇs, and the
-retention sweeper deletes it after the declared window (the settings
-panel's purge button sweeps ahead of it).
+hourly retention sweeper deletes it once the declared window passes.
+(The sweeper now actually runs — 2026-12-31: it used to start at bot
+build time, before the event loop existed, so the loop never turned and
+the archives piled up; it starts from the cog's setup hook now, inside
+the running loop. The settings panel's purge button sweeps ahead of it
+— see the Archive management door below.)
 
 The salon's intro carries the round's contract in short airy sections
 and PINS (2026-12-24 evening): the salon's discussion grows long, the
