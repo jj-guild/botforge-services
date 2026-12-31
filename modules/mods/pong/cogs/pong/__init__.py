@@ -7314,6 +7314,17 @@ def _start_salon_sweeper(bot: Any, service: Any) -> None:
     if _SALON_SWEEPER is not None:
         return
 
+    # gated off in the test journeys (``BOTFORGE_PONG_SWEEPER=off``,
+    # the season refresher's own seam): a background loop never
+    # settles and the journeys' runner waits for the bot's
+    # outstanding work to drain - the sweeper rides the same
+    # contract, so the journeys keep it off and the loop stays a
+    # production-only concern
+    import os
+
+    if os.environ.get("BOTFORGE_PONG_SWEEPER", "").lower() in {"off", "0", "false"}:
+        return
+
     @tasks.loop(hours=1)
     async def _sweep() -> None:
         now = int(time.time())
