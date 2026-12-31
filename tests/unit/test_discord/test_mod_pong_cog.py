@@ -4073,6 +4073,106 @@ def test_the_archives_door_hands_the_two_hands() -> None:
     )
 
 
+def test_the_expired_cleanup_rides_the_retentions_own_pass(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The expired cleanup answers the admin's click (2026-12-31): the menu
+    holds two hands, the broom runs the retention's own pass on demand -
+    force=False, only the expired salons go - and the answer counts them,
+    journals the move and refreshes the pinned panels.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs
+
+    swept: list[dict[str, Any]] = []
+    journals: list[Any] = []
+
+    async def _declared(bot: Any, guild_id: str, service: Any, key: str, default: str) -> str:
+        return "7"
+
+    async def _sweep(bot: Any, service: Any, guild: Any, *, now: int, force: bool) -> int:
+        swept.append({"force": force})
+        return 2
+
+    async def _journal(bot: Any, guild_id: str, lines: Any) -> None:
+        journals.append(lines)
+
+    async def _quiet(bot: Any, guild_id: str, service: Any) -> None:
+        return None
+
+    monkeypatch.setattr(cogs, "_declared_setting", _declared)
+    monkeypatch.setattr(cogs, "_sweep_archived_salons", _sweep)
+    monkeypatch.setattr(cogs, "_post_admin_journal", _journal)
+    monkeypatch.setattr(cogs, "_refresh_settings_panel", _quiet)
+    monkeypatch.setattr(cogs, "_refresh_tester_panel", _quiet)
+
+    class _Response:
+        def __init__(self) -> None:
+            self.sent: list[str] = []
+            self.views: list[Any] = []
+
+        def is_done(self) -> bool:
+            return False
+
+        async def send_message(self, content: str, **rest: Any) -> None:
+            self.sent.append(content)
+            self.views.append(rest.get("view"))
+
+        async def defer(self, **_: Any) -> None:
+            pass
+
+    class _Followup:
+        def __init__(self) -> None:
+            self.edited: list[str] = []
+
+        async def edit_message(self, message_id: Any, content: str = "", **_: Any) -> None:
+            self.edited.append(content)
+
+    guild = SimpleNamespace(preferred_locale=None, id=99)
+    response = _Response()
+    followup = _Followup()
+    interaction = SimpleNamespace(
+        guild=guild,
+        user=SimpleNamespace(id=4243, guild_permissions=SimpleNamespace(administrator=True)),
+        client=None,
+        locale="en",
+        response=response,
+        followup=followup,
+    )
+    handler = cogs._sweep_handler(None, None)
+    asyncio.run(handler(interaction))
+    assert len(response.sent) == 1, "the door opens the menu on the admin's click"
+    assert "retention" in response.sent[0], "the menu states the declared window"
+    view = response.views[0]
+    assert view is not None and len(view.children) == 2, "the menu hands the two actions"
+    labels = [str(child.label) for child in view.children]
+    assert "expired" in labels[0].lower(), "the first hand cleans the expired salons"
+    assert "purge" in labels[1].lower(), "the second hand guards the whole-category purge"
+
+    due = view.children[0]
+    click = SimpleNamespace(
+        guild=guild,
+        user=SimpleNamespace(id=4243),
+        client=None,
+        locale="en",
+        response=_Response(),
+        followup=followup,
+        message=SimpleNamespace(id=77),
+    )
+    asyncio.run(due.callback(click))
+    assert swept, "the broom click runs the sweep"
+    assert swept[0]["force"] is False, (
+        "the expired cleanup rides the retention's own pass, never the forced one"
+    )
+    assert followup.edited and "2" in followup.edited[0], (
+        "the answer counts the swept salons"
+    )
+    assert journals, "the expired cleanup journals its move"
+    assert "expired salons cleanup" in str(journals[0]), (
+        "the journal names the expired cleanup's own step"
+    )
+
+
 def test_the_archives_door_denies_a_plain_member(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
