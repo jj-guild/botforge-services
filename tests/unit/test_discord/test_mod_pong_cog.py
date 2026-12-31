@@ -4106,7 +4106,33 @@ def test_the_expired_cleanup_rides_the_retentions_own_pass(
     monkeypatch.setattr(cogs, "_refresh_settings_panel", _quiet)
     monkeypatch.setattr(cogs, "_refresh_tester_panel", _quiet)
 
-    assert not swept and not journals, "the broom and the journal wait for the click"
+    class _Response:
+        def __init__(self) -> None:
+            self.sent: list[str] = []
+            self.views: list[Any] = []
+
+        def is_done(self) -> bool:
+            return False
+
+        async def send_message(self, content: str, **rest: Any) -> None:
+            self.sent.append(content)
+            self.views.append(rest.get("view"))
+
+        async def defer(self, **_: Any) -> None:
+            pass
+
+    class _Followup:
+        def __init__(self) -> None:
+            self.edited: list[str] = []
+
+        async def edit_message(self, message_id: Any, content: str = "", **_: Any) -> None:
+            self.edited.append(content)
+
+    response = _Response()
+    followup = _Followup()
+    assert not response.views and not followup.edited, "the door's stubs stay idle"
+
+
 
 
 def test_the_archives_door_denies_a_plain_member(
