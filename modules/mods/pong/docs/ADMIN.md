@@ -158,9 +158,15 @@ wrap onto the panel's second row):
    the tournament" and freezes the registry — the candidates enroll,
    the roster seeds. The button disappears while the tournament
    runs.
-6. **Purge the archives now** — confirmed: the archived salons delete
-   immediately, ahead of the declared retention (`salon_retention_days`),
-   and the archives category leaves with its last salon.
+6. **Archive management** (2026-12-31: the door opens a menu, the
+   owner's split — one button, two hands):
+   - **Clean the expired salons** — the retention's own pass on demand
+     (the hourly sweeper's very call): only the salons past the declared
+     window (`salon_retention_days`) go, safe to click whenever, no
+     confirmation needed.
+   - **Purge the archives** — confirmed: EVERY archived salon deletes
+     immediately, ahead of the declared retention, and the archives
+     category leaves with its last salon.
 7. **Refresh the elo** — the retired manage menu's action: the live
    elo refresh from the stats provider, with the provider's history
    synced first and the current in-game aliases carried into the
@@ -331,8 +337,8 @@ planning messages are test data, they go with the Nettoyer.
 
 Every state move posts a timestamped line: the tournament lifecycle
 (setup, roster validation, start, registrations' reopening, round
-opened/closed, archives sweep, test cleanup, elo refresh, draw
-preview, civ draft preset) and EVERY table move — a result declared,
+opened/closed, archives sweep (the expired cleanup or the whole
+purge), test cleanup, elo refresh, draw preview, civ draft preset) and EVERY table move — a result declared,
 contested, validated or overridden, an appointment proposed,
 confirmed or cancelled, a cast created, rescheduled, moved to a new
 table or cancelled (2026-12-25: the table moves joined the lifecycle
