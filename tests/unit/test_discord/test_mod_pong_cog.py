@@ -4006,7 +4006,7 @@ def test_the_setup_hook_starts_the_retention_sweeper_inside_the_loop() -> None:
         "the archives door still wires its handler at registration"
     )
     closer = _cog_function(tree, "close")
-    assert _calls_of_name(closer, "cancel"), (
+    assert _calls_named(closer, "cancel"), (
         "the close hook still cancels the sweeper (the lifecycle stays whole)"
     )
 
