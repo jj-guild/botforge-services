@@ -4123,10 +4123,10 @@ def test_the_expired_cleanup_rides_the_retentions_own_pass(
 
     class _Followup:
         def __init__(self) -> None:
-            self.edited: list[str] = []
+            self.sent: list[str] = []
 
         async def edit_message(self, content: str, **_: Any) -> None:
-            self.edited.append(content)
+            self.sent.append(content)
 
     assert not swept and not journals, "the broom and the journal wait for the click"
 
