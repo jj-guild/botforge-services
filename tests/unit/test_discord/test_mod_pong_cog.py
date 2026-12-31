@@ -148,8 +148,9 @@ def test_the_setup_hook_redeclares_the_mods_views_after_the_config_pass() -> Non
             "the repair door alone (the home's own retired - one repair surface, "
             "the organizer's surface)"
         )
-        assert any(button.sync for button in _view_buttons("menu:mod:pong:admin")), (
-            "the admin menu keeps the platform's own sync door (the generated default)"
+        assert not any(button.sync for button in _view_buttons("menu:mod:pong:admin")), (
+            "the owner's 2026-12-31 merge: the platform's own repair door "
+            "retires - ONE repair button, the mod's superset handler"
         )
         assert _view_actions("menu:mod:pong") == [
             "register",
@@ -536,6 +537,161 @@ def test_the_repair_door_lands_the_caster_board(monkeypatch: pytest.MonkeyPatch)
         "the repair lands every board, the caster board with them"
     )
     assert len(followup.sent) == 1, "the happy pass answers the counted reply alone"
+
+
+def test_the_merged_repair_door_serves_the_retired_doors_audience(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The merged repair door keeps the platform door's reach (2026-12-31).
+
+    The admin menu's two repair buttons ran the same provisioning under
+    the same label; the merge keeps the mod's superset handler alone.
+    The retired platform door answered the BOT_ADMINS operators, the
+    Discord administrators, the MANAGE-GUILD hands and the bot-admins
+    role (guards.require_admin) - a superset of the engine's own
+    administrator-only read, so the merged handler must carry the
+    platform seam: a manage-guild hand that never was a Discord
+    administrator keeps the door.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs
+
+    from botforge.discord import mods_forum, scope_pins
+
+    provisioned: list[str] = []
+
+    async def _roles(bot: Any, guild_id: str, mod: str) -> int:
+        provisioned.append("roles")
+        return 1
+
+    async def _channels(bot: Any, guild_id: str, mod: str) -> int:
+        provisioned.append("channels")
+        return 1
+
+    async def _pins(bot: Any, guild_id: str, mod: str) -> int:
+        provisioned.append("pins")
+        return 0
+
+    async def _noop_refresh(bot: Any, guild_id: str, service: Any = None) -> None:
+        return None
+
+    monkeypatch.setattr(mods_forum, "provision_mod_roles", _roles)
+    monkeypatch.setattr(mods_forum, "provision_mod_channels", _channels)
+    monkeypatch.setattr(scope_pins, "ensure_mod_pins", _pins)
+    for name in (
+        "_refresh_settings_panel",
+        "_refresh_tester_panel",
+        "_refresh_helper",
+        "_refresh_tutorial",
+        "_refresh_caster_panel",
+    ):
+        monkeypatch.setattr(cogs, name, _noop_refresh)
+
+    class _Response:
+        async def defer(self, **_: Any) -> None:
+            pass
+
+    class _Followup:
+        def __init__(self) -> None:
+            self.sent: list[str] = []
+
+        async def send(self, content: str, **_: Any) -> None:
+            self.sent.append(content)
+
+    followup = _Followup()
+    interaction = SimpleNamespace(
+        guild_id=1458216584425246744,
+        guild=SimpleNamespace(preferred_locale=None),
+        user=SimpleNamespace(
+            id=4242,
+            guild_permissions=SimpleNamespace(administrator=False, manage_guild=True),
+        ),
+        client=None,
+        locale="en",
+        response=_Response(),
+        followup=followup,
+    )
+    handler = cogs._repair_handler(None, None)
+    asyncio.run(handler(interaction))
+    assert provisioned == ["roles", "channels", "pins"], (
+        "the manage-guild hand heals the server - the platform door's audience"
+    )
+    assert len(followup.sent) == 1, "the pass answers the counted reply"
+
+
+def test_the_merged_repair_door_denies_a_plain_member(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A plain member reads the denial and provisions nothing (2026-12-31).
+
+    The merged door keeps the platform seam's denial: the engine's own
+    admin line answers the click, and the provisioning never runs.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs
+
+    from botforge.discord import mods_forum, scope_pins
+
+    provisioned: list[str] = []
+
+    async def _roles(bot: Any, guild_id: str, mod: str) -> int:
+        provisioned.append("roles")
+        return 1
+
+    async def _channels(bot: Any, guild_id: str, mod: str) -> int:
+        provisioned.append("channels")
+        return 1
+
+    async def _pins(bot: Any, guild_id: str, mod: str) -> int:
+        provisioned.append("pins")
+        return 0
+
+    monkeypatch.setattr(mods_forum, "provision_mod_roles", _roles)
+    monkeypatch.setattr(mods_forum, "provision_mod_channels", _channels)
+    monkeypatch.setattr(scope_pins, "ensure_mod_pins", _pins)
+
+    class _Response:
+        def __init__(self) -> None:
+            self.sent: list[str] = []
+
+        def is_done(self) -> bool:
+            return False
+
+        async def send_message(self, content: str, **_: Any) -> None:
+            self.sent.append(content)
+
+        async def defer(self, **_: Any) -> None:
+            pass
+
+    class _Followup:
+        def __init__(self) -> None:
+            self.sent: list[str] = []
+
+        async def send(self, content: str, **_: Any) -> None:
+            self.sent.append(content)
+
+    response = _Response()
+    followup = _Followup()
+    interaction = SimpleNamespace(
+        guild_id=1458216584425246744,
+        guild=SimpleNamespace(preferred_locale=None),
+        user=SimpleNamespace(
+            id=4243,
+            guild_permissions=SimpleNamespace(administrator=False, manage_guild=False),
+        ),
+        client=None,
+        locale="en",
+        response=response,
+        followup=followup,
+    )
+    handler = cogs._repair_handler(None, None)
+    asyncio.run(handler(interaction))
+    assert not provisioned, "a refused click provisions nothing"
+    assert len(response.sent) == 1, "the denial answers the click"
+    assert "admin" in response.sent[0].lower(), (
+        "the denial reads the engine's own admin line"
+    )
+    assert not followup.sent, "no counted reply for a refused click"
 
 
 def test_the_cast_event_creation_carries_the_privacy_level() -> None:

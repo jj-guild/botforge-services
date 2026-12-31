@@ -27,11 +27,16 @@ off the previous one.
 
 ## The admin menus
 
-- **menu:mod:pong:admin** carries the platform's **Synchroniser**
-  door and the scope's **Repair channels & roles** door (the owner's
-  2026-12-28 arbitration: the repair moved here from the home menu —
-  one repair surface, on the surface the organizer already works
-  from): the TEST cycle
+- **menu:mod:pong:admin** carries the scope's **Repair channels &
+  roles** door ALONE (the owner's 2026-12-28 arbitration moved it
+  here from the home menu; the 2026-12-31 merge retired the
+  platform's own repair door that rode beside it — the two buttons
+  ran the same provisioning under the same label. The merged door
+  keeps every action of both: the platform guard's reach — the
+  BOT_ADMINS operators, the Discord administrators, the
+  manage-guild hands and the bot-admins role — plus the mod's
+  superset pass, the pins and the five boards under the
+  single-flight lock): the TEST cycle
   lives on the 🧪 tester panel, the PROD lifecycle on the ⚙️ settings
   panel (below). The TEST ROSTER rides the 🧪 tester door alone
   (2026-12-21): a tournament created through the ⚙️ Configure wizard
