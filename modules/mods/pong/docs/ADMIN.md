@@ -394,6 +394,16 @@ journal.
   their own, and the seats between slide (the chain shifts, exactly
   like a step-in replacement). A lone waiter waits; a freed ghost
   seat is filled by the waitlist's HEAD before any pair is admitted.
+- **A seated waiter joins the participants list (2026-12-31)**: the
+  opening that seats an admitted pair bridges them onto the
+  platform's 👥 participants post from the round they enter (the
+  mid-run waitlist never rode the platform, so the players' list
+  used to stay frozen until the next tournament — the admission
+  itself now lands it). A WAITING waiter stays off the platform's
+  lists by design: they wear the declared **🔖 Pong Waitlist** role,
+  they read in the draw preview and in the ⚙️ **Gestion des
+  joueurs** door (state `waitlist`), and the round's answer names
+  the waiting count.
 - **The return seats land where they left**: a player who withdraws
   and re-registers inside the SAME round returns at their EXACT seat
   (the pending departure cancels, the round's result counts); a

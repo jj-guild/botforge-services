@@ -3729,6 +3729,56 @@ def test_the_opening_reads_the_fresh_admissions() -> None:
     assert _calls_of_name(body, "_post_admin_journal"), "the admission posts its own trace"
 
 
+def test_the_fresh_admission_lands_the_platforms_players_list() -> None:
+    """The seated waitlist pair joins the participants list (the owner's
+    2026-12-31 report): the mid-tournament waitlist never rode the
+    platform's registry (it freezes at the start), so the players' list
+    stayed frozen for the whole tournament - the register door's bridge
+    worked at the candidate moment, the validate and start bridges at
+    the roster moments, and the admission at the pairing bridged
+    NOTHING (only the roles synced). The opening now bridges every
+    freshly admitted seat onto the platform as an ACCEPTED application
+    and refreshes the season posts once for the batch. A structural
+    guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the admission bridge guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    body = _cog_function(tree, "_open_round_body")
+    assert _calls_of_name(body, "_bridge_applications"), (
+        "the opening bridges the freshly admitted seats onto the platform"
+    )
+    bridges = [
+        node
+        for node in ast.walk(body)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "_bridge_applications"
+    ]
+    assert any(
+        any(
+            keyword.arg == "accept" and isinstance(keyword.value, ast.Constant)
+            and keyword.value.value is True
+            for keyword in call.keywords
+        )
+        for call in bridges
+    ), "the admitted seat bridges as an ACCEPTED application (a participant)"
+    keys = _string_constants(body)
+    assert "display_name" in keys, (
+        "the bridge carries the seat's own name (the whole entry, not the bare id)"
+    )
+    assert _calls_of_name(body, "_refresh_all_season_posts"), (
+        "the players' list refreshes with the admission batch"
+    )
+
+
 def test_the_manage_door_reenters_the_departed_seat() -> None:
     """The player management door re-enters a mistaken departure (the owner's
     2026-12-28 evening arbitration): the select lists the DEPARTED seats too
