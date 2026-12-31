@@ -3963,3 +3963,172 @@ def test_the_matching_declaration_publishes_the_validation() -> None:
     assert _calls_of_name(validate, "_publish_validated_table"), (
         "the validate button rides the shared validated publication"
     )
+
+
+def test_the_setup_hook_starts_the_retention_sweeper_inside_the_loop() -> None:
+    """The retention sweeper starts from setup_hook, never register (2026-12-31).
+
+    register() runs at bot BUILD time (create_bot, before bot.run()
+    creates the event loop): a tasks.loop started there sits on a dead
+    loop and never turns - the archived salons never swept themselves
+    (the owner's 2026-12-31 report). The platform calls setup_hook
+    from its own setup_hook, inside the RUNNING loop, so the sweeper
+    starts there instead. A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the sweeper guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    hook = _cog_function(tree, "setup_hook")
+    starts = _calls_of_name(hook, "_start_salon_sweeper")
+    assert starts, (
+        "the setup hook starts the retention sweeper (the one hook the "
+        "platform runs inside the running event loop)"
+    )
+    assert isinstance(starts[0].args[0], ast.Name) and starts[0].args[0].id == "bot", (
+        "the sweeper rides the hook's own bot"
+    )
+    assert isinstance(starts[0].args[1], ast.Name) and starts[0].args[1].id == "_SERVICE", (
+        "the sweeper rides the service register() holds on the module"
+    )
+    register_fn = _cog_function(tree, "register")
+    assert not _calls_of_name(register_fn, "_start_salon_sweeper"), (
+        "the build-time start was the dead-loop bug: register runs before "
+        "bot.run() creates the event loop, the sweeper never turned"
+    )
+    assert _calls_of_name(register_fn, "_sweep_handler"), (
+        "the archives door still wires its handler at registration"
+    )
+    closer = _cog_function(tree, "close")
+    assert _calls_named(closer, "cancel"), (
+        "the close hook still cancels the sweeper (the lifecycle stays whole)"
+    )
+
+
+def test_the_archives_door_hands_the_two_hands() -> None:
+    """The archives door opens a management menu, not the bare purge (the
+    owner's 2026-12-31 split): the button stays one, the actions two. The
+    expired cleanup rides the retention's own pass (force=False, the
+    hourly sweeper's very call - only what the declared window already
+    condemned goes, safe to click whenever), the purge keeps the
+    confirmed whole-category sweep (force=True, the second look the
+    owner asked for). A structural guard (the 2ca7c40 precedent).
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs as pong_cog
+
+    source = Path(pong_cog.__file__ or "")
+    if not source.is_file():
+        root = default_repo_root()
+        assert root is not None, "the archives door guard needs the repo checkout"
+        source = root / "modules" / "mods" / "pong" / "cogs" / "pong" / "__init__.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+
+    builder = _cog_function(tree, "_sweep_handler")
+    handler = _cog_function(builder, "handler")
+    assert _calls_of_name(handler, "_is_admin"), "the management menu keeps the admin guard"
+    sweeps = [
+        node
+        for node in ast.walk(builder)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "_sweep_archived_salons"
+    ]
+    forces = [
+        keyword.value.value
+        for call in sweeps
+        for keyword in call.keywords
+        if keyword.arg == "force" and isinstance(keyword.value, ast.Constant)
+    ]
+    assert len(forces) == 2 and forces.count(False) == 1 and forces.count(True) == 1, (
+        "the two hands split the sweep: the expired cleanup rides the "
+        "retention's own pass, the purge alone forces the whole category"
+    )
+    assert _calls_of_name(builder, "ConfirmationView"), (
+        "the purge keeps its confirmation view (the destructive second look)"
+    )
+    keys = _string_constants(builder)
+    for key in (
+        "pong.engine.sweep_menu",
+        "pong.settings.btn_sweep_due",
+        "pong.settings.btn_sweep_purge",
+        "pong.engine.sweep_due_done",
+        "pong.engine.sweep_due_none",
+        "pong.engine.sweep_confirm",
+        "pong.journal.step_sweep_due",
+        "pong.journal.step_sweep",
+    ):
+        assert key in keys, "the archives door reads its own line: " + key
+    assert _calls_of_name(builder, "_refresh_settings_panel"), (
+        "the expired cleanup refreshes the pinned settings panel"
+    )
+    assert _calls_of_name(builder, "_refresh_tester_panel"), (
+        "the expired cleanup refreshes the pinned tester panel"
+    )
+
+
+def test_the_archives_door_denies_a_plain_member(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A plain member reads the denial and sweeps nothing (2026-12-31): the
+    management menu keeps the engine's admin guard - the click answers the
+    admin-only line and no salon ever goes.
+    """
+    load_mod_package("pong", default_repo_root())
+    from botforge.mods.pong import cogs
+
+    swept: list[dict[str, Any]] = []
+
+    async def _sweep(bot: Any, service: Any, guild: Any, *, now: int, force: bool) -> int:
+        swept.append({"force": force})
+        return 0
+
+    monkeypatch.setattr(cogs, "_sweep_archived_salons", _sweep)
+
+    class _Response:
+        def __init__(self) -> None:
+            self.sent: list[str] = []
+
+        def is_done(self) -> bool:
+            return False
+
+        async def send_message(self, content: str, **_: Any) -> None:
+            self.sent.append(content)
+
+        async def defer(self, **_: Any) -> None:
+            pass
+
+    class _Followup:
+        def __init__(self) -> None:
+            self.sent: list[str] = []
+
+        async def send(self, content: str, **_: Any) -> None:
+            self.sent.append(content)
+
+    response = _Response()
+    followup = _Followup()
+    interaction = SimpleNamespace(
+        guild=SimpleNamespace(preferred_locale=None),
+        user=SimpleNamespace(
+            id=4243,
+            guild_permissions=SimpleNamespace(administrator=False, manage_guild=False),
+        ),
+        client=None,
+        locale="en",
+        response=response,
+        followup=followup,
+    )
+    handler = cogs._sweep_handler(None, None)
+    asyncio.run(handler(interaction))
+    assert not swept, "a refused click sweeps nothing"
+    assert len(response.sent) == 1, "the denial answers the click"
+    assert "admin" in response.sent[0].lower(), (
+        "the denial reads the engine's own admin line"
+    )
+    assert not followup.sent, "no counted reply for a refused click"
