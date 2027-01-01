@@ -1168,8 +1168,10 @@ def test_the_tutorial_pins_the_root_helper_channel() -> None:
     # rides the wizard now) and its helper refresh went with it -
     # the pinned pair shrank from eight sites to seven; the 2026-12-23
     # reopen door (the stranded-seats incident) grew the pair back to
-    # eight sites, its own helper refresh landing the tutorial too
-    assert len(helper_calls) == 8, (
+    # eight sites, its own helper refresh landing the tutorial too;
+    # the 2027-01-01 wave body (the progressive opening's own pass)
+    # grew the pair to nine sites
+    assert len(helper_calls) == 9, (
         "every helper refresh lands the tutorial with it (the pinned pair)"
     )
     assert len(tutorial_calls) == len(helper_calls) + 1, (
@@ -4350,7 +4352,7 @@ def test_the_round_manage_door_reads_the_engine_not_the_latest_round() -> None:
     tree = ast.parse(source.read_text(encoding="utf-8"))
 
     builder = _cog_function(tree, "_round_manage_handler")
-    assert _calls_of_name(builder, "engine_rounds_overview"), (
+    assert _calls_named(builder, "engine_rounds_overview"), (
         "the selector reads the engine's own overview, never the latest round alone"
     )
     keys = _string_constants(builder)
@@ -4397,7 +4399,7 @@ def test_the_round_manage_door_reads_the_engine_not_the_latest_round() -> None:
     wave = _cog_function(tree, "_wave_round_body")
     wave_keys = {
         keyword.arg
-        for call in _calls_named(wave, "_provision_table_salons")
+        for call in _calls_of_name(wave, "_provision_table_salons")
         for keyword in call.keywords
     }
     assert "skip_provisioned" in wave_keys, "the wave never re-pins a seated table"
