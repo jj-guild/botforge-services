@@ -4490,8 +4490,10 @@ def test_the_round_manage_selector_offers_every_standing_round(
         "the new round rides as its own option"
     )
 
-    # the COMPLETE round carries the close hand alone
-    select.values = ["round:2"]
+    # the COMPLETE round carries the close hand alone (the picked value
+    # rides the select's own slot: discord.py's values property has no
+    # setter, the dispatch owns the write)
+    select._values = ["round:2"]
     complete_pick = SimpleNamespace(
         guild=interaction.guild,
         user=interaction.user,
@@ -4508,7 +4510,7 @@ def test_the_round_manage_selector_offers_every_standing_round(
     assert "close" in close_labels[0].lower(), "the hand names the close"
 
     # the PARTIAL round carries the pursue wave beside the close
-    select.values = ["round:3"]
+    select._values = ["round:3"]
     partial_pick = SimpleNamespace(
         guild=interaction.guild,
         user=interaction.user,
