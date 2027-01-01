@@ -62,7 +62,17 @@ jobs:
       - name: Run pytest
         run: |
           uv sync
-          uv run pytest
+          set +e
+          uv run pytest 2>&1 | tee pytest-findings.txt
+          status=${PIPESTATUS[0]}
+          set -e
+          while IFS= read -r line; do
+            case "$line" in
+              "FAILED "*) echo "::error::${line}" ;;
+              "ERROR "*) echo "::error::${line}" ;;
+            esac
+          done < pytest-findings.txt
+          exit $status
 
   cli-doctor:
     # botforge-services#188: the `botforge` CLI is the front door for
