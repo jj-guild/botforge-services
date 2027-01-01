@@ -2548,7 +2548,7 @@ async def _send_round_manage_actions(
             await confirm.response.defer()
             try:
                 closed = await service.engine_close_round(
-                    guild_id, str(confirm.user.id), int(time.time()), round_index
+                    guild_id, str(confirm.user.id), int(time.time()), round_index=round_index
                 )
                 round_locale = (
                     str(closed.get("tournament_locale") or "")
@@ -3893,7 +3893,7 @@ async def _after_table_settled(
             # the round once NOTHING keeps waiting
             if tables and settled and not waiting:
                 closed = await service.engine_close_round(
-                    guild_id, "auto", int(time.time()), round_index
+                    guild_id, "auto", int(time.time()), round_index=round_index
                 )
                 round_locale = (
                     str(closed.get("tournament_locale") or "") or guild_locale
