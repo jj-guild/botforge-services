@@ -356,20 +356,24 @@ async def _profile_followup(
     view = discord.ui.LayoutView(timeout=None)
     row: discord.ui.ActionRow[discord.ui.LayoutView] = discord.ui.ActionRow()
     row.add_item(
-        ProfileAddAccountButton(await tr(interaction, "profile.add_button", "Ajouter un compte"))
+        ProfileAddAccountButton(await tr(interaction, "replies.profile.add_button", "Add an account"))
     )
     row.add_item(
-        ProfileRenameButton(await tr(interaction, "profile.rename_button", "Changer de pseudo"))
+        ProfileRenameButton(await tr(interaction, "replies.profile.rename_button", "Change your nickname"))
     )
     if bindings:
         row.add_item(
-            ProfileRemoveAccountButton(await tr(interaction, "profile.remove_button", "Retirer un compte"))
+            ProfileRemoveAccountButton(await tr(interaction, "replies.profile.remove_button", "Remove an account"))
         )
         # the stats layer serves aoe2 today: the matches button rides
         # the profile view whenever the user owns at least one aoe2
         # account (a new game's stats will widen the guard).
         if any(str(b.get("game_key")) == "aoe2" for b in bindings):
-            row.add_item(ProfileMatchesButton(await tr(interaction, "profile.matches_button", "Derniers matchs")))
+            row.add_item(
+                ProfileMatchesButton(
+                    await tr(interaction, "replies.profile.matches_button", "Last matches played")
+                )
+            )
     header = await _profile_header(interaction, user_id)
     if banner:
         header = f"{header}\n\n{banner}"
@@ -595,7 +599,7 @@ class ProfileAddAccountButton(
     clicker's own - aoe2-focused, no game picker.
     """
 
-    def __init__(self, label: str = "Ajouter un compte", target: str = "") -> None:
+    def __init__(self, label: str = "Add an account", target: str = "") -> None:
         self.target = str(target) if str(target).isdigit() else ""
         super().__init__(
             discord.ui.Button(
@@ -628,18 +632,14 @@ class ProfileAddAccountButton(
             # aoe2-FOCUSED (owner 2026-11-26): the players forum's menu
             # manages Age of Empires II accounts, no game picker
             await interaction.response.send_modal(
-                ProfileAddAccountModal(
-                    None, origin=EphemeralOrigin.capture(interaction), target=self.target
-                )
+                await _add_account_modal(interaction, None, target=self.target)
             )
             return
         try:
             options = await asyncio.wait_for(_game_select_options(), timeout=2.5)
         except Exception:
             options = None
-        await interaction.response.send_modal(
-            ProfileAddAccountModal(options, origin=EphemeralOrigin.capture(interaction))
-        )
+        await interaction.response.send_modal(await _add_account_modal(interaction, options))
 
 
 async def _game_select_options() -> list[discord.SelectOption]:
@@ -692,7 +692,16 @@ def _candidate_line(candidate: dict[str, Any]) -> str:
 
 async def _bind_error_note(interaction: discord.Interaction, exc: Exception, game: str, typed: str) -> str:
     """Map a binding failure to its player-facing note (the add flow)."""
-    await _report_profile_error(interaction, "profile.add", game, exc)
+    # The EXPECTED refusals (the monkey test 2026-12-22): a profile
+    # already bound to another member, an unknown profile id - the
+    # player's own note answers them; the admins' DM keeps its
+    # traceback for the unexpected failures, never a normal refusal.
+    from botforge.core.services.registration import InvalidProfileError, ProfileBoundError
+
+    if isinstance(exc, (ProfileBoundError, InvalidProfileError)):
+        logger.info("PROFILE add refused: %s", exc)
+    else:
+        await _report_profile_error(interaction, "profile.add", game, exc)
     reason = str(exc).lower()
     if "d\u00e9j\u00e0" in reason or "already" in reason:
         return await reply(interaction, "profile.add_taken")
@@ -835,17 +844,17 @@ async def _player_menu_bar(interaction: discord.Interaction, user_id: str) -> di
     row: discord.ui.ActionRow[discord.ui.LayoutView] = discord.ui.ActionRow()
     row.add_item(
         ProfileAddAccountButton(
-            await tr(interaction, "profile.add_button", "Ajouter un compte"), target=user_id
+            await tr(interaction, "replies.profile.add_button", "Add an account"), target=user_id
         )
     )
     row.add_item(
         ProfileRenameButton(
-            await tr(interaction, "profile.rename_button", "Changer de pseudo"), target=user_id
+            await tr(interaction, "replies.profile.rename_button", "Change your nickname"), target=user_id
         )
     )
     row.add_item(
         ProfileRemoveAccountButton(
-            await tr(interaction, "profile.remove_button", "Retirer un compte"), target=user_id
+            await tr(interaction, "replies.profile.remove_button", "Remove an account"), target=user_id
         )
     )
     # the manual stats sync (owner 2026-12-01): the realtime provider is gone, the
@@ -883,7 +892,7 @@ async def _player_menu_guard(interaction: discord.Interaction, target: str) -> b
     if user_id in operators or user_id == str(target):
         return True
     await interaction.response.send_message(
-        await reply(interaction, "player_menu_denied"), ephemeral=True
+        await reply(interaction, "profile.player_menu_denied"), ephemeral=True
     )
     return False
 
@@ -892,11 +901,16 @@ class _AccountCandidateSelect(discord.ui.Select[Any]):
     """The homonym picker: each option is one profile's last played preview."""
 
     def __init__(
-        self, candidates: list[dict[str, Any]], game: str, origin: Any, target: str = ""
+        self,
+        candidates: list[dict[str, Any]],
+        game: str,
+        origin: Any,
+        target: str = "",
+        placeholder: str = "Pick your account...",
     ) -> None:
         super().__init__(
             custom_id="home:profile:add:candidate",
-            placeholder="Pick your account...",
+            placeholder=placeholder,
             options=[
                 discord.SelectOption(
                     label=(_candidate_line(c) or str(c.get("profile_id", "")))[:100],
@@ -949,10 +963,35 @@ class _AccountCandidateView(discord.ui.View):
     """Ephemeral: pick your account among the alias-search candidates."""
 
     def __init__(
-        self, candidates: list[dict[str, Any]], game: str, origin: Any, target: str = ""
+        self,
+        candidates: list[dict[str, Any]],
+        game: str,
+        origin: Any,
+        target: str = "",
+        placeholder: str = "Pick your account...",
     ) -> None:
         super().__init__(timeout=180)
-        self.add_item(_AccountCandidateSelect(candidates, game, origin, target))
+        self.add_item(_AccountCandidateSelect(candidates, game, origin, target, placeholder))
+
+
+async def _add_account_modal(
+    interaction: discord.Interaction,
+    options: list[discord.SelectOption] | None,
+    target: str = "",
+) -> ProfileAddAccountModal:
+    """Build the add-account modal with every string catalog-rendered."""
+    # every add-modal string rides the catalog (2026-12-22): the
+    # literals shipped French to every locale.
+    return ProfileAddAccountModal(
+        options,
+        origin=EphemeralOrigin.capture(interaction),
+        target=target,
+        title=await tr(interaction, "replies.profile.add_title", "Add an account"),
+        game_label=await tr(interaction, "replies.profile.game_label", "Account game"),
+        game_placeholder=await tr(interaction, "replies.profile.game_placeholder", "Account game..."),
+        add_label=await tr(interaction, "replies.profile.add_label", "Your in-game name or your Relic ID"),
+        add_placeholder=await tr(interaction, "replies.profile.add_placeholder", "e.g. JeanJack or 17190369"),
+    )
 
 
 class ProfileAddAccountModal(discord.ui.Modal):
@@ -963,8 +1002,14 @@ class ProfileAddAccountModal(discord.ui.Modal):
         options: list[discord.SelectOption] | None = None,
         origin: Any = None,
         target: str = "",
+        *,
+        title: str = "Add an account",
+        game_label: str = "Account game",
+        game_placeholder: str = "Account game...",
+        add_label: str = "Your in-game name or your Relic ID",
+        add_placeholder: str = "e.g. JeanJack or 17190369",
     ) -> None:
-        super().__init__(title="Ajouter un compte", timeout=None)
+        super().__init__(title=title, timeout=None)
         self.origin = origin
         # the TARGET (owner 2026-11-26): the players forum's admin menu
         # binds the DISPLAYED player - the clicker acts on his behalf
@@ -972,17 +1017,17 @@ class ProfileAddAccountModal(discord.ui.Modal):
         self.game: discord.ui.Select[Any] = discord.ui.Select(
             custom_id="home:profile:add:game",
             options=options or [discord.SelectOption(label="Age of Empires II", value="aoe2", default=True)],
-            placeholder="Jeu du compte...",
+            placeholder=game_placeholder,
             min_values=1,
             max_values=1,
         )
         self.profile_id: discord.ui.TextInput[Any] = discord.ui.TextInput(
-            label="Ton pseudo en jeu ou ton Relic ID",
-            placeholder="Ex. JeanJack ou 17190369 — Relic ID : sur aoe2insights, sous l'avatar, clique l'id puis copie",
+            label=add_label,
+            placeholder=add_placeholder,
             max_length=64,
             required=True,
         )
-        self.add_item(discord.ui.Label(text="Jeu du compte", component=self.game))
+        self.add_item(discord.ui.Label(text=game_label, component=self.game))
         self.add_item(self.profile_id)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
@@ -1014,7 +1059,17 @@ class ProfileAddAccountModal(discord.ui.Modal):
                 return
             await interaction.followup.send(
                 await reply(interaction, "profile.add_pick", name=typed),
-                view=_AccountCandidateView(candidates, chosen, self.origin, target=self.target),
+                view=_AccountCandidateView(
+                    candidates,
+                    chosen,
+                    self.origin,
+                    target=self.target,
+                    placeholder=await tr(
+                        interaction,
+                        "replies.profile.candidates_placeholder",
+                        "Pick your account...",
+                    ),
+                ),
                 ephemeral=True,
             )
             return
@@ -2939,7 +2994,7 @@ class ProfileMatchesButton(
 ):
     """Show the accounts' last matches (ephemeral, 10 lines)."""
 
-    def __init__(self, label: str = "Derniers matchs") -> None:
+    def __init__(self, label: str = "Last matches played") -> None:
         super().__init__(
             discord.ui.Button(
                 label=label,
@@ -3083,7 +3138,7 @@ class ProfileRenameButton(
     displayed player himself) applies before the modal opens.
     """
 
-    def __init__(self, label: str = "Changer de pseudo", target: str = "") -> None:
+    def __init__(self, label: str = "Change your nickname", target: str = "") -> None:
         self.target = str(target or "")
         custom_id = f"home:profile:rename:{self.target}" if self.target else "home:profile:rename"
         super().__init__(
@@ -3124,6 +3179,8 @@ class ProfileRenameButton(
                 current,
                 origin=EphemeralOrigin.capture(interaction),
                 target=self.target,
+                title=await tr(interaction, "replies.profile.rename_title", "Your nickname"),
+                label=await tr(interaction, "replies.profile.rename_label", "Nickname (16 chars max)"),
             )
         )
 
@@ -3200,12 +3257,20 @@ class ProfileRenameModal(discord.ui.Modal):
     renamed user, the success banner answers the clicker.
     """
 
-    def __init__(self, current: str = "", origin: Any = None, target: str = "") -> None:
-        super().__init__(title="Ton pseudo", timeout=None)
+    def __init__(
+        self,
+        current: str = "",
+        origin: Any = None,
+        target: str = "",
+        *,
+        title: str = "Your nickname",
+        label: str = "Nickname (16 chars max)",
+    ) -> None:
+        super().__init__(title=title, timeout=None)
         self.origin = origin
         self.target = str(target or "")
         self.name: discord.ui.TextInput[Any] = discord.ui.TextInput(
-            label="Name (16 characters max)",
+            label=label,
             max_length=16,
             min_length=1,
             required=True,
@@ -3306,7 +3371,7 @@ class ProfileRemoveAccountButton(
     admin menu) unlinks the DISPLAYED player's accounts - aoe2 only.
     """
 
-    def __init__(self, label: str = "Retirer un compte", target: str = "") -> None:
+    def __init__(self, label: str = "Remove an account", target: str = "") -> None:
         self.target = str(target) if str(target).isdigit() else ""
         super().__init__(
             discord.ui.Button(
@@ -3359,6 +3424,9 @@ class ProfileRemoveAccountButton(
                 origin=EphemeralOrigin.capture(interaction),
                 target=self.target,
                 bindings=bindings,
+                title=await tr(interaction, "replies.profile.remove_title", "Remove accounts"),
+                placeholder=await tr(interaction, "replies.profile.remove_placeholder", "Accounts to remove..."),
+                label=await tr(interaction, "replies.profile.remove_label", "Accounts to remove"),
             )
         )
 
@@ -3372,8 +3440,12 @@ class ProfileRemoveAccountModal(discord.ui.Modal):
         origin: Any = None,
         target: str = "",
         bindings: list[dict[str, Any]] | None = None,
+        *,
+        title: str = "Remove accounts",
+        placeholder: str = "Accounts to remove...",
+        label: str = "Accounts to remove",
     ) -> None:
-        super().__init__(title="Retirer des comptes", timeout=None)
+        super().__init__(title=title, timeout=None)
         self.origin = origin
         self.bindings = bindings or []
         # the TARGET (owner 2026-11-26): the players forum's admin menu
@@ -3382,11 +3454,11 @@ class ProfileRemoveAccountModal(discord.ui.Modal):
         self.accounts: discord.ui.Select[Any] = discord.ui.Select(
             custom_id="home:profile:remove:select",
             options=options,
-            placeholder="Comptes \u00e0 retirer...",
+            placeholder=placeholder,
             min_values=1,
             max_values=len(options),
         )
-        self.add_item(discord.ui.Label(text="Comptes \u00e0 retirer", component=self.accounts))
+        self.add_item(discord.ui.Label(text=label, component=self.accounts))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:  # noqa: C901 - one unlink loop
         """Unlink every chosen account, then refresh the profile view."""
@@ -3891,11 +3963,17 @@ class LiveGamePicker(discord.ui.Modal):
     ephemerally on submit.
     """
 
-    def __init__(self, games: list[tuple[str, str]]) -> None:
-        super().__init__(title="Live dashboard — pick a game")
+    def __init__(
+        self,
+        games: list[tuple[str, str]],
+        *,
+        title: str = "Live dashboard — pick a game",
+        placeholder: str = "Game",
+    ) -> None:
+        super().__init__(title=title)
         self._games = dict(games)
         self.game_select: discord.ui.Select[Any] = discord.ui.Select(
-            placeholder="Game",
+            placeholder=placeholder,
             options=[
                 discord.SelectOption(label=label, value=game_key)
                 for game_key, label in games
@@ -3956,7 +4034,13 @@ def register_live_command(
         if len(options) == 1:
             await _view_live(interaction, options[0][0])
             return
-        await interaction.response.send_modal(LiveGamePicker(options))
+        await interaction.response.send_modal(
+            LiveGamePicker(
+                options,
+                title=await tr(interaction, "live.picker_title", "Live dashboard — pick a game"),
+                placeholder=await tr(interaction, "live.picker_placeholder", "Game"),
+            )
+        )
 
     del catalog
 
@@ -4178,11 +4262,16 @@ async def open_home_view_for_guild(interaction: discord.Interaction, view_key: s
 
 async def _view_admin_for_guild(interaction: discord.Interaction, guild_id: str) -> None:
     """Open the new admin menu ephemerally, guarded at click time."""
-    from botforge.discord.guards import require_admin
+    from botforge.discord.guards import localized_denied, require_admin
 
     bot = interaction.client
     admins = tuple(getattr(getattr(bot, "status_service", None), "bot_admins", ()) or ())
-    if not await require_admin(interaction, admins, getattr(bot, "roles_service", None)):
+    if not await require_admin(
+        interaction,
+        admins,
+        getattr(bot, "roles_service", None),
+        denied_message=await localized_denied(interaction),
+    ):
         return
     from botforge.discord.admin_tree import build_admin_menu
 

@@ -452,3 +452,47 @@ async def test_search_profiles_wire_reaches_the_stub(monkeypatch: pytest.MonkeyP
     assert await client.search_profiles_wire("JeanJack") == "reply"
     assert _StubRecorder.last is not None and len(_StubRecorder.last.requests) == 1
     assert _StubRecorder.last.requests[0].alias == "JeanJack"
+
+
+
+def test_the_heavy_sync_rides_a_wide_deadline() -> None:
+    """The wait=True sync rides a 120 s deadline, the light one 15 s.
+
+    A guild-wide wait sync fetches ~15 upstream histories in one call:
+    the 5 s transport default guaranteed DEADLINE_EXCEEDED on every real
+    on-demand sync (live aoe2 guild finding, 2026-12-21).
+    """
+    import inspect
+
+    from botforge.core.rpc.game_client import GameProviderClient
+
+    source = inspect.getsource(GameProviderClient.sync_stats)
+    assert "deadline = 120.0 if wait else 15.0" in source, (
+        "the deadline must ride the weight of the call: 120 s waited, 15 s light"
+    )
+    assert "deadline=deadline," in source, "the computed deadline reaches the retry call"
+
+
+def test_a_sick_provider_degrades_the_sync_to_a_readable_reply() -> None:
+    """Regression (live aoe2 guild sync): any provider code degrades.
+
+    The seam used to re-raise every non-(UNIMPLEMENTED, UNAVAILABLE)
+    code, so a sick provider blew the servicer up into an UNKNOWN
+    "Unexpected ..." RPC failure. The except branch must answer a
+    readable 4-tuple and never re-raise.
+    """
+    import ast
+    import inspect
+    import textwrap
+
+    from botforge.core.rpc.game_client import GameProviderClient
+
+    source = inspect.getsource(GameProviderClient.sync_stats)
+    node = ast.parse(textwrap.dedent(source)).body[0]
+    assert "except grpc.aio.AioRpcError as exc:" in source, "the seam catches the provider error"
+    assert 'return False, 0, f"{reason}: {exc.code()}", 0' in source, (
+        "every provider code degrades to a readable (False, 0, error, 0) reply"
+    )
+    assert not [n for n in ast.walk(node) if isinstance(n, ast.Raise)], (
+        "a slow or sick provider never re-raises into the servicer's UNKNOWN wrap"
+    )

@@ -40,7 +40,7 @@ from botforge.core.services.i18n import MessageCatalog
 from botforge.core.services.logs import BOT_LOGS_CATEGORY, LogService
 from botforge.core.services.roles import RolesService
 from botforge.discord.commands_i18n import localized
-from botforge.discord.guards import require_admin
+from botforge.discord.guards import localized_denied, require_admin
 from botforge.discord.ui import (
     BLURPLE,
     Container,
@@ -234,8 +234,10 @@ def register_admin_command(
                 admin_view = await build_admin_dm_panel(interaction)
                 await interaction.followup.send(view=admin_view, ephemeral=True)
             else:
+                from botforge.discord.commands_i18n import reply_locale
+
                 await interaction.followup.send(
-                    "Réglages personnels : la langue suit celle de ton client Discord.",
+                    _t(catalog, await reply_locale(interaction), "settings_locale_note"),
                     ephemeral=True,
                 )
             return
@@ -262,19 +264,15 @@ async def guards_require(
     admins: tuple[str, ...],
     roles_service: RolesService | None,
 ) -> bool:
-    """Guard the invocation; answer the denial ephemerally when refused."""
-    if await require_admin(interaction, admins, roles_service):
+    """Guard the invocation; answer the denial ephemerally when refused.
+
+    The monkey-test report (2026-12-22): the refusal used to answer
+    twice (the guard's built-in English, then this hardcoded French)
+    - the guard owns the single localized answer now.
+    """
+    if await require_admin(
+        interaction, admins, roles_service, denied_message=await localized_denied(interaction)
+    ):
         return True
     logger.info("admin access denied: user=%s", getattr(interaction.user, "id", None))
-    try:
-        if interaction.response.is_done():
-            await interaction.followup.send(
-                "Tu n'es ni opérateur du bot (BOT_ADMINS) ni administrateur du serveur.", ephemeral=True
-            )
-        else:
-            await interaction.response.send_message(
-                "Tu n'es ni opérateur du bot (BOT_ADMINS) ni administrateur du serveur.", ephemeral=True
-            )
-    except Exception:
-        logger.warning("DENIAL ANSWER FAILED — best-effort", exc_info=True)
     return False

@@ -35,6 +35,22 @@ BOT_ADMINS_ROLE_KEY = "bot-admins"
 DENIED_MESSAGE = "You are not allowed to do that — this action is reserved for bot admins."
 
 
+async def localized_denied(interaction: discord.Interaction) -> str:
+    """Render ``guards.denied`` in the interaction's locale (the built-in English fallback).
+
+    The monkey-test report (2026-12-22): half the admin refusals
+    answered in the built-in English while ``guards.denied`` lives in
+    every locale - the callers hand this line to ``require_admin``
+    instead of each re-implementing the catalog walk. The command
+    layer's own ``tr`` resolves the wording; any missing piece (no
+    catalog, a missing key) degrades to the built-in English, never
+    blocks the denial.
+    """
+    from botforge.discord.commands_i18n import tr
+
+    return await tr(interaction, "guards.denied", DENIED_MESSAGE)
+
+
 def _member_role_ids(interaction: discord.Interaction) -> set[int]:
     """Read the live role ids of the invoking member (empty outside a guild)."""
     member = getattr(interaction, "user", None)

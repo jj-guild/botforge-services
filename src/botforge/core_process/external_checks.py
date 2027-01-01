@@ -20,6 +20,7 @@ Design rules:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -49,14 +50,43 @@ Check = Callable[[], Awaitable[CheckResult]]
 Battery = Callable[[], Awaitable[list[CheckResult]]]
 
 
+RETRY_BACKOFF_SECONDS = (5, 15)
+"""The backoff between a failed check's retries (the transient-blip class).
+
+Each check hits a REAL upstream over the wire (the CI batteries): a
+transient blip - a 429, a reset connection, a slow cold start - must
+not red a PR by itself (the 2026-12-19 flake, two red runs with a
+green diff). A failing check retries twice with this backoff; the
+report carries the LAST attempt, so a real breakage still fails -
+just noisier, never silently.
+"""
+
+
 async def _run_check(provider: str, name: str, fn: Callable[[], Awaitable[None]]) -> CheckResult:
-    """Run one check, converting any exception into a failed result."""
-    try:
-        await fn()
-        return CheckResult(provider, name, ok=True)
-    except Exception as exc:
-        logger.debug("external check %s/%s failed", provider, name, exc_info=True)
-        return CheckResult(provider, name, ok=False, detail=str(exc))
+    """Run one check, converting any exception into a failed result.
+
+    The runner retries a failed check (the real-API batteries ride
+    the wire, the transient blips ride with it); the battery's
+    design rules stand: the check never raises, the report carries
+    the last attempt's detail.
+    """
+    detail = ""
+    for attempt in range(1 + len(RETRY_BACKOFF_SECONDS)):
+        if attempt:
+            await asyncio.sleep(RETRY_BACKOFF_SECONDS[attempt - 1])
+        try:
+            await fn()
+            return CheckResult(provider, name, ok=True)
+        except Exception as exc:
+            logger.debug(
+                "external check %s/%s failed (attempt %s)",
+                provider,
+                name,
+                attempt + 1,
+                exc_info=True,
+            )
+            detail = str(exc)
+    return CheckResult(provider, name, ok=False, detail=detail)
 
 
 _BATTERIES: dict[str, Battery] = {}

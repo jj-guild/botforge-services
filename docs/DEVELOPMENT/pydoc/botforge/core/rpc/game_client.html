@@ -118,9 +118,12 @@ live&nbsp;aggregator&nbsp;loop)&nbsp;retries&nbsp;with&nbsp;backoff.</span></dd>
 &nbsp;<br>
 The&nbsp;reply&nbsp;carries&nbsp;BOTH&nbsp;counts&nbsp;(owner&nbsp;2026-12-01):&nbsp;the&nbsp;statuses<br>
 refreshed&nbsp;and&nbsp;the&nbsp;heavy&nbsp;history&nbsp;fetches&nbsp;that&nbsp;ran&nbsp;(last_match<br>
-moved).&nbsp;Degrades&nbsp;to&nbsp;(False,&nbsp;0,&nbsp;error,&nbsp;0)&nbsp;—&nbsp;an&nbsp;unreachable<br>
-provider&nbsp;never&nbsp;fails&nbsp;the&nbsp;caller;&nbsp;the&nbsp;periodic&nbsp;sync&nbsp;catches&nbsp;up<br>
-later.</span></dd></dl>
+moved).&nbsp;Degrades&nbsp;to&nbsp;(False,&nbsp;0,&nbsp;error,&nbsp;0)&nbsp;—&nbsp;an&nbsp;unreachable&nbsp;OR<br>
+unhealthy&nbsp;provider&nbsp;never&nbsp;fails&nbsp;the&nbsp;caller;&nbsp;the&nbsp;periodic&nbsp;sync<br>
+catches&nbsp;up&nbsp;later.&nbsp;The&nbsp;deadline&nbsp;rides&nbsp;the&nbsp;weight&nbsp;of&nbsp;the&nbsp;call:&nbsp;a<br>
+guild-wide&nbsp;wait=True&nbsp;sync&nbsp;fetches&nbsp;~15&nbsp;upstream&nbsp;histories&nbsp;and<br>
+runs&nbsp;far&nbsp;past&nbsp;the&nbsp;5&nbsp;s&nbsp;transport&nbsp;default&nbsp;(live&nbsp;aoe2&nbsp;finding,<br>
+2026-12-21).</span></dd></dl>
 
 <dl><dt>async <a name="GameProviderClient-update_subscriptions"><strong>update_subscriptions</strong></a>(self, profile_ids: 'list[str]', user_ids: 'list[str] | None' = None) -&gt; 'bool'</dt><dd><span class="code">Push&nbsp;the&nbsp;subscribed&nbsp;profile&nbsp;ids&nbsp;(+&nbsp;owners),&nbsp;degrading&nbsp;to&nbsp;False.<br>
 &nbsp;<br>

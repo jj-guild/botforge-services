@@ -44,12 +44,14 @@ def _wiring(interaction: discord.Interaction) -> Any:
 
 
 async def _guard(interaction: discord.Interaction) -> bool:
-    from botforge.discord.guards import require_admin
+    from botforge.discord.guards import localized_denied, require_admin
 
     bot = interaction.client
     admins = tuple(getattr(getattr(bot, "status_service", None), "bot_admins", ()) or ())
     roles = getattr(bot, "roles_service", None)
-    return await require_admin(interaction, admins, roles)
+    return await require_admin(
+        interaction, admins, roles, denied_message=await localized_denied(interaction)
+    )
 
 
 async def _ensure_scope_roles(bot: Any, guild_id: str, scope: str) -> int:

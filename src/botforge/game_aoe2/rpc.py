@@ -537,9 +537,16 @@ class GameDataServicer(gamedata_pb2_grpc.GameDataServicer):
             raise AssertionError
         from botforge.rpc_generated.botforge.v1 import game_pb2
 
-        ok, synced, error, histories = await self._stats_provider.sync_stats(
-            list(request.profile_ids), bool(request.wait)
-        )
+        try:
+            ok, synced, error, histories = await self._stats_provider.sync_stats(
+                list(request.profile_ids), bool(request.wait)
+            )
+        except grpc.aio.AioRpcError as exc:
+            # Defense in depth: a sick provider client degrades to a
+            # readable reply instead of blowing this RPC up into an
+            # UNKNOWN "Unexpected ..." failure (live aoe2 finding,
+            # 2026-12-21).
+            ok, synced, error, histories = False, 0, f"provider error: {exc.code()}", 0
         if ok and self._stats_cache is not None:
             from botforge.game_aoe2.stats_cache import _key
 

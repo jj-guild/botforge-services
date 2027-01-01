@@ -1232,6 +1232,44 @@ def _post_intro_signature(name: str, profile: dict[str, Any], avatar: str) -> st
     )
 
 
+async def _post_intro_stats_fingerprint(bot: discord.Client, profiles: dict[str, str]) -> str | None:
+    """Fingerprint the intro card's stats reads (boards + last-match times).
+
+    The intro SIGNATURE covers the identity alone (name, avatar,
+    accounts); the stats ride their own change detector: a card
+    rendered before its elos reached the store never re-rendered
+    (the stats-blind signature - bug report 2026-12-22), and the
+    ensure now re-edits when THIS fingerprint moves. None (the read
+    failed, or nothing to show) never triggers a re-edit: an outage
+    must not wipe the elo lines off a live card.
+    """
+    if not profiles:
+        return None
+    from botforge.discord.stats_views import account_boards_by_profile, recent_match_entries
+
+    try:
+        boards = await account_boards_by_profile(bot, sorted(profiles))
+        latest: dict[str, int] = {}
+        for entry in await recent_match_entries(sorted(profiles), limit=100):
+            when = _int_of(getattr(entry, "finished_at", 0)) or _int_of(getattr(entry, "started_at", 0))
+            for player in _entry_players_of(entry):
+                pid = str((player or {}).get("profile_id") or "")
+                if pid in profiles and pid not in latest:
+                    latest[pid] = when
+    except Exception:
+        logger.debug("the intro stats fingerprint read failed - best-effort", exc_info=True)
+        return None
+    payload: dict[str, Any] = {"boards": {}, "latest": {str(k): int(v) for k, v in latest.items() if v}}
+    for pid, mine in (boards or {}).items():
+        for key in ("rm_1v1", "rm_team"):
+            board = mine.get(key)
+            if board is not None and board.current:
+                payload["boards"].setdefault(str(pid), {})[key] = [board.current, board.max]
+    if not payload["boards"] and not payload["latest"]:
+        return None
+    return json.dumps(payload, sort_keys=True, ensure_ascii=False)
+
+
 async def _post_intro_view(  # noqa: C901 - the seat grammar's own walk
     bot: discord.Client, guild_id: str, user_id: str, name: str, profile: dict[str, Any], avatar: str
 ) -> discord.ui.LayoutView:
@@ -1436,10 +1474,23 @@ async def _refresh_post_intro(
     uid: str,
     signature: str,
     view: discord.ui.LayoutView,
+    stats_fingerprint: str | None = None,
 ) -> None:
-    """Re-edit the post's first message (the profile VIEW) when it changed."""
+    """Re-edit the post's first message (the profile VIEW) when it changed.
+
+    Two change detectors: the identity signature (an account, a
+    name, an avatar) and the stats fingerprint (the elo boards and
+    the last-match times learned after the card's first render).
+    The re-edit fires when either moved, and persists both - an
+    unreadable stats read stores the EMPTY marker so the next
+    healthy pass re-renders (a silent elo wipe never stays).
+    """
     entry = posts.get(uid) or {}
-    if not signature or str(entry.get("intro") or "") == signature:
+    if not signature:
+        return
+    identity_moved = str(entry.get("intro") or "") != signature
+    stats_moved = bool(stats_fingerprint) and entry.get("intro_stats") != stats_fingerprint
+    if not identity_moved and not stats_moved:
         return
     thread = _thread_of(forum, entry)
     intro_id = str(entry.get("intro_id") or "")
@@ -1456,6 +1507,7 @@ async def _refresh_post_intro(
         )
         return
     entry["intro"] = signature
+    entry["intro_stats"] = stats_fingerprint or ""
     posts[uid] = entry
     await _save_post(guild_id, uid, entry)
     logger.info("players forum: %s's post intro refreshed (guild %s)", uid, guild_id)
@@ -1791,12 +1843,22 @@ async def _ensure_player_posts(  # noqa: C901 - one reconcile
             # a registered-but-dead entry - "nothing happened" on the
             # repair and the account rebind; a dead thread recreates)
             if _thread_of(forum, posts[uid]) is not None:
-                # the profile VIEW re-edits only when it MOVED (an
-                # account, a name, an avatar) - the ensure runs on
-                # every live event, the rebuild never fires blind
-                if str(posts[uid].get("intro") or "") != signature:
+                # the profile VIEW re-edits when the identity MOVED (an
+                # account, a name, an avatar) OR when the stats
+                # fingerprint moved - the store can learn a card's
+                # elos AFTER its first render (the stats-blind
+                # signature never refreshed - bug report 2026-12-22);
+                # an unreadable read never fires the re-edit (an
+                # outage must not wipe a live card's elo lines)
+                intro_profiles = {str(k): str(v) for k, v in (profile.get("profiles") or {}).items()}
+                stats_fp = await _post_intro_stats_fingerprint(bot, intro_profiles)
+                if str(posts[uid].get("intro") or "") != signature or (
+                    stats_fp and stats_fp != str(posts[uid].get("intro_stats") or "")
+                ):
                     view = await _post_intro_view(bot, guild_id, uid, name, profile, avatar)
-                    await _refresh_post_intro(guild_id, forum, posts, uid, signature, view)
+                    await _refresh_post_intro(
+                        guild_id, forum, posts, uid, signature, view, stats_fingerprint=stats_fp
+                    )
                 await _pin_post_intro(guild_id, forum, posts, uid)
                 continue
             logger.info(
@@ -1814,6 +1876,13 @@ async def _ensure_player_posts(  # noqa: C901 - one reconcile
             # intro names the USER and his accounts (the links go to
             # insights - owner 2026-11-26)
             _ensuring.add((guild_id, uid))
+            # the stats fingerprint persists beside the signature from
+            # the very first render - the ensure's change detector has
+            # its baseline from day one (an empty marker when the read
+            # fails heals on the next healthy pass)
+            intro_stats = await _post_intro_stats_fingerprint(
+                bot, {str(k): str(v) for k, v in (profile.get("profiles") or {}).items()}
+            )
             # the first message is the player's PROFILE VIEW (owner
             # 2026-11-26): the header, his insight-linked accounts,
             # the DISCORD avatar - NO buttons, the post is public and
@@ -1845,6 +1914,7 @@ async def _ensure_player_posts(  # noqa: C901 - one reconcile
             "messages": {},
             "intro": signature,
             "intro_id": str(first_message.id) if first_message is not None else "",
+            "intro_stats": intro_stats or "",
         }
         posts[uid] = entry
         await _save_post(guild_id, uid, entry)

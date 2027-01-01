@@ -43,7 +43,7 @@ from typing import Any
 import discord
 
 from botforge.discord.console_guilds import is_test_guild
-from botforge.discord.guards import require_admin
+from botforge.discord.guards import localized_denied, require_admin
 
 logger = logging.getLogger("botforge.discord.console")
 
@@ -430,7 +430,7 @@ async def _guard(interaction: discord.Interaction) -> bool:
     admins = getattr(getattr(bot, "status_service", None), "bot_admins", ())
     roles = getattr(bot, "roles_service", None)
     return await require_admin(
-        interaction, admins, roles, denied_message="The console is reserved for bot admins."
+        interaction, admins, roles, denied_message=await localized_denied(interaction)
     )
 
 

@@ -48,7 +48,7 @@ import discord
 
 from botforge.core.services.logs import BOT_LOGS_CATEGORY, LogService
 from botforge.discord.admin import VISIBILITY_PUBLIC
-from botforge.discord.guards import require_admin
+from botforge.discord.guards import localized_denied, require_admin
 
 logger = logging.getLogger("botforge.admin.persistent")
 
@@ -141,7 +141,12 @@ async def _require_wiring(interaction: discord.Interaction) -> AdminPanelWiring 
 
 async def _guard(interaction: discord.Interaction, wiring: AdminPanelWiring) -> bool:
     """Validate the click (the developer mandate), denying ephemerally."""
-    return await require_admin(interaction, wiring.bot_admins, wiring.roles_service)
+    return await require_admin(
+        interaction,
+        wiring.bot_admins,
+        wiring.roles_service,
+        denied_message=await localized_denied(interaction),
+    )
 
 
 async def _reply(interaction: discord.Interaction, key: str) -> str:

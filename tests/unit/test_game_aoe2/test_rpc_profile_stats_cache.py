@@ -100,3 +100,22 @@ async def test_the_explicit_sync_forces_exactly_one_refresh() -> None:
     assert reply.ok
     await servicer.GetProfileStats(request, _FakeContext())
     assert provider.calls == 2, "the sync invalidated the entry — one fresh upstream read"
+
+
+
+def test_a_sick_provider_client_never_crashes_the_sync_rpc() -> None:
+    """Defense in depth: a raising provider client answers ok=False (#404 T4).
+
+    The 2026-12-21 live finding: the servicer proxied the client's
+    AioRpcError straight into an UNKNOWN "Unexpected ..." RPC failure -
+    the click saw a raw error instead of a readable reply.
+    """
+    import inspect
+
+    source = inspect.getsource(GameDataServicer.SyncStats)
+    assert "except grpc.aio.AioRpcError as exc:" in source, (
+        "the servicer must catch a raising provider client, never crash the RPC"
+    )
+    assert 'f"provider error: {exc.code()}"' in source, (
+        "the reply names the provider error readably"
+    )

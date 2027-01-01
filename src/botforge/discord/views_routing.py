@@ -197,7 +197,49 @@ def register_view_router(bot: discord.Client) -> None:
     bot.add_dynamic_items(ActionButton)
 
 
+def ensure_router_items(bot: discord.Client) -> None:
+    """Re-register the router's DynamicItems (the self-healing re-arm).
+
+    discord.py keeps every DynamicItem class in one global
+    pattern-keyed store, and a view-lifecycle event can silently
+    drop a pattern from it. Once the router's ``view:open`` pattern
+    is gone every navigation click dies in silence: no dispatch,
+    no error, only the dead letter's misleading expiry note (the
+    2026-12-22 report: five orphan ``view:open`` clicks, the
+    ``view:act`` buttons alive beside them). The factory calls this
+    on every interaction, idempotently (two dict writes): a dropped
+    pattern disarms the router for at most one click.
+    """
+    bot.add_dynamic_items(ViewOpenButton)
+    bot.add_dynamic_items(ActionButton)
+
+
 LOCALE_LABELS = {"en": "\U0001F1EC\U0001F1E7 English", "fr": "\U0001F1EB\U0001F1F7 Fran\u00e7ais"}
+
+
+async def _submit_language_guard(guild_scoped: bool, interaction: discord.Interaction) -> bool:
+    """Answer whether the submit may write the locale (the 2026-12-22 report).
+
+    The guild's language is an operator setting: the panel's persistent
+    button outlived its guarded menu on old messages, so the submit
+    guards its own write - the click-time guard is the first door, this
+    is the write's door. The DM scope stays the user's own choice and
+    always passes.
+    """
+    if not (guild_scoped and interaction.guild_id):
+        return True
+    from botforge.discord.guards import localized_denied, require_admin
+
+    client = interaction.client
+    admins = tuple(
+        getattr(getattr(client, "status_service", None), "bot_admins", ()) or ()
+    )
+    return await require_admin(
+        interaction,
+        admins,
+        getattr(client, "roles_service", None),
+        denied_message=await localized_denied(interaction),
+    )
 
 
 class LanguageModal(discord.ui.Modal):
@@ -207,6 +249,14 @@ class LanguageModal(discord.ui.Modal):
     over every Discord signal (a non-Community server has no language
     setting at all), the pins refresh in the chosen language.
     """
+
+    def _selected_value(self) -> str:
+        """Read the picker's first select's chosen value (empty when none rides)."""
+        for item in self.walk_children():
+            select = getattr(item, "item", None) or item
+            if isinstance(select, discord.ui.Select):
+                return str(select.values[0]) if select.values else ""
+        return ""
 
     def __init__(self, title: str, guild_scoped: bool, current: str = "") -> None:
         super().__init__(title=title[:45], timeout=None)
@@ -225,14 +275,15 @@ class LanguageModal(discord.ui.Modal):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         """Persist the choice, refresh, confirm."""
+        # the 2026-12-22 report: the guild write is an operator
+        # setting - the submit rides its own door (the click-time
+        # guard is the first); the DM scope stays the user's own
+        # choice and passes
+        if not await _submit_language_guard(self.guild_scoped, interaction):
+            return
         from botforge.discord.commands_i18n import reply
 
-        value = ""
-        for item in self.walk_children():
-            select = getattr(item, "item", None) or item
-            if isinstance(select, discord.ui.Select):
-                value = str(select.values[0]) if select.values else ""
-                break
+        value = self._selected_value()
         if not value:
             await interaction.response.defer(ephemeral=True)
             return
@@ -284,6 +335,7 @@ __all__ = [
     "ActionButton",
     "ViewOpenButton",
     "action_is_wired",
+    "ensure_router_items",
     "open_declared_view",
     "register_view_router",
     "run_declared_action",

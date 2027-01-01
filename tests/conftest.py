@@ -82,3 +82,6 @@ def simcord_bot(botforge_bot: BotforgeBot) -> BotforgeBot:
 # the season posts' refresher stays OFF in the journeys: a background
 # loop never settles (simcord's contract waits for the outstanding work)
 os.environ.setdefault("BOTFORGE_SEASON_REFRESHER", "off")
+# the pong mod's retention sweeper rides the same contract (a
+# background loop never settles in the journeys)
+os.environ.setdefault("BOTFORGE_PONG_SWEEPER", "off")

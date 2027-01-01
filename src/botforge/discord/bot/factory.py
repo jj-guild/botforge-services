@@ -784,8 +784,21 @@ class BotforgeBot(discord.Client):
 
         async def _set_language(interaction: discord.Interaction) -> None:
             """Open the guild language picker (the stored choice wins)."""
+            # the 2026-12-22 report: the panel's language button is a
+            # persistent action that outlives its guarded menu on old
+            # messages, and any clicker opened the picker - the guild's
+            # language is an operator setting, guarded at click time
+            # like the panel's own opening
+            from botforge.discord.guards import localized_denied, require_admin
             from botforge.discord.views_routing import LanguageModal
 
+            if not await require_admin(
+                interaction,
+                tuple(getattr(getattr(self, "status_service", None), "bot_admins", ()) or ()),
+                getattr(self, "roles_service", None),
+                denied_message=await localized_denied(interaction),
+            ):
+                return
             current = ""
             if interaction.guild_id is not None and self.logs_service is not None:
                 try:
@@ -811,6 +824,16 @@ class BotforgeBot(discord.Client):
         user's language only inside interactions; the interaction-free
         DMs render in the language the user was last seen using).
         """
+        # the ROUTER RE-ARM (2026-12-22): discord.py's global
+        # DynamicItem store can silently drop a pattern (a
+        # view-lifecycle event), and a dropped ``view:open`` pattern
+        # kills every navigation click without one error line — the
+        # re-registration is idempotent, one per interaction; the
+        # orphan click that revealed the drop answers the expiry note
+        # once, every later click routes
+        from botforge.discord.views_routing import ensure_router_items
+
+        ensure_router_items(self)
         try:
             kind = (
                 "command"

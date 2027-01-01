@@ -246,24 +246,29 @@ class GameProviderClient:
 
         The reply carries BOTH counts (owner 2026-12-01): the statuses
         refreshed and the heavy history fetches that ran (last_match
-        moved). Degrades to (False, 0, error, 0) — an unreachable
-        provider never fails the caller; the periodic sync catches up
-        later.
+        moved). Degrades to (False, 0, error, 0) — an unreachable OR
+        unhealthy provider never fails the caller; the periodic sync
+        catches up later. The deadline rides the weight of the call: a
+        guild-wide wait=True sync fetches ~15 upstream histories and
+        runs far past the 5 s transport default (live aoe2 finding,
+        2026-12-21).
         """
+        deadline = 120.0 if wait else 15.0
         async with build_channel(self._provider_uri) as channel:
             stub = game_pb2_grpc.GameStub(channel)
             try:
                 reply = await call_with_retry(
                     stub.SyncStats,
                     game_pb2.SyncStatsRequest(profile_ids=profile_ids, wait=wait),
+                    deadline=deadline,
                 )
             except grpc.aio.AioRpcError as exc:
-                if exc.code() in (
+                unreachable = exc.code() in (
                     grpc.StatusCode.UNIMPLEMENTED,
                     grpc.StatusCode.UNAVAILABLE,
-                ):
-                    return False, 0, f"provider unreachable: {exc.code()}", 0
-                raise
+                )
+                reason = "provider unreachable" if unreachable else "provider error"
+                return False, 0, f"{reason}: {exc.code()}", 0
         return bool(reply.ok), int(reply.synced), reply.error, int(reply.histories)
 
     async def get_match_history(
